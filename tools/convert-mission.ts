@@ -1,0 +1,133 @@
+// Converts one mission from source-data/original into assets/missions/<id>/.
+// Usage: pnpm convert:mission 0000
+//
+// Output:
+//   mission.json   manifest: linked files, WAD used, map size, counts
+//   mis.json       MIS as a generic tree
+//   vol.json       map volumes (VolFile)
+//   choq.json      CHOQ obstacles (VolFile), debug only
+//   sec.json       navmesh (SecFile)
+//   sprites.json   WAD images ⇄ VOL names cross-check
+//   atlas.json     Pixi spritesheet, keys are the original WAD names
+//   atlas.png
+//   sprites/*.png  one RGBA PNG per WAD image
+
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { parseMis, resolveMissionFiles } from '../src/formats/mis.ts'
+import { parseSec } from '../src/formats/sec.ts'
+import { decodeLatin1 } from '../src/formats/text.ts'
+import { parseVol, type VolFile } from '../src/formats/vol.ts'
+import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
+import { packAtlas, spritesheetJson } from './atlas.ts'
+import { encodePng } from './png.ts'
+import { buildSpriteIndex } from './spriteIndex.ts'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const DATA = join(ROOT, 'source-data', 'original', 'DATOS')
+const MISSIONS_DIR = join(DATA, 'MISIONES')
+const WAD_DIR = join(DATA, 'RECURSOS', 'BMPS', 'MAP')
+
+/** The game's names are upper case, but the copy on disk may not be: match case-insensitively. */
+function findFile(dir: string, name: string): string {
+  const wanted = name.toUpperCase()
+  const found = readdirSync(dir).find((f) => f.toUpperCase() === wanted)
+  if (!found) throw new Error(`${name} not found in ${relative(ROOT, dir)}`)
+  return join(dir, found)
+}
+
+const readText = (path: string) => decodeLatin1(readFileSync(path))
+
+function writeJson(path: string, value: unknown) {
+  writeFileSync(path, JSON.stringify(value) + '\n')
+}
+
+function main(id: string | undefined) {
+  if (!id || !/^\d{4}$/.test(id)) {
+    console.error('Usage: pnpm convert:mission <4-digit id>   (e.g. pnpm convert:mission 0000)')
+    process.exit(1)
+  }
+  const out = join(ROOT, 'assets', 'missions', id)
+  console.log(`Mission ${id} → ${relative(ROOT, out)}`)
+
+  // 1. MIS: which files make up the mission.
+  const misTree = parseMis(readText(findFile(MISSIONS_DIR, `MAPA${id}.MIS`)))
+  const files = resolveMissionFiles(misTree, id)
+  if (!files.volumes || !files.sectors)
+    throw new Error('the MIS does not link .VOLUMENES and .SECTORES')
+  if (files.wadMapIsDefault) console.log(`  no .WADMAP in the MIS: assuming ${files.wadMap}`)
+
+  // 2–3. Text formats.
+  const vol = parseVol(readText(findFile(MISSIONS_DIR, files.volumes)))
+  const choq: VolFile | undefined = files.staticDynamic
+    ? parseVol(readText(findFile(MISSIONS_DIR, files.staticDynamic)))
+    : undefined
+  const sec = parseSec(readText(findFile(MISSIONS_DIR, files.sectors)))
+
+  // 4. WAD → per-image PNGs + atlas.
+  const wad = parseWad(readFileSync(findFile(WAD_DIR, `${files.wadMap}.WAD`)))
+  const decoded = wad.images.map((image) => ({
+    image,
+    rgba: decodeWadImage(image, wad.palettes[image.paletteId]!),
+  }))
+
+  // 5. Fail before writing anything if a drawn sprite is missing.
+  const spriteIndex = buildSpriteIndex(wad.images, vol, choq)
+
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(join(out, 'sprites'), { recursive: true })
+  for (const { image, rgba } of decoded) {
+    writeFileSync(
+      join(out, 'sprites', `${image.name}.png`),
+      encodePng(rgba, image.width, image.height),
+    )
+  }
+  const atlas = packAtlas(
+    decoded.map(({ image, rgba }) => ({
+      name: image.name,
+      width: image.width,
+      height: image.height,
+      rgba,
+      // BMP textures tile across the ground; RLE sprites do not.
+      edge: image.kind === 'BMP' ? 'wrap' : 'clamp',
+    })),
+  )
+  writeFileSync(join(out, 'atlas.png'), encodePng(atlas.rgba, atlas.width, atlas.height))
+  writeJson(join(out, 'atlas.json'), spritesheetJson(atlas, 'atlas.png'))
+
+  writeJson(join(out, 'mis.json'), misTree)
+  writeJson(join(out, 'vol.json'), vol)
+  if (choq) writeJson(join(out, 'choq.json'), choq)
+  writeJson(join(out, 'sec.json'), sec)
+  writeJson(join(out, 'sprites.json'), spriteIndex)
+
+  const tiles = vol.polys.flatMap((p) => p.tiles)
+  const manifest = {
+    id,
+    files,
+    mapWidth: vol.mapWidth,
+    mapHeight: vol.mapHeight,
+    counts: {
+      polys: vol.polys.length,
+      tiles: tiles.length,
+      hiddenTiles: tiles.filter((t) => t.hidden).length,
+      choqPolys: choq?.polys.length ?? 0,
+      secVertices: sec.vertices.length,
+      secSectors: sec.sectors.length,
+      wadPalettes: wad.palettes.length,
+      wadImages: wad.images.length,
+    },
+    atlas: { width: atlas.width, height: atlas.height },
+  }
+  writeJson(join(out, 'mission.json'), manifest)
+
+  console.log('  ', manifest.counts)
+  console.log(`   atlas ${atlas.width}×${atlas.height}`)
+  for (const [what, names] of Object.entries(spriteIndex.missing)) {
+    if (names.length > 0) console.log(`   not in the WAD (${what}, not drawn): ${names.join(', ')}`)
+  }
+}
+
+main(process.argv[2])

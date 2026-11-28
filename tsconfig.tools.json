@@ -1,0 +1,20 @@
+// Offline Node scripts in tools/ (run with Node's type stripping: `node tools/x.ts`).
+// They also pull in the pure parsers from src/formats.
+{
+  "extends": "@tsconfig/node24/tsconfig.json",
+  "include": ["tools/**/*.ts", "src/formats/**/*.ts"],
+  "exclude": ["src/formats/**/__tests__/*"],
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // Node runs the .ts files as they are: imports keep their extension and only erasable syntax is allowed.
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": false,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["node"],
+    "noEmit": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tools.tsbuildinfo"
+  }
+}
