@@ -1,0 +1,26 @@
+// URLs of the generated files for mission 0000 (pnpm convert:mission 0000).
+// `?url` makes Vite serve them in dev and copy them (hashed) into dist/ on build.
+
+import atlasJsonUrl from '@assets/missions/0000/atlas.json?url'
+import atlasPngUrl from '@assets/missions/0000/atlas.png?url'
+import choqUrl from '@assets/missions/0000/choq.json?url'
+import secUrl from '@assets/missions/0000/sec.json?url'
+import volUrl from '@assets/missions/0000/vol.json?url'
+
+export interface MissionAssetUrls {
+  id: string
+  atlasJson: string
+  atlasPng: string
+  vol: string
+  choq: string
+  sec: string
+}
+
+export const MISSION_0000: MissionAssetUrls = {
+  id: '0000',
+  atlasJson: atlasJsonUrl,
+  atlasPng: atlasPngUrl,
+  vol: volUrl,
+  choq: choqUrl,
+  sec: secUrl,
+}

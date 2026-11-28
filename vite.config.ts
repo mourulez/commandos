@@ -11,6 +11,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Generated assets (tools/ output), outside src so they stay out of the source tree.
+      '@assets': fileURLToPath(new URL('./assets', import.meta.url)),
     },
   },
 })

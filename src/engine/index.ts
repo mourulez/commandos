@@ -1,7 +1,8 @@
 import { Application } from 'pixi.js'
 
 import { bus } from '@/bridge/bus'
-import { addHelloWorld } from './scenes/helloWorld'
+import { MISSION_0000 } from './map/missionAssets'
+import { createMapViewer } from './scenes/mapViewer'
 
 export interface Engine {
   /** Canvas to attach to the DOM. Not attached by `createEngine`. */
@@ -26,7 +27,7 @@ export async function createEngine(host: HTMLElement): Promise<Engine> {
     antialias: true,
   })
 
-  addHelloWorld(app)
+  const viewer = createMapViewer(app, bus, MISSION_0000)
 
   // `resizeTo` only listens to window resizes; an element can change size on its own.
   const resizeObserver = new ResizeObserver(() => app.queueResize())
@@ -47,6 +48,8 @@ export async function createEngine(host: HTMLElement): Promise<Engine> {
       bus.off('ui:pause', pause)
       bus.off('ui:resume', resume)
       resizeObserver.disconnect()
+      // Before app.destroy: the viewer frees its atlas through Assets, which app.destroy cannot.
+      viewer.destroy()
       app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true })
     },
   }
