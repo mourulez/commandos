@@ -1,6 +1,6 @@
 # Commandos
 
-Cascarón web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora muestra un "Hello world" y un botón de pantalla completa.
+Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es un visor estático del mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento, zoom y capas de depuración.
 
 ## Requisitos
 
@@ -52,18 +52,25 @@ Cada push a `main` ejecuta [.github/workflows/deploy.yml](.github/workflows/depl
 | `pnpm lint` | oxlint + ESLint (con `--fix`) |
 | `pnpm type-check` | `vue-tsc --build` |
 | `pnpm format` | Prettier sobre `src/` |
+| `pnpm convert:mission 0000` | Regenera `assets/missions/0000/` desde `source-data/original` (ver [tools/README.md](tools/README.md)) |
 
 ## Estructura
 
 ```
 assets/        assets generados (en git)
+docs/formatos/ formatos de ficheros del juego: confirmado y abierto
 source-data/   datos de origen sin procesar (fuera de git)
 tools/         scripts offline
 src/
+  formats/     parsers puros (MIS, VOL, SEC, WAD), compartidos por el visor y tools/
   engine/      todo lo de Pixi, sin dependencias de Vue
   bridge/      bus de eventos tipado entre el canvas y la interfaz
-  components/  PixiCanvas, FullscreenButton, RotateDeviceOverlay
+  components/  PixiCanvas, DebugPanel, FullscreenButton, RotateDeviceOverlay
   stores/      stores Pinia de la interfaz
 ```
+
+## Visor
+
+Arrastra para moverte; pellizca o usa la rueda para el zoom. El botón de capas (arriba a la izquierda) activa los contornos VOL, el navmesh SEC, los obstáculos CHOQ, los tiles ocultos y la información del tile que toques.
 
 Las reglas de arquitectura están en [CLAUDE.md](CLAUDE.md).

@@ -1,0 +1,52 @@
+# MIS: descripción de una misión
+
+`DATOS/MISIONES/MAPAxxxx.MIS`. Texto Latin-1 con CRLF; `#` empieza un comentario.
+
+Código: [src/formats/mis.ts](../../src/formats/mis.ts). Lee los MIS del juego.
+
+## Sintaxis — confirmado
+
+Anidada: `.CLAVE valor` y `.CLAVE [ … ]`. Dentro de una lista se mezclan entradas con clave y valores sueltos:
+
+```
+.XY [ 1396 1839 ]                          lista de números
+.LISTAS [ EJEC CHOC VISI SELE ]            lista de palabras
+.OBJETIVOS [ [ .OBJETIVO RADIOEXP ] ]      lista de listas
+.RENDERVOL [ CILINDRO [ .R 10 .H 40 ] ]    palabra suelta + lista
+.OBJETIVO                                  clave sin valor (seguida de otra clave o de `]`)
+```
+
+Algunos MIS (MAPA0011, MAPA0025, MAPA0026) tienen cadenas entre comillas.
+
+El parser es genérico y no conoce ninguna clave. Produce un árbol JSON:
+
+- una lista es un array;
+- una entrada con clave es `{ "key": "CLAVE", "value": … }`, con `value: null` si no tiene valor;
+- una palabra es número solo si vuelve a escribirse igual (`"0.053176"` → número; `"0007"` y `"1.50"` siguen siendo texto, para no perder ceros).
+
+## Ficheros de la misión
+
+El bloque `.FASE0000 [ .DATOSFICHEROSMISION [ … ] ]` enlaza los ficheros:
+
+| Clave | MAPA0000 |
+| --- | --- |
+| `.VOLUMENES` | `MAPA0000.VOL` |
+| `.SECTORES` | `MAPA0000.SEC` |
+| `.ESTATICODINAMICOS` | `CHOQ0000.VOL` |
+| `.TEXTOSMISSION` | `MAPA0000.STR` |
+| `.INTROSCRIPT` | `BRIE0001.SCR` |
+| `.BOXTOOLTIP` | `MAPA0000.TIP` |
+| `.WADMAP` | (no está) |
+
+La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9999), así que se busca la primera clave `FASExxxx` de nivel superior.
+
+### `.WADMAP` — suposición
+
+`.WADMAP` dice qué WAD tiene los gráficos (el MIS del tutorial usa `.WADMAP FASE9999`). **MAPA0000.MIS no lo trae.** Por defecto se usa `FASE` + el número del mapa (`FASE0000`). Es una suposición: funciona para MAPA0000, pero no está comprobada en otros mapas. `resolveMissionFiles` devuelve `wadMapIsDefault: true` cuando la aplica, y `pnpm convert:mission` lo avisa.
+
+## Abierto
+
+- `.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]`: parece una capa de agua animada bajo el mapa. `MAR0DST.BMP` está en `FASE0000.WAD`; las otras dos no. El visor no la pinta: con el recorte de los tiles volteados bien calculado no queda ningún hueco que la necesite.
+- `.MAP [ .SCALE .XY .BITMAP ]`: parece el minimapa.
+- `.XY [ 1396 1839 ]` en el bloque de la fase: quizá la posición inicial de la cámara.
+- El significado del resto de claves (patrullas, elementos, interfaz…): fuera del alcance del visor.

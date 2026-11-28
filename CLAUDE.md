@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es un cascarón con un "Hello world".
+Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es un visor estático del mapa de la misión 1 (`MAPA0000`) con capas de depuración.
 
 ## Stack
 
@@ -16,18 +16,22 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 ## Estructura
 
 ```
-assets/          assets generados → SÍ van a git
+assets/          assets generados → SÍ van a git (pnpm convert:mission <id>)
+docs/formatos/   formatos de ficheros del juego: confirmado y abierto
 source-data/     datos de origen sin procesar → fuera de git (salvo su README)
-tools/           scripts Node/TS offline
+tools/           scripts Node/TS offline (node tools/x.ts, tsconfig.tools.json)
 src/
   main.ts        createApp + createPinia
   App.vue        capas: PixiCanvas, capa de interfaz, RotateDeviceOverlay
   style.css      estilos globales
-  components/    PixiCanvas.vue, FullscreenButton.vue, RotateDeviceOverlay.vue
+  components/    PixiCanvas.vue, DebugPanel.vue, FullscreenButton.vue, RotateDeviceOverlay.vue
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
-  engine/        todo lo de Pixi (index.ts = createEngine, scenes/)
+  engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/)
+  formats/       parsers puros de los formatos del juego (MIS, VOL, SEC, WAD)
 ```
+
+`src/formats` lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
 
 Los tests van junto al código, en carpetas `__tests__/` (convención de `create-vue`).
 
