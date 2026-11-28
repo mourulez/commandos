@@ -1,54 +1,65 @@
-# commandos
+# Commandos
 
-This template should help get you started developing with Vue 3 in Vite.
+Cascarón web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora muestra un "Hello world" y un botón de pantalla completa.
 
-## Recommended IDE Setup
+## Requisitos
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+- Node `^22.18.0 || >=24.12.0`
+- pnpm (`npm i -g pnpm`; Node 25+ ya no trae corepack)
 
-## Recommended Browser Setup
-
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+## Puesta en marcha
 
 ```sh
 pnpm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
 pnpm dev
 ```
 
-### Type-Check, Compile and Minify for Production
+Abre la URL que muestra la terminal (`http://localhost:5173/`). Abrir `index.html` directamente (`file://`) no funciona, porque los módulos ES necesitan un servidor.
+
+## Probar desde el móvil
+
+El móvil y el ordenador tienen que estar en la misma red.
+
+```sh
+pnpm dev --host
+```
+
+Vite muestra una línea `Network: http://192.168.x.x:5173/`. Abre esa URL en el móvil. Si no carga, permite Node en el firewall del ordenador para redes privadas.
+
+Para probar la versión compilada:
 
 ```sh
 pnpm build
+pnpm preview --host
 ```
 
-### Run Unit Tests with [Vitest](https://vitest.dev/)
+En el móvil, en vertical aparece un aviso de girar el dispositivo. El botón de la esquina pone la app a pantalla completa e intenta fijar la orientación horizontal (en iPhone Safari no existe la Fullscreen API, así que el botón no aparece).
 
-```sh
-pnpm test:unit
+`dist/` usa rutas relativas (`base: './'`), así que se puede servir desde cualquier ruta de cualquier servidor estático.
+
+## Scripts
+
+| Comando | Qué hace |
+| --- | --- |
+| `pnpm dev` | Servidor de desarrollo con recarga en caliente |
+| `pnpm build` | Type-check + build de producción en `dist/` |
+| `pnpm preview` | Sirve `dist/` |
+| `pnpm test:unit` | Vitest en modo watch (`pnpm test:unit --run` para una sola pasada) |
+| `pnpm lint` | oxlint + ESLint (con `--fix`) |
+| `pnpm type-check` | `vue-tsc --build` |
+| `pnpm format` | Prettier sobre `src/` |
+
+## Estructura
+
+```
+assets/        assets generados (en git)
+source-data/   datos de origen sin procesar (fuera de git)
+tools/         scripts offline
+src/
+  engine/      todo lo de Pixi, sin dependencias de Vue
+  bridge/      bus de eventos tipado entre el canvas y la interfaz
+  components/  PixiCanvas, FullscreenButton, RotateDeviceOverlay
+  stores/      stores Pinia de la interfaz
 ```
 
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-pnpm lint
-```
+Las reglas de arquitectura están en [CLAUDE.md](CLAUDE.md).

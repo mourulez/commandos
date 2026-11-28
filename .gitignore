@@ -37,3 +37,7 @@ __screenshots__/
 
 # Vite
 *.timestamp-*-*.mjs
+
+# Raw source data: never committed (only its README is)
+/source-data/*
+!/source-data/README.md

@@ -1,0 +1,71 @@
+# CLAUDE.md
+
+Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es un cascarón con un "Hello world".
+
+## Stack
+
+- Node `^22.18.0 || >=24.12.0`, pnpm.
+- Vue 3 + TypeScript + Pinia, generado con `create-vue` (Vite, Vitest + jsdom, ESLint flat config + oxlint, Prettier).
+- PixiJS v8 (`pixi.js`), `mitt` para el bus de eventos.
+
+## Documentación actualizada: Context7 obligatorio
+
+- **Antes de escribir código que use la API de una librería** (PixiJS, Vue, Pinia, Vite, Vitest, ESLint, mitt), consulta su documentación actual en Context7. No te fíes de APIs que recuerdes de versiones anteriores, sobre todo en PixiJS, porque v8 cambió mucho respecto a v7.
+- Si Context7 y lo que recuerdas no coinciden, manda Context7. Si Context7 no cubre algo, dilo en lugar de suponer.
+
+## Estructura
+
+```
+assets/          assets generados → SÍ van a git
+source-data/     datos de origen sin procesar → fuera de git (salvo su README)
+tools/           scripts Node/TS offline
+src/
+  main.ts        createApp + createPinia
+  App.vue        capas: PixiCanvas, capa de interfaz, RotateDeviceOverlay
+  style.css      estilos globales
+  components/    PixiCanvas.vue, FullscreenButton.vue, RotateDeviceOverlay.vue
+  stores/        stores Pinia de la interfaz (sintaxis setup)
+  bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
+  engine/        todo lo de Pixi (index.ts = createEngine, scenes/)
+```
+
+Los tests van junto al código, en carpetas `__tests__/` (convención de `create-vue`).
+
+## Reglas Vue + Pixi
+
+1. **Vue no gestiona objetos de Pixi.** Ni `Application`, ni `Container`, ni `Sprite` entran en `ref`, `reactive` o en Pinia. Si un componente necesita guardar la referencia, usa `shallowRef` o una variable normal (no reactiva). `markRaw` solo marca la raíz, así que no lo uses como solución general.
+2. **Pixi vive en `src/engine`, sin dependencias de Vue.** API pública: `createEngine(host: HTMLElement): Promise<Engine>`, con `engine.canvas` y `engine.destroy()` (idempotente). ESLint (`no-restricted-imports`) prohíbe importar `vue`, `pinia`, `.vue`, `@/components` y `@/stores` desde `src/engine/**`.
+3. **Ciclo de vida en un único componente, `PixiCanvas.vue`:** obtiene el host con `useTemplateRef`, crea el motor en `onMounted` y añade `engine.canvas` al host; lo destruye en `onUnmounted`. En v8 la configuración va en `app.init()`, no en el constructor. `app.destroy()` lanza un error si `init()` no ha terminado: el componente guarda la promesa, espera a que se resuelva antes de destruir y no añade el canvas si ya está desmontado.
+4. **HMR:** Vue vuelve a montar el componente al editar el `.vue`. `src/engine/index.ts` se autoacepta para que su `import.meta.hot.dispose` destruya los motores vivos, y después llama a `invalidate()` para que `PixiCanvas` se vuelva a montar con el código nuevo. Vite solo ejecuta `dispose` en el módulo que acepta la actualización. No dejes canvas ni tickers duplicados.
+5. **Comunicación por el bus tipado** de `src/bridge/bus.ts` (`mitt` + `BridgeEvents`). La interfaz y el motor no se importan entre sí: ESLint prohíbe importar `@/engine` fuera del motor, salvo en `PixiCanvas.vue` y en los tests. Eventos nuevos: añádelos a `BridgeEvents` (`ui:*` los emite Vue, `engine:*` el motor).
+6. **Capas:** el canvas ocupa la pantalla y la interfaz va encima con `position: absolute`. La capa de interfaz tiene `pointer-events: none` y solo los controles reactivan `pointer-events: auto`.
+7. **Tamaño:** `init({ resizeTo: host, autoDensity: true, resolution: Math.min(devicePixelRatio, 2) })`. `resizeTo` con un elemento solo escucha el `resize` de `window`, así que el motor añade un `ResizeObserver` que llama a `app.queueResize()`. Recoloca el contenido en `app.renderer.on('resize', (w, h) => …)` (píxeles CSS), nunca en un listener propio de `window`.
+8. **Pausa:** la interfaz no toca el ticker. El store `ui` emite `ui:pause` / `ui:resume` por el bus y el motor hace `app.ticker.stop()` / `start()`.
+9. **Stores de Pinia en sintaxis setup** (`defineStore('id', () => { … return { … } })`), devolviendo todo el estado.
+
+## Móvil
+
+- Viewport con `viewport-fit=cover` y sin zoom del usuario. `touch-action: none` y `overscroll-behavior: none` en el canvas; márgenes de la interfaz con `env(safe-area-inset-*)`.
+- `FullscreenButton` solo aparece si `document.fullscreenEnabled`. Al entrar intenta `screen.orientation.lock('landscape')` dentro de `try/catch`.
+- `RotateDeviceOverlay` tapa la app en `(orientation: portrait) and (pointer: coarse)`: es el respaldo para donde no funciona el bloqueo de orientación.
+- Sin PWA, sin manifest, sin service worker.
+
+## Comandos
+
+```sh
+pnpm dev                # desarrollo (--host para abrirlo desde el móvil)
+pnpm build              # type-check + build en dist/
+pnpm preview            # sirve dist/ (--host para el móvil)
+pnpm test:unit --run    # Vitest, una pasada (sin --run se queda en watch)
+pnpm lint               # oxlint + ESLint, ambos con --fix
+pnpm type-check         # vue-tsc --build
+pnpm format             # Prettier sobre src/
+```
+
+Antes de dar algo por terminado: `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde.
+
+## Git
+
+- `assets/` **sí** se versiona. Si empieza a pesar mucho, propón Git LFS antes de activarlo.
+- `source-data/` **no** se versiona (solo su README). `node_modules/` y `dist/` tampoco.
+- Trabaja en ramas y con commits pequeños.
