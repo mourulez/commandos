@@ -18,6 +18,7 @@ import type { Bus, DebugLayer, PickedTile } from '@/bridge/bus'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import { Camera } from '../map/camera'
+import { bakeLayer } from '../map/bakedLayer'
 import { attachCameraInput } from '../map/cameraInput'
 import { createChoqOutlines, createSecNavmesh, createVolOutlines } from '../map/debugOverlays'
 import type { MissionAssetUrls } from '../map/missionAssets'
@@ -110,6 +111,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const world = new Container({ isRenderGroup: true, label: 'map' })
     const tilesLayer = new Container({ label: 'tiles' })
     world.addChild(tilesLayer)
+    // BASE (ground) tiles are not drawn live: they are baked at 1:1 below (see bakedLayer.ts).
+    const groundSource = new Container({ label: 'ground-source' })
     // Screen-space layer for the tile picker, so its label stays crisp at any zoom.
     const hud = new Container({ label: 'hud' })
     app.stage.addChild(world, hud)
@@ -123,6 +126,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     cleanups.push(() => {
       world.destroy({ children: true })
       hud.destroy({ children: true })
+      groundSource.destroy({ children: true })
     })
     const subTexture = (
       base: Texture,
@@ -170,7 +174,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
           if (light) sprite.blendMode = 'add'
           applyBrightness(sprite, tile.brightness)
           sprite.visible = !tile.hidden
-          tilesLayer.addChild(sprite)
+          ;(poly.name === 'BASE' ? groundSource : tilesLayer).addChild(sprite)
           return sprite
         })
         records.push({ poly, tile, sprites })
@@ -178,6 +182,12 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     }
     if (missing.size > 0)
       console.info('Map viewer: sprites not in the atlas, skipped:', [...missing])
+
+    const ground = bakeLayer(app.renderer, groundSource, mapWidth, mapHeight)
+    world.addChildAt(ground.view, 0)
+    // world.destroy takes the chunk sprites; this frees their render textures.
+    cleanups.push(() => ground.destroy())
+    const groundHasHiddenTiles = records.some((r) => r.tile.hidden && r.poly.name === 'BASE')
 
     const overlays: Partial<Record<DebugLayer, Container>> = {
       secNavmesh: createSecNavmesh(sec),
@@ -249,6 +259,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         for (const { tile, sprites } of records) {
           if (tile.hidden) for (const s of sprites) s.visible = visible
         }
+        // Baked ground does not see sprite changes until it is drawn again.
+        if (groundHasHiddenTiles) ground.rebake()
         if (!visible && picked?.tile.hidden) clearPick()
       } else if (layer === 'tilePicker') {
         if (!visible) clearPick()
