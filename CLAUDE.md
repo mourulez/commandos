@@ -68,4 +68,17 @@ Antes de dar algo por terminado: `pnpm type-check`, `pnpm lint`, `pnpm test:unit
 
 - `assets/` **sí** se versiona. Si empieza a pesar mucho, propón Git LFS antes de activarlo.
 - `source-data/` **no** se versiona (solo su README). `node_modules/` y `dist/` tampoco.
-- Trabaja en ramas y con commits pequeños.
+- Trabaja en ramas locales y con commits pequeños.
+- **A GitHub (`origin`) solo se sube `main`**, que es la rama por defecto. Las ramas de trabajo no se suben nunca.
+
+## Comando "consolida"
+
+Cuando el usuario diga **"consolida"**:
+
+1. Haz commit de todos los cambios pendientes de la sesión en la rama de trabajo. Si hay cambios de naturaleza distinta, sepáralos en commits pequeños con mensajes descriptivos.
+2. Borra el fichero `.md` de spec con el que se ha trabajado o que se ha generado en esa sesión (p. ej. `prompt-*.md` en la raíz). Nunca borres `CLAUDE.md`, `README.md` ni los README de las carpetas. Si no está claro cuál es la spec, pregunta antes de borrar.
+   - Si la spec estaba versionada, el borrado va en su propio commit.
+   - Si no estaba versionada, el borrado es definitivo, porque no queda copia en git.
+3. Integra la rama de trabajo en `main`, con fast-forward si es posible (`git checkout main && git merge --ff-only <rama>`). Si `main` aún no tiene commits, créala en ese punto. Si hay conflictos, para y pregunta.
+4. Haz push **solo de `main`**: `git push -u origin main`. Si el push falla, dilo y no lo des por hecho.
+5. Quédate en `main`. El siguiente trabajo empieza en una rama local nueva.
