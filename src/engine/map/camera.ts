@@ -23,9 +23,12 @@ export class Camera {
     this.maxZoom = maxZoom
   }
 
-  /** Smallest zoom: the whole map fits in the viewport. */
+  /** Smallest zoom: the map still covers the whole viewport, so no empty bands show. */
   get minZoom(): number {
-    return Math.min(this.viewWidth / this.mapWidth, this.viewHeight / this.mapHeight, this.maxZoom)
+    return Math.min(
+      Math.max(this.viewWidth / this.mapWidth, this.viewHeight / this.mapHeight),
+      this.maxZoom,
+    )
   }
 
   setViewport(width: number, height: number): void {

@@ -26,10 +26,11 @@ describe('Camera', () => {
     expect(after[1]).toBeCloseTo(before[1])
   })
 
-  it('limits zoom between "whole map visible" and maxZoom', () => {
+  it('limits zoom between "map covers the screen" and maxZoom', () => {
     const c = camera()
     c.zoomAt(0, 0, 0.0001)
-    expect(c.zoom).toBeCloseTo(Math.min(400 / 1000, 300 / 2000))
+    // 400×300 screen over a 1000×2000 map: the width is the limiting side.
+    expect(c.zoom).toBeCloseTo(Math.max(400 / 1000, 300 / 2000))
     c.zoomAt(0, 0, 1000)
     expect(c.zoom).toBe(4)
   })
@@ -43,11 +44,35 @@ describe('Camera', () => {
     expect(c.y).toBeCloseTo(2000 - 300)
   })
 
-  it('centres the map on an axis where it is smaller than the screen', () => {
-    const c = camera()
-    c.zoomAt(0, 0, 0.0001) // 0.15: map is 150 px wide on a 400 px screen
+  it('never shows empty bands, whatever the zoom, pan or viewport shape', () => {
+    for (const [w, h] of [
+      [400, 300],
+      [1600, 360], // very wide: the width limits
+      [300, 1200], // very tall: the height limits
+    ] as const) {
+      const c = new Camera({ mapWidth: 1000, mapHeight: 2000, maxZoom: 4 })
+      c.setViewport(w, h)
+      c.zoomAt(w / 2, h / 2, 0.0001)
+      for (const [dx, dy] of [
+        [1e6, 1e6],
+        [-1e6, -1e6],
+      ] as const) {
+        c.panBy(dx, dy)
+        const [left, top] = c.worldToScreen(0, 0)
+        const [right, bottom] = c.worldToScreen(1000, 2000)
+        expect(left).toBeLessThanOrEqual(1e-9)
+        expect(top).toBeLessThanOrEqual(1e-9)
+        expect(right).toBeGreaterThanOrEqual(w - 1e-9)
+        expect(bottom).toBeGreaterThanOrEqual(h - 1e-9)
+      }
+    }
+  })
+
+  it('still centres the map if maxZoom is too small to cover the screen', () => {
+    const c = new Camera({ mapWidth: 100, mapHeight: 100, maxZoom: 2 })
+    c.setViewport(400, 300) // covering would need zoom 4
     const [left] = c.worldToScreen(0, 0)
-    const [right] = c.worldToScreen(1000, 0)
+    const [right] = c.worldToScreen(100, 0)
     expect(left).toBeCloseTo(400 - right)
   })
 
