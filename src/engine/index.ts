@@ -1,4 +1,4 @@
-import { Application } from 'pixi.js'
+import { Application, GlProgram } from 'pixi.js'
 
 import { bus } from '@/bridge/bus'
 import { MISSION_0000 } from './map/missionAssets'
@@ -12,6 +12,14 @@ export interface Engine {
 }
 
 const liveEngines = new Set<Engine>()
+
+// Pixi compiles fragment shaders as `mediump` by default. Desktop GPUs run that as 32-bit, but
+// mobile GPUs use 16-bit floats, so texture coordinates into our 2048 px atlas can be off by half
+// a texel at a frame edge and linear filtering picks up the neighbouring frame: thin lines along
+// tile borders, on mobile only. `highp` is mandatory in WebGL2 fragment shaders, and Pixi caps
+// the request at what the device supports. Programs are cached when created, so set it before
+// any renderer exists.
+GlProgram.defaultOptions.preferredFragmentPrecision = 'highp'
 
 /**
  * Creates and initialises the Pixi application, sized to `host`.
