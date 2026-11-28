@@ -37,6 +37,10 @@ En el móvil, en vertical aparece un aviso de girar el dispositivo. El botón de
 
 `dist/` usa rutas relativas (`base: './'`), así que se puede servir desde cualquier ruta de cualquier servidor estático.
 
+## Publicación (GitHub Pages)
+
+Cada push a `main` ejecuta [.github/workflows/deploy.yml](.github/workflows/deploy.yml), que pasa lint, tests y build y publica `dist/` en https://mourulez.github.io/commandos/. En *Settings → Pages*, *Source* tiene que estar en **GitHub Actions**: publicar desde la rama sirve el código fuente sin compilar y sale una página en blanco.
+
 ## Scripts
 
 | Comando | Qué hace |
