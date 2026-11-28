@@ -53,11 +53,25 @@ pantallaY ≈ mundoY · 0,6428 + 7,7      (0,6428 = cos 50°)
 
 El 7,7 sale de encajar el polígono `BASE` con `MAPDIMXY`. Con esta fórmula el navmesh SEC encaja sobre orillas, islas, rocas y el embarcadero. Código: [projection.ts](../../src/engine/map/projection.ts).
 
-## Orden de dibujado — abierto (v1 que funciona)
+## Orden de dibujado — v2 por huellas (el algoritmo original sigue sin conocerse)
 
-[sortPolys.ts](../../src/engine/map/sortPolys.ts): primero `BASE`, después el resto de polígonos ordenados por `cy` (centro Y de mundo) ascendente, con el orden del fichero en los empates; dentro de un polígono, los tiles en el orden del fichero. Con eso MAPA0000 coincide a simple vista con el render de referencia: casas, árboles, rocas, muro, carretera y embarcaderos.
+Cada `POLY` es un **volumen**: una huella en el suelo (sus `POINT`, o un círculo de `RADIO` alrededor del centro) extruida por su altura. Lo confirma el tutorial de herbert3000: el punto rojo del polígono (su centro) se coloca "donde el objeto toca el suelo", los puntos de la tienda van en las esquinas de su base y se les da un `HEIGHT`, y al árbol se le da `RADIO` y `HEIGHT`. El tutorial nunca fija un orden a mano: lo calcula el motor.
 
-No he encontrado casos mal ordenados en MAPA0000 comparando con `mapa0000_render_prueba.jpg`, pero la comparación es visual y a escala reducida. Para buscarlos: capa "Contornos VOL" (marca el centro de cada polígono) + "Info de tile al tocar". El algoritmo original no se conoce.
+[sortPolys.ts](../../src/engine/map/sortPolys.ts), para cada par de polígonos cuyos sprites se solapan en pantalla:
+
+1. Si sus huellas, en el rango de x que comparten, están separadas en y, va delante la que queda más al sur (y de mundo mayor). Se deduce de la proyección: x de pantalla = x de mundo y la cámara mira al norte desde el sur.
+2. Un volumen plano (altura 0: sombras `ARBOLnnS`, `SBAR*`, `SRAD*`) nunca tapa a uno con altura: una superficie en el suelo no puede ocultar lo que está de pie sobre ella.
+3. Si no (huellas solapadas en planta, sin x en común, sin huella), no hay restricción.
+
+Las restricciones se aplican con un orden topológico que, cuando puede elegir, toma el `cy` (centro Y de mundo) menor: el criterio de la v1. `BASE` va siempre primero; dentro de un polígono, los tiles en el orden del fichero.
+
+En MAPA0000: 310 pares ordenados por geometría, 0 ciclos. Frente a la v1 (solo `cy`) cambian 43 pares con píxeles solapados, revisados uno a uno:
+
+- **Muro `MURO0000-0002` y rocas `ROC10011`** (fallo encontrado en el visor): el muro es largo y diagonal, así que su centro (`cy` 2752) queda más al sur que el de las rocas (2743) y la v1 lo pintaba encima. En toda la x que comparten, la huella del muro está al norte de la de las rocas (p. ej. en x = 348: muro 2647–2681, rocas 2682–2828), así que las rocas van delante.
+- **Otros 4 pares de rocas**: uno pierde un corte recto que tenía; los otros tres quedan neutros.
+- **~33 árboles con su volumen plano `ARBOLnnS`**, y sombras de casas, la radio y rocas: la v1 pintaba la sombra encima de la base del tronco o del objeto, porque su centro está 1–2 unidades más al sur. Ahora quedan debajo.
+
+`mapa0000_render_prueba.jpg` se hizo con la v1, así que no sirve para validar el orden. La validación definitiva sería comparar con capturas del juego. Para buscar casos dudosos: capa "Contornos VOL" + "Info de tile al tocar".
 
 ## CHOQxxxx.VOL
 
