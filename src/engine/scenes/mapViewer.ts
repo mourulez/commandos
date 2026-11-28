@@ -109,10 +109,12 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
 
     // One render group for the whole map: moving the camera updates a single matrix.
     const world = new Container({ isRenderGroup: true, label: 'map' })
-    const tilesLayer = new Container({ label: 'tiles' })
-    world.addChild(tilesLayer)
-    // BASE (ground) tiles are not drawn live: they are baked at 1:1 below (see bakedLayer.ts).
-    const groundSource = new Container({ label: 'ground-source' })
+    // No tile is drawn live: the whole map (ground and objects, in draw order) is composited at
+    // 1:1 into render textures and only the finished image is scaled (see bakedLayer.ts). The
+    // ground leaves holes under objects (~300k px in MAPA0000); filtering ground and objects
+    // separately opened cracks along object edges that the game, which composites at 1:1, never
+    // shows.
+    const tilesSource = new Container({ label: 'tiles-source' })
     // Screen-space layer for the tile picker, so its label stays crisp at any zoom.
     const hud = new Container({ label: 'hud' })
     app.stage.addChild(world, hud)
@@ -126,7 +128,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     cleanups.push(() => {
       world.destroy({ children: true })
       hud.destroy({ children: true })
-      groundSource.destroy({ children: true })
+      tilesSource.destroy({ children: true })
     })
     const subTexture = (
       base: Texture,
@@ -174,7 +176,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
           if (light) sprite.blendMode = 'add'
           applyBrightness(sprite, tile.brightness)
           sprite.visible = !tile.hidden
-          ;(poly.name === 'BASE' ? groundSource : tilesLayer).addChild(sprite)
+          tilesSource.addChild(sprite)
           return sprite
         })
         records.push({ poly, tile, sprites })
@@ -183,11 +185,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     if (missing.size > 0)
       console.info('Map viewer: sprites not in the atlas, skipped:', [...missing])
 
-    const ground = bakeLayer(app.renderer, groundSource, mapWidth, mapHeight)
-    world.addChildAt(ground.view, 0)
+    const baked = bakeLayer(app.renderer, tilesSource, mapWidth, mapHeight)
+    world.addChildAt(baked.view, 0)
     // world.destroy takes the chunk sprites; this frees their render textures.
-    cleanups.push(() => ground.destroy())
-    const groundHasHiddenTiles = records.some((r) => r.tile.hidden && r.poly.name === 'BASE')
+    cleanups.push(() => baked.destroy())
 
     const overlays: Partial<Record<DebugLayer, Container>> = {
       secNavmesh: createSecNavmesh(sec),
@@ -259,8 +260,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         for (const { tile, sprites } of records) {
           if (tile.hidden) for (const s of sprites) s.visible = visible
         }
-        // Baked ground does not see sprite changes until it is drawn again.
-        if (groundHasHiddenTiles) ground.rebake()
+        // The baked map does not see sprite changes until it is drawn again.
+        baked.rebake()
         if (!visible && picked?.tile.hidden) clearPick()
       } else if (layer === 'tilePicker') {
         if (!visible) clearPick()
