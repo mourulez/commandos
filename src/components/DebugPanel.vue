@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+
+import type { DebugLayer } from '@/bridge/bus'
+import { useDebugStore } from '@/stores/debug'
+
+const debug = useDebugStore()
+const open = ref(false)
+
+const LABELS: Record<DebugLayer, string> = {
+  volOutlines: 'Contornos VOL',
+  secNavmesh: 'Navmesh SEC',
+  choqObstacles: 'Obstáculos CHOQ',
+  hiddenTiles: 'Tiles ocultos (-)',
+  tilePicker: 'Info de tile al tocar',
+}
+const layers = Object.keys(LABELS) as DebugLayer[]
+</script>
+
+<template>
+  <div class="debug-panel">
+    <button
+      type="button"
+      class="toggle"
+      :aria-expanded="open"
+      aria-controls="debug-layers"
+      title="Capas de depuración"
+      @click="open = !open"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 17.5l9 5 9-5" />
+      </svg>
+      <span class="sr-only">Capas de depuración</span>
+    </button>
+
+    <div v-if="debug.mapStatus !== 'loaded'" class="status" role="status">
+      {{ debug.mapStatus === 'loading' ? 'Cargando mapa…' : `Error: ${debug.mapError}` }}
+    </div>
+
+    <ul v-show="open" id="debug-layers" class="layers">
+      <li v-for="layer in layers" :key="layer">
+        <label>
+          <input
+            type="checkbox"
+            :checked="debug.layers[layer]"
+            @change="debug.setLayer(layer, ($event.target as HTMLInputElement).checked)"
+          />
+          {{ LABELS[layer] }}
+        </label>
+      </li>
+    </ul>
+
+    <dl v-if="debug.layers.tilePicker && debug.pickedTile" class="tile-info">
+      <dt>Sprite</dt>
+      <dd>{{ debug.pickedTile.sprite }}</dd>
+      <dt>Polígono</dt>
+      <dd>{{ debug.pickedTile.polyName }}</dd>
+      <dt>Destino</dt>
+      <dd>
+        {{ debug.pickedTile.x }},{{ debug.pickedTile.y }} · {{ debug.pickedTile.width }}×{{
+          debug.pickedTile.height
+        }}
+      </dd>
+      <dt>Recorte</dt>
+      <dd>{{ debug.pickedTile.offsetX }},{{ debug.pickedTile.offsetY }}</dd>
+      <dt>TRANSF</dt>
+      <dd>"{{ debug.pickedTile.transform }}"</dd>
+    </dl>
+  </div>
+</template>
+
+<style scoped>
+.debug-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-height: 100%;
+  overflow: auto;
+  font-size: 14px;
+}
+
+.toggle,
+.layers,
+.tile-info {
+  pointer-events: auto;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+}
+
+.toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.toggle[aria-expanded='true'] {
+  background: rgb(0 0 0 / 0.8);
+  border-color: rgb(255 255 255 / 0.6);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.status {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.layers {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.tile-info {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 8px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+dt {
+  opacity: 0.7;
+}
+
+dd {
+  margin: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+</style>

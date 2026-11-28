@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PixiCanvas from '@/components/PixiCanvas.vue'
+import DebugPanel from '@/components/DebugPanel.vue'
 import FullscreenButton from '@/components/FullscreenButton.vue'
 import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
 </script>
@@ -7,6 +8,7 @@ import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
 <template>
   <PixiCanvas />
   <div class="ui-layer">
+    <DebugPanel />
     <FullscreenButton />
   </div>
   <RotateDeviceOverlay />
@@ -20,7 +22,8 @@ import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
   pointer-events: none;
   display: flex;
   align-items: flex-start;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
