@@ -28,5 +28,46 @@ export default defineConfigWithVueTs(
 
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),
 
+  {
+    name: 'app/engine-is-vue-free',
+    files: ['src/engine/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'vue', message: 'src/engine must not depend on Vue. Talk to the UI via @/bridge.' },
+            { name: 'pinia', message: 'src/engine must not depend on Pinia. Talk to the UI via @/bridge.' },
+          ],
+          patterns: [
+            {
+              group: ['vue/*', '@vue/*', 'pinia/*', '*.vue', '@/components/*', '@/stores/*'],
+              message: 'src/engine must not depend on Vue or the UI. Talk to the UI via @/bridge.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    name: 'app/ui-does-not-import-engine',
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/engine/**', 'src/components/PixiCanvas.vue', 'src/**/__tests__/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/engine', '@/engine/*'],
+              message: 'Only PixiCanvas.vue mounts the engine. Talk to it via @/bridge.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   skipFormatting,
 )
