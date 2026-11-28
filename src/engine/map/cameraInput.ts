@@ -1,4 +1,6 @@
-// Pointer input for the camera: one finger (or mouse) drags, two fingers pinch, the wheel zooms.
+// Pointer input for the camera: pan only. One finger (or the mouse) drags the map; with more
+// fingers it follows their midpoint. There is no zoom: the game has none, and the scale comes from
+// the viewport (see camera.ts).
 // Native DOM events on the canvas: they cover the empty areas too, and the coordinates are CSS
 // pixels, the same units as `app.screen`.
 
@@ -14,8 +16,6 @@ export interface CameraInputOptions {
 /** Movement (CSS px) under which a press still counts as a tap. */
 const TAP_SLOP = 8
 const TAP_MAX_MS = 500
-/** Zoom per wheel pixel; exponential so zooming in and out are symmetric. */
-const WHEEL_ZOOM_SPEED = 0.0015
 
 export function attachCameraInput(
   element: HTMLElement,
@@ -26,44 +26,45 @@ export function attachCameraInput(
   // Tap tracking: only a gesture that never had a second pointer and never moved is a tap.
   let tap: { id: number; x: number; y: number; time: number } | null = null
 
-  const local = (e: PointerEvent | WheelEvent) => {
+  const local = (e: PointerEvent) => {
     const rect = element.getBoundingClientRect()
     return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
 
-  // Centroid and spread of the active pointers.
-  const gesture = () => {
+  // Midpoint of the active pointers. A finger going down or up changes it without a move, so the
+  // map never jumps: only the change between two moves pans.
+  const midpoint = () => {
     const points = [...pointers.values()]
-    const cx = points.reduce((s, p) => s + p.x, 0) / points.length
-    const cy = points.reduce((s, p) => s + p.y, 0) / points.length
-    const [a, b] = points
-    const spread = a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0
-    return { cx, cy, spread }
+    return {
+      x: points.reduce((s, p) => s + p.x, 0) / points.length,
+      y: points.reduce((s, p) => s + p.y, 0) / points.length,
+    }
   }
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
-    element.setPointerCapture?.(e.pointerId)
+    try {
+      element.setPointerCapture?.(e.pointerId)
+    } catch {
+      // The pointer is already gone (cancelled, or synthetic): without capture the drag only stops
+      // following it outside the canvas, so keep tracking it anyway.
+    }
     const p = local(e)
     pointers.set(e.pointerId, p)
     tap = pointers.size === 1 ? { id: e.pointerId, ...p, time: performance.now() } : null
   }
 
   const onPointerMove = (e: PointerEvent) => {
-    const previous = pointers.get(e.pointerId)
-    if (!previous) return
-    const before = gesture()
+    if (!pointers.has(e.pointerId)) return
+    const before = midpoint()
     const p = local(e)
     pointers.set(e.pointerId, p)
-    const after = gesture()
+    const after = midpoint()
 
     if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > TAP_SLOP) tap = null
     if (tap) return // still within the tap slop: do not nudge the map
 
-    if (pointers.size >= 2 && before.spread > 0 && after.spread > 0) {
-      camera.zoomAt(before.cx, before.cy, after.spread / before.spread)
-    }
-    camera.panBy(after.cx - before.cx, after.cy - before.cy)
+    camera.panBy(after.x - before.x, after.y - before.y)
     onChange()
   }
 
@@ -75,14 +76,8 @@ export function attachCameraInput(
     tap = null
   }
 
-  const onWheel = (e: WheelEvent) => {
-    e.preventDefault() // the page must not scroll or zoom
-    const p = local(e)
-    // deltaMode 1 = lines (Firefox), roughly 16 px each.
-    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1)
-    camera.zoomAt(p.x, p.y, Math.exp(-delta * WHEEL_ZOOM_SPEED))
-    onChange()
-  }
+  // No zoom: swallow the wheel so the page neither scrolls nor zooms (ctrl + wheel) over the map.
+  const onWheel = (e: WheelEvent) => e.preventDefault()
 
   element.addEventListener('pointerdown', onPointerDown)
   element.addEventListener('pointermove', onPointerMove)

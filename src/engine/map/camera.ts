@@ -1,10 +1,20 @@
 // 2D camera over the map: pure maths, no Pixi. `x`, `y` are the map pixel at the viewport's
 // top-left corner; `zoom` is screen pixels per map pixel.
+//
+// There is no player zoom: panning is the core mechanic and the game has no zoom. The scale is
+// derived from the viewport so the screen shows as many map rows as the original game did.
+
+/**
+ * Map rows the original game shows: at 1024×768 (4:3, one game pixel per map pixel) the top HUD
+ * bar takes ≈47 rows, leaving 721 rows of map. Measured on a capture of the real game.
+ */
+export const GAME_VISIBLE_ROWS = 721
 
 export interface CameraOptions {
   mapWidth: number
   mapHeight: number
-  maxZoom?: number
+  /** Map rows to show vertically; defaults to the original game's. */
+  visibleRows?: number
 }
 
 export class Camera {
@@ -15,20 +25,27 @@ export class Camera {
   viewHeight = 1
   readonly mapWidth: number
   readonly mapHeight: number
-  readonly maxZoom: number
+  readonly visibleRows: number
 
-  constructor({ mapWidth, mapHeight, maxZoom = 4 }: CameraOptions) {
+  constructor({ mapWidth, mapHeight, visibleRows = GAME_VISIBLE_ROWS }: CameraOptions) {
     this.mapWidth = mapWidth
     this.mapHeight = mapHeight
-    this.maxZoom = maxZoom
+    this.visibleRows = visibleRows
   }
 
-  /** Smallest zoom: the map still covers the whole viewport, so no empty bands show. */
-  get minZoom(): number {
-    return Math.min(
-      Math.max(this.viewWidth / this.mapWidth, this.viewHeight / this.mapHeight),
-      this.maxZoom,
-    )
+  /**
+   * Scale for a viewport: as many map rows as the game shows, unless that would leave empty bands
+   * (a screen wider than 4:3 over a narrow map, e.g. a phone over MAPA0000's 1453 px), in which
+   * case the map fills the width (or the height, for a map shorter than `visibleRows`).
+   */
+  static zoomFor(
+    viewWidth: number,
+    viewHeight: number,
+    mapWidth: number,
+    mapHeight: number,
+    visibleRows: number,
+  ): number {
+    return Math.max(viewHeight / visibleRows, viewWidth / mapWidth, viewHeight / mapHeight)
   }
 
   setViewport(width: number, height: number): void {
@@ -36,7 +53,13 @@ export class Camera {
     const [cx, cy] = this.screenToWorld(this.viewWidth / 2, this.viewHeight / 2)
     this.viewWidth = Math.max(1, width)
     this.viewHeight = Math.max(1, height)
-    this.zoom = this.clampZoom(this.zoom)
+    this.zoom = Camera.zoomFor(
+      this.viewWidth,
+      this.viewHeight,
+      this.mapWidth,
+      this.mapHeight,
+      this.visibleRows,
+    )
     this.centerOn(cx, cy)
   }
 
@@ -53,15 +76,6 @@ export class Camera {
     this.clamp()
   }
 
-  /** Zooms by `factor` keeping the map point under (screenX, screenY) still. */
-  zoomAt(screenX: number, screenY: number, factor: number): void {
-    const [wx, wy] = this.screenToWorld(screenX, screenY)
-    this.zoom = this.clampZoom(this.zoom * factor)
-    this.x = wx - screenX / this.zoom
-    this.y = wy - screenY / this.zoom
-    this.clamp()
-  }
-
   screenToWorld(sx: number, sy: number): [number, number] {
     return [this.x + sx / this.zoom, this.y + sy / this.zoom]
   }
@@ -70,21 +84,11 @@ export class Camera {
     return [(wx - this.x) * this.zoom, (wy - this.y) * this.zoom]
   }
 
-  private clampZoom(zoom: number): number {
-    return Math.min(Math.max(zoom, this.minZoom), this.maxZoom)
-  }
-
-  /** Keeps the map edges inside the viewport; centres the map on an axis where it is smaller. */
+  /** Keeps the map edges inside the viewport. The zoom always covers it, so no bands can show. */
   private clamp(): void {
     const visibleW = this.viewWidth / this.zoom
     const visibleH = this.viewHeight / this.zoom
-    this.x =
-      visibleW >= this.mapWidth
-        ? (this.mapWidth - visibleW) / 2
-        : Math.min(Math.max(this.x, 0), this.mapWidth - visibleW)
-    this.y =
-      visibleH >= this.mapHeight
-        ? (this.mapHeight - visibleH) / 2
-        : Math.min(Math.max(this.y, 0), this.mapHeight - visibleH)
+    this.x = Math.min(Math.max(this.x, 0), Math.max(0, this.mapWidth - visibleW))
+    this.y = Math.min(Math.max(this.y, 0), Math.max(0, this.mapHeight - visibleH))
   }
 }

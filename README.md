@@ -1,6 +1,6 @@
 # Commandos
 
-Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es un visor estático del mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento, zoom y capas de depuración.
+Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es un visor estático del mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento y capas de depuración.
 
 ## Requisitos
 
@@ -71,6 +71,6 @@ src/
 
 ## Visor
 
-Arrastra para moverte; pellizca o usa la rueda para el zoom. El botón de capas (arriba a la izquierda) activa los contornos VOL, el navmesh SEC, los obstáculos CHOQ, los tiles ocultos y la información del tile que toques.
+Arrastra para moverte (con uno o varios dedos). No hay zoom, como en el juego: la escala se calcula para que la pantalla muestre las mismas 721 filas de mapa que el juego a 1024×768 (768 menos la barra superior). Si eso dejara bandas a los lados (pantallas más anchas que el mapa, como un móvil sobre los 1453 px de `MAPA0000`), el mapa llena el ancho y se ven algo menos de filas. El botón de capas (arriba a la izquierda) activa los contornos VOL, el navmesh SEC, los obstáculos CHOQ, los tiles ocultos y la información del tile que toques.
 
 Las reglas de arquitectura están en [CLAUDE.md](CLAUDE.md).
