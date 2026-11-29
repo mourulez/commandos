@@ -10,6 +10,7 @@ import {
   footprintOf,
   rectsOverlap,
   screenBounds,
+  section,
   type Footprint,
   type Rect,
   type SortablePoly,
@@ -36,11 +37,23 @@ export function prepareOccluders<T extends SortablePoly>(order: readonly T[]): O
 }
 
 /**
+ * With no geometric constraint, is the item in front of the unit? A character pressed against a
+ * long wall has a circle that overlaps its footprint, and the wall's centre can be far along it:
+ * the unit's point is compared with the footprint where it stands (the middle of its section at
+ * the unit's x). Off the footprint's x-range, the centres are compared, as the sort does.
+ */
+function fallbackInFront(entry: OccluderItem, unit: SortablePoly): boolean {
+  const cut = entry.footprint && section(entry.footprint, unit.cx)
+  if (cut) return unit.cy < (cut[0] + cut[1]) / 2
+  return entry.item.cy > unit.cy
+}
+
+/**
  * Items to draw over `unit` (whose sprites cover `unitRect`), in draw order. An item overlapping
  * the rectangle is in front when the sort rules say so (rules 1 and 2 of sortPolys); with no
- * geometric constraint, when its centre is further south (the sort's fallback). Once one item is
- * in front, the later overlapping ones are kept too, unless the rules put them behind: in the
- * baked map they cover that item.
+ * geometric constraint, when the unit stands north of the middle of its footprint
+ * (`fallbackInFront`). Once one item is in front, the later overlapping ones are kept too, unless
+ * the rules put them behind: in the baked map they cover that item.
  */
 export function itemsInFront<T extends SortablePoly>(
   items: readonly OccluderItem<T>[],
@@ -55,7 +68,7 @@ export function itemsInFront<T extends SortablePoly>(
     // -1: the unit goes before (behind) the item.
     const order = compareVolumes(unit, unitFootprint, entry.item, entry.footprint)
     overlapping.push({ entry, order })
-    const front = order === -1 || (order === 0 && entry.item.cy > unit.cy)
+    const front = order === -1 || (order === 0 && fallbackInFront(entry, unit))
     if (front) firstFront = Math.min(firstFront, entry.index)
   }
   return overlapping

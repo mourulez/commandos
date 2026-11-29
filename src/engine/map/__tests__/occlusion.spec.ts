@@ -77,6 +77,37 @@ describe('itemsInFront', () => {
     expect(itemsInFront(items, behind, rectOf(behind))).toEqual([])
   })
 
+  describe('a character pressed against a long diagonal wall (circle overlapping its footprint)', () => {
+    // From (100, 110) in the north-west to (280–300, 290–300) in the south-east; centre (200, 200).
+    const wall: SortablePoly = {
+      name: 'MURO',
+      cx: 200,
+      cy: 200,
+      height: 68,
+      radius: 0,
+      points: [
+        [-100, -90],
+        [-80, -100],
+        [100, 90],
+        [80, 100],
+      ],
+      tiles: [{ x: 100, y: 0, width: 200, height: 200 }],
+    }
+    const items = prepareOccluders([base, wall])
+
+    it('does not draw it over a character on its south side near its north-west end', () => {
+      // North of the wall's centre, but south of the wall where it stands.
+      const south = unit(140, 158)
+      expect(itemsInFront(items, south, rectOf(south))).toEqual([])
+    })
+
+    it('draws it over a character on its north side near its south-east end', () => {
+      // South of the wall's centre, but north of the wall where it stands.
+      const north = unit(260, 242)
+      expect(itemsInFront(items, north, rectOf(north)).map((e) => e.item.name)).toEqual(['MURO'])
+    })
+  })
+
   it('keeps the items drawn after a front one, in draw order', () => {
     // A tree further south overlapping the house on screen: in the baked map it covers the house.
     const tree = box('ARBOL', 100, 260, 10, [70, 30, 60, 150])
