@@ -197,6 +197,7 @@ export function funnel(
       }
     }
   }
-  if (!same(end, path[path.length - 1] ?? start)) path.push(end)
+  // Always ends at `end`, also when it is the start: the caller reads the destination there.
+  if (path.length === 0 || !same(end, path[path.length - 1]!)) path.push(end)
   return path
 }

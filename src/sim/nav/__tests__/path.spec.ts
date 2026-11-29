@@ -132,4 +132,8 @@ describe('funnel', () => {
   it('is a single segment when nothing is in the way', () => {
     expect(funnel([0, 0], [10, 0], [{ left: [5, 5], right: [5, -5] }])).toEqual([[10, 0]])
   })
+
+  it('still ends at the destination when it is the start', () => {
+    expect(funnel([3, 4], [3, 4], [])).toEqual([[3, 4]])
+  })
 })

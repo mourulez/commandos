@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
-import { gridSec } from '../nav/__tests__/fixtures'
+import { gridSec, ringSec } from '../nav/__tests__/fixtures'
 import { World, type UnitInit } from '../world'
 
 const seq = (name: string, frames: number, distance: number, duration: number, loop = true) =>
@@ -93,6 +93,21 @@ describe('World movement', () => {
     w.step()
     expect(w.unit('C')!.x).toBe(50)
     expect(w.unit('C')!.path).toEqual([])
+  })
+
+  it('takes a second order into a rock after reaching the point the first one corrected to', () => {
+    // Both orders resolve to the same nearest walkable point, where the commando already stands.
+    const w = world(buildNavMesh(ringSec()))
+    w.command({ type: 'moveTo', unit: 'C', x: 150, y: 120, run: false })
+    run(w, 100)
+    const c = w.unit('C')!
+    const at = [c.x, c.y]
+    w.command({ type: 'moveTo', unit: 'C', x: 150, y: 130, run: false })
+    expect(() => w.step()).not.toThrow()
+    expect([c.x, c.y]).toEqual(at)
+    w.command({ type: 'moveTo', unit: 'C', x: 50, y: 50, run: false })
+    run(w, 100)
+    expect([c.x, c.y]).toEqual([50, 50])
   })
 
   it('keeps the previous position for the render to interpolate', () => {
