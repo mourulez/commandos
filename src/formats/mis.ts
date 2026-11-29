@@ -107,12 +107,24 @@ export function isMisEntry(item: MisItem): item is MisEntry {
   return typeof item === 'object' && !Array.isArray(item)
 }
 
-/** First value for `key` in a list, or undefined if the key is not there. */
+/** Keys do not distinguish case: the game writes both `.ANGULO` and `.Angulo`. */
+export function sameKey(a: string, b: string): boolean {
+  return a.toUpperCase() === b.toUpperCase()
+}
+
+/** First value for `key` (any case) in a list, or undefined if the key is not there. */
 export function misGet(list: MisList, key: string): MisValue | null | undefined {
   for (const item of list) {
-    if (isMisEntry(item) && item.key === key) return item.value
+    if (isMisEntry(item) && sameKey(item.key, key)) return item.value
   }
   return undefined
+}
+
+/** Every value for `key` (any case) in a list, in order. */
+export function misGetAll(list: MisList, key: string): (MisValue | null)[] {
+  return list
+    .filter((item): item is MisEntry => isMisEntry(item) && sameKey(item.key, key))
+    .map((e) => e.value)
 }
 
 /** Follows a chain of keys through nested lists. */
