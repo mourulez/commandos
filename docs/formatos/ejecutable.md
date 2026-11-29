@@ -82,6 +82,23 @@ Detalle en [pisadas.md](../motor/pisadas.md).
 | `AcDejarRastro` / `AcPisada` (rastro lógico) | `FUN_004fbc80` / `FUN_0051f000` | entidades con `FL_VIS_PISADA`, 500 ticks |
 | Enlace sector → `BASE` | `0x61485d` | solo en sectores de tipo 2 |
 
+### Obstáculos CHOQ y colisiones
+
+Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Cargador del CHOQ | `FUN_0061b660` → `FUN_0061b440` | `MAPTABPOLYS` `FUN_0061b1b0`, `POLY` `FUN_0061a970`, cierre `FUN_0061a420` |
+| Elemento (`ClassElementos`) | constructor `FUN_006214c0`, vtable `0x6fbeb8` | forma en `+0x50` (2 círculo, 4 polígono), radio `+0x54`, altura `+0x58` |
+| Quadtree del CHOQ | `mapa+0x154`; llenar `FUN_006211a0`, dividir `FUN_00620f00` | consulta por segmento `FUN_006206b0`; `mapa` = `[0x7b72f0]` |
+| Paso de física | `ClassEngineJuego` método 3 (`FUN_005926a0`) → `FUN_004367d0`, `FUN_004406a0` | `DAT_00776fa8` = SEC, `DAT_00776fac` = quadtree, `DAT_00776fb0` = bichos |
+| Mover un bicho / validar un paso | `FUN_00440430` / `FUN_00440270` | fases por bits: 4 sectores, 8 CHOQ (`FUN_0043ec10`), `0x10` bichos |
+| Choque de dos formas | `FUN_0043e170` | círculo, cuadrado y polígono; comprueba la altura |
+| Respuesta del peatón | `ParachoquesPeaton` método 5 (`0x4607e0`) | 3 = corregir el paso (`FUN_0043e9d0`) |
+| Rodear (motor) | `MotorAliado` método 33 (`FUN_00446060`) → `FUN_00444790` / `FUN_00444200` | elige lado en `motor+0xf8`, desvío en `+0xf4` |
+| ¿Línea recta de A a B? | `FUN_005b2f30` | SEC + CHOQ; la usan `SeekToPoint` (`FUN_004880d0`), `SeekBackToPath` y el seguidor de ruta `FUN_0048daa0` |
+| Forma del bicho | `CILINDRO` → tipo 2 (`0x56c0ea`) | el comando: `.R 10 .H 40` |
+
 ### Registro de secuencia (`0x7c` bytes)
 
 | Offset | Campo |

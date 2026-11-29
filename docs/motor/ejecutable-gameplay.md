@@ -153,7 +153,8 @@ Secuencias estáticas: `REPOSO` (1 frame, `b` = 2), `CAMUFLARSE` (19 frames, `b`
   - sin bucear: **tipo ≠ 3** (agua profunda). Tierra (0), agua poco profunda (1), nieve o arena (2) y cinta (4) valen;
   - buceando: solo tipo 1 o 3;
   - con el segundo argumento, además `sector+0x48 < 1` (campo sin identificar del registro del sector).
-- **Desnivel entre sectores** (`FUN_00461de0`, `SimPeaton` método 17): calcula la Z del destino con el plano del sector nuevo y rechaza el paso si sube más de `sim+0xd0` o baja más de `sim+0xcc`.
+- **Desnivel entre sectores** (`FUN_00461de0`, `SimPeaton` método 17): calcula la Z del destino con el plano del sector nuevo y rechaza el paso si sube más de `sim+0xd0` o baja más de `sim+0xcc` (`0x461fcf`–`0x461fed`). No lo comprueba si el bit 1 de `sim+0xb8` está a 0, y lo acepta siempre si `sim+0xd4 ≠ 0`.
+- **Valores del desnivel:** el `MotorAliado` crea su `SimPeaton` (`FUN_00441d60` → constructor `FUN_00461070`) con `motor+0x130` y `motor+0x134`, que su constructor (`FUN_00445860`) pone a **20,0** y **15,0** (`0x6dcf1c`, `0x6dc25c`). Van a `sim+0xcc` y `sim+0xd0`: **sube como mucho 15 unidades y baja como mucho 20**. Los mismos dos valores van a `+0x10` y `+0x14` de su `ParachoquesPeaton`, donde no se ha visto para qué sirven.
 - **Buscador**: rechaza un destino en un sector con flag 4 (`FUN_0048d1c0`).
 - **Z de una entidad** (`FUN_0055cf80`): `Z = sector[8]·Y + sector[9]·X + sector[10]`, con X, Y en `bicho+8`, `+0xc` y Z en `+0x10`. Coincide con el `z = kx·x + ky·y + bz` de [sec.md](../formatos/sec.md) (el juego guarda los coeficientes en otro orden).
 - **Proyección con Z:** las partículas (`ClassFountain` `FUN_0047ec40`, `ClassSplash` `FUN_00482160`) proyectan con `Δx_pantalla = trunc(Δx)` y `Δy_pantalla = trunc(Δy·cos 50° − Δz·sin 50°)` (doubles en `0x6e22b0` y `0x6e22a0`). Las entidades usan una matriz de cámara 2×3 genérica (`FUN_0051f4e0`): `x_p = trunc(m₀x + m₁y + m₂z − o_x)`, `y_p = trunc(m₃x + m₄y + m₅z − o_y)`.
@@ -161,7 +162,7 @@ Secuencias estáticas: `REPOSO` (1 frame, `b` = 2), `CAMUFLARSE` (19 frames, `b`
 ### Inferido
 
 - La matriz de la cámara tiene los mismos coeficientes que las partículas, `(1, 0, 0)` y `(0, cos 50°, −sin 50°)`: **la Z sube el sprite 0,766 px por unidad**. Cierra en parte el punto abierto de [vol.md](../formatos/vol.md); falta encontrar dónde se rellena la matriz.
-- Los valores de `sim+0xcc` / `+0xd0` (desnivel máximo) no se han leído.
+- No se ha mirado si alguna clave del MIS cambia `motor+0x130` / `+0x134` (en MAPA0000 el comando lleva `MotorAliado [ ]`, así que valen 20 y 15).
 
 ## 6. Búsqueda de camino original
 
@@ -175,6 +176,7 @@ Secuencias estáticas: `REPOSO` (1 frame, `b` = 2), `CAMUFLARSE` (19 frames, `b`
 ### Inferido
 
 - Búsqueda tipo A*/Dijkstra sobre sectores con coste por arista. No se ha mirado si suaviza la ruta. Las clases `SeekToPoint`, `SeekToNextSec`, `GridSeek…` apuntan a un seguimiento por tramos y a una rejilla local para rodear obstáculos.
+- **Confirmado después:** el A* no ve los obstáculos del CHOQ. Los esquivan el seguidor de ruta (`FUN_0048daa0`) y `SeekToPoint` / `SeekBackToPath`, con la prueba de línea recta `FUN_005b2f30`, y la física de cada tick. Ver [obstaculos-choq.md](obstaculos-choq.md).
 
 ## Abierto
 
@@ -184,7 +186,7 @@ Secuencias estáticas: `REPOSO` (1 frame, `b` = 2), `CAMUFLARSE` (19 frames, `b`
 - El flag `0x1000000` del bicho.
 - La velocidad de giro (`FUN_00441070` normaliza la diferencia de ángulo; no se ha leído el límite por tick).
 - Dónde se rellena la matriz de la cámara.
-- El desnivel máximo del peatón (`sim+0xcc`, `+0xd0`) y el campo `sector+0x48`.
+- El campo `sector+0x48`.
 - Si el buscador suaviza la ruta.
 
 ## Fase 2 — Protocolo de medición

@@ -86,7 +86,9 @@ Las entidades de la misión se insertan en ese orden sin mover los polígonos (v
 
 ## CHOQxxxx.VOL
 
-Mismo formato. Son obstáculos pequeños (troncos…) que repiten tiles que ya están en MAPA0000.VOL. Solo se usa como capa de depuración (contornos); sus tiles no se pintan. `CHOQ0000.VOL` usa `ARB20001.RLE`, que no está en `FASE0000.WAD` (no importa porque no se pinta).
+Mismo formato. Son obstáculos pequeños (troncos…) que repiten tiles que ya están en MAPA0000.VOL. Sus tiles no se pintan. `CHOQ0000.VOL` usa `ARB20001.RLE`, que no está en `FASE0000.WAD` (no importa porque no se pinta).
+
+**Confirmado (ejecutable):** el juego lo lee con un parser propio (`FUN_0061b660`) y convierte cada `POLY` en un elemento sólido: círculo de `RADIO` si no tiene `POINT`s y polígono si los tiene, con su altura. Los elementos van a un quadtree que usan la física de cada tick, la prueba de "ir en línea recta" del seguidor de ruta y los disparos, pero no el A* sobre el SEC. Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md). En el port, la ruta los rodea y la simulación no deja meterse en ellos; también hay una capa de depuración con sus contornos.
 
 ## Abierto
 
