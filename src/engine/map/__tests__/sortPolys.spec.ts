@@ -53,7 +53,17 @@ const compare = (a: SortablePoly, b: SortablePoly) => compareVolumes(toVolume(a)
 
 describe('toVolume', () => {
   it('centres a polygon on its bounding box and takes the farthest vertex as radius', () => {
-    const v = toVolume(poly('P', 100, 200, { points: [[0, 0], [30, 0], [30, 40], [0, 40]], radius: 5 }))
+    const v = toVolume(
+      poly('P', 100, 200, {
+        points: [
+          [0, 0],
+          [30, 0],
+          [30, 40],
+          [0, 40],
+        ],
+        radius: 5,
+      }),
+    )
     expect([v.x, v.y, v.radius]).toEqual([115, 220, 25])
     expect(v.lines[0]).toEqual([0, -1, 200]) // top edge, normal facing north
   })

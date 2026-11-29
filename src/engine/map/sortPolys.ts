@@ -216,7 +216,10 @@ export function sortPolysWithStats<T extends SortablePoly>(
  * right after the last item it overlaps that must be drawn before it. Used for the mission
  * entities, which the game sorts separately from the map (how exactly is still open).
  */
-export function insertVolumes<T extends SortablePoly>(order: readonly T[], extra: readonly T[]): T[] {
+export function insertVolumes<T extends SortablePoly>(
+  order: readonly T[],
+  extra: readonly T[],
+): T[] {
   const result = [...order]
   const volumes = result.map(toVolume)
   for (const item of extra) {
