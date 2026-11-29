@@ -1,7 +1,14 @@
 // State of the simulated world and its rules, one tick at a time. Deterministic: no clock, no
-// randomness, no DOM. Orders are queued and applied at the start of the next tick.
+// shared randomness (each character has its own seeded generator, as in the game), no DOM.
+// Orders are queued and applied at the start of the next tick.
 
 import { finished, frameAt, type SequenceInfo } from './animation'
+import {
+  createFootprintWalker,
+  leaveFootprint,
+  type FootprintGround,
+  type FootprintWalker,
+} from './footprints'
 import {
   ARRIVAL_TICKS,
   ARRIVED_DISTANCE,
@@ -74,6 +81,8 @@ export interface Unit {
   timePos: number
   /** Getting down (AGACHARSE forwards) or up (backwards, ASSUMPTION): the unit does not move. */
   transition: { reverse: boolean } | null
+  /** AcPisar: where it last left a mark in the snow. */
+  footprints: FootprintWalker
 }
 
 export type Command =
@@ -81,15 +90,23 @@ export type Command =
   | { type: 'crouch'; unit: string; crouched: boolean }
   | { type: 'stop'; unit: string }
 
+export interface WorldOptions {
+  /** Snow marks: where they go. Without it nobody leaves any. */
+  footprints?: FootprintGround
+}
+
 export class World {
   readonly units: Unit[]
+  readonly footprints: FootprintGround | null
   private queue: Command[] = []
 
   constructor(
     readonly mesh: NavMesh,
     inits: readonly UnitInit[],
+    options: WorldOptions = {},
   ) {
     this.units = inits.map((init) => this.createUnit(init))
+    this.footprints = options.footprints ?? null
   }
 
   unit(id: string): Unit | undefined {
@@ -112,6 +129,13 @@ export class World {
     this.queue = []
     for (const command of queue) this.apply(command)
     for (const u of this.units) this.update(u)
+    // Every character in the data carries AcPisar (ASSUMPTION for the ones simulated here). The
+    // manager ages the marks after the characters' actions, once per tick (FUN_0059bad0).
+    const ground = this.footprints
+    if (ground) {
+      for (const u of this.units) leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
+      for (const pool of ground.pools) pool.tick()
+    }
   }
 
   /** How the unit moves now. */
@@ -158,6 +182,8 @@ export class World {
       distancePos: 0,
       timePos: 0,
       transition: null,
+      // The game seeds it with the character's name (ASSUMPTION: the MIS token).
+      footprints: createFootprintWalker(init.id),
     }
   }
 

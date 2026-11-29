@@ -31,9 +31,11 @@ nConexiones × (sector sector)
 | 1 | agua poco profunda | `WATER` | 106 |
 | 2 | nieve o arena | `SNOW` | 42 |
 | 3 | agua profunda | `DEEPWATER` | 46 |
-| 4 | cinta transportadora | (sin nombre en la depuración) | 0 |
+| 4 | cinta transportadora | `CONVEYOR` | 0 |
 
-Los nombres de 0 a 3 salen del mensaje de depuración del juego; confirman la tabla.
+Los nombres de 0 a 3 salen del mensaje de depuración `SECTOR:` (`FUN_0055cf80`). `CONVEYOR` (y `LASTTYPE` para el resto) sale de otro `switch` sobre el tipo, en `0x64614b`.
+
+Al cargar el SEC, los sectores de tipo 2 guardan en `sector+0x4c` el polígono `BASE*` del VOL que contiene su centroide; en los demás tipos vale 0. Es lo que permite pintar pisadas en ellos: [pisadas.md](../motor/pisadas.md).
 
 ### Flags (suma de bits)
 

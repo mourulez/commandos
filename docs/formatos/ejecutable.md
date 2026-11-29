@@ -58,6 +58,18 @@ Detalle y fragmentos en [ejecutable-gameplay.md](../motor/ejecutable-gameplay.md
 | Buscador de caminos | `FUN_0048d910` → `FUN_0048d1c0` → `FUN_0048b2d0` | |
 | Proyección (cámara) | `FUN_0051f4e0` | matriz 2×3; partículas: `FUN_0047ec40` (cos/sin 50° en `0x6e22b0`/`0x6e22a0`) |
 
+### Pisadas
+
+Detalle en [pisadas.md](../motor/pisadas.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| `AcPisar` (marcas visibles) | vtable `0x6ee76c`, tick `FUN_00520580` | modo persona `FUN_0051f630`, vehículo `FUN_0051f8c0` |
+| Gestor `GESTORMAPDRAW` | `FUN_0057c6a0`, pools `FUN_0057bee0`, tick `FUN_00578e40` | `.SNOW` (1 por defecto), `.NPISADAS` (5000) |
+| Dibujo de las marcas de personaje | `FUN_0057b2a0` | oscurece píxeles RGB565 de la `BASE` |
+| `AcDejarRastro` / `AcPisada` (rastro lógico) | `FUN_004fbc80` / `FUN_0051f000` | entidades con `FL_VIS_PISADA`, 500 ticks |
+| Enlace sector → `BASE` | `0x61485d` | solo en sectores de tipo 2 |
+
 ### Registro de secuencia (`0x7c` bytes)
 
 | Offset | Campo |

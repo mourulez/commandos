@@ -40,11 +40,16 @@ export interface SortStats {
   brokenCycles: number
 }
 
+/** The ground polygon, drawn before everything else. */
+export function isGroundPoly(poly: { name: string }): boolean {
+  return poly.name === 'BASE'
+}
+
 export function sortPolysWithStats<T extends SortablePoly>(
   polys: readonly T[],
 ): { order: T[]; stats: SortStats } {
-  const base = polys.filter((p) => p.name === 'BASE')
-  const rest = polys.filter((p) => p.name !== 'BASE')
+  const base = polys.filter(isGroundPoly)
+  const rest = polys.filter((p) => !isGroundPoly(p))
   const n = rest.length
   const bounds = rest.map(screenBounds)
   const footprints = rest.map(footprintOf)

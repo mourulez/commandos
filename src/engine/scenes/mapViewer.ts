@@ -44,7 +44,7 @@ import {
 } from '../map/entityPose'
 import type { MissionAssetUrls } from '../map/missionAssets'
 import { PROJECTION_Y_SCALE, tileScreenY } from '../map/projection'
-import { sortPolys, type SortablePoly } from '../map/sortPolys'
+import { isGroundPoly, sortPolys, type SortablePoly } from '../map/sortPolys'
 import { placePiece, tilePieces } from '../map/tileLayout'
 
 export interface MapViewer {
@@ -169,8 +169,12 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     // 1:1 into render textures and only the finished image is scaled (see bakedLayer.ts). The
     // ground leaves holes under objects (~300k px in MAPA0000); filtering ground and objects
     // separately opened cracks along object edges that the game, which composites at 1:1, never
-    // shows.
-    const tilesSource = new Container({ label: 'tiles-source' })
+    // shows. Baked in two images, ground and objects, so the snow marks can go in between; both
+    // are composited at 1:1 and drawn at the same scale, which keeps the edges as they were.
+    // (Additive tiles over the bare objects image would not add to the ground, but the only ones
+    // in MAPA0000 are hidden explosions.)
+    const groundSource = new Container({ label: 'ground-source' })
+    const objectsSource = new Container({ label: 'objects-source' })
     // Screen-space layer for the tile picker, so its label stays crisp at any zoom.
     const hud = new Container({ label: 'hud' })
     app.stage.addChild(world, hud)
@@ -184,7 +188,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     cleanups.push(() => {
       world.destroy({ children: true })
       hud.destroy({ children: true })
-      tilesSource.destroy({ children: true })
+      groundSource.destroy({ children: true })
+      objectsSource.destroy({ children: true })
     })
     const subTexture = (
       base: Texture,
@@ -280,16 +285,19 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         ...(layerVisible.entities ? entityRecords.map((r) => r.sortable) : []),
       ])
       bakedOrder = order
-      tilesSource.removeChildren()
+      groundSource.removeChildren()
+      objectsSource.removeChildren()
       records = []
       for (const item of order) {
         const entityRecord = entityBySortable.get(item)
         if (entityRecord) {
-          if (entityRecord.sprites.length > 0) tilesSource.addChild(...entityRecord.sprites)
+          if (entityRecord.sprites.length > 0) objectsSource.addChild(...entityRecord.sprites)
           continue
         }
+        // The ground comes first in the order, so splitting it off keeps the draw order.
+        const target = isGroundPoly(item) ? groundSource : objectsSource
         for (const record of tilesByPoly.get(item as VolPoly) ?? []) {
-          if (record.sprites.length > 0) tilesSource.addChild(...record.sprites)
+          if (record.sprites.length > 0) target.addChild(...record.sprites)
           records.push(record)
         }
       }
@@ -297,10 +305,21 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     }
     arrange()
 
-    const baked = bakeLayer(app.renderer, tilesSource, mapWidth, mapHeight)
-    world.addChildAt(baked.view, 0)
+    const bakedGround = bakeLayer(app.renderer, groundSource, mapWidth, mapHeight)
+    const bakedObjects = bakeLayer(app.renderer, objectsSource, mapWidth, mapHeight)
+    world.addChildAt(bakedGround.view, 0)
+    world.addChildAt(bakedObjects.view, 1)
     // world.destroy takes the chunk sprites; this frees their render textures.
-    cleanups.push(() => baked.destroy())
+    cleanups.push(() => {
+      bakedGround.destroy()
+      bakedObjects.destroy()
+    })
+    const baked = {
+      rebake() {
+        bakedGround.rebake()
+        bakedObjects.rebake()
+      },
+    }
 
     const overlays: Partial<Record<DebugLayer, Container>> = {
       secNavmesh: createSecNavmesh(sec),
@@ -435,6 +454,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         if (!visible) clearPick()
       } else if (layer === 'navRoute') {
         game.setRouteVisible(visible)
+      } else if (layer === 'footprints') {
+        game.setFootprintsVisible(visible)
       } else {
         overlays[layer]!.visible = visible
       }
@@ -483,6 +504,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       game.attach({
         camera,
         sec,
+        polygons: vol.polys,
         anims,
         elemSheet,
         entity: liveEntity,
@@ -494,7 +516,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
             [],
         },
         // Just above the baked map, under the debug overlays.
-        addToMap: (layer) => world.addChildAt(layer, 1),
+        addToMap: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view) + 1),
+        addToGround: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view)),
       })
       cleanups.push(() => game.destroy())
     }

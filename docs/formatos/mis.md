@@ -52,5 +52,6 @@ La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9
 
 - `.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]`: parece una capa de agua animada bajo el mapa. `MAR0DST.BMP` está en `FASE0000.WAD`; las otras dos no. El visor no la pinta: con el recorte de los tiles volteados bien calculado no queda ningún hueco que la necesite. **Tipos, confirmados en el ejecutable**: el juego reescribe el bloque con `.VELINC %g .ANGINC %g .SININC %ld`, así que `VELINC` y `ANGINC` son decimales y `SININC` es entero.
 - `.MAP [ .SCALE .XY .BITMAP ]`: parece el minimapa.
+- `.GESTORMAPDRAW [ .SNOW n .NPISADAS n ]`: **confirmado en el ejecutable** (`FUN_0057c6a0`). Configura el gestor de pisadas: `.SNOW` (1 si falta) elige la paleta de las rodadas de vehículos, y `.NPISADAS` (5000 si falta) es la capacidad de marcas. Solo seis MIS traen el bloque, todos con `.SNOW 0`. Ver [pisadas.md](../motor/pisadas.md).
 - `.XY [ 1396 1839 ]` en el bloque de la fase: quizá la posición inicial de la cámara.
 - El significado del resto de claves (interfaz, objetivos…). `.ELEMENTOS` y `.PATRULLAS` están en [entidades.md](entidades.md).

@@ -10,11 +10,13 @@ import type { MissionEntity } from '@/formats/entities'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { sequenceTable } from '@/sim/animation'
 import { TICKS_PER_SECOND } from '@/sim/constants'
+import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
 import { World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
-import { screenToWorld } from '../map/projection'
+import { screenToWorld, worldToScreen } from '../map/projection'
+import { FootprintLayer } from './footprintLayer'
 import { LiveUnitView, type OccluderSource } from './liveUnitView'
 import { RouteOverlay } from './routeOverlay'
 
@@ -38,6 +40,8 @@ export function isGreenBeret(entity: MissionEntity, anims: Readonly<Record<strin
 export interface GameSessionContext {
   camera: Camera
   sec: SecFile
+  /** VOL polygons: the `BASE*` ones hold the snow marks. */
+  polygons: readonly GroundPolygon[]
   anims: Readonly<Record<string, AnmFile>>
   elemSheet: Spritesheet
   /** The character to simulate and draw live (left out of the baked map). */
@@ -45,6 +49,8 @@ export interface GameSessionContext {
   occluders: OccluderSource
   /** Where the live layer goes (in map pixels): just above the baked map. */
   addToMap(layer: Container): void
+  /** Where the snow marks go: over the ground, under the objects. */
+  addToGround(layer: Container): void
 }
 
 export interface GameSession {
@@ -55,12 +61,19 @@ export interface GameSession {
   /** The baked map changed: the occluders must be cloned again. */
   invalidateOccluders(): void
   setRouteVisible(visible: boolean): void
+  setFootprintsVisible(visible: boolean): void
   destroy(): void
 }
 
 export function createGameSession(app: Application, bus: Bus): GameSession {
   // Settings can arrive before the map: kept here, applied on attach.
-  const settings = { paused: false, speed: 1, crouched: false, routeVisible: false }
+  const settings = {
+    paused: false,
+    speed: 1,
+    crouched: false,
+    routeVisible: false,
+    footprintsVisible: true,
+  }
   let state: {
     context: GameSessionContext
     mesh: NavMesh
@@ -69,6 +82,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     unit: Unit
     view: LiveUnitView
     route: RouteOverlay
+    footprints: FootprintLayer
   } | null = null
   let lastTap: { time: number; x: number; y: number } | null = null
   let lastStatus = 0
@@ -109,6 +123,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     state.loop.advance(ticker.deltaMS)
     state.view.update(state.unit, state.loop.alpha)
     state.route.update(state.unit)
+    state.footprints.update(state.sim.footprints?.pools ?? [])
     sendStatus(false)
   }
 
@@ -146,16 +161,27 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       const { entity, anims } = context
       const anim = entity.graphics.find((g) => anims[g.anim])?.anim ?? entity.graphics[0]!.anim
       const mesh = buildNavMesh(context.sec)
-      const sim = new World(mesh, [
-        {
-          id: entity.token,
-          anim,
-          x: entity.position![0],
-          y: entity.position![1],
-          angle: entity.angle,
-          sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
-        },
-      ])
+      // MAPA0000 has no `.GESTORMAPDRAW` block: the game's default capacity.
+      const ground = footprintGround(
+        mesh,
+        context.polygons,
+        DEFAULT_FOOTPRINT_CAPACITY,
+        worldToScreen,
+      )
+      const sim = new World(
+        mesh,
+        [
+          {
+            id: entity.token,
+            anim,
+            x: entity.position![0],
+            y: entity.position![1],
+            angle: entity.angle,
+            sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
+          },
+        ],
+        { footprints: ground },
+      )
       const unit = sim.units[0]!
       if (settings.crouched) {
         // Already crouched in the UI (remount, HMR): no getting-down animation.
@@ -174,9 +200,12 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       )
       const route = new RouteOverlay(mesh)
       route.setVisible(settings.routeVisible)
+      const footprints = new FootprintLayer()
+      footprints.setVisible(settings.footprintsVisible)
+      context.addToGround(footprints.view)
       context.addToMap(route.view)
       context.addToMap(view.root)
-      state = { context, mesh, sim, loop, unit, view, route }
+      state = { context, mesh, sim, loop, unit, view, route, footprints }
       view.update(unit, 1)
       app.ticker.add(onTick)
       sendStatus(true)
@@ -213,6 +242,11 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       state?.route.setVisible(visible)
     },
 
+    setFootprintsVisible(visible) {
+      settings.footprintsVisible = visible
+      state?.footprints.setVisible(visible)
+    },
+
     destroy() {
       bus.off('ui:pause', onPause)
       bus.off('ui:resume', onResume)
@@ -223,6 +257,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       app.ticker.remove(onTick)
       state.view.destroy()
       state.route.view.destroy()
+      state.footprints.destroy()
       state = null
     },
   }
