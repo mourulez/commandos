@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import type { DebugLayer } from '@/bridge/bus'
+import { SIM_SPEEDS, type DebugLayer, type MoveMode } from '@/bridge/bus'
 import { useDebugStore } from '@/stores/debug'
+import { useGameStore } from '@/stores/game'
+import { useUiStore } from '@/stores/ui'
 
 const debug = useDebugStore()
+const game = useGameStore()
+const ui = useUiStore()
 const open = ref(false)
 
 const LABELS: Record<DebugLayer, string> = {
@@ -15,11 +19,22 @@ const LABELS: Record<DebugLayer, string> = {
   tilePicker: 'Info de tile al tocar',
   entities: 'Entidades',
   entityMarkers: 'Marcadores de entidad (.XYZ)',
+  navRoute: 'Ruta y sectores del comando',
 }
 const layers = Object.keys(LABELS) as DebugLayer[]
 
 /** The 8 directions of the ANMs: 0 east, clockwise on screen. */
 const DIRECTIONS = ['E', 'SE', 'S (cámara)', 'SO', 'O', 'NO', 'N (espaldas)', 'NE']
+
+const MODES: Record<MoveMode, string> = { walk: 'andar', run: 'correr', crawl: 'arrastrarse' }
+
+const SECTOR_TYPES: Record<string, string> = {
+  ground: 'tierra',
+  shallowWater: 'agua poco profunda',
+  snowOrSand: 'nieve o arena',
+  deepWater: 'agua profunda',
+  conveyor: 'cinta',
+}
 
 function onDirection(event: Event) {
   const value = (event.target as HTMLSelectElement).value
@@ -57,6 +72,42 @@ function onDirection(event: Event) {
           />
           {{ LABELS[layer] }}
         </label>
+      </li>
+      <li v-if="game.unit" class="sim">
+        <div class="sim-controls">
+          <button type="button" :aria-pressed="ui.isPaused" @click="ui.togglePause()">
+            {{ ui.isPaused ? 'Reanudar' : 'Pausa' }}
+          </button>
+          <button type="button" :disabled="!ui.isPaused" @click="game.step()">+1 tick</button>
+          <select
+            :value="game.simSpeed"
+            aria-label="Velocidad de la simulación"
+            @change="game.setSimSpeed(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option v-for="speed in SIM_SPEEDS" :key="speed" :value="speed">×{{ speed }}</option>
+          </select>
+        </div>
+        <dl class="sim-info">
+          <dt>Tick</dt>
+          <dd>{{ game.unit.tick }} ({{ game.unit.ticksPerSecond }}/s)</dd>
+          <dt>Modo</dt>
+          <dd>{{ MODES[game.unit.mode] }}{{ game.unit.moving ? '' : ' (parado)' }}</dd>
+          <dt>Velocidad</dt>
+          <dd>{{ game.unit.speed.toFixed(1) }} u/s</dd>
+          <dt>Sector</dt>
+          <dd>
+            {{ game.unit.sector }}
+            {{
+              game.unit.sectorType
+                ? `· ${SECTOR_TYPES[game.unit.sectorType] ?? game.unit.sectorType}`
+                : ''
+            }}
+          </dd>
+          <dt>Ruta</dt>
+          <dd>{{ game.unit.routeSectors }} sectores</dd>
+          <dt>XYZ</dt>
+          <dd>{{ game.unit.position.map((v) => Math.round(v)).join(' ') }}</dd>
+        </dl>
       </li>
       <li>
         <label>
@@ -194,6 +245,40 @@ input {
 select {
   min-height: 32px;
   font: inherit;
+}
+
+.sim {
+  padding: 6px 14px;
+  border-top: 1px solid rgb(255 255 255 / 0.2);
+}
+
+.sim-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.sim-controls button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.1);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sim-controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sim-info {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 10px;
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .tile-info {

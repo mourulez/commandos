@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PixiCanvas from '@/components/PixiCanvas.vue'
+import CrouchButton from '@/components/CrouchButton.vue'
 import DebugPanel from '@/components/DebugPanel.vue'
 import FullscreenButton from '@/components/FullscreenButton.vue'
 import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
@@ -10,6 +11,7 @@ import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
   <div class="ui-layer">
     <DebugPanel />
     <FullscreenButton />
+    <CrouchButton />
   </div>
   <RotateDeviceOverlay />
 </template>
