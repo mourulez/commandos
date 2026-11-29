@@ -60,7 +60,7 @@ Se guarda tal cual en `flags`, y `mirror = flags & 1`.
 - **`a ≠ 0` solo en secuencias de desplazamiento**, y en ellas `b = 0`: `ANDAR` (15, 33, 40), `CORRE` (55, 75), `ARRASTRARSE` (30, 35), `LLEVABARRIL` (30, 33), `LLEVARMUERTO` (25, 33), `EMBARCADO` (40, 65), `MUEVE`, `AUTOGIRO`, `METRALLETA` (40). Encaja con una velocidad: la animación avanza con la distancia recorrida.
 - **`b` en el resto se comporta como una duración en ticks:** `b = 2 × nFrames` en 336 secuencias, 10 por cada 3 frames en 212 y `b = nFrames` en 36. `b = 0` en 101.
 
-Falta encontrar el código que los consume para confirmar las unidades.
+**Unidades — confirmado (ejecutable):** `a` es la distancia en unidades de mundo que recorre un ciclo completo y `b` la duración del ciclo en ticks. El frame es `trunc(pos / a · nFrames)`, donde `pos` avanza con la distancia andada (proyectada sobre la dirección del personaje) o con el tiempo. `a` no es la velocidad del personaje: la fija el motor (2,5 u/tick andando, 6 corriendo el comando). Detalle en [ejecutable-gameplay.md](../motor/ejecutable-gameplay.md#3-velocidad-de-desplazamiento).
 
 ### Sprites de otro WAD — observado
 
@@ -101,7 +101,6 @@ Primer frame de `REPOSO`. Si no existe, el de la primera secuencia (`BARCA` → 
 
 ## Abierto
 
-- Unidades de `a,b`: muy probablemente `a` = velocidad de desplazamiento y `b` = duración en ticks (ver [arriba](#ab--contrastado-en-parte)), pero falta el código que los usa.
 - El tercer número de `HOTSPOT` (vale 2 en la ametralladora). El juego lo guarda sin transformar.
 - Los dos números extra de `SIZESPRITE`: el primero coincide con el ancho de la imagen, el segundo suele ser menor que el alto (¿recorte?), pero no siempre. El juego los guarda en campos que `SPRITE` deja a 0.
 - Qué hace al pintar el bit de dibujo `0x08` (bit 1 de `flags`, `L` del VOL).

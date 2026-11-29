@@ -37,6 +37,27 @@ Lo que se marque como confirmado debe distinguir **qué hace el código** (obser
 | Manejador de `TILE` (VOL) | `FUN_00618ca0` | `switch` de `TRANSF` en `0x618d41` |
 | Depuración de entidad y sector | `FUN_0055cf80` | nombres de tipo y flags del SEC, plano de Z |
 
+### Gameplay
+
+Detalle y fragmentos en [ejecutable-gameplay.md](../motor/ejecutable-gameplay.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Bucle principal | `FUN_0063ca40` | llama al frame del motor hasta que devuelve ≠ 0 |
+| Frame del motor / de la partida | `FUN_0059bf40` / `FUN_0059bad0` | 1 tick de simulación por frame; contador de ticks en `global+0x118` |
+| Limitador de frame | `FUN_00647540` | `ClassWinDisplayDev` método 32; mínimo 0,05 s (`0x6e1a40`) con `QueryPerformanceCounter` + `Sleep` |
+| Ir a (acciones de usuario) | `FUN_0041e7d0` | elige `ANDAR` / `CORRE` / `ARRASTRARSE` |
+| Fijar velocidad al empezar a andar | `FUN_0041cf70` | 2,5 andando (`0x6dc054`), `bicho+0x324` corriendo |
+| Tabla de personajes | `0x76bd70` | `{nombre, energía, velocidad de correr, …}`; la lee `FUN_005ab7e0` |
+| Paso del `MotorAliado` | `FUN_00442a60` | `v` u/tick, × 0,5 en agua, frena en los 4 últimos ticks |
+| Avance de animación | `FUN_005546b0` | `(dDistancia, dTiempo)` |
+| Frame a partir de la posición | `FUN_00553570` | `trunc(pos / a · nFrames)` |
+| Animación por distancia andada | `FUN_00582d50` | proyección del desplazamiento sobre el ángulo |
+| Sector transitable | `FUN_00460d30` | flag 4 y tipo 3 |
+| Desnivel entre sectores | `FUN_00461de0` | `SimPeaton` método 17 |
+| Buscador de caminos | `FUN_0048d910` → `FUN_0048d1c0` → `FUN_0048b2d0` | |
+| Proyección (cámara) | `FUN_0051f4e0` | matriz 2×3; partículas: `FUN_0047ec40` (cos/sin 50° en `0x6e22b0`/`0x6e22a0`) |
+
 ### Registro de secuencia (`0x7c` bytes)
 
 | Offset | Campo |

@@ -48,6 +48,10 @@ Los nombres de 0 a 3 salen del mensaje de depuración del juego; confirman la ta
 
 MAPA0000: 384 ×437, 276 ×92, 260 ×12, 4 ×8, 385 ×2, 448 ×1.
 
+### Paso de un peatón — confirmado (ejecutable)
+
+Un sector es transitable si no tiene el bit 4 y, si el personaje no bucea, su tipo no es 3 (agua profunda). Buceando, solo los tipos 1 y 3. En agua (tipos 1 y 3) el motor del comando va a la mitad de velocidad. El paso entre sectores se rechaza también por desnivel. Detalle en [ejecutable-gameplay.md](../motor/ejecutable-gameplay.md#5-reglas-de-paso-sobre-el-sec).
+
 ## Visor
 
 Capa "Navmesh SEC": cada sector proyectado ([projection.ts](../../src/engine/map/projection.ts)) y coloreado por tipo; los no transitables (bit 4) en rojo. Encaja sobre orillas, islas, rocas y embarcaderos.

@@ -98,7 +98,7 @@ Mismo formato. Son obstáculos pequeños (troncos…) que repiten tiles que ya e
 
 ## Abierto
 
-- Si la Z o la altura desplazan la proyección, y el offset exacto.
+- Si la altura desplaza la proyección, y el offset exacto. **La Z sí:** las partículas del juego proyectan `Δy = Δy·cos 50° − Δz·sin 50°`, y las entidades usan una matriz de cámara que probablemente lleva los mismos coeficientes ([ejecutable-gameplay.md](../motor/ejecutable-gameplay.md#5-reglas-de-paso-sobre-el-sec)).
 - Escala real de `brillo` (el visor supone que ±20 es un 20 % hacia blanco o negro).
 - Qué hace al pintar el bit `0x08` (`L`; el visor lo pinta en modo aditivo). Es el mismo bit que el 1 de `flags` en el ANM.
 - Uso de `RADIO`, `EXTRAINFO` y `EXTRASPRITE`.
