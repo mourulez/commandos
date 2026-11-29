@@ -1,0 +1,66 @@
+# El ejecutable original como referencia
+
+Cómo contrastar lo que suponemos de los formatos con lo que hace `Commandos.exe`. Las conclusiones van en el doc de cada formato; aquí está el método y dónde mirar.
+
+## Ejecutable
+
+`C:\Program Files (x86)\Games\Commandos\Commandos.exe`, 3 715 072 bytes, SHA-256 `349fab97a81f0e1403adaac410d38a08b0bb92f8399405715e6e0c640a2d0dd7` (versión de 2013 con `ddraw.dll` de cnc-ddraw).
+
+- PE x86, sin empaquetar. Base de imagen `0x400000` y secciones alineadas igual en disco y en memoria: **offset en el fichero = dirección − 0x400000**.
+- Sin símbolos: el ejecutable apunta a `Comando.pdb`, que no tenemos. Las funciones salen como `FUN_xxxxxxxx`. Sí quedan los nombres de clase de RTTI (`ClassTile::vftable`…).
+
+## Herramientas
+
+- **REA** (servidor MCP) con **Ghidra 12.2** y JDK 25. REA necesita `GHIDRA_INSTALL_DIR` y `JAVA_HOME` como variables de entorno de usuario: en Windows no busca `java.exe` en el `PATH`. Tras definirlas hay que reiniciar VS Code del todo.
+- El primer análisis de Ghidra tarda unos 6 minutos y supera el límite por defecto de REA (330 s). Antes de la primera consulta: `update_analysis_settings` con `ghidra.startup_timeout_ms` = 1 500 000. El análisis y ese ajuste se pierden al reiniciar REA.
+- Python para lo que Ghidra no resuelve: leer bytes, seguir saltos y buscar patrones de instrucciones en `.text`.
+
+## Método
+
+1. **Las cadenas de formato.** Cada formato de texto se lee línea a línea con `sscanf` y una cadena como `"TILE %l,%l,…,%s,%s"`, que está en `.rdata` (offset `0x2db000`–`0x350000`). Solo con eso ya se sabe cuántos campos lee el juego y de qué tipo.
+2. **La tabla de manejadores.** Cada parser registra tripletes `{cadena, manejador, contexto}`. `xrefs` sobre la cadena lleva a la función que registra la tabla. El manejador suele ser un salto `E9 rel32` que Ghidra no marca como función: el destino es `dirección + 5 + rel32`, y se calcula leyendo los bytes del fichero.
+3. **El manejador.** Decompilarlo (o leer el ensamblador si Ghidra lo deja vacío: un `switch` sobre caracteres puede salir como un bucle sin cuerpo) dice dónde guarda el juego cada campo.
+4. **Mensajes de depuración.** Cadenas como `SECTOR: Z=%g lid=%d lTipo=%s flags:%s %s %s %s` llevan a funciones que imprimen campos internos con su nombre.
+5. **Contrastar con los datos.** Cuando el código dice dónde se guarda un valor pero no qué significa, la estadística sobre todos los ficheros del juego ayuda a cerrar la hipótesis (así se fijó la fórmula del plano del SEC).
+
+Lo que se marque como confirmado debe distinguir **qué hace el código** (observado) de **lo que se deduce** (inferido).
+
+## Direcciones conocidas
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Cargador de ANM | `FUN_00555bd0` | `"%s%s.ANM"` con `DATOS\RECURSOS\ELEM\`; registra los manejadores |
+| `SEQUENCE`, `NLSEQUENCE`, `CHAINSEQUENCE` | `0x5557e0`, `0x555820`, `0x555860` | los tres llaman a `FUN_005554d0` (crea la secuencia, registro de `0x7c` bytes) |
+| `SPRITE` / `SIZESPRITE` | `FUN_00554b10` / `FUN_00554cc0` | registro de sprite de `0x54` bytes; traducen `flags` a bits de dibujo |
+| `NHOTSPOTS` / `HOTSPOT` | `0x554100` / `0x554130` | máximo 5 hotspots `(x, y, c)` |
+| Copia de `a,b` por instancia | `FUN_00554190` | tabla de 16 bytes `{secuencia, +0x68, b, a}` |
+| Manejador de `TILE` (VOL) | `FUN_00618ca0` | `switch` de `TRANSF` en `0x618d41` |
+| Depuración de entidad y sector | `FUN_0055cf80` | nombres de tipo y flags del SEC, plano de Z |
+
+### Registro de secuencia (`0x7c` bytes)
+
+| Offset | Campo |
+| --- | --- |
+| `+0x00` | bucle (1 = `SEQUENCE`) |
+| `+0x04` | nombre (32 bytes) |
+| `+0x25`, `+0x46` | `DESDE`, `HASTA` de `CHAINSEQUENCE` |
+| `+0x6c` | frames |
+| `+0x70` | `b` (float) |
+| `+0x74` | `a` (float) |
+| `+0x78` | número de hotspots |
+
+### Registro de sprite (`0x54` bytes)
+
+| Dword | Campo |
+| --- | --- |
+| 0 | id del sprite en el WAD (−1 si no está) |
+| 1, 2 | `dx`, `dy` |
+| 3, 4 | `p`, `q` de `SIZESPRITE` (0 con `SPRITE`) |
+| 5 | bits de dibujo (`0x10` espejo, `0x08` = `L`) |
+| 6–20 | 5 hotspots × `(x, y, c)` |
+
+## Pendiente
+
+- El código que consume `a,b` de las secuencias, `p,q` de `SIZESPRITE` y `c` de los hotspots.
+- El código de dibujo que interpreta el bit `0x08`. Una búsqueda de funciones que comprueben `0x08`, `0x10` y `0x20` juntos solo dio código del runtime de C.
+- Los cargadores de SEC (numérico, sin cadenas de formato propias) y WAD (binario).

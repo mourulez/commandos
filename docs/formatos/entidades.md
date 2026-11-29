@@ -92,6 +92,6 @@ En el panel de capas (todo por el bus, ver [bus.ts](../../src/bridge/bus.ts)):
 ## Abierto
 
 - La Z: todas valen 0 en MAPA0000 salvo las de las casas, que no se pintan.
-- `.GRAPH .RENDERVOL` (p. ej. la balsa: `CILINDRO .R 30 .H 0.01`, casi plana) podría ser el volumen que el juego usa para ordenar. Ahora se usa `.VOLCOLISION`, como pedía la spec.
+- `.GRAPH .RENDERVOL` (p. ej. la balsa: `CILINDRO .R 30 .H 0.01`, casi plana) podría ser el volumen que el juego usa para ordenar. Ahora se usa `.VOLCOLISION`, como pedía la spec. Pista en el ejecutable: son dos claves distintas, y el editor integrado pone `.RENDERVOL [ CILINDRO [ .R 10 .H 40 ] ]` por defecto a los aliados. Falta el código que lo use.
 - Si la balsa empieza inflada (`ANDAR`) o plegada (primer frame de `INFLAR`).
 - La posición real de los soldados de las patrullas al empezar.

@@ -20,26 +20,28 @@ nConexiones × (sector sector)
 ```
 
 - MAPA0000: 841 vértices, 552 sectores, 0 puentes, 1 área (`CAMP`, sin sectores) y 0 conexiones.
-- `z = kx·x + ky·y + bz` es el plano del sector.
+- `z = kx·x + ky·y + bz` es el plano del sector. El juego calcula así la Z de una entidad sobre su sector (mensaje de depuración `SECTOR: Z=%g …`, ver [ejecutable.md](ejecutable.md)). Guarda los coeficientes en otro orden, así que el código no basta para fijar cuál va con x; lo fijan los datos: en los 18 SEC con sectores inclinados, `kx·x + ky·y` da muchos menos saltos de Z en los vértices compartidos que la fórmula con x e y cruzadas (374 116 frente a 828 729 en total). Los saltos que quedan son escalones reales entre plataformas.
 - **Las referencias de las áreas a sus sectores son pares**, no índices sueltos. Como el área de MAPA0000 está vacía, no se notaba; en los demás mapas, leerlas como índices sueltos desalinea el resto del fichero. Con pares, los 23 SEC se leen enteros.
 
 ### Tipo
 
-| Valor | Significado | MAPA0000 |
-| --- | --- | --- |
-| 0 | tierra | 358 |
-| 1 | agua poco profunda | 106 |
-| 2 | nieve o arena | 42 |
-| 3 | agua profunda | 46 |
-| 4 | cinta transportadora | 0 |
+| Valor | Significado | Nombre en el juego | MAPA0000 |
+| --- | --- | --- | --- |
+| 0 | tierra | `LAND` | 358 |
+| 1 | agua poco profunda | `WATER` | 106 |
+| 2 | nieve o arena | `SNOW` | 42 |
+| 3 | agua profunda | `DEEPWATER` | 46 |
+| 4 | cinta transportadora | (sin nombre en la depuración) | 0 |
+
+Los nombres de 0 a 3 salen del mensaje de depuración del juego; confirman la tabla.
 
 ### Flags (suma de bits)
 
-| Bit | Significado |
-| --- | --- |
-| 1 | rampa o escalera |
-| 2 | puente |
-| 4 | no transitable |
+| Bit | Significado | Nombre en el juego |
+| --- | --- | --- |
+| 1 | rampa o escalera | `INCLINADO` |
+| 2 | puente (un sector encima de otro) | `SUPERPUESTO` |
+| 4 | no transitable | `NOTRANSITABLE` |
 | 16 | oclusor (no se ve a través) |
 | 64 | pared escalable |
 | 128, 256 | desconocidos; 384 (128 + 256) es lo normal |
@@ -54,4 +56,4 @@ Capa "Navmesh SEC": cada sector proyectado ([projection.ts](../../src/engine/map
 
 - El primer número de cada par de área: en los mapas del juego vale 0 o 1. Hipótesis: 0 = índice en `sectores`, 1 = índice en `sectoresPuente`.
 - El formato de las conexiones (solo hay 3 en todo el juego).
-- `altura` y `offset` de cada sector, y los bits 128 y 256.
+- `altura` y `offset` de cada sector, y los bits 128 y 256. Pistas en el ejecutable: hay una cadena `NOCAMINABLE` junto a los nombres de flags (no se usa en el mensaje de depuración) y claves `ALTURASECTORABIERTA` / `ALTURASECTORCERRADA`.

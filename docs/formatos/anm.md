@@ -20,15 +20,47 @@ HOTSPOT x,y,c                                        k líneas tras cada sprite
 }
 ```
 
+- **Contrastado con el ejecutable** ([ejecutable.md](ejecutable.md)): el juego lee cada línea con `sscanf` y estos formatos exactos, así que todos los números son enteros:
+  `NUM_SEQUENCES %l` · `SEQUENCE %s,%l,%l,%l` · `NLSEQUENCE %s,%l,%l,%l` · `CHAINSEQUENCE %s,%l,%l,%l,%s,%s` · `FRAME %l` · `SPRITE %s,%l,%l,%l` · `SIZESPRITE %s,%l,%l,%l,%l,%l` · `NHOTSPOTS %l` · `HOTSPOT %l,%l,%l`.
 - `d` vale 1 en objetos, 8 en personajes, 16 y 2 en algunas secuencias de los comandos, 24 en la ametralladora y en la pose `CANONERO` del cabo, y 48 en el camión.
 - El parser comprueba los frames de cada secuencia y los sprites de cada frame. Hay dos incoherencias en los datos que solo se avisan:
   - En `METRALLA.ANM` (`DISPARA`), el segundo frame no trae los `HOTSPOT` que declara la secuencia.
   - `TPNZ3.ANM` declara 3 secuencias y trae 4 (`REPOSO` dos veces).
-- `a,b` (p. ej. `ANDAR`,8,**33**,**0**; `FUMAR`,20,**0**,**80**) se guardan en `unknown` sin nombre.
+- `a,b` (p. ej. `ANDAR`,8,**33**,**0**; `FUMAR`,20,**0**,**80**) se guardan en `unknown` sin nombre. Ver [`a,b`](#ab--contrastado-en-parte).
 
-### `flags` — confirmado en parte
+### Lo que el juego hace al cargar — confirmado (ejecutable)
 
-Vale 0, 1, 2 o 3. **El bit 0 es el espejo horizontal.** El 2 y el 3 solo aparecen en efectos (`DISPARO`, `EXPLOS1`, `FUEGO`, `CHAPOTEO`, `HELICE`, `LINTENNA`…): quizá luz o mezcla aditiva, como la `L` de los TILE del VOL. Se guarda tal cual en `flags`, y `mirror = flags & 1`.
+- **Bucle:** `SEQUENCE`, `NLSEQUENCE` y `CHAINSEQUENCE` llaman a la misma función, con bucle = 1 en `SEQUENCE` y 0 en las otras dos. `DESDE` y `HASTA` solo los rellena `CHAINSEQUENCE`.
+- **Hotspots:** como mucho **5** por sprite (`NHOTSPOTS` ignora un valor ≥ 5). `HOTSPOT x,y,c` guarda las tres cifras tal cual en la ranura siguiente del sprite; `c` no se transforma.
+- **`SIZESPRITE` frente a `SPRITE`:** los dos rellenan el mismo registro de sprite. `SIZESPRITE` guarda `p,q` en dos campos que `SPRITE` deja a 0. Qué hace el motor con ellos sigue [abierto](#abierto).
+- **Sprite que falta en el WAD:** la búsqueda devuelve −1 y el juego llama a su rutina de error (no se ha comprobado si aborta o solo avisa).
+
+### `flags` — confirmado (ejecutable)
+
+Vale 0, 1, 2 o 3. El juego no guarda `flags` tal cual: lo traduce a los bits de dibujo que usa también el VOL.
+
+| Bit en el ANM | Bit de dibujo | Equivale en el VOL a |
+| --- | --- | --- |
+| `flags & 1` | `0x10` | `X` del `TRANSF` (espejo horizontal) |
+| `flags & 2` | `0x08` | `L` del `TRANSF` |
+
+- **El bit 0 es el espejo horizontal**, el mismo que la `X` de los TILE.
+- **El bit 1 es la misma marca que la `L` de los TILE.** Solo aparece en efectos (`DISPARO`, `EXPLOS1`, `FUEGO`, `CHAPOTEO`, `HELICE`, `LINTENNA`…). Qué hace al pintar (el visor supone mezcla aditiva) está [abierto](vol.md#abierto) en el VOL; la respuesta vale para los dos.
+- El ANM no tiene equivalente del volteo vertical (`Y` del VOL, bit `0x20`).
+
+Se guarda tal cual en `flags`, y `mirror = flags & 1`.
+
+### `a,b` — contrastado en parte
+
+**En el ejecutable (confirmado):** se guardan en la secuencia **convertidos a `float`** (`a` en `+0x74`, `b` en `+0x70`). Al instanciar una animación se copian a una tabla propia de cada entidad, lo que deja que el juego los cambie en tiempo de ejecución (hay mensajes como `MSGA_PATRULLA_SETVELFACTOR`).
+
+**En los datos (observado en las 825 secuencias de los 174 ANM):**
+
+- **`a` y `b` no van juntos.** Solo 5 secuencias tienen los dos distintos de 0, con valores claramente basura (`MOTORISTA` −9791, `NEW(0)` −11823).
+- **`a ≠ 0` solo en secuencias de desplazamiento**, y en ellas `b = 0`: `ANDAR` (15, 33, 40), `CORRE` (55, 75), `ARRASTRARSE` (30, 35), `LLEVABARRIL` (30, 33), `LLEVARMUERTO` (25, 33), `EMBARCADO` (40, 65), `MUEVE`, `AUTOGIRO`, `METRALLETA` (40). Encaja con una velocidad: la animación avanza con la distancia recorrida.
+- **`b` en el resto se comporta como una duración en ticks:** `b = 2 × nFrames` en 336 secuencias, 10 por cada 3 frames en 212 y `b = nFrames` en 36. `b = 0` en 101.
+
+Falta encontrar el código que los consume para confirmar las unidades.
 
 ### Sprites de otro WAD — observado
 
@@ -69,7 +101,7 @@ Primer frame de `REPOSO`. Si no existe, el de la primera secuencia (`BARCA` → 
 
 ## Abierto
 
-- `a,b` tras `nFrames`. `a` parece la velocidad o el avance al andar (33 andar, 55 o 75 correr, 0 en lo estático) y `b` la duración (`FUMAR` 80, `MUERTE` 14).
-- El tercer número de `HOTSPOT` (vale 2 en la ametralladora).
-- Los dos números extra de `SIZESPRITE`: el primero coincide con el ancho de la imagen, el segundo suele ser menor que el alto (¿recorte?), pero no siempre.
-- El bit 1 de `flags` (valores 2 y 3).
+- Unidades de `a,b`: muy probablemente `a` = velocidad de desplazamiento y `b` = duración en ticks (ver [arriba](#ab--contrastado-en-parte)), pero falta el código que los usa.
+- El tercer número de `HOTSPOT` (vale 2 en la ametralladora). El juego lo guarda sin transformar.
+- Los dos números extra de `SIZESPRITE`: el primero coincide con el ancho de la imagen, el segundo suele ser menor que el alto (¿recorte?), pero no siempre. El juego los guarda en campos que `SPRITE` deja a 0.
+- Qué hace al pintar el bit de dibujo `0x08` (bit 1 de `flags`, `L` del VOL).

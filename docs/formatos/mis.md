@@ -40,6 +40,8 @@ El bloque `.FASE0000 [ .DATOSFICHEROSMISION [ … ] ]` enlaza los ficheros:
 | `.BOXTOOLTIP` | `MAPA0000.TIP` |
 | `.WADMAP` | (no está) |
 
+El ejecutable tiene las plantillas `.VOLUMENES MAPA%04d.VOL`, `.SECTORES MAPA%04d.SEC` (junto a `.FASE%04d [`, `.DATOSFICHEROSMISION [`… de una misión nueva del editor integrado) y `CHOQ%04d.VOL` junto a la clave `ESTATICODINAMICOS` (ver [ejecutable.md](ejecutable.md)). Indica que el CHOQ forma parte de los datos de misión del juego y no es solo un resto del editor.
+
 La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9999), así que se busca la primera clave `FASExxxx` de nivel superior.
 
 ### `.WADMAP` — suposición
@@ -48,7 +50,7 @@ La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9
 
 ## Abierto
 
-- `.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]`: parece una capa de agua animada bajo el mapa. `MAR0DST.BMP` está en `FASE0000.WAD`; las otras dos no. El visor no la pinta: con el recorte de los tiles volteados bien calculado no queda ningún hueco que la necesite.
+- `.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]`: parece una capa de agua animada bajo el mapa. `MAR0DST.BMP` está en `FASE0000.WAD`; las otras dos no. El visor no la pinta: con el recorte de los tiles volteados bien calculado no queda ningún hueco que la necesite. **Tipos, confirmados en el ejecutable**: el juego reescribe el bloque con `.VELINC %g .ANGINC %g .SININC %ld`, así que `VELINC` y `ANGINC` son decimales y `SININC` es entero.
 - `.MAP [ .SCALE .XY .BITMAP ]`: parece el minimapa.
 - `.XY [ 1396 1839 ]` en el bloque de la fase: quizá la posición inicial de la cámara.
 - El significado del resto de claves (interfaz, objetivos…). `.ELEMENTOS` y `.PATRULLAS` están en [entidades.md](entidades.md).

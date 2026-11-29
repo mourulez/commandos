@@ -24,6 +24,9 @@ EXTRASPRITE "NOMBRE.RLE"       opcional, fuera del bloque de polígonos (no apar
 ```
 
 - MAPA0000: 188 polígonos (186 `POLY` + 2 `POLYRAMPA`), 1549 `TILE` (885 de `BASE`, 481 ocultos). `POLYZOOM` aparece en MAPA0006 y MAPA0020.
+- **Contrastado con el ejecutable** ([ejecutable.md](ejecutable.md)): el juego lee cada línea con `sscanf` y estos formatos, así que todos los números son enteros (también `brillo`):
+  `MAPDIMXY %l,%l` · `MAPTABPOLYS %x` · `POLY %s,%l,%l,%l,%l,%l,%l` · `POLYRAMPA %s,%l,%l,%l,%l,%l,%l,%l` · `POLYZOOM %s,%l,%l,%l,%l,%l,%l,%l` · `POINT %l,%l` · `RADIO %l` · `EXTRAINFO %l,%l,%l,%l,%l,%l,%l,%l` · `TILE %l,%l,%l,%l,%l,%l,%l,%s,%s` · `EXTRASPRITE %s`.
+- `MAPTABPOLYS` admite un argumento hexadecimal que ningún VOL del juego trae; no afecta al parser.
 - Nombres con significado: `BASE` (suelo), `ARBOLnn` / `ARBOLnnS` (árbol / su sombra), `CASAnn[A|B…]`, `AGUA`, `*.EXP1` (explosión), `NONAME`.
 
 ### TILE
@@ -31,10 +34,24 @@ EXTRASPRITE "NOMBRE.RLE"       opcional, fuera del bloque de polígonos (no apar
 - `x,y`: destino en píxeles de pantalla. **`y = -1` se pinta en `y = 0`.** Otros negativos (hasta −103 en `y`, −82 en `x`) se pintan tal cual: son sprites que asoman por el borde.
 - `ancho,alto`: tamaño del rectángulo de destino.
 - `offX,offY`: recorte dentro del sprite.
-- En texturas `.BMP` el rectángulo puede ser mayor que la textura: **se repite en mosaico** empezando en `(offX mod ancho, offY mod alto)`. En MAPA0000, 157 tiles BMP se salen de su textura.
+- En texturas `.BMP` el rectángulo puede ser mayor que la textura: **se repite en mosaico** empezando en `(offX mod ancho, offY mod alto)`. En MAPA0000, 157 tiles BMP se salen de su textura. El manejador de `TILE` del juego hace esa misma normalización (`offX mod anchoTextura`, pasado a positivo) cuando la textura es de mosaico; después recorta un ancho a `anchoTextura − offX`, sin saber aún si es el de origen o el de destino.
 - `brillo`: 0 normal, +20 blanco, −20 negro. En MAPA0000 siempre vale 0.
 - Prefijo `-` en el nombre del sprite → oculto (estado tras una destrucción). **No se pinta.** El guion forma parte del nombre en el WAD.
-- `TRANSF`, leído por posición de carácter: `X` en la 1.ª = espejo horizontal; `Y` en la 2.ª = volteo vertical; `L` en la 3.ª = explosión o luz (en MAPA0000 solo lo llevan tiles ocultos).
+- `TRANSF`: `X` = espejo horizontal; `Y` = volteo vertical; `L` = explosión o luz (en MAPA0000 solo lo llevan tiles ocultos).
+
+### `TRANSF` — confirmado (ejecutable)
+
+El juego recorre **todos los caracteres** de `TRANSF` y, en cualquier posición, activa un bit de dibujo (distingue mayúsculas):
+
+| Carácter | Bit de dibujo |
+| --- | --- |
+| `L` | `0x08` |
+| `X` | `0x10` |
+| `Y` | `0x20` |
+
+Son los mismos bits que salen de `flags` en el [ANM](anm.md#flags--confirmado-ejecutable): `X` es el espejo del bit 0 y **`L` es la misma marca que el bit 1 de `flags`**.
+
+Nuestro parser lo lee por posición (`X` en la 1.ª, `Y` en la 2.ª, `L` en la 3.ª), y con los datos reales da lo mismo. En los 42 VOL solo aparecen estos valores: `"   "` 30 576, `"  L"` 7497, `"X  "` 3452, `"XY "` 1144, `" Y "` 952 y `"X L"` 19.
 
 ### Espejo + recorte — confirmado en esta implementación
 
@@ -83,6 +100,6 @@ Mismo formato. Son obstáculos pequeños (troncos…) que repiten tiles que ya e
 
 - Si la Z o la altura desplazan la proyección, y el offset exacto.
 - Escala real de `brillo` (el visor supone que ±20 es un 20 % hacia blanco o negro).
-- Qué indica exactamente `L` (el visor lo pinta en modo aditivo).
+- Qué hace al pintar el bit `0x08` (`L`; el visor lo pinta en modo aditivo). Es el mismo bit que el 1 de `flags` en el ANM.
 - Uso de `RADIO`, `EXTRAINFO` y `EXTRASPRITE`.
 - `-EXPLO00.RLE` (tiles ocultos de `ARBOL27EXP1`) no está en `FASE0000.WAD`; vendrá de otro WAD.
