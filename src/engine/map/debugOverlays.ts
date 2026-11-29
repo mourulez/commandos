@@ -2,6 +2,7 @@
 
 import { Graphics } from 'pixi.js'
 
+import type { MissionEntity } from '@/formats/entities'
 import type { SecFile, SectorType } from '@/formats/sec'
 import type { VolFile, VolPoly } from '@/formats/vol'
 import { PROJECTION_Y_SCALE, worldToScreen } from './projection'
@@ -66,6 +67,52 @@ export function createSecNavmesh(sec: SecFile): Graphics {
     g.poly(flat)
       .fill({ color, alpha: sector.notWalkable ? 0.45 : 0.3 })
       .stroke({ color, alpha: 0.9, pixelLine: true })
+  }
+  return g
+}
+
+const SIDE_COLORS: Record<string, number> = { ALIADO: 0x00e676, ALEMAN: 0xff5252 }
+const NEUTRAL_COLOR = 0xffd600
+/** Patrol soldiers whose position is our assumption. */
+const ASSUMED_COLOR = 0xff9100
+
+/**
+ * One marker per drawn entity at its `.XYZ`: a cross on the point, the collision radius as a
+ * projected ellipse and, for a polygon (the truck), the polygon turned by the angle.
+ * `footprint` gives the polygon points relative to the entity (empty if it has none).
+ */
+export function createEntityMarkers(
+  entities: readonly {
+    entity: MissionEntity
+    anchor: [number, number]
+    footprint: readonly [number, number][]
+  }[],
+): Graphics {
+  const g = new Graphics({ label: 'debug:entities' })
+  for (const { entity, anchor, footprint } of entities) {
+    const color = entity.positionAssumed
+      ? ASSUMED_COLOR
+      : (SIDE_COLORS[entity.side ?? ''] ?? NEUTRAL_COLOR)
+    const [x, y] = anchor
+    const r = entity.collisionRadius
+    g.ellipse(x, y, r, r * PROJECTION_Y_SCALE).stroke({ color, width: 1.5 })
+    if (footprint.length >= 3 && entity.position) {
+      const [ex, ey] = entity.position
+      g.poly(footprint.flatMap(([px, py]) => worldToScreen(ex + px, ey + py))).stroke({
+        color,
+        pixelLine: true,
+      })
+    }
+    g.moveTo(x - 5, y)
+      .lineTo(x + 5, y)
+      .moveTo(x, y - 5)
+      .lineTo(x, y + 5)
+      .stroke({ color: 0xffffff, width: 3 })
+      .moveTo(x - 5, y)
+      .lineTo(x + 5, y)
+      .moveTo(x, y - 5)
+      .lineTo(x, y + 5)
+      .stroke({ color, width: 1.5 })
   }
   return g
 }

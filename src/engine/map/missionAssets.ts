@@ -3,7 +3,11 @@
 
 import atlasJsonUrl from '@assets/missions/0000/atlas.json?url'
 import atlasPngUrl from '@assets/missions/0000/atlas.png?url'
+import animsUrl from '@assets/missions/0000/anims.json?url'
 import choqUrl from '@assets/missions/0000/choq.json?url'
+import elemAtlasJsonUrl from '@assets/missions/0000/elem-atlas.json?url'
+import elemAtlasPngUrl from '@assets/missions/0000/elem-atlas.png?url'
+import entitiesUrl from '@assets/missions/0000/entities.json?url'
 import secUrl from '@assets/missions/0000/sec.json?url'
 import volUrl from '@assets/missions/0000/vol.json?url'
 
@@ -14,6 +18,10 @@ export interface MissionAssetUrls {
   vol: string
   choq: string
   sec: string
+  entities: string
+  anims: string
+  elemAtlasJson: string
+  elemAtlasPng: string
 }
 
 export const MISSION_0000: MissionAssetUrls = {
@@ -23,4 +31,8 @@ export const MISSION_0000: MissionAssetUrls = {
   vol: volUrl,
   choq: choqUrl,
   sec: secUrl,
+  entities: entitiesUrl,
+  anims: animsUrl,
+  elemAtlasJson: elemAtlasJsonUrl,
+  elemAtlasPng: elemAtlasPngUrl,
 }

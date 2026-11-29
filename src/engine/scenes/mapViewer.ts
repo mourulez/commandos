@@ -14,16 +14,36 @@ import {
   type SpritesheetData,
 } from 'pixi.js'
 
-import type { Bus, DebugLayer, PickedTile } from '@/bridge/bus'
+import {
+  DEBUG_LAYER_DEFAULTS,
+  type Bus,
+  type DebugLayer,
+  type PickedEntity,
+  type PickedTile,
+} from '@/bridge/bus'
+import type { AnmFile } from '@/formats/anm'
+import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import { Camera } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { attachCameraInput } from '../map/cameraInput'
-import { createChoqOutlines, createSecNavmesh, createVolOutlines } from '../map/debugOverlays'
+import {
+  createChoqOutlines,
+  createEntityMarkers,
+  createSecNavmesh,
+  createVolOutlines,
+} from '../map/debugOverlays'
+import {
+  entityAnchor,
+  entityPoses,
+  entitySortable,
+  isDrawable,
+  type GraphicPose,
+} from '../map/entityPose'
 import type { MissionAssetUrls } from '../map/missionAssets'
-import { tileScreenY } from '../map/projection'
-import { sortPolys } from '../map/sortPolys'
+import { PROJECTION_Y_SCALE, tileScreenY } from '../map/projection'
+import { sortPolys, type SortablePoly } from '../map/sortPolys'
 import { placePiece, tilePieces } from '../map/tileLayout'
 
 export interface MapViewer {
@@ -35,6 +55,19 @@ interface TileRecord {
   tile: VolTile
   sprites: Sprite[]
 }
+
+/** A drawn entity: one sprite per graphic (the machine-gun nest's gun and gunner are two). */
+interface EntityRecord {
+  entity: MissionEntity
+  anchor: [number, number]
+  poses: GraphicPose[]
+  sprites: Sprite[]
+  /** Kept as the same object when the pose changes: it is the key in `entityBySortable`. */
+  sortable: SortablePoly
+}
+
+/** How close to an entity's point a tap must land to pick it, at least (map pixels). */
+const ENTITY_PICK_RADIUS = 12
 
 async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url)
@@ -65,13 +98,8 @@ function applyBrightness(sprite: Sprite, brightness: number): void {
 export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUrls): MapViewer {
   let destroyed = false
   const cleanups: (() => void)[] = []
-  const layerVisible: Record<DebugLayer, boolean> = {
-    volOutlines: false,
-    secNavmesh: false,
-    choqObstacles: false,
-    hiddenTiles: false,
-    tilePicker: false,
-  }
+  const layerVisible: Record<DebugLayer, boolean> = { ...DEBUG_LAYER_DEFAULTS }
+  let forcedDir: number | null = null
 
   // Layer switches can arrive before the map has loaded: remember them and apply on load.
   let applyLayer: (layer: DebugLayer) => void = () => {}
@@ -81,29 +109,52 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
   }
   bus.on('ui:debug-layer', onDebugLayer)
   cleanups.push(() => bus.off('ui:debug-layer', onDebugLayer))
+  let applyDirection: () => void = () => {}
+  const onEntityDirection = ({ dir }: { dir: number | null }) => {
+    forcedDir = dir
+    applyDirection()
+  }
+  bus.on('ui:entity-direction', onEntityDirection)
+  cleanups.push(() => bus.off('ui:entity-direction', onEntityDirection))
 
   async function load() {
-    const [atlasData, vol, choq, sec, atlasTexture] = await Promise.all([
-      fetchJson<SpritesheetData>(urls.atlasJson),
-      fetchJson<VolFile>(urls.vol),
-      fetchJson<VolFile>(urls.choq),
-      fetchJson<SecFile>(urls.sec),
-      Assets.load<Texture>(urls.atlasPng),
-    ])
-    // Hand-built sheet: the JSON's meta.image is not used, Vite gives us the PNG URL.
+    const [atlasData, vol, choq, sec, entitiesFile, anims, elemData, atlasTexture, elemTexture] =
+      await Promise.all([
+        fetchJson<SpritesheetData>(urls.atlasJson),
+        fetchJson<VolFile>(urls.vol),
+        fetchJson<VolFile>(urls.choq),
+        fetchJson<SecFile>(urls.sec),
+        fetchJson<EntitiesFile>(urls.entities),
+        fetchJson<Record<string, AnmFile>>(urls.anims),
+        fetchJson<SpritesheetData>(urls.elemAtlasJson),
+        Assets.load<Texture>(urls.atlasPng),
+        Assets.load<Texture>(urls.elemAtlasPng),
+      ])
+    // Hand-built sheets: the JSON's meta.image is not used, Vite gives us the PNG URL.
     const sheet = new Spritesheet({ texture: atlasTexture, data: atlasData })
-    await sheet.parse()
+    const elemSheet = new Spritesheet({ texture: elemTexture, data: elemData })
+    await Promise.all([sheet.parse(), elemSheet.parse()])
     const release = () => {
       sheet.destroy()
+      elemSheet.destroy()
       void Assets.unload(urls.atlasPng)
+      void Assets.unload(urls.elemAtlasPng)
     }
-    // Destroyed while loading (unmount, HMR): nothing was built, just free the atlas.
+    // Destroyed while loading (unmount, HMR): nothing was built, just free the atlases.
     if (destroyed) return release()
     cleanups.push(release)
-    build(vol, choq, sec, sheet)
+    build(vol, choq, sec, sheet, entitiesFile.entities, anims, elemSheet)
   }
 
-  function build(vol: VolFile, choq: VolFile, sec: SecFile, sheet: Spritesheet) {
+  function build(
+    vol: VolFile,
+    choq: VolFile,
+    sec: SecFile,
+    sheet: Spritesheet,
+    entities: MissionEntity[],
+    anims: Record<string, AnmFile>,
+    elemSheet: Spritesheet,
+  ) {
     const mapWidth = vol.mapWidth
     const mapHeight = vol.mapHeight
 
@@ -148,9 +199,12 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       return texture
     }
 
-    const records: TileRecord[] = []
+    // Sprites are created once; `arrange` puts them in draw order in `tilesSource`.
+    const tilesByPoly = new Map<VolPoly, TileRecord[]>()
     const missing = new Set<string>()
-    for (const poly of sortPolys(vol.polys)) {
+    for (const poly of vol.polys) {
+      const polyRecords: TileRecord[] = []
+      tilesByPoly.set(poly, polyRecords)
       for (const tile of poly.tiles) {
         const base = sheet.textures[tile.sprite]
         if (!base) {
@@ -176,14 +230,61 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
           if (light) sprite.blendMode = 'add'
           applyBrightness(sprite, tile.brightness)
           sprite.visible = !tile.hidden
-          tilesSource.addChild(sprite)
           return sprite
         })
-        records.push({ poly, tile, sprites })
+        polyRecords.push({ poly, tile, sprites })
       }
     }
     if (missing.size > 0)
       console.info('Map viewer: sprites not in the atlas, skipped:', [...missing])
+
+    // Entities: still, on the first frame of their pose, sorted among the map polygons as
+    // volumes and composited into the same baked image.
+    const frameSize = (frame: string) => {
+      const texture = elemSheet.textures[frame]
+      return texture && { width: texture.frame.width, height: texture.frame.height }
+    }
+    const placeSprite = (sprite: Sprite, { placement }: GraphicPose) => {
+      sprite.texture = elemSheet.textures[placement.frame]!
+      // A mirrored sprite is flipped in place, inside the same rectangle.
+      sprite.scale.x = placement.mirror ? -1 : 1
+      sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
+    }
+    const entityRecords: EntityRecord[] = entities.filter(isDrawable).map((entity) => {
+      const poses = entityPoses(entity, anims, frameSize)
+      const sprites = poses.map((pose) => {
+        const sprite = new Sprite({ label: entity.token })
+        placeSprite(sprite, pose)
+        return sprite
+      })
+      const sortable = entitySortable(entity, poses)
+      return { entity, anchor: entityAnchor(entity)!, poses, sprites, sortable }
+    })
+    const entityBySortable = new Map(entityRecords.map((r) => [r.sortable, r]))
+
+    // Every tile in draw order, topmost last (for the tile picker).
+    let records: TileRecord[] = []
+    const arrange = () => {
+      const order = sortPolys<SortablePoly>([
+        ...vol.polys,
+        // Hidden entities stay out, so the map keeps exactly its own order.
+        ...(layerVisible.entities ? entityRecords.map((r) => r.sortable) : []),
+      ])
+      tilesSource.removeChildren()
+      records = []
+      for (const item of order) {
+        const entityRecord = entityBySortable.get(item)
+        if (entityRecord) {
+          if (entityRecord.sprites.length > 0) tilesSource.addChild(...entityRecord.sprites)
+          continue
+        }
+        for (const record of tilesByPoly.get(item as VolPoly) ?? []) {
+          if (record.sprites.length > 0) tilesSource.addChild(...record.sprites)
+          records.push(record)
+        }
+      }
+    }
+    arrange()
 
     const baked = bakeLayer(app.renderer, tilesSource, mapWidth, mapHeight)
     world.addChildAt(baked.view, 0)
@@ -194,6 +295,13 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       secNavmesh: createSecNavmesh(sec),
       volOutlines: createVolOutlines(vol),
       choqObstacles: createChoqOutlines(choq),
+      entityMarkers: createEntityMarkers(
+        entityRecords.map(({ entity, anchor, sortable }) => ({
+          entity,
+          anchor,
+          footprint: sortable.points,
+        })),
+      ),
     }
     for (const overlay of Object.values(overlays)) {
       overlay.visible = false
@@ -209,6 +317,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const pickLabelBg = new Graphics()
     hud.addChild(pickBox, pickLabelBg, pickLabel)
     let picked: TileRecord | null = null
+    let pickedEntity: EntityRecord | null = null
 
     const camera = new Camera({ mapWidth, mapHeight })
     camera.setViewport(app.screen.width, app.screen.height)
@@ -217,14 +326,24 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const drawPick = () => {
       pickBox.clear()
       pickLabelBg.clear()
-      pickLabel.visible = picked !== null
-      if (!picked) return
-      const { tile } = picked
-      const [x0, y0] = camera.worldToScreen(tile.x, tileScreenY(tile.y))
-      const [x1, y1] = camera.worldToScreen(tile.x + tile.width, tileScreenY(tile.y) + tile.height)
-      pickBox.rect(x0, y0, x1 - x0, y1 - y0).stroke({ color: 0x00e5ff, width: 2 })
-      pickLabel.text = `${tile.sprite}  ·  ${picked.poly.name}`
-      pickLabel.position.set(x0 + 4, Math.max(2, y0 - pickLabel.height - 4))
+      pickLabel.visible = picked !== null || pickedEntity !== null
+      if (pickedEntity) {
+        const [x, y] = camera.worldToScreen(...pickedEntity.anchor)
+        pickLabel.text = pickedEntity.entity.token
+        pickLabel.position.set(x - pickLabel.width / 2, Math.max(2, y + 8))
+      } else if (picked) {
+        const { tile } = picked
+        const [x0, y0] = camera.worldToScreen(tile.x, tileScreenY(tile.y))
+        const [x1, y1] = camera.worldToScreen(
+          tile.x + tile.width,
+          tileScreenY(tile.y) + tile.height,
+        )
+        pickBox.rect(x0, y0, x1 - x0, y1 - y0).stroke({ color: 0x00e5ff, width: 2 })
+        pickLabel.text = `${tile.sprite}  ·  ${picked.poly.name}`
+        pickLabel.position.set(x0 + 4, Math.max(2, y0 - pickLabel.height - 4))
+      } else {
+        return
+      }
       pickLabelBg
         .rect(pickLabel.x - 4, pickLabel.y - 2, pickLabel.width + 8, pickLabel.height + 4)
         .fill({ color: 0x000000, alpha: 0.7 })
@@ -254,9 +373,46 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       bus.emit('engine:tile-picked', picked && toPickedTile(picked))
     }
 
+    /** Nearest entity point within its collision radius (or ENTITY_PICK_RADIUS) of a tap. */
+    const pickEntity = (sx: number, sy: number): boolean => {
+      const [wx, wy] = camera.screenToWorld(sx, sy)
+      pickedEntity = null
+      let best = Infinity
+      for (const record of entityRecords) {
+        const [ax, ay] = record.anchor
+        // Back to world units, where the radius is measured.
+        const d = Math.hypot(wx - ax, (wy - ay) / PROJECTION_Y_SCALE)
+        if (d <= Math.max(record.entity.collisionRadius, ENTITY_PICK_RADIUS) && d < best) {
+          best = d
+          pickedEntity = record
+        }
+      }
+      drawPick()
+      bus.emit('engine:entity-picked', pickedEntity && toPickedEntity(pickedEntity))
+      return pickedEntity !== null
+    }
+
+    applyDirection = () => {
+      for (const record of entityRecords) {
+        record.poses = entityPoses(record.entity, anims, frameSize, forcedDir)
+        record.poses.forEach((pose, i) => placeSprite(record.sprites[i]!, pose))
+        Object.assign(record.sortable, entitySortable(record.entity, record.poses))
+      }
+      arrange()
+      baked.rebake()
+      if (pickedEntity) bus.emit('engine:entity-picked', toPickedEntity(pickedEntity))
+    }
+
     applyLayer = (layer) => {
       const visible = layerVisible[layer]
-      if (layer === 'hiddenTiles') {
+      if (layer === 'entities') {
+        for (const { sprites } of entityRecords) for (const s of sprites) s.visible = visible
+        arrange()
+        baked.rebake()
+      } else if (layer === 'entityMarkers') {
+        overlays.entityMarkers!.visible = visible
+        if (!visible) clearEntityPick()
+      } else if (layer === 'hiddenTiles') {
         for (const { tile, sprites } of records) {
           if (tile.hidden) for (const s of sprites) s.visible = visible
         }
@@ -274,7 +430,16 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       drawPick()
       bus.emit('engine:tile-picked', null)
     }
-    for (const layer of Object.keys(layerVisible) as DebugLayer[]) applyLayer(layer)
+    const clearEntityPick = () => {
+      pickedEntity = null
+      drawPick()
+      bus.emit('engine:entity-picked', null)
+    }
+    // The map was arranged and baked with the default entity layer and no forced direction.
+    for (const layer of Object.keys(layerVisible) as DebugLayer[]) {
+      if (layer !== 'entities' || !layerVisible.entities) applyLayer(layer)
+    }
+    if (forcedDir !== null) applyDirection()
 
     const onResize = (width: number, height: number) => {
       camera.setViewport(width, height)
@@ -286,18 +451,28 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const detachInput = attachCameraInput(app.canvas, camera, {
       onChange: applyCamera,
       onTap: (x, y) => {
+        // An entity marker wins over the tile under it.
+        if (layerVisible.entityMarkers && pickEntity(x, y)) {
+          if (picked) clearPick()
+          return
+        }
         if (layerVisible.tilePicker) pick(x, y)
       },
     })
     cleanups.push(detachInput)
 
     applyCamera()
-    bus.emit('engine:map-loaded', { mission: urls.id, tiles: records.length })
+    bus.emit('engine:map-loaded', {
+      mission: urls.id,
+      tiles: records.length,
+      entities: entityRecords.length,
+    })
   }
 
   load().catch((error: unknown) => {
-    // The atlas may have loaded even if something else failed.
+    // The atlases may have loaded even if something else failed.
     void Assets.unload(urls.atlasPng)
+    void Assets.unload(urls.elemAtlasPng)
     if (destroyed) return
     console.error('Map viewer: failed to load the mission', error)
     bus.emit('engine:map-error', {
@@ -328,5 +503,25 @@ function toPickedTile({ poly, tile }: TileRecord): PickedTile {
     offsetY: tile.offsetY,
     hidden: tile.hidden,
     transform: tile.transform.raw,
+  }
+}
+
+function toPickedEntity({ entity, poses }: EntityRecord): PickedEntity {
+  return {
+    token: entity.token,
+    class: entity.class,
+    macro: entity.macro,
+    side: entity.side,
+    position: entity.position!,
+    angle: entity.angle,
+    angleSource: entity.angleSource,
+    collisionRadius: entity.collisionRadius,
+    positionAssumed: entity.positionAssumed,
+    graphics: poses.map(({ anim, sequence, dir, directions }) => ({
+      anim,
+      sequence,
+      dir,
+      directions,
+    })),
   }
 }

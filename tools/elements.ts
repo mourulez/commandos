@@ -5,7 +5,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { anmSpriteNames, initialSequence, parseAnm, type AnmFile } from '../src/formats/anm.ts'
-import { missionPhase, resolveEntities, type MissionEntity } from '../src/formats/entities.ts'
+import {
+  elemFrameName,
+  missionPhase,
+  resolveEntities,
+  type MissionEntity,
+} from '../src/formats/entities.ts'
 import { parseMac } from '../src/formats/mac.ts'
 import type { MisList } from '../src/formats/mis.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
@@ -23,9 +28,6 @@ export interface ElementsOutput {
   /** Everything else worth reading (unresolved macro variables, ANM quirks). */
   warnings: string[]
 }
-
-/** Atlas frame name of a sprite of an ANM. */
-export const elemFrameName = (anim: string, sprite: string) => `${anim}/${sprite}`
 
 /** Case-insensitive lookup: the game's names are upper case, the copy on disk may not be. */
 function finder(dir: string) {

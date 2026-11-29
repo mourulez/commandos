@@ -81,6 +81,9 @@ export interface ResolvedEntities {
   warnings: string[]
 }
 
+/** Name of an ANM sprite in the ELEM atlas: the same sprite name can differ between WADs. */
+export const elemFrameName = (anim: string, sprite: string): string => `${anim}/${sprite}`
+
 /** Default collision radius when `.VOLCOLISION` gives none. */
 export const DEFAULT_COLLISION_RADIUS = 10
 /** ASSUMPTION: gap between patrol soldiers standing in a row behind their leader (world units). */

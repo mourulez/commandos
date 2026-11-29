@@ -1,4 +1,4 @@
-import type { VolPoly } from '@/formats/vol'
+import type { VolPoly, VolTile } from '@/formats/vol'
 
 import { tileScreenY } from './projection'
 
@@ -22,10 +22,16 @@ export function sortPolys<T extends SortablePoly>(polys: readonly T[]): T[] {
   return sortPolysWithStats(polys).order
 }
 
-export type SortablePoly = Pick<
-  VolPoly,
-  'name' | 'cx' | 'cy' | 'height' | 'points' | 'radius' | 'tiles'
->
+/** Screen rectangle of something drawn (a TILE, or an entity's sprite). */
+export type SortRect = Pick<VolTile, 'x' | 'y' | 'width' | 'height'>
+
+/**
+ * A VOL polygon, or anything shaped like one: entities sort as a footprint (circle or polygon)
+ * around their point, with the screen rectangles of their sprites as `tiles`.
+ */
+export type SortablePoly = Pick<VolPoly, 'name' | 'cx' | 'cy' | 'height' | 'points' | 'radius'> & {
+  tiles: readonly SortRect[]
+}
 
 export interface SortStats {
   /** Pairs ordered by rule 1 or 2. */
