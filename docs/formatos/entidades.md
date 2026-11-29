@@ -59,35 +59,25 @@ La conversión avisa si falta una macro, un ANM, un WAD o un sprite. En MAPA0000
 
 ## Orden de dibujado — implementado así
 
-Cada entidad entra en [sortPolys](../../src/engine/map/sortPolys.ts) como un volumen más:
+Cada entidad es un volumen como los del VOL:
 
 - Huella: un círculo de radio `collisionRadius` alrededor de su `.XYZ`. Si `.VOLCOLISION` es un `POLY` (el camión), ese polígono girado según su ángulo, con +x local hacia donde mira.
-- Altura: la `.H` de `.VOLCOLISION` (40 si no la trae).
+- Altura: desde la z de `.XYZ`, la `.H` de `.VOLCOLISION` (40 si no la trae).
 - Rectángulos de pantalla: los de sus sprites.
 
-Las reglas son las de los polígonos (ver [vol.md](vol.md)): delante, la huella que queda más al sur en la x que comparten; una sombra plana nunca tapa a un volumen con altura; y si no hay restricción, decide el `cy`. Los sprites de las entidades quietas se componen en la misma imagen 1:1 que el mapa y se vuelve a componer al ocultarlas o al forzar una dirección. Las que se mueven (de momento, solo el boina verde) se pintan en vivo: ver [abajo](#entidades-que-se-mueven).
+El mapa se ordena solo, con el algoritmo del juego ([orden-dibujado.md](../motor/orden-dibujado.md)). Después, [insertVolumes](../../src/engine/map/sortPolys.ts) mete cada entidad justo detrás del último elemento que se solapa con ella en pantalla y que la comparación del juego pone antes. Así el orden de los polígonos es exactamente el del juego, con las entidades visibles o no. El juego también ordena las entidades aparte, en otra lista y en cada frame (`FUN_00622790`), pero esa inserción no está analizada: la de `insertVolumes` es nuestra.
 
-En MAPA0000, con las 25 entidades que se pintan: 341 pares ordenados por geometría y 0 ciclos. Lo que queda encima de cada entidad, revisado uno a uno:
+Los sprites de las entidades quietas se componen en la misma imagen 1:1 que el mapa y se vuelve a componer al ocultarlas o al forzar una dirección. Las que se mueven (de momento, solo el boina verde) se pintan en vivo: ver [abajo](#entidades-que-se-mueven).
 
-| Entidad | Delante de ella | Correcto |
-| --- | --- | --- |
-| `CAMION` | rocas y árbol al sur (`NONAME` cy 3227–3228) | sí |
-| `CONDUC` | `ARBOL26` (cy 3053) | sí |
-| `VIGI_LANCH2` | `ARBOL14` (cy 1955) | sí |
-| `CUARTEL1` | rocas al sur (cy 249) | sí |
-| `BARRIL3`, `PATR_NORTE#0/#1` | la radio y su antena (`RADIO01A/B`, cy 348–364) | sí |
-| nido (`METRBASE`, arma, artillero) | sacos terreros del sur (cy 601 y 634) | sí |
-| `BARRIL4` | nada: se pinta delante de `CASA01A`, junto a la que está | sí |
-
-No he encontrado ningún caso mal ordenado. El buzo `LANCHERO` queda delante de la roca sobre la que está, como en la captura.
+Pendiente: revisar a ojo lo que queda delante de cada entidad en MAPA0000. La última revisión se hizo con el orden anterior (v2, por huellas) y no encontró ningún caso mal ordenado.
 
 ## Entidades que se mueven
 
 Volver a componer el mapa en cada frame no escala: son cuatro texturas de 1024 px y cientos de sprites. El boina verde (la entidad cuyo ANM tiene `CAMUFLARSE` y `LLEVABARRIL`) sale de la composición y se pinta en vivo encima, interpolado entre ticks ([simulacion.md](../motor/simulacion.md)). Código: [liveUnitView.ts](../../src/engine/game/liveUnitView.ts) y [occlusion.ts](../../src/engine/map/occlusion.ts).
 
-**Lo que lo tapa:** en cada frame se miran los elementos del mapa (polígonos y entidades quietas) cuyos sprites tocan el rectángulo del personaje. Está delante el que las reglas de [sortPolys](../../src/engine/map/sortPolys.ts) ponen delante (su huella más al sur, y nunca una sombra plana). Sin restricción geométrica, está delante si el punto del personaje cae al norte de la mitad de la sección de su huella en esa x, y fuera del rango x de la huella, si su `cy` es mayor. Desde el primero que está delante, se vuelven a pintar todos los que tocan el rectángulo en su orden de dibujado, salvo los que las reglas ponen detrás: en la imagen compuesta tapan a ese primero. Se pintan con copias de sus sprites, recortadas al rectángulo del personaje con **una máscara de stencil** (un `Graphics` rectangular).
+**Lo que lo tapa:** en cada frame se miran los elementos del mapa (polígonos y entidades quietas) cuyos sprites tocan el rectángulo del personaje. Está delante el que la comparación del juego (`compareVolumes` en [sortPolys](../../src/engine/map/sortPolys.ts)) pone delante. Si no da orden, está delante si el punto del personaje cae al norte de la mitad de la sección de su huella en esa x, y fuera del rango x de la huella, si su `cy` es mayor. Desde el primero que está delante, se vuelven a pintar todos los que tocan el rectángulo en su orden de dibujado, salvo los que la comparación pone detrás: en la imagen compuesta tapan a ese primero. Se pintan con copias de sus sprites, recortadas al rectángulo del personaje con **una máscara de stencil** (un `Graphics` rectangular).
 
-La sección y no el `cy` porque el personaje se mete bajo las huellas: en MAPA0000 el muro del SEC queda unos 15 unidades al norte de la cara sur de la huella del muro (`MURO0000-0002`, centro en (439, 2752)). Pegado a esa cara, el círculo del comando solapa la huella, las reglas no deciden, y en el extremo oeste del muro (y < 2752) el `cy` lo ponía delante del comando, y con él las rocas que se pintan después.
+La sección y no el `cy` porque el personaje se mete bajo las huellas: en MAPA0000 el muro del SEC queda unos 15 unidades al norte de la cara sur de la huella del muro (`MURO0000-0002`, centro en (439, 2752)). Pegado a esa cara, el círculo del comando solapa la huella, la comparación por huellas de la v2 no decidía, y en el extremo oeste del muro (y < 2752) el `cy` lo ponía delante del comando, y con él las rocas que se pintan después.
 
 Por qué así:
 

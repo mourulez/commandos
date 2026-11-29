@@ -58,6 +58,18 @@ Detalle y fragmentos en [ejecutable-gameplay.md](../motor/ejecutable-gameplay.md
 | Buscador de caminos | `FUN_0048d910` → `FUN_0048d1c0` → `FUN_0048b2d0` | |
 | Proyección (cámara) | `FUN_0051f4e0` | matriz 2×3; partículas: `FUN_0047ec40` (cos/sin 50° en `0x6e22b0`/`0x6e22a0`) |
 
+### Orden de dibujado
+
+Detalle en [orden-dibujado.md](../motor/orden-dibujado.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Cargador del VOL / tabla de `MAPTABPOLYS` | `FUN_0061a710` / `FUN_0061a100` | `POLY` `FUN_00618140`, `POLYRAMPA` `FUN_00618240`, `RADIO` `0x617350`, `POINT` `0x6184a0` |
+| Cierre de un polígono | `FUN_006180a0` | centro y rectas `FUN_0062df90`, rectángulo de pantalla `FUN_00628620`, a mundo `FUN_0062d960` |
+| Orden de los volúmenes estáticos | `FUN_00623020` | matriz N×N + orden topológico por cuenta mínima; una vez, al cargar |
+| Comparación de dos volúmenes | `FUN_00628710` → `FUN_0062df50` | filtro de pantalla; círculos `FUN_0062d510`, polígono `FUN_0062d610` |
+| Inserción de entidades | `FUN_00622790`, `FUN_006222f0` | lista global `0x7b7554`/`0x7b7550`; filtros `FUN_00628780`, `FUN_00628ac0` |
+
 ### Pisadas
 
 Detalle en [pisadas.md](../motor/pisadas.md).

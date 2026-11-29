@@ -70,27 +70,19 @@ pantallaY ≈ mundoY · 0,6428 + 7,7      (0,6428 = cos 50°)
 
 El 7,7 sale de encajar el polígono `BASE` con `MAPDIMXY`. Con esta fórmula el navmesh SEC encaja sobre orillas, islas, rocas y el embarcadero. Código: [projection.ts](../../src/engine/map/projection.ts).
 
-## Orden de dibujado — v2 por huellas (el algoritmo original sigue sin conocerse)
+## Orden de dibujado — confirmado (ejecutable)
 
-Cada `POLY` es un **volumen**: una huella en el suelo (sus `POINT`, o un círculo de `RADIO` alrededor del centro) extruida por su altura. Lo confirma el tutorial de herbert3000: el punto rojo del polígono (su centro) se coloca "donde el objeto toca el suelo", los puntos de la tienda van en las esquinas de su base y se les da un `HEIGHT`, y al árbol se le da `RADIO` y `HEIGHT`. El tutorial nunca fija un orden a mano: lo calcula el motor.
+Cada `POLY` es un **volumen**: una huella en el suelo (sus `POINT`, o un círculo de `RADIO` alrededor del centro) extruida desde `cz` hasta `cz + altura`. Lo confirma el tutorial de herbert3000: el punto rojo del polígono (su centro) se coloca "donde el objeto toca el suelo", los puntos de la tienda van en las esquinas de su base y se les da un `HEIGHT`, y al árbol se le da `RADIO` y `HEIGHT`. El tutorial nunca fija un orden a mano: lo calcula el motor.
 
-Las entidades de la misión entran en el mismo orden como volúmenes, con su huella de colisión (ver [entidades.md](entidades.md)).
+El juego calcula el orden **una vez, al cargar el VOL**: compara cada par de volúmenes cuyos tiles se solapan en pantalla y hace un orden topológico que, si hay ciclos, los rompe donde caigan. El algoritmo completo, con sus direcciones, está en [orden-dibujado.md](../motor/orden-dibujado.md), y [sortPolys.ts](../../src/engine/map/sortPolys.ts) lo reproduce tal cual (en los 23 `MAPAxxxx.VOL` da el mismo orden que el port que se usó para analizarlo). Dentro de un polígono, los tiles se pintan en el orden del fichero.
 
-[sortPolys.ts](../../src/engine/map/sortPolys.ts), para cada par de polígonos cuyos sprites se solapan en pantalla:
+- Los polígonos tienen que ir en **sentido horario en pantalla** (y hacia abajo): las normales de las aristas se calculan suponiéndolo. Los 124 polígonos de MAPA0000 con 3 o más puntos lo cumplen.
+- Si un polígono tiene `POINT`, su `RADIO` no se usa: el radio pasa a ser la distancia máxima del centro de la caja de los vértices a cada vértice.
+- `BASE` no siempre sale la primera en el orden (en 12 de los 23 mapas no). El visor la compone en una capa aparte, debajo de todo; que el juego la pinte también aparte es inferido (ver [pisadas.md](../motor/pisadas.md)).
 
-1. Si sus huellas, en el rango de x que comparten, están separadas en y, va delante la que queda más al sur (y de mundo mayor). Se deduce de la proyección: x de pantalla = x de mundo y la cámara mira al norte desde el sur.
-2. Un volumen plano (altura 0: sombras `ARBOLnnS`, `SBAR*`, `SRAD*`) nunca tapa a uno con altura: una superficie en el suelo no puede ocultar lo que está de pie sobre ella.
-3. Si no (huellas solapadas en planta, sin x en común, sin huella), no hay restricción.
+Las entidades de la misión se insertan en ese orden sin mover los polígonos (ver [entidades.md](entidades.md)).
 
-Las restricciones se aplican con un orden topológico que, cuando puede elegir, toma el `cy` (centro Y de mundo) menor: el criterio de la v1. `BASE` va siempre primero; dentro de un polígono, los tiles en el orden del fichero.
-
-En MAPA0000: 310 pares ordenados por geometría, 0 ciclos. Frente a la v1 (solo `cy`) cambian 43 pares con píxeles solapados, revisados uno a uno:
-
-- **Muro `MURO0000-0002` y rocas `ROC10011`** (fallo encontrado en el visor): el muro es largo y diagonal, así que su centro (`cy` 2752) queda más al sur que el de las rocas (2743) y la v1 lo pintaba encima. En toda la x que comparten, la huella del muro está al norte de la de las rocas (p. ej. en x = 348: muro 2647–2681, rocas 2682–2828), así que las rocas van delante.
-- **Otros 4 pares de rocas**: uno pierde un corte recto que tenía; los otros tres quedan neutros.
-- **~33 árboles con su volumen plano `ARBOLnnS`**, y sombras de casas, la radio y rocas: la v1 pintaba la sombra encima de la base del tronco o del objeto, porque su centro está 1–2 unidades más al sur. Ahora quedan debajo.
-
-`mapa0000_render_prueba.jpg` se hizo con la v1, así que no sirve para validar el orden. La validación definitiva sería comparar con capturas del juego. Para buscar casos dudosos: capa "Contornos VOL" + "Info de tile al tocar".
+`mapa0000_render_prueba.jpg` se hizo con un orden anterior (solo por `cy`), así que no sirve para validarlo. Para buscar casos dudosos: capa "Contornos VOL" + "Info de tile al tocar".
 
 ## CHOQxxxx.VOL
 
