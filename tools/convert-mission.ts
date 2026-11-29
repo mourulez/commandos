@@ -11,17 +11,22 @@
 //   atlas.json     Pixi spritesheet, keys are the original WAD names
 //   atlas.png
 //   sprites/*.png  one RGBA PNG per WAD image
+//   entities.json  MIS elements and patrols, macros expanded, still pose resolved
+//   anims.json     the ELEM ANMs those entities use
+//   elem-atlas.json, elem-atlas.png   their sprites; keys are `ANM/SPRITE`
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { EntitiesFile } from '../src/formats/entities.ts'
 import { parseMis, resolveMissionFiles } from '../src/formats/mis.ts'
 import { parseSec } from '../src/formats/sec.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
 import { parseVol, type VolFile } from '../src/formats/vol.ts'
 import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
 import { packAtlas, spritesheetJson } from './atlas.ts'
+import { convertElements } from './elements.ts'
 import { encodePng } from './png.ts'
 import { buildSpriteIndex } from './spriteIndex.ts'
 
@@ -29,6 +34,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DATA = join(ROOT, 'source-data', 'original', 'DATOS')
 const MISSIONS_DIR = join(DATA, 'MISIONES')
 const WAD_DIR = join(DATA, 'RECURSOS', 'BMPS', 'MAP')
+const ELEM_DIR = join(DATA, 'RECURSOS', 'ELEM')
 
 /** The game's names are upper case, but the copy on disk may not be: match case-insensitively. */
 function findFile(dir: string, name: string): string {
@@ -76,6 +82,10 @@ function main(id: string | undefined) {
   // 5. Fail before writing anything if a drawn sprite is missing.
   const spriteIndex = buildSpriteIndex(wad.images, vol, choq)
 
+  // 6. Entities and their graphics. Missing files are reported, not fatal.
+  const elements = convertElements(misTree, MISSIONS_DIR, ELEM_DIR)
+  const elemAtlas = packAtlas(elements.atlasInputs)
+
   rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'sprites'), { recursive: true })
   for (const { image, rgba } of decoded) {
@@ -102,6 +112,18 @@ function main(id: string | undefined) {
   if (choq) writeJson(join(out, 'choq.json'), choq)
   writeJson(join(out, 'sec.json'), sec)
   writeJson(join(out, 'sprites.json'), spriteIndex)
+  writeFileSync(
+    join(out, 'elem-atlas.png'),
+    encodePng(elemAtlas.rgba, elemAtlas.width, elemAtlas.height),
+  )
+  writeJson(join(out, 'elem-atlas.json'), spritesheetJson(elemAtlas, 'elem-atlas.png'))
+  writeJson(join(out, 'anims.json'), elements.anims)
+  const entitiesFile: EntitiesFile = {
+    entities: elements.entities,
+    missing: elements.missing,
+    warnings: elements.warnings,
+  }
+  writeJson(join(out, 'entities.json'), entitiesFile)
 
   const tiles = vol.polys.flatMap((p) => p.tiles)
   const manifest = {
@@ -118,13 +140,20 @@ function main(id: string | undefined) {
       secSectors: sec.sectors.length,
       wadPalettes: wad.palettes.length,
       wadImages: wad.images.length,
+      entities: elements.entities.length,
+      anims: Object.keys(elements.anims).length,
+      elemSprites: elements.atlasInputs.length,
     },
     atlas: { width: atlas.width, height: atlas.height },
+    elemAtlas: { width: elemAtlas.width, height: elemAtlas.height },
   }
   writeJson(join(out, 'mission.json'), manifest)
 
   console.log('  ', manifest.counts)
   console.log(`   atlas ${atlas.width}×${atlas.height}`)
+  console.log(`   elem-atlas ${elemAtlas.width}×${elemAtlas.height}`)
+  for (const what of elements.missing) console.log(`   MISSING: ${what}`)
+  for (const warning of elements.warnings) console.log(`   warning: ${warning}`)
   for (const [what, names] of Object.entries(spriteIndex.missing)) {
     if (names.length > 0) console.log(`   not in the WAD (${what}, not drawn): ${names.join(', ')}`)
   }
