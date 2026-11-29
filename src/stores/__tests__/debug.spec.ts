@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-import { bus, type BridgeEvents } from '@/bridge/bus'
+import { bus, DEBUG_LAYERS, type BridgeEvents } from '@/bridge/bus'
 import { useDebugStore } from '../debug'
 
 describe('debug store', () => {
@@ -39,15 +39,30 @@ describe('debug store', () => {
 
     bus.emit('engine:ready')
 
-    expect(sent).toHaveLength(5)
+    expect(sent).toHaveLength(DEBUG_LAYERS.length)
     expect(sent).toContainEqual({ layer: 'volOutlines', visible: true })
     expect(sent).toContainEqual({ layer: 'choqObstacles', visible: false })
+    // Entities start visible.
+    expect(sent).toContainEqual({ layer: 'entities', visible: true })
+  })
+
+  it('sends the forced entity direction, and again to a new engine', () => {
+    const debug = useDebugStore()
+    const dirs: BridgeEvents['ui:entity-direction'][] = []
+    bus.on('ui:entity-direction', (e) => dirs.push(e))
+
+    debug.setEntityDirection(3)
+    bus.emit('engine:ready')
+    debug.setEntityDirection(null)
+
+    expect(dirs).toEqual([{ dir: 3 }, { dir: 3 }, { dir: null }])
+    expect(debug.entityDirection).toBeNull()
   })
 
   it('tracks the map status and the picked tile', () => {
     const debug = useDebugStore()
     expect(debug.mapStatus).toBe('loading')
-    bus.emit('engine:map-loaded', { mission: '0000', tiles: 3 })
+    bus.emit('engine:map-loaded', { mission: '0000', tiles: 3, entities: 0 })
     expect(debug.mapStatus).toBe('loaded')
 
     const tile = {

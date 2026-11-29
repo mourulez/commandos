@@ -13,8 +13,18 @@ const LABELS: Record<DebugLayer, string> = {
   choqObstacles: 'Obstáculos CHOQ',
   hiddenTiles: 'Tiles ocultos (-)',
   tilePicker: 'Info de tile al tocar',
+  entities: 'Entidades',
+  entityMarkers: 'Marcadores de entidad (.XYZ)',
 }
 const layers = Object.keys(LABELS) as DebugLayer[]
+
+/** The 8 directions of the ANMs: 0 east, clockwise on screen. */
+const DIRECTIONS = ['E', 'SE', 'S (cámara)', 'SO', 'O', 'NO', 'N (espaldas)', 'NE']
+
+function onDirection(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  debug.setEntityDirection(value === '' ? null : Number(value))
+}
 </script>
 
 <template>
@@ -48,6 +58,17 @@ const layers = Object.keys(LABELS) as DebugLayer[]
           {{ LABELS[layer] }}
         </label>
       </li>
+      <li>
+        <label>
+          Dirección
+          <select :value="debug.entityDirection ?? ''" @change="onDirection">
+            <option value="">Según .ANGULO</option>
+            <option v-for="(name, dir) in DIRECTIONS" :key="dir" :value="dir">
+              {{ dir }} · {{ name }}
+            </option>
+          </select>
+        </label>
+      </li>
     </ul>
 
     <dl v-if="debug.layers.tilePicker && debug.pickedTile" class="tile-info">
@@ -65,6 +86,31 @@ const layers = Object.keys(LABELS) as DebugLayer[]
       <dd>{{ debug.pickedTile.offsetX }},{{ debug.pickedTile.offsetY }}</dd>
       <dt>TRANSF</dt>
       <dd>"{{ debug.pickedTile.transform }}"</dd>
+    </dl>
+
+    <dl v-if="debug.layers.entityMarkers && debug.pickedEntity" class="tile-info">
+      <dt>Token</dt>
+      <dd>{{ debug.pickedEntity.token }}</dd>
+      <dt>Clase</dt>
+      <dd>
+        {{ debug.pickedEntity.class
+        }}{{ debug.pickedEntity.macro ? ` · ${debug.pickedEntity.macro}.MAC` : '' }}
+      </dd>
+      <dt>Bando</dt>
+      <dd>{{ debug.pickedEntity.side ?? '—' }}</dd>
+      <dt>.XYZ</dt>
+      <dd>
+        {{ debug.pickedEntity.position.map((v) => Math.round(v)).join(' ') }}
+        <template v-if="debug.pickedEntity.positionAssumed"> (supuesta)</template>
+      </dd>
+      <dt>Ángulo</dt>
+      <dd>{{ Math.round(debug.pickedEntity.angle) }}° ({{ debug.pickedEntity.angleSource }})</dd>
+      <dt>Radio</dt>
+      <dd>{{ debug.pickedEntity.collisionRadius }}</dd>
+      <template v-for="g in debug.pickedEntity.graphics" :key="g.anim">
+        <dt>{{ g.anim }}</dt>
+        <dd>{{ g.sequence }} · dir {{ g.dir }}/{{ g.directions }}</dd>
+      </template>
     </dl>
   </div>
 </template>
@@ -143,6 +189,11 @@ input {
   width: 18px;
   height: 18px;
   margin: 0;
+}
+
+select {
+  min-height: 32px;
+  font: inherit;
 }
 
 .tile-info {
