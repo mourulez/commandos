@@ -17,7 +17,7 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 
 ```
 assets/          assets generados → SÍ van a git (pnpm convert:mission <id>)
-docs/formatos/   formatos de ficheros del juego: confirmado y abierto
+docs/formatos/   formatos de ficheros del juego: confirmado y abierto (ejecutable.md: cómo contrastarlos con Commandos.exe)
 source-data/     datos de origen sin procesar → fuera de git (salvo su README)
 tools/           scripts Node/TS offline (node tools/x.ts, tsconfig.tools.json)
 src/
@@ -34,6 +34,11 @@ src/
 `src/formats` lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
 
 Los tests van junto al código, en carpetas `__tests__/` (convención de `create-vue`).
+
+## Formatos y ejecutable original
+
+- Lo que se sabe de cada formato vive en `docs/formatos/<formato>.md`, separado en confirmado, supuesto y abierto.
+- Para confirmar una suposición se puede analizar `Commandos.exe` con el MCP de REA y Ghidra. Método, configuración y direcciones conocidas: [docs/formatos/ejecutable.md](docs/formatos/ejecutable.md). Distingue lo que hace el código (observado) de lo que se deduce.
 
 ## Reglas Vue + Pixi
 
