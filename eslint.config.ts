@@ -69,5 +69,33 @@ export default defineConfigWithVueTs(
     },
   },
 
+  {
+    // After the UI rule: for the same files, the later `no-restricted-imports` wins.
+    name: 'app/sim-is-pure',
+    files: ['src/sim/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'pixi.js', message: 'src/sim is pure TypeScript: no rendering.' },
+            { name: 'vue', message: 'src/sim is pure TypeScript: no Vue.' },
+            { name: 'pinia', message: 'src/sim is pure TypeScript: no Pinia.' },
+          ],
+          patterns: [
+            {
+              group: ['pixi.js/*', 'vue/*', '@vue/*', 'pinia/*', '*.vue', '@/engine', '@/engine/*'],
+              message: 'src/sim must not depend on rendering or the UI.',
+            },
+            {
+              group: ['@/components/*', '@/stores/*', '@/bridge', '@/bridge/*'],
+              message: 'src/sim must not depend on the UI; the engine drives it.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   skipFormatting,
 )
