@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es un visor estático del mapa de la misión 1 (`MAPA0000`) con capas de depuración.
+Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es el mapa de la misión 1 (`MAPA0000`) con capas de depuración, y el boina verde se mueve por él al tocar la pantalla, con la velocidad y las reglas de paso del original.
 
 ## Stack
 
@@ -18,6 +18,7 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 ```
 assets/          assets generados → SÍ van a git (pnpm convert:mission <id>)
 docs/formatos/   formatos de ficheros del juego: confirmado y abierto (ejecutable.md: cómo contrastarlos con Commandos.exe)
+docs/motor/      gameplay del ejecutable, simulación y navegación
 source-data/     datos de origen sin procesar → fuera de git (salvo su README)
 tools/           scripts Node/TS offline (node tools/x.ts, tsconfig.tools.json)
 src/
@@ -27,11 +28,14 @@ src/
   components/    PixiCanvas.vue, DebugPanel.vue, FullscreenButton.vue, RotateDeviceOverlay.vue
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
-  engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/)
+  engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/, game/)
+  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC)
   formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM) y entidades
 ```
 
 `src/formats` lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
+
+`src/sim` no conoce el render ni la interfaz: no lee el reloj ni el DOM, recibe órdenes y avanza ticks. ESLint (`app/sim-is-pure`) le prohíbe importar `pixi.js`, `vue`, `pinia`, `@/engine`, `@/bridge`, `@/components` y `@/stores`. El motor la conduce desde `src/engine/game/`.
 
 Los tests van junto al código, en carpetas `__tests__/` (convención de `create-vue`).
 
@@ -49,7 +53,7 @@ Los tests van junto al código, en carpetas `__tests__/` (convención de `create
 5. **Comunicación por el bus tipado** de `src/bridge/bus.ts` (`mitt` + `BridgeEvents`). La interfaz y el motor no se importan entre sí: ESLint prohíbe importar `@/engine` fuera del motor, salvo en `PixiCanvas.vue` y en los tests. Eventos nuevos: añádelos a `BridgeEvents` (`ui:*` los emite Vue, `engine:*` el motor).
 6. **Capas:** el canvas ocupa la pantalla y la interfaz va encima con `position: absolute`. La capa de interfaz tiene `pointer-events: none` y solo los controles reactivan `pointer-events: auto`.
 7. **Tamaño:** `init({ resizeTo: host, autoDensity: true, resolution: Math.min(devicePixelRatio, 2) })`. `resizeTo` con un elemento solo escucha el `resize` de `window`, así que el motor añade un `ResizeObserver` que llama a `app.queueResize()`. Recoloca el contenido en `app.renderer.on('resize', (w, h) => …)` (píxeles CSS), nunca en un listener propio de `window`.
-8. **Pausa:** la interfaz no toca el ticker. El store `ui` emite `ui:pause` / `ui:resume` por el bus y el motor hace `app.ticker.stop()` / `start()`.
+8. **Pausa:** la interfaz no toca el ticker ni la simulación. El store `ui` emite `ui:pause` / `ui:resume` por el bus y el motor para la simulación; el ticker sigue, para que la cámara y "+1 tick" se vean. Al recibir `engine:ready`, los stores vuelven a mandar su estado (capas, pausa, agachado, velocidad).
 9. **Stores de Pinia en sintaxis setup** (`defineStore('id', () => { … return { … } })`), devolviendo todo el estado.
 
 ## Móvil

@@ -65,7 +65,7 @@ Cada entidad entra en [sortPolys](../../src/engine/map/sortPolys.ts) como un vol
 - Altura: la `.H` de `.VOLCOLISION` (40 si no la trae).
 - Rectángulos de pantalla: los de sus sprites.
 
-Las reglas son las de los polígonos (ver [vol.md](vol.md)): delante, la huella que queda más al sur en la x que comparten; una sombra plana nunca tapa a un volumen con altura; y si no hay restricción, decide el `cy`. Los sprites de las entidades se componen en la misma imagen 1:1 que el mapa y se vuelve a componer al ocultarlas o al forzar una dirección. **Suposición para cuando haya movimiento:** volver a componer el mapa en cada frame no escala, así que habrá que pintar las entidades en vivo con los polígonos que las tapan por encima.
+Las reglas son las de los polígonos (ver [vol.md](vol.md)): delante, la huella que queda más al sur en la x que comparten; una sombra plana nunca tapa a un volumen con altura; y si no hay restricción, decide el `cy`. Los sprites de las entidades quietas se componen en la misma imagen 1:1 que el mapa y se vuelve a componer al ocultarlas o al forzar una dirección. Las que se mueven (de momento, solo el boina verde) se pintan en vivo: ver [abajo](#entidades-que-se-mueven).
 
 En MAPA0000, con las 25 entidades que se pintan: 341 pares ordenados por geometría y 0 ciclos. Lo que queda encima de cada entidad, revisado uno a uno:
 
@@ -80,6 +80,25 @@ En MAPA0000, con las 25 entidades que se pintan: 341 pares ordenados por geometr
 | `BARRIL4` | nada: se pinta delante de `CASA01A`, junto a la que está | sí |
 
 No he encontrado ningún caso mal ordenado. El buzo `LANCHERO` queda delante de la roca sobre la que está, como en la captura.
+
+## Entidades que se mueven
+
+Volver a componer el mapa en cada frame no escala: son cuatro texturas de 1024 px y cientos de sprites. El boina verde (la entidad cuyo ANM tiene `CAMUFLARSE` y `LLEVABARRIL`) sale de la composición y se pinta en vivo encima, interpolado entre ticks ([simulacion.md](../motor/simulacion.md)). Código: [liveUnitView.ts](../../src/engine/game/liveUnitView.ts) y [occlusion.ts](../../src/engine/map/occlusion.ts).
+
+**Lo que lo tapa:** en cada frame se miran los elementos del mapa (polígonos y entidades quietas) cuyos sprites tocan el rectángulo del personaje. Está delante el que las reglas de [sortPolys](../../src/engine/map/sortPolys.ts) ponen delante (su huella más al sur, y nunca una sombra plana), o, sin restricción, el de `cy` mayor. Desde el primero que está delante, se vuelven a pintar todos los que tocan el rectángulo en su orden de dibujado, salvo los que las reglas ponen detrás: en la imagen compuesta tapan a ese primero. Se pintan con copias de sus sprites, recortadas al rectángulo del personaje con **una máscara de stencil** (un `Graphics` rectangular).
+
+Por qué así:
+
+- Dentro del rectángulo el resultado es la imagen compuesta con el personaje en su sitio del orden. Fuera no cambia nada, porque el personaje no pinta ahí.
+- Son pocos sprites (los de un árbol o una casa) y una sola máscara: barato en móvil. Las copias se crean una vez por elemento y solo se cambian cuando cambia el conjunto.
+- Recortar evita tener que repintar también todo lo que en el mapa queda encima de esos elementos fuera del personaje.
+- Las máscaras rectangulares por *scissor* serían más baratas, pero en Pixi v8 no se pueden elegir (Context7: `ScissorMask` no está registrada como efecto de máscara).
+
+Si un elemento posterior está "detrás" del personaje pero solapa en pantalla a uno de delante, dentro del rectángulo se pinta mal el solape entre los dos. No se ha visto en MAPA0000.
+
+**Indicadores:** anillo verde bajo los pies del seleccionado, y otro tenue por encima de lo que lo tapa, para no perderlo de vista detrás de un árbol. Marcador blanco en el destino mientras anda.
+
+**Z:** el punto de la entidad se proyecta con `y·cos 50° − z·sin 50°` ([projection.ts](../../src/engine/map/projection.ts)). Lo de la Z es inferido del ejecutable; en la zona del comando todo está a z = 0.
 
 ## Depuración
 

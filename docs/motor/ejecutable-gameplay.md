@@ -20,6 +20,8 @@ Nota sobre el binario: está enlazado de forma incremental. Casi todas las llama
 | Animación de desplazamiento | el frame avanza con la distancia andada: `a` = unidades por ciclo | observado |
 | Animación estática | el tiempo avanza 1,0 por llamada (una por tick, inferido): `b` = ticks por ciclo | observado / inferido |
 
+Cómo se usa en el port: [simulacion.md](simulacion.md) y [navegacion.md](navegacion.md).
+
 ## 1. Bucle principal y tick
 
 ### Observado
