@@ -26,7 +26,7 @@ import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import { createGameSession, isGreenBeret } from '../game/gameSession'
-import { Camera } from '../map/camera'
+import { Camera, TOUCH_MIN_PIXEL_SIZE, type ViewportOptions } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { attachCameraInput } from '../map/cameraInput'
 import {
@@ -353,8 +353,13 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     let picked: TileRecord | null = null
     let pickedEntity: EntityRecord | null = null
 
+    // Read on every resize: the pointer can change (a tablet's keyboard, the devtools emulator).
+    const viewportOptions = (): ViewportOptions => ({
+      pixelRatio: app.renderer.resolution,
+      minPixelSize: matchMedia('(pointer: coarse)').matches ? TOUCH_MIN_PIXEL_SIZE : 1,
+    })
     const camera = new Camera({ mapWidth, mapHeight })
-    camera.setViewport(app.screen.width, app.screen.height, app.renderer.resolution)
+    camera.setViewport(app.screen.width, app.screen.height, viewportOptions())
     camera.centerOn(mapWidth / 2, mapHeight / 2)
 
     const drawPick = () => {
@@ -481,7 +486,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     if (forcedDir !== null) applyDirection()
 
     const onResize = (width: number, height: number) => {
-      camera.setViewport(width, height, app.renderer.resolution)
+      camera.setViewport(width, height, viewportOptions())
       applyCamera()
     }
     app.renderer.on('resize', onResize)

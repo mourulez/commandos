@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest'
 
-import { Camera } from '../camera'
+import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../camera'
 
 // MAPA0000 size.
 const MAP = { mapWidth: 1453, mapHeight: 2450 }
 
 /** Camera over a `w × h` CSS-pixel viewport with `ratio` device pixels per CSS pixel. */
-function camera(w: number, h: number, ratio = 1, map = MAP) {
+function camera(w: number, h: number, ratio = 1, map = MAP, minPixelSize = 1) {
   const c = new Camera(map)
-  c.setViewport(w, h, ratio)
+  c.setViewport(w, h, { pixelRatio: ratio, minPixelSize })
   c.centerOn(map.mapWidth / 2, map.mapHeight / 2)
   return c
 }
@@ -48,6 +48,21 @@ describe('Camera scale', () => {
     expect(camera(1180, 820, 2).zoom).toBe(1) // iPad landscape
   })
 
+  it('draws a bigger map pixel on a touch screen', () => {
+    const touch = (w: number, h: number, ratio: number) =>
+      camera(w, h, ratio, MAP, TOUCH_MIN_PIXEL_SIZE)
+    // iPhone 14 landscape: 4.5 device pixels, rounded to 5 (1.67 CSS pixels).
+    const iphone = touch(844, 390, 3)
+    expect(iphone.scale).toBe(5)
+    expect(Math.round(rows(iphone))).toBe(234)
+    expect(touch(915, 412, 2.625).scale).toBe(4) // Android: 3.94 device pixels
+    expect(touch(1180, 820, 2).scale).toBe(3) // iPad landscape
+    for (const c of [iphone, touch(915, 412, 2.625), touch(1180, 820, 2)]) {
+      expect(Number.isInteger(c.scale)).toBe(true)
+      expect(c.zoom).toBeGreaterThanOrEqual(TOUCH_MIN_PIXEL_SIZE)
+    }
+  })
+
   it('goes up a step when the map would leave bands', () => {
     // 1920×1080: at 1 the screen is wider than the map's 1453 px.
     expect(camera(1920, 1080).scale).toBe(2)
@@ -65,7 +80,7 @@ describe('Camera scale', () => {
   it('recomputes the scale and keeps the centre on resize (rotation)', () => {
     const c = camera(1280, 720)
     c.centerOn(700, 1300)
-    c.setViewport(1180, 820, 2)
+    c.setViewport(1180, 820, { pixelRatio: 2 })
     expect(c.scale).toBe(2)
     const [cx, cy] = c.screenToWorld(590, 410)
     expect(cx).toBeCloseTo(700)

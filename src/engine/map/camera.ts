@@ -12,11 +12,25 @@
  */
 export const GAME_VISIBLE_ROWS = 721
 
+/**
+ * Smallest map pixel, in CSS pixels, on a touch screen. A CSS pixel on a phone or a tablet is
+ * physically much smaller than on a desktop monitor, so at one CSS pixel the characters are too
+ * small to play: there the map pixel is at least this big, and the screen shows fewer rows.
+ */
+export const TOUCH_MIN_PIXEL_SIZE = 1.5
+
 export interface CameraOptions {
   mapWidth: number
   mapHeight: number
   /** Map rows to show vertically; defaults to the original game's. */
   visibleRows?: number
+}
+
+export interface ViewportOptions {
+  /** Device pixels per CSS pixel. */
+  pixelRatio?: number
+  /** Smallest map pixel in CSS pixels (TOUCH_MIN_PIXEL_SIZE on a touch screen). */
+  minPixelSize?: number
 }
 
 export class Camera {
@@ -40,7 +54,8 @@ export class Camera {
   /**
    * Device pixels per map pixel for a viewport of `deviceWidth × deviceHeight` device pixels: the
    * whole number closest to showing the game's rows, raised if needed so that
-   * - a map pixel is not smaller than a CSS pixel (rounded), or the sprites shrink on a phone;
+   * - a map pixel is not smaller than `minPixelSize` CSS pixels (rounded), or the sprites shrink on
+   *   a phone;
    * - the map covers the screen: no empty bands beside a narrow map or below a short one.
    */
   static scaleFor(
@@ -50,18 +65,23 @@ export class Camera {
     mapWidth: number,
     mapHeight: number,
     visibleRows: number,
+    minPixelSize = 1,
   ): number {
     return Math.max(
       1,
       Math.round(deviceHeight / visibleRows),
-      Math.round(pixelRatio),
+      Math.round(pixelRatio * minPixelSize),
       Math.ceil(deviceWidth / mapWidth),
       Math.ceil(deviceHeight / mapHeight),
     )
   }
 
-  /** `width × height` in CSS pixels; `pixelRatio` is device pixels per CSS pixel. */
-  setViewport(width: number, height: number, pixelRatio = 1): void {
+  /** `width × height` in CSS pixels. */
+  setViewport(
+    width: number,
+    height: number,
+    { pixelRatio = 1, minPixelSize = 1 }: ViewportOptions = {},
+  ): void {
     // Keep the map point at the centre of the screen where it was.
     const [cx, cy] = this.screenToWorld(this.viewWidth / 2, this.viewHeight / 2)
     this.viewWidth = Math.max(1, width)
@@ -73,6 +93,7 @@ export class Camera {
       this.mapWidth,
       this.mapHeight,
       this.visibleRows,
+      minPixelSize,
     )
     this.zoom = this.scale / pixelRatio
     this.centerOn(cx, cy)

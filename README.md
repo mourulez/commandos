@@ -71,6 +71,6 @@ src/
 
 ## Visor
 
-Arrastra para moverte (con uno o varios dedos). No hay zoom, como en el juego. Cada píxel del mapa se pinta como un bloque nítido (filtrado `nearest`) de un número entero de píxeles de pantalla: el más cercano a mostrar las 721 filas de mapa que muestra el juego a 1024×768 (768 menos la barra superior), subido si hace falta para que el mapa no deje bandas a los lados y para que un píxel del mapa no sea más pequeño que un píxel CSS (en un móvil se ven menos filas, pero los sprites no encogen). El botón de capas (arriba a la izquierda) activa los contornos VOL, el navmesh SEC, los obstáculos CHOQ, los tiles ocultos y la información del tile que toques.
+Arrastra para moverte (con uno o varios dedos). No hay zoom, como en el juego. Cada píxel del mapa se pinta como un bloque nítido (filtrado `nearest`) de un número entero de píxeles de pantalla: el más cercano a mostrar las 721 filas de mapa que muestra el juego a 1024×768 (768 menos la barra superior), subido si hace falta para que el mapa no deje bandas a los lados y para que un píxel del mapa no sea más pequeño que un píxel CSS, o que 1,5 en una pantalla táctil, donde el píxel CSS es físicamente más pequeño (en un móvil se ven menos filas, pero los personajes tienen un tamaño jugable). El botón de capas (arriba a la izquierda) activa los contornos VOL, el navmesh SEC, los obstáculos CHOQ, los tiles ocultos y la información del tile que toques.
 
 Las reglas de arquitectura están en [CLAUDE.md](CLAUDE.md).
