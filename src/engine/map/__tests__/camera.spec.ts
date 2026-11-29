@@ -1,42 +1,58 @@
 import { describe, it, expect } from 'vitest'
 
-import { Camera, GAME_VISIBLE_ROWS } from '../camera'
+import { Camera } from '../camera'
 
 // MAPA0000 size.
 const MAP = { mapWidth: 1453, mapHeight: 2450 }
 
-function camera(w: number, h: number, map = MAP) {
+/** Camera over a `w × h` CSS-pixel viewport with `ratio` device pixels per CSS pixel. */
+function camera(w: number, h: number, ratio = 1, map = MAP) {
   const c = new Camera(map)
-  c.setViewport(w, h)
+  c.setViewport(w, h, ratio)
   c.centerOn(map.mapWidth / 2, map.mapHeight / 2)
   return c
 }
 
-/** Map rows and columns the viewport shows. */
-const visible = (c: Camera) => ({ rows: c.viewHeight / c.zoom, cols: c.viewWidth / c.zoom })
+/** Map rows the viewport shows. */
+const rows = (c: Camera) => c.viewHeight / c.zoom
 
 describe('Camera scale', () => {
-  it("shows the game's 721 rows on 4:3, iPad and 16:9 screens", () => {
-    for (const [w, h] of [
-      [1024, 768], // the original 4:3 frame
-      [1180, 820], // iPad landscape
-      [1920, 1080], // desktop 16:9
+  it('is a whole number of device pixels per map pixel', () => {
+    for (const [w, h, ratio] of [
+      [1024, 768, 1],
+      [1180, 820, 2],
+      [1536, 864, 1.25], // 1080p laptop at 125 %
+      [915, 412, 2.625], // Android phone
     ] as const) {
-      expect(visible(camera(w, h)).rows).toBeCloseTo(GAME_VISIBLE_ROWS)
+      const c = camera(w, h, ratio)
+      expect(Number.isInteger(c.scale)).toBe(true)
+      expect(c.zoom).toBeCloseTo(c.scale / ratio)
     }
   })
 
-  it('fills the width instead when 721 rows would leave bands (wide phone over a narrow map)', () => {
-    // 844×390 (iPhone 14 landscape): 721 rows would need 1560 columns; the map has 1453.
-    const v = visible(camera(844, 390))
-    expect(v.cols).toBeCloseTo(1453)
-    expect(v.rows).toBeLessThan(GAME_VISIBLE_ROWS)
-    expect(v.rows).toBeCloseTo((390 * 1453) / 844)
+  it("takes the whole scale closest to the game's 721 rows", () => {
+    expect(camera(1024, 768).scale).toBe(1) // the original frame: 768 rows
+    expect(camera(1280, 720).scale).toBe(1)
+    const c = camera(2560, 1440)
+    expect(c.scale).toBe(2)
+    expect(rows(c)).toBe(720)
   })
 
-  it("fills the height for a map shorter than the game's rows", () => {
-    const v = visible(camera(1024, 768, { mapWidth: 3000, mapHeight: 600 }))
-    expect(v.rows).toBeCloseTo(600)
+  it('never draws a map pixel smaller than a CSS pixel: a phone shows fewer rows', () => {
+    // iPhone 14 landscape: 721 rows would be 2 device pixels per map pixel, under a CSS pixel.
+    const c = camera(844, 390, 3)
+    expect(c.scale).toBe(3)
+    expect(c.zoom).toBe(1)
+    expect(rows(c)).toBe(390)
+    expect(camera(915, 412, 2.625).scale).toBe(3) // rounded ratio
+    expect(camera(1180, 820, 2).zoom).toBe(1) // iPad landscape
+  })
+
+  it('goes up a step when the map would leave bands', () => {
+    // 1920×1080: at 1 the screen is wider than the map's 1453 px.
+    expect(camera(1920, 1080).scale).toBe(2)
+    // A map shorter than the screen.
+    expect(camera(1024, 768, 1, { mapWidth: 3000, mapHeight: 600 }).scale).toBe(2)
   })
 
   it('keeps the scale when panning: there is no zoom', () => {
@@ -49,8 +65,8 @@ describe('Camera scale', () => {
   it('recomputes the scale and keeps the centre on resize (rotation)', () => {
     const c = camera(1280, 720)
     c.centerOn(700, 1300)
-    c.setViewport(1180, 820)
-    expect(visible(c).rows).toBeCloseTo(GAME_VISIBLE_ROWS)
+    c.setViewport(1180, 820, 2)
+    expect(c.scale).toBe(2)
     const [cx, cy] = c.screenToWorld(590, 410)
     expect(cx).toBeCloseTo(700)
     expect(cy).toBeCloseTo(1300)
@@ -67,13 +83,14 @@ describe('Camera pan', () => {
   })
 
   it('never shows empty bands, whatever the pan or viewport shape', () => {
-    for (const [w, h] of [
-      [1024, 768],
-      [844, 390],
-      [2400, 1080], // 20:9 phone, physical pixels
-      [600, 1200], // tall desktop window
+    for (const [w, h, ratio] of [
+      [1024, 768, 1],
+      [844, 390, 3],
+      [915, 412, 2.625],
+      [1920, 1080, 1],
+      [600, 1200, 1], // tall desktop window
     ] as const) {
-      const c = camera(w, h)
+      const c = camera(w, h, ratio)
       for (const [dx, dy] of [
         [1e6, 1e6],
         [-1e6, -1e6],

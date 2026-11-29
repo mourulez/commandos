@@ -1,4 +1,4 @@
-import { Application, GlProgram } from 'pixi.js'
+import { Application, GlProgram, TextureStyle } from 'pixi.js'
 
 import { bus } from '@/bridge/bus'
 import { MISSION_0000 } from './map/missionAssets'
@@ -21,6 +21,11 @@ const liveEngines = new Set<Engine>()
 // any renderer exists.
 GlProgram.defaultOptions.preferredFragmentPrecision = 'highp'
 
+// Nearest filtering: every map pixel is drawn as a sharp block. The camera keeps a whole number of
+// device pixels per map pixel (see map/camera.ts), so all blocks are the same size. Set before any
+// texture exists, since each copies the default when created.
+TextureStyle.defaultOptions.scaleMode = 'nearest'
+
 /**
  * Creates and initialises the Pixi application, sized to `host`.
  * The caller decides whether to attach `engine.canvas` (it may have gone away while this awaited).
@@ -30,7 +35,11 @@ export async function createEngine(host: HTMLElement): Promise<Engine> {
   await app.init({
     resizeTo: host,
     autoDensity: true,
-    resolution: Math.min(window.devicePixelRatio, 2),
+    // Full device resolution: one canvas pixel per screen pixel, so the browser does not stretch
+    // the canvas and blur the blocks.
+    resolution: window.devicePixelRatio,
+    // Snaps sprites to whole device pixels, so no block edge falls halfway across a pixel.
+    roundPixels: true,
     background: '#16181d',
     antialias: true,
   })

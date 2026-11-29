@@ -1,12 +1,13 @@
 // Draws a static layer once, at 1:1, into render textures, and shows those instead of its sprites.
 //
 // Why: the map is made of hundreds of atlas sub-frames side by side, and the ground leaves holes
-// under objects. Scaled by a fractional zoom, linear filtering at each sub-frame's edge blends in
-// the next atlas texel, and filtering ground and objects separately lets the background show
-// through where an object's edge sits over a ground hole: thin lines either way. Composited at
-// scale 1 on integer positions, every pixel samples a texel centre and every layer is resolved
-// before any filtering, as the game does; the chunks are then scaled as whole images
-// (clamp-to-edge, so their borders only blend with themselves).
+// under objects. Drawn scaled, each sub-frame's edge could sample the next atlas texel and the
+// background could show through where an object's edge sits over a ground hole: thin lines either
+// way (they showed with linear filtering; nearest filtering at a whole scale should avoid them, but
+// baking does not depend on it). Composited at scale 1 on integer positions, every pixel samples a
+// texel centre and every layer is resolved first, as the game does; the chunks are then scaled as
+// whole images (clamp-to-edge, so their borders only touch themselves). It is also one sprite per
+// chunk to draw instead of hundreds.
 
 import { Container, Matrix, RenderTexture, Sprite, type Renderer } from 'pixi.js'
 

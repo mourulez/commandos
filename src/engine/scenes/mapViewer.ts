@@ -331,7 +331,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     let pickedEntity: EntityRecord | null = null
 
     const camera = new Camera({ mapWidth, mapHeight })
-    camera.setViewport(app.screen.width, app.screen.height)
+    camera.setViewport(app.screen.width, app.screen.height, app.renderer.resolution)
     camera.centerOn(mapWidth / 2, mapHeight / 2)
 
     const drawPick = () => {
@@ -456,7 +456,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     if (forcedDir !== null) applyDirection()
 
     const onResize = (width: number, height: number) => {
-      camera.setViewport(width, height)
+      camera.setViewport(width, height, app.renderer.resolution)
       applyCamera()
     }
     app.renderer.on('resize', onResize)
