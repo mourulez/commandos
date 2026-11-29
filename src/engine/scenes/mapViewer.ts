@@ -26,7 +26,7 @@ import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import { createGameSession, isGreenBeret } from '../game/gameSession'
-import { Camera, TOUCH_MIN_PIXEL_SIZE, type ViewportOptions } from '../map/camera'
+import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { attachCameraInput } from '../map/cameraInput'
 import {
@@ -353,13 +353,20 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     let picked: TileRecord | null = null
     let pickedEntity: EntityRecord | null = null
 
-    // Read on every resize: the pointer can change (a tablet's keyboard, the devtools emulator).
-    const viewportOptions = (): ViewportOptions => ({
-      pixelRatio: app.renderer.resolution,
-      minPixelSize: matchMedia('(pointer: coarse)').matches ? TOUCH_MIN_PIXEL_SIZE : 1,
-    })
     const camera = new Camera({ mapWidth, mapHeight })
-    camera.setViewport(app.screen.width, app.screen.height, viewportOptions())
+    // Read on every resize: the pointer can change (a tablet's keyboard, the devtools emulator).
+    // The device's ratio, not the renderer's: the camera may set the renderer's above it.
+    const setViewport = (width: number, height: number) => {
+      camera.setViewport(width, height, {
+        pixelRatio: window.devicePixelRatio,
+        minPixelSize: matchMedia('(pointer: coarse)').matches ? TOUCH_MIN_PIXEL_SIZE : undefined,
+      })
+      // A fractional scale draws the canvas at a whole scale, bigger than the screen, and the
+      // browser shrinks it (see camera.ts). Changing the resolution keeps the size in CSS pixels
+      // and does not emit `resize` again.
+      if (app.renderer.resolution !== camera.resolution) app.renderer.resolution = camera.resolution
+    }
+    setViewport(app.screen.width, app.screen.height)
     camera.centerOn(mapWidth / 2, mapHeight / 2)
 
     const drawPick = () => {
@@ -486,7 +493,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     if (forcedDir !== null) applyDirection()
 
     const onResize = (width: number, height: number) => {
-      camera.setViewport(width, height, viewportOptions())
+      setViewport(width, height)
       applyCamera()
     }
     app.renderer.on('resize', onResize)

@@ -22,7 +22,7 @@ const liveEngines = new Set<Engine>()
 GlProgram.defaultOptions.preferredFragmentPrecision = 'highp'
 
 // Nearest filtering: every map pixel is drawn as a sharp block. The camera keeps a whole number of
-// device pixels per map pixel (see map/camera.ts), so all blocks are the same size. Set before any
+// canvas pixels per map pixel (see map/camera.ts), so all blocks are the same size. Set before any
 // texture exists, since each copies the default when created.
 TextureStyle.defaultOptions.scaleMode = 'nearest'
 
@@ -36,7 +36,8 @@ export async function createEngine(host: HTMLElement): Promise<Engine> {
     resizeTo: host,
     autoDensity: true,
     // Full device resolution: one canvas pixel per screen pixel, so the browser does not stretch
-    // the canvas and blur the blocks.
+    // the canvas and blur the blocks. The viewer raises it on a touch screen, where the map scale
+    // is fractional and the browser shrinks a bigger canvas on purpose (see map/camera.ts).
     resolution: window.devicePixelRatio,
     // Snaps sprites to whole device pixels, so no block edge falls halfway across a pixel.
     roundPixels: true,

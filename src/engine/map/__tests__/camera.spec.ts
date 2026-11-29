@@ -6,7 +6,7 @@ import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../camera'
 const MAP = { mapWidth: 1453, mapHeight: 2450 }
 
 /** Camera over a `w × h` CSS-pixel viewport with `ratio` device pixels per CSS pixel. */
-function camera(w: number, h: number, ratio = 1, map = MAP, minPixelSize = 1) {
+function camera(w: number, h: number, ratio = 1, map = MAP, minPixelSize?: number) {
   const c = new Camera(map)
   c.setViewport(w, h, { pixelRatio: ratio, minPixelSize })
   c.centerOn(map.mapWidth / 2, map.mapHeight / 2)
@@ -48,19 +48,50 @@ describe('Camera scale', () => {
     expect(camera(1180, 820, 2).zoom).toBe(1) // iPad landscape
   })
 
-  it('draws a bigger map pixel on a touch screen', () => {
+  it('draws the map at the device ratio when the scale is whole', () => {
+    for (const [w, h, ratio] of [
+      [1280, 720, 1],
+      [844, 390, 3],
+      [915, 412, 2.625],
+    ] as const) {
+      const c = camera(w, h, ratio)
+      expect(c.renderScale).toBe(c.scale)
+      expect(c.resolution).toBe(ratio)
+    }
+  })
+
+  describe('on a touch screen', () => {
     const touch = (w: number, h: number, ratio: number) =>
       camera(w, h, ratio, MAP, TOUCH_MIN_PIXEL_SIZE)
-    // iPhone 14 landscape: 4.5 device pixels, rounded to 5 (1.67 CSS pixels).
-    const iphone = touch(844, 390, 3)
-    expect(iphone.scale).toBe(5)
-    expect(Math.round(rows(iphone))).toBe(234)
-    expect(touch(915, 412, 2.625).scale).toBe(4) // Android: 3.94 device pixels
-    expect(touch(1180, 820, 2).scale).toBe(3) // iPad landscape
-    for (const c of [iphone, touch(915, 412, 2.625), touch(1180, 820, 2)]) {
-      expect(Number.isInteger(c.scale)).toBe(true)
-      expect(c.zoom).toBeGreaterThanOrEqual(TOUCH_MIN_PIXEL_SIZE)
-    }
+
+    it('draws a map pixel of TOUCH_MIN_PIXEL_SIZE CSS pixels, even if fractional', () => {
+      // Android 915×412 at 2.625: 3.5 device pixels, between 3 (360 rows) and 4 (270 rows).
+      const android = touch(915, 412, 2.625)
+      expect(android.scale).toBe(3.5)
+      expect(android.zoom).toBeCloseTo(TOUCH_MIN_PIXEL_SIZE)
+      expect(Math.round(rows(android))).toBe(309)
+      // iPhone 14 landscape: exactly 4 device pixels.
+      const iphone = touch(844, 390, 3)
+      expect(iphone.scale).toBe(4)
+      expect(iphone.resolution).toBe(3)
+    })
+
+    it('draws a fractional scale on a bigger canvas, at a whole scale (sharp bilinear)', () => {
+      const android = touch(915, 412, 2.625)
+      expect(android.renderScale).toBe(4)
+      // 4 canvas pixels per map pixel: 3 canvas pixels per CSS pixel, shrunk to 2.625.
+      expect(android.resolution).toBeCloseTo(3)
+      expect(android.zoom * android.resolution).toBeCloseTo(android.renderScale)
+      const ipad = touch(1180, 820, 2)
+      expect(ipad.scale).toBeCloseTo(8 / 3)
+      expect(ipad.renderScale).toBe(3)
+      expect(ipad.zoom * ipad.resolution).toBeCloseTo(3)
+    })
+
+    it('keeps the other limits whole: the map still covers the screen', () => {
+      // A tall map pixel would need 1.33; covering the 1453 px map width needs 2.
+      expect(touch(2600, 400, 1).scale).toBe(2)
+    })
   })
 
   it('goes up a step when the map would leave bands', () => {
