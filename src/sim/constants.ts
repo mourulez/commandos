@@ -43,3 +43,17 @@ export const ARRIVAL_TICKS = 4
 
 /** An order closer than this to the unit is already done (FUN_0048d1c0, `d² < 4`). */
 export const ARRIVED_DISTANCE = 2
+
+/**
+ * A character's collision cylinder when the MIS gives none: `.VOLCOLISION [ CILINDRO [ .R 10
+ * .H 40 ] ]`, what the commando carries (docs/formatos/entidades.md).
+ */
+export const UNIT_RADIUS = 10
+export const UNIT_HEIGHT = 40
+
+/**
+ * Ticks walking without getting anywhere (an obstacle in the way) before looking for the route
+ * again, and then giving up. OUR OWN: the game's route follower searches again when the next
+ * point cannot be reached in a straight line (FUN_0048daa0), and abandons if that fails too.
+ */
+export const STUCK_TICKS = 10

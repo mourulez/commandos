@@ -521,6 +521,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         camera,
         sec,
         polygons: vol.polys,
+        obstacles: choq.polys,
         anims,
         elemSheet,
         entity: liveEntity,

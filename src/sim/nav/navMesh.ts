@@ -13,9 +13,9 @@ const NOT_WALKABLE = 4
 
 /**
  * Highest step between two walkable sectors, in world units, measured on the edge they share.
- * ASSUMPTION: the game rejects a step by its own limits (SimPeaton +0xcc / +0xd0, values not
- * read yet). In MAPA0000 every shared edge joins at the same height except the walls of two
- * raised platforms (70 units), which must stay out.
+ * SIMPLIFIED: the game rejects a step that rises more than 15 or drops more than 20 (SimPeaton
+ * +0xd0 / +0xcc, set by MotorAliado, FUN_00461de0). In MAPA0000 every shared edge joins at the
+ * same height except the walls of two raised platforms (70 units), which stay out either way.
  */
 export const MAX_STEP = 10
 
@@ -247,6 +247,68 @@ export function locate(mesh: NavMesh, x: number, y: number, zHint = 0): number {
     }
   }
   return best
+}
+
+/**
+ * Whether a character can walk in a straight line from `a` to `b` without leaving the walkable
+ * sectors: the segment goes from sector to sector only through shared edges (portals). The
+ * first half of the game's straight-line test (FUN_005b2f30, which walks the sectors along the
+ * segment with FUN_005b2d50); the obstacles are the other half (obstacles.ts).
+ */
+export function segmentWalkable(mesh: NavMesh, a: Point, b: Point, zHint = 0): boolean {
+  let index = locate(mesh, a[0], a[1], zHint)
+  if (index < 0 || !mesh.sectors[index]!.walkable) return false
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const len = Math.hypot(dx, dy)
+  if (len < 1e-9) return true
+  // Probe a hundredth of a unit past each exit to find the sector on the other side.
+  const nudge = 0.01 / len
+  let t = 0
+  for (let guard = 0; guard <= mesh.sectors.length; guard++) {
+    const sector = mesh.sectors[index]!
+    if (containsPoint(sector.points, b[0], b[1])) return true
+    t = Math.max(t, exitParam(sector, a, dx, dy)) + nudge
+    if (t >= 1) return true
+    const probe: Point = [a[0] + dx * t, a[1] + dy * t]
+    const portal = sector.portals.find((p) =>
+      containsPoint(mesh.sectors[p.to]!.points, probe[0], probe[1]),
+    )
+    if (portal) {
+      index = portal.to
+      continue
+    }
+    // Exactly through a corner, into a sector that only shares that vertex: accept it if it
+    // could be stepped on from here.
+    const z = sectorZ(sector, probe[0], probe[1])
+    const next = locate(mesh, probe[0], probe[1], z)
+    const target = mesh.sectors[next]
+    if (
+      !target?.walkable ||
+      target.component !== sector.component ||
+      Math.abs(sectorZ(target, probe[0], probe[1]) - z) > MAX_STEP
+    ) {
+      return false
+    }
+    index = next
+  }
+  return false
+}
+
+/** Largest `t` for which `a + t·(dx, dy)` is still inside the convex sector. */
+function exitParam(sector: NavSector, a: Point, dx: number, dy: number): number {
+  let exit = Infinity
+  const n = sector.points.length
+  for (let i = 0; i < n; i++) {
+    const p = sector.points[i]!
+    const q = sector.points[(i + 1) % n]!
+    const inside = Math.sign(cross(p, q, sector.centroid))
+    const f0 = cross(p, q, a) * inside
+    const fd = ((q[0] - p[0]) * dy - (q[1] - p[1]) * dx) * inside
+    // f(t) = f0 + t·fd must stay ≥ 0: it is left where it drops to 0.
+    if (fd < 0) exit = Math.min(exit, -f0 / fd)
+  }
+  return exit
 }
 
 /** Closest point to `p` on the segment a–b. */

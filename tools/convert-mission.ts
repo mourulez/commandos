@@ -5,7 +5,7 @@
 //   mission.json   manifest: linked files, WAD used, map size, counts
 //   mis.json       MIS as a generic tree
 //   vol.json       map volumes (VolFile)
-//   choq.json      CHOQ obstacles (VolFile), debug only
+//   choq.json      CHOQ obstacles (VolFile): solid obstacles for the simulation, not drawn
 //   sec.json       navmesh (SecFile)
 //   sprites.json   WAD images ⇄ VOL names cross-check
 //   atlas.json     Pixi spritesheet, keys are the original WAD names

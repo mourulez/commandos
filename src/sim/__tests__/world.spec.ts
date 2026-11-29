@@ -170,3 +170,66 @@ describe('World animation', () => {
     expect(w.unit('C')!.sequence).toBe('REPOSO')
   })
 })
+
+describe('World obstacles (CHOQ)', () => {
+  const TRUNK = { x: 300, y: 50, z: 0, height: 159, polygon: null, radius: 5 }
+
+  function withTrunk() {
+    return new World(
+      strip(),
+      [{ id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 0, sequences: COMANDO_SEQUENCES }],
+      { obstacles: [TRUNK] },
+    )
+  }
+
+  it('walks around a trunk in the way and arrives', () => {
+    const w = withTrunk()
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
+    const c = w.unit('C')!
+    for (let i = 0; i < 400 && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      expect(Math.hypot(c.x - 300, c.y - 50)).toBeGreaterThanOrEqual(15 - 1e-6)
+    }
+    expect([c.x, c.y]).toEqual([550, 50])
+  })
+
+  it('slides out of a trunk on a stale route and searches again when stuck', () => {
+    const w = withTrunk()
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
+    w.step()
+    const c = w.unit('C')!
+    // A route straight through the trunk, as if it had been computed without it.
+    c.path = [[550, 50]]
+    for (let i = 0; i < 400 && c.path.length > 0; i++) {
+      w.step()
+      expect(Math.hypot(c.x - 300, c.y - 50)).toBeGreaterThanOrEqual(15 - 1e-6)
+    }
+    expect([c.x, c.y]).toEqual([550, 50])
+  })
+
+  it('collides with the cylinder given by the MIS', () => {
+    const w = new World(
+      strip(),
+      [
+        {
+          id: 'C',
+          anim: 'COMANDO',
+          x: 50,
+          y: 50,
+          angle: 0,
+          sequences: COMANDO_SEQUENCES,
+          radius: 20,
+          height: 40,
+        },
+      ],
+      { obstacles: [TRUNK] },
+    )
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: true })
+    const c = w.unit('C')!
+    for (let i = 0; i < 200 && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      expect(Math.hypot(c.x - 300, c.y - 50)).toBeGreaterThanOrEqual(25 - 1e-6)
+    }
+    expect([c.x, c.y]).toEqual([550, 50])
+  })
+})

@@ -7,12 +7,14 @@ import type { Application, Container, Spritesheet, Ticker } from 'pixi.js'
 import { SIM_SPEEDS, type Bus, type UnitStatus } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
 import type { MissionEntity } from '@/formats/entities'
+import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { sequenceTable } from '@/sim/animation'
 import { TICKS_PER_SECOND } from '@/sim/constants'
 import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
+import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { screenToWorld, worldToScreen } from '../map/projection'
@@ -42,6 +44,8 @@ export interface GameSessionContext {
   sec: SecFile
   /** VOL polygons: the `BASE*` ones hold the snow marks. */
   polygons: readonly GroundPolygon[]
+  /** CHOQ volumes: solid obstacles off the SEC. */
+  obstacles: readonly VolPoly[]
   anims: Readonly<Record<string, AnmFile>>
   elemSheet: Spritesheet
   /** The character to simulate and draw live (left out of the baked map). */
@@ -178,9 +182,11 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
             y: entity.position![1],
             angle: entity.angle,
             sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
+            radius: entity.collisionRadius,
+            height: entity.collision?.h,
           },
         ],
-        { footprints: ground },
+        { footprints: ground, obstacles: obstaclesFromVol(context.obstacles) },
       )
       const unit = sim.units[0]!
       if (settings.crouched) {

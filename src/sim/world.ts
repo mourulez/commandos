@@ -15,17 +15,22 @@ import {
   CRAWL_SPEED,
   DEFAULT_RUN_SPEED,
   RUN_SPEEDS,
+  STUCK_TICKS,
+  UNIT_HEIGHT,
+  UNIT_RADIUS,
   WALK_SPEED,
   WATER_SPEED_FACTOR,
 } from './constants'
 import {
   containsPoint,
   locate,
+  MAX_STEP,
   nearestWalkablePoint,
   sectorZ,
   type NavMesh,
   type Point,
 } from './nav/navMesh'
+import { ObstacleField, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
 
 export type MoveMode = 'walk' | 'run' | 'crawl'
@@ -49,6 +54,9 @@ export interface UnitInit {
   /** Degrees, 0 east, clockwise (`.ANGULO`). */
   angle: number
   sequences: Readonly<Record<string, SequenceInfo>>
+  /** Collision cylinder (`.VOLCOLISION`); UNIT_RADIUS and UNIT_HEIGHT if not given. */
+  radius?: number
+  height?: number
 }
 
 export interface Unit {
@@ -56,6 +64,8 @@ export interface Unit {
   readonly anim: string
   readonly runSpeed: number
   readonly sequences: Readonly<Record<string, SequenceInfo>>
+  readonly radius: number
+  readonly height: number
   x: number
   y: number
   z: number
@@ -72,6 +82,12 @@ export interface Unit {
   /** Route of the last order, for debugging; `path` is what is left of it. */
   route: Route | null
   path: Point[]
+  /** Where the current order goes, to search again when an obstacle blocks the way. */
+  destination: Point | null
+  /** Ticks in a row the unit has barely moved because of an obstacle. */
+  blockedTicks: number
+  /** The route has already been searched again since the last corner reached. */
+  replanned: boolean
   /** World units moved in the last tick. */
   stepDistance: number
   sequence: string
@@ -93,11 +109,14 @@ export type Command =
 export interface WorldOptions {
   /** Snow marks: where they go. Without it nobody leaves any. */
   footprints?: FootprintGround
+  /** Solid obstacles off the SEC (CHOQxxxx.VOL): routes go around them and nobody walks in. */
+  obstacles?: readonly Obstacle[]
 }
 
 export class World {
   readonly units: Unit[]
   readonly footprints: FootprintGround | null
+  readonly obstacles: ObstacleField | null
   private queue: Command[] = []
 
   constructor(
@@ -105,6 +124,7 @@ export class World {
     inits: readonly UnitInit[],
     options: WorldOptions = {},
   ) {
+    this.obstacles = options.obstacles?.length ? new ObstacleField(mesh, options.obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
     this.footprints = options.footprints ?? null
   }
@@ -133,7 +153,8 @@ export class World {
     // manager ages the marks after the characters' actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
     if (ground) {
-      for (const u of this.units) leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
+      for (const u of this.units)
+        leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
   }
@@ -164,6 +185,8 @@ export class World {
       anim: init.anim,
       runSpeed: RUN_SPEEDS[init.anim] ?? DEFAULT_RUN_SPEED,
       sequences: init.sequences,
+      radius: init.radius ?? UNIT_RADIUS,
+      height: init.height ?? UNIT_HEIGHT,
       x,
       y,
       z,
@@ -176,6 +199,9 @@ export class World {
       running: false,
       route: null,
       path: [],
+      destination: null,
+      blockedTicks: 0,
+      replanned: false,
       stepDistance: 0,
       sequence: SEQ.idle,
       frame: 0,
@@ -192,6 +218,7 @@ export class World {
     if (!u) return
     if (command.type === 'stop') {
       u.path = []
+      u.destination = null
       u.running = false
     } else if (command.type === 'crouch') {
       if (u.crouched === command.crouched) return
@@ -202,19 +229,32 @@ export class World {
         this.setSequence(u, SEQ.crouch)
       }
     } else {
-      if (u.sector < 0) return
-      const route = findPath(this.mesh, [u.x, u.y], u.sector, [command.x, command.y])
-      if (!route) return
-      const end = route.points[route.points.length - 1]!
-      if (Math.hypot(end[0] - u.x, end[1] - u.y) < ARRIVED_DISTANCE) {
-        u.path = []
-        return
-      }
-      u.route = route
-      u.path = route.points.map((p) => [p[0], p[1]] as Point)
+      if (!this.route(u, [command.x, command.y])) return
+      u.replanned = false
       // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
       u.running = command.run && !u.crouched
     }
+  }
+
+  /** Looks for a route to `target` and starts walking it. False if there is nothing to walk. */
+  private route(u: Unit, target: Point): boolean {
+    if (u.sector < 0) return false
+    const route = findPath(this.mesh, [u.x, u.y], u.sector, target, {
+      obstacles: this.obstacles ?? undefined,
+      body: u,
+    })
+    if (!route) return false
+    u.blockedTicks = 0
+    const end = route.points[route.points.length - 1]!
+    if (Math.hypot(end[0] - u.x, end[1] - u.y) < ARRIVED_DISTANCE) {
+      u.path = []
+      u.destination = null
+      return false
+    }
+    u.route = route
+    u.path = route.points.map((p) => [p[0], p[1]] as Point)
+    u.destination = target
+    return true
   }
 
   private update(u: Unit): void {
@@ -256,17 +296,29 @@ export class World {
         u.y = ty
         left -= d
         u.path.shift()
+        u.replanned = false
       } else {
         u.x += ((tx - u.x) / d) * left
         u.y += ((ty - u.y) / d) * left
         left = 0
       }
     }
+    if (this.obstacles) this.collide(u, x0, y0, v)
     const dx = u.x - x0
     const dy = u.y - y0
     u.stepDistance = Math.hypot(dx, dy)
     if (u.stepDistance > 1e-9) u.angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360
     this.updateSector(u)
+    if (u.blockedTicks >= STUCK_TICKS) {
+      // Stuck against an obstacle: search again once, then give up.
+      const target = u.destination
+      if (u.replanned || !target || !this.route(u, target)) {
+        u.path = []
+        u.destination = null
+      }
+      u.replanned = true
+      u.blockedTicks = 0
+    }
 
     const name = u.crouched ? SEQ.crawl : u.running ? SEQ.run : SEQ.walk
     if (u.sequence !== name) this.setSequence(u, name)
@@ -275,7 +327,41 @@ export class World {
     u.distancePos += u.stepDistance
     const seq = u.sequences[name]
     u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
-    if (u.path.length === 0) u.running = false
+    if (u.path.length === 0) {
+      u.running = false
+      u.destination = null
+    }
+  }
+
+  /**
+   * The step against the obstacles (FUN_0043ec10): out of any it ends inside, which slides the
+   * unit along it. If that would leave the walkable ground, the unit stays where it was (the
+   * game also keeps the old position when no attempt is valid, FUN_00440430).
+   */
+  private collide(u: Unit, x0: number, y0: number, v: number): void {
+    const [x, y] = this.obstacles!.pushOut(u.x, u.y, u.z, u)
+    if (x === u.x && y === u.y) {
+      u.blockedTicks = 0
+      return
+    }
+    if (this.canStand(u, x, y)) {
+      u.x = x
+      u.y = y
+    } else {
+      u.x = x0
+      u.y = y0
+    }
+    u.blockedTicks = Math.hypot(u.x - x0, u.y - y0) < v / 4 ? u.blockedTicks + 1 : 0
+  }
+
+  /** (x, y) is on walkable ground the unit can step onto from where it is. */
+  private canStand(u: Unit, x: number, y: number): boolean {
+    const current = this.mesh.sectors[u.sector]
+    if (current && containsPoint(current.points, x, y)) return true
+    const next = current?.portals.find((p) => containsPoint(this.mesh.sectors[p.to]!.points, x, y))
+    if (next) return true
+    const found = this.mesh.sectors[locate(this.mesh, x, y, u.z)]
+    return !!found?.walkable && Math.abs(sectorZ(found, x, y) - u.z) <= MAX_STEP
   }
 
   private idle(u: Unit): void {

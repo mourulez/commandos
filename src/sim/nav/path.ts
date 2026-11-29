@@ -11,6 +11,7 @@ import {
   type Point,
   type Portal,
 } from './navMesh'
+import type { Body, ObstacleField } from './obstacles'
 
 export interface PathOptions {
   /**
@@ -20,6 +21,12 @@ export interface PathOptions {
   clearance?: number
   /** Cost factor of crossing water: it is walked at half speed. */
   waterCost?: number
+  /**
+   * Obstacles off the SEC (CHOQ) and the character's cylinder. The A* does not see them, as in
+   * the game: the route goes around them afterwards (docs/motor/obstaculos-choq.md).
+   */
+  obstacles?: ObstacleField
+  body?: Body
 }
 
 export interface Route {
@@ -43,13 +50,14 @@ export function findPath(
   start: Point,
   startSector: number,
   target: Point,
-  { clearance = DEFAULT_CLEARANCE, waterCost = 2 }: PathOptions = {},
+  { clearance = DEFAULT_CLEARANCE, waterCost = 2, obstacles, body }: PathOptions = {},
 ): Route | null {
   const from = mesh.sectors[startSector]
   if (!from?.walkable) return null
 
+  const z = sectorZ(from, start[0], start[1])
   let goal = target
-  let goalSector = locate(mesh, target[0], target[1], sectorZ(from, start[0], start[1]))
+  let goalSector = locate(mesh, target[0], target[1], z)
   let exact = true
   if (goalSector < 0 || mesh.sectors[goalSector]!.component !== from.component) {
     const near = nearestWalkablePoint(mesh, target[0], target[1], from.component)
@@ -57,6 +65,16 @@ export function findPath(
     goal = near.point
     goalSector = near.sector
     exact = false
+  }
+  // A destination on an obstacle: just outside it, if that is still in reach.
+  if (obstacles && body) {
+    const cleared = obstacles.clearPoint(goal, body, z)
+    const sector = cleared === goal ? -1 : locate(mesh, cleared[0], cleared[1], z)
+    if (sector >= 0 && mesh.sectors[sector]!.component === from.component) {
+      goal = cleared
+      goalSector = sector
+      exact = false
+    }
   }
 
   const sectors = aStar(mesh, start, startSector, goal, goalSector, waterCost)
@@ -66,7 +84,9 @@ export function findPath(
     const portal = mesh.sectors[sectors[i]!]!.portals.find((p) => p.to === sectors[i + 1])!
     portals.push(narrow(portal, clearance))
   }
-  return { points: funnel(start, goal, portals), sectors, exact }
+  let points = funnel(start, goal, portals)
+  if (obstacles && body) points = obstacles.avoid(start, points, body, z)
+  return { points, sectors, exact }
 }
 
 /** A shared edge shortened at the ends that touch a wall, by up to half its length. */
