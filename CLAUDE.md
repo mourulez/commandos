@@ -28,7 +28,7 @@ src/
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
   engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/)
-  formats/       parsers puros de los formatos del juego (MIS, VOL, SEC, WAD)
+  formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM) y entidades
 ```
 
 `src/formats` lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).

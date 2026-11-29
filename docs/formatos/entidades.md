@@ -1,0 +1,97 @@
+# Entidades de una misión: del MIS al sprite
+
+Cómo se resuelve cada entidad de `MAPAxxxx.MIS` hasta saber qué sprite pintar y dónde. Lo hace `pnpm convert:mission` y queda en `entities.json`.
+
+Código: [src/formats/entities.ts](../../src/formats/entities.ts) (resolución), [tools/elements.ts](../../tools/elements.ts) (ANM, WAD y atlas) y [src/engine/map/entityPose.ts](../../src/engine/map/entityPose.ts) (posición, dirección y orden de dibujado).
+
+## Cadena — confirmado
+
+```
+MAPA0000.MIS  .FASE0000 [ .ELEMENTOS [ … ] .PATRULLAS [ … ] ]
+   │  entrada: .CLASS .TOKEN .XYZ .ANGULO .MACRO + variables
+   │     └─ .CLASS MACRO → MISIONES/<MACRO>.MAC, expandida (mac.md)
+   ▼
+ .GRAPH [ .ANIM <NOMBRE> … ]  →  ELEM/<NOMBRE>.ANM  →  sprites en ELEM/<NOMBRE>.WAD (anm.md)
+```
+
+Ejemplo: `BARRIL1` → `.MACRO BARRIL` → `BARRIL.MAC` trae `.GRAPH [ .ANIM BARRIL … ]` → `BARRIL.ANM` tiene una secuencia con un frame, `BRRL0000.RLE` con desplazamiento (−9,−22) → `BARRIL.WAD`.
+
+## `entities.json`
+
+Una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las patrullas van al final):
+
+| Campo | De dónde sale |
+| --- | --- |
+| `token` | `.TOKEN`; en las patrullas, `TOKEN#n` |
+| `class` | `.CLASS`. En una macro, el `.CLASS` de la plantilla, o `MACRO` si no lo trae; en las patrullas, `PATRULLA` |
+| `macro` | `.MACRO` |
+| `side` | `.BANDO` |
+| `position` | `.XYZ`, coordenadas de mundo (las del SEC) |
+| `angle`, `angleSource` | `.ANGULO` en grados (0° = este, en sentido horario; ver [anm.md](anm.md)), y de dónde sale: `data`, `parent`, `route` o `default` |
+| `graphics` | cada `.ANIM` de `.GRAPH`, con las poses preferidas y la `sequence` encontrada |
+| `collision`, `collisionRadius` | `.VOLCOLISION` (`CILINDRO` con `.R .H`, o `POLY` con `.H .VERT`). Radio por defecto: 10 |
+| `actions` | `.ACCIONES`: nombre y parámetros |
+| `organs` | `.ORGANOS`, tal cual |
+| `parent`, `carried` | hijos de un `.ELEMENTOS` anidado |
+| `positionAssumed` | `true` si la posición es una suposición nuestra |
+| `unresolved` | huecos `$…` de la macro que se quedan sin valor |
+| `tree` | la entrada completa ya expandida, para lo que no está en los campos anteriores |
+
+`anims.json` tiene los ANM que se usan y `elem-atlas.json` + `elem-atlas.png`, sus sprites. Las claves del atlas son `ANM/SPRITE`, porque un mismo nombre de sprite puede ser distinto en dos WAD.
+
+La conversión avisa si falta una macro, un ANM, un WAD o un sprite. En MAPA0000 no falta ninguno.
+
+## Reglas — confirmado
+
+- **Las claves no distinguen mayúsculas** (`.ANGULO` y `.Angulo`; `misGet` compara sin distinguirlas).
+- **`.XYZ` está en coordenadas de mundo**, como el SEC. El punto proyectado ([projection.ts](../../src/engine/map/projection.ts)) y redondeado a píxel entero es el de los pies.
+- **Pose:** primer frame de `REPOSO`, o de la primera secuencia si no existe. Dirección: `angleToDir(.ANGULO, sprites del frame)`.
+- **`CASA`** no tiene `.GRAPH` (el edificio lo pinta el VOL), igual que `RADIOEXP` (la radio, también del VOL). Están en el JSON y no se pintan.
+
+## Suposiciones (marcadas en el JSON)
+
+- **Elementos anidados.** Un `.ELEMENTOS` dentro de una entidad declara elementos que van con ella:
+  - Dentro de un personaje (`BICHOALIADO`), son objetos del inventario: `carried: true`, sin posición y sin pintar. Es el caso del señuelo `SEGNUELOUNO` del comando.
+  - Dentro de un objeto, se colocan en la posición del padre y heredan su ángulo (`angleSource: parent`). Es el caso del artillero `ART_AMETRALLADORA` del nido `NIDOMET`.
+- **Pose del artillero:** el hijo de un elemento con la acción `AcNidoMetralleta` usa `CANONERO` (el cabo agarrado a la ametralladora, 24 direcciones) en lugar de `REPOSO`. En el visor queda detrás del arma y con las manos en ella.
+- **Patrullas** (`.PATRULLAS`). El líder (`#0`, gráfico `.ANIMCABO`) va en `.XYZ`. Los demás (`#1…`, `.ANIMSOLDADO`) no tienen posición en los datos: se colocan en fila detrás del líder, cada 25 unidades, mirando hacia el mismo lado (`positionAssumed: true`). Si la patrulla no trae `.ANGULO` (`pat_cond0`), mira hacia el primer tramo de su ruta (`angleSource: route`).
+- **`TESTIGO`** se pinta: es una X roja dentro de un círculo, que parece una marca del editor y no algo visible en el juego. Falta confirmarlo con una captura.
+
+## Orden de dibujado — implementado así
+
+Cada entidad entra en [sortPolys](../../src/engine/map/sortPolys.ts) como un volumen más:
+
+- Huella: un círculo de radio `collisionRadius` alrededor de su `.XYZ`. Si `.VOLCOLISION` es un `POLY` (el camión), ese polígono girado según su ángulo, con +x local hacia donde mira.
+- Altura: la `.H` de `.VOLCOLISION` (40 si no la trae).
+- Rectángulos de pantalla: los de sus sprites.
+
+Las reglas son las de los polígonos (ver [vol.md](vol.md)): delante, la huella que queda más al sur en la x que comparten; una sombra plana nunca tapa a un volumen con altura; y si no hay restricción, decide el `cy`. Los sprites de las entidades se componen en la misma imagen 1:1 que el mapa y se vuelve a componer al ocultarlas o al forzar una dirección. **Suposición para cuando haya movimiento:** volver a componer el mapa en cada frame no escala, así que habrá que pintar las entidades en vivo con los polígonos que las tapan por encima.
+
+En MAPA0000, con las 25 entidades que se pintan: 341 pares ordenados por geometría y 0 ciclos. Lo que queda encima de cada entidad, revisado uno a uno:
+
+| Entidad | Delante de ella | Correcto |
+| --- | --- | --- |
+| `CAMION` | rocas y árbol al sur (`NONAME` cy 3227–3228) | sí |
+| `CONDUC` | `ARBOL26` (cy 3053) | sí |
+| `VIGI_LANCH2` | `ARBOL14` (cy 1955) | sí |
+| `CUARTEL1` | rocas al sur (cy 249) | sí |
+| `BARRIL3`, `PATR_NORTE#0/#1` | la radio y su antena (`RADIO01A/B`, cy 348–364) | sí |
+| nido (`METRBASE`, arma, artillero) | sacos terreros del sur (cy 601 y 634) | sí |
+| `BARRIL4` | nada: se pinta delante de `CASA01A`, junto a la que está | sí |
+
+No he encontrado ningún caso mal ordenado. El buzo `LANCHERO` queda delante de la roca sobre la que está, como en la captura.
+
+## Depuración
+
+En el panel de capas (todo por el bus, ver [bus.ts](../../src/bridge/bus.ts)):
+
+- **Entidades:** las muestra u oculta. Al ocultarlas, el mapa recupera exactamente su orden.
+- **Marcadores de entidad (.XYZ):** una cruz en el punto, la elipse del radio de colisión (y el polígono del camión). Color: verde aliado, rojo alemán, amarillo neutral, naranja posición supuesta. Al tocar un marcador, el token aparece en el mapa y los datos en el panel.
+- **Dirección:** fuerza una de las 8 direcciones en todas las entidades. Con 16, 24 o 48 direcciones se usa la equivalente.
+
+## Abierto
+
+- La Z: todas valen 0 en MAPA0000 salvo las de las casas, que no se pintan.
+- `.GRAPH .RENDERVOL` (p. ej. la balsa: `CILINDRO .R 30 .H 0.01`, casi plana) podría ser el volumen que el juego usa para ordenar. Ahora se usa `.VOLCOLISION`, como pedía la spec.
+- Si la balsa empieza inflada (`ANDAR`) o plegada (primer frame de `INFLAR`).
+- La posición real de los soldados de las patrullas al empezar.

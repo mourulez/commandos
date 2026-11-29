@@ -62,7 +62,7 @@ docs/formatos/ formatos de ficheros del juego: confirmado y abierto
 source-data/   datos de origen sin procesar (fuera de git)
 tools/         scripts offline
 src/
-  formats/     parsers puros (MIS, VOL, SEC, WAD), compartidos por el visor y tools/
+  formats/     parsers puros (MIS, MAC, VOL, SEC, WAD, ANM), compartidos por el visor y tools/
   engine/      todo lo de Pixi, sin dependencias de Vue
   bridge/      bus de eventos tipado entre el canvas y la interfaz
   components/  PixiCanvas, DebugPanel, FullscreenButton, RotateDeviceOverlay

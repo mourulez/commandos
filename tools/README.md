@@ -21,8 +21,11 @@ Lee `source-data/original/DATOS` y regenera `assets/missions/<id>/` entero:
 | `sprites.json` | índice: imágenes del WAD ⇄ nombres usados en los VOL |
 | `atlas.json` + `atlas.png` | atlas de Pixi; las claves son los nombres originales del WAD |
 | `sprites/*.png` | una PNG RGBA por imagen del WAD |
+| `entities.json` | entidades del MIS (`.ELEMENTOS` y `.PATRULLAS`) con las macros expandidas y la pose inicial ([entidades.md](../docs/formatos/entidades.md)) |
+| `anims.json` | los ANM de `ELEM` que usan esas entidades |
+| `elem-atlas.json` + `elem-atlas.png` | sus sprites; las claves son `ANM/SPRITE` |
 
-Falla antes de escribir nada si un tile visible usa un sprite que no está en el WAD. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. La salida es determinista: regenerar sin cambios en el origen no produce diff.
+Falla antes de escribir nada si un tile visible usa un sprite que no está en el WAD. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
 
 Los parsers están en [src/formats/](../src/formats/), sin dependencias, para que el visor use los mismos tipos. Los formatos están documentados en [docs/formatos/](../docs/formatos/).
 
@@ -32,3 +35,4 @@ Los parsers están en [src/formats/](../src/formats/), sin dependencias, para qu
 - `png.ts`: codificador PNG RGBA mínimo.
 - `atlas.ts`: empaquetado en una página de 2048 px de ancho con 2 px de borde por imagen. El borde repite la textura en las BMP, para que el suelo en mosaico no tenga costuras, y repite el píxel de borde en las RLE.
 - `spriteIndex.ts`: cruce de los nombres de los VOL con los del WAD.
+- `elements.ts`: entidades (MIS + MAC) y sus gráficos (ANM + WAD de `ELEM`).

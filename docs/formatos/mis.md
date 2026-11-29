@@ -24,6 +24,8 @@ El parser es genérico y no conoce ninguna clave. Produce un árbol JSON:
 - una entrada con clave es `{ "key": "CLAVE", "value": … }`, con `value: null` si no tiene valor;
 - una palabra es número solo si vuelve a escribirse igual (`"0.053176"` → número; `"0007"` y `"1.50"` siguen siendo texto, para no perder ceros).
 
+**Las claves no distinguen mayúsculas**: el mismo MIS escribe `.ANGULO 135` y `.Angulo 30`. El árbol conserva cómo están escritas, y `misGet` / `misPath` las buscan sin distinguirlas.
+
 ## Ficheros de la misión
 
 El bloque `.FASE0000 [ .DATOSFICHEROSMISION [ … ] ]` enlaza los ficheros:
@@ -49,4 +51,4 @@ La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9
 - `.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]`: parece una capa de agua animada bajo el mapa. `MAR0DST.BMP` está en `FASE0000.WAD`; las otras dos no. El visor no la pinta: con el recorte de los tiles volteados bien calculado no queda ningún hueco que la necesite.
 - `.MAP [ .SCALE .XY .BITMAP ]`: parece el minimapa.
 - `.XY [ 1396 1839 ]` en el bloque de la fase: quizá la posición inicial de la cámara.
-- El significado del resto de claves (patrullas, elementos, interfaz…): fuera del alcance del visor.
+- El significado del resto de claves (interfaz, objetivos…). `.ELEMENTOS` y `.PATRULLAS` están en [entidades.md](entidades.md).

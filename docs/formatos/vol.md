@@ -57,6 +57,8 @@ El 7,7 sale de encajar el polígono `BASE` con `MAPDIMXY`. Con esta fórmula el 
 
 Cada `POLY` es un **volumen**: una huella en el suelo (sus `POINT`, o un círculo de `RADIO` alrededor del centro) extruida por su altura. Lo confirma el tutorial de herbert3000: el punto rojo del polígono (su centro) se coloca "donde el objeto toca el suelo", los puntos de la tienda van en las esquinas de su base y se les da un `HEIGHT`, y al árbol se le da `RADIO` y `HEIGHT`. El tutorial nunca fija un orden a mano: lo calcula el motor.
 
+Las entidades de la misión entran en el mismo orden como volúmenes, con su huella de colisión (ver [entidades.md](entidades.md)).
+
 [sortPolys.ts](../../src/engine/map/sortPolys.ts), para cada par de polígonos cuyos sprites se solapan en pantalla:
 
 1. Si sus huellas, en el rango de x que comparten, están separadas en y, va delante la que queda más al sur (y de mundo mayor). Se deduce de la proyección: x de pantalla = x de mundo y la cámara mira al norte desde el sur.
