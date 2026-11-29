@@ -133,6 +133,7 @@ export class LiveUnitView {
         name: unit.id,
         cx: x,
         cy: y,
+        cz: z,
         height: UNIT_HEIGHT,
         radius: this.radius,
         points: [],

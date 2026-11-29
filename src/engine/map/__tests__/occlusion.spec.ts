@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest'
 
-import { itemsInFront, prepareOccluders } from '../occlusion'
+import { itemsInFront, prepareOccluders, section } from '../occlusion'
 import type { SortablePoly } from '../sortPolys'
+
+describe('section', () => {
+  it('cuts polygons and circles along a vertical line', () => {
+    const square = {
+      kind: 'polygon' as const,
+      points: [
+        [95, 40],
+        [105, 40],
+        [105, 60],
+        [95, 60],
+      ] as [number, number][],
+    }
+    expect(section(square, 100)).toEqual([40, 60])
+    expect(section(square, 200)).toBeNull()
+    const circle = { kind: 'circle' as const, x: 0, y: 0, r: 5 }
+    expect(section(circle, 3)).toEqual([-4, 4])
+  })
+})
 
 /** A square footprint of side 2·h around (cx, cy), with one tile covering `tile`. */
 function box(
@@ -63,11 +81,20 @@ describe('itemsInFront', () => {
     expect(itemsInFront(items, front, rectOf(front))).toEqual([])
   })
 
-  it('never draws a flat shadow over a character', () => {
-    const shadow = box('ARBOL01S', 100, 200, 20, [60, 40, 80, 120], 0)
+  it('never draws a flat circular shadow (a tree shadow) over a character on the same ground', () => {
+    const shadow: SortablePoly = {
+      name: 'ARBOL01S',
+      cx: 100,
+      cy: 200,
+      height: 0,
+      radius: 60,
+      points: [],
+      tiles: [{ x: 40, y: 40, width: 120, height: 160 }], // covers both characters' sprites
+    }
     const items = prepareOccluders([base, shadow])
-    const behind = unit(100, 150)
-    expect(itemsInFront(items, behind, rectOf(behind))).toEqual([])
+    for (const u of [unit(100, 150), unit(100, 260)]) {
+      expect(itemsInFront(items, u, rectOf(u))).toEqual([])
+    }
   })
 
   it('ignores items whose sprites do not touch the character', () => {

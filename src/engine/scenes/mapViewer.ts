@@ -44,7 +44,7 @@ import {
 } from '../map/entityPose'
 import type { MissionAssetUrls } from '../map/missionAssets'
 import { PROJECTION_Y_SCALE, tileScreenY } from '../map/projection'
-import { isGroundPoly, sortPolys, type SortablePoly } from '../map/sortPolys'
+import { insertVolumes, isGroundPoly, sortPolys, type SortablePoly } from '../map/sortPolys'
 import { placePiece, tilePieces } from '../map/tileLayout'
 
 export interface MapViewer {
@@ -278,12 +278,16 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     // Every tile in draw order, topmost last (for the tile picker).
     let records: TileRecord[] = []
     let bakedOrder: SortablePoly[] = []
+    // The map's own order, as the game computes it when it loads the VOL. Entities are inserted
+    // into it without moving the map items (the game also sorts them apart).
+    const mapOrder = sortPolys<SortablePoly>(vol.polys)
     const arrange = () => {
-      const order = sortPolys<SortablePoly>([
-        ...vol.polys,
-        // Hidden entities stay out, so the map keeps exactly its own order.
-        ...(layerVisible.entities ? entityRecords.map((r) => r.sortable) : []),
-      ])
+      const order = layerVisible.entities
+        ? insertVolumes(
+            mapOrder,
+            entityRecords.map((r) => r.sortable),
+          )
+        : mapOrder
       bakedOrder = order
       groundSource.removeChildren()
       objectsSource.removeChildren()

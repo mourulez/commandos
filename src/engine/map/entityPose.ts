@@ -133,7 +133,7 @@ export function framePlacement(
  * height, with its sprites as the screen rectangles.
  */
 export function entitySortable(entity: MissionEntity, poses: readonly GraphicPose[]): SortablePoly {
-  const [cx, cy] = entity.position ?? [0, 0]
+  const [cx, cy, cz] = entity.position ?? [0, 0, 0]
   const collision = entity.collision
   let points: [number, number][] = []
   if (collision?.kind === 'poly' && collision.vertices.length >= 3) {
@@ -147,6 +147,7 @@ export function entitySortable(entity: MissionEntity, poses: readonly GraphicPos
     name: entity.token,
     cx,
     cy,
+    cz,
     height: collision && collision.h > 0 ? collision.h : DEFAULT_HEIGHT,
     points,
     radius: entity.collisionRadius,
