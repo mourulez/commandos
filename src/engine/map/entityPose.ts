@@ -36,12 +36,17 @@ export function isDrawable(entity: MissionEntity): boolean {
 
 /**
  * The entity's point on screen, rounded so its sprites land on whole pixels (the map is
- * composited at 1:1). `z` is ignored: every Z in MAPA0000 is 0 and its effect is open.
+ * composited at 1:1). In MAPA0000 every drawn entity has z = 0.
  */
 export function entityAnchor(entity: MissionEntity): [number, number] | null {
   if (!entity.position) return null
-  const [x, y] = worldToScreen(entity.position[0], entity.position[1])
-  return [Math.round(x), Math.round(y)]
+  return screenAnchor(...entity.position)
+}
+
+/** A world point on screen, rounded to whole map pixels. */
+export function screenAnchor(x: number, y: number, z = 0): [number, number] {
+  const [sx, sy] = worldToScreen(x, y, z)
+  return [Math.round(sx), Math.round(sy)]
 }
 
 /**
@@ -86,6 +91,40 @@ export function entityPoses(
     })
   }
   return poses
+}
+
+/**
+ * Sprite of one frame of a sequence, facing `angle`, with the entity's point at `anchor` (map
+ * pixels, already rounded). Null if the sequence, frame or sprite is missing.
+ */
+export function framePlacement(
+  anim: string,
+  anm: AnmFile | undefined,
+  sequenceName: string,
+  frameIndex: number,
+  angle: number,
+  anchor: readonly [number, number],
+  frameSize: (frame: string) => { width: number; height: number } | undefined,
+): (SpritePlacement & { dir: number; directions: number }) | null {
+  const sequence = anm?.sequences.find((s) => s.name === sequenceName)
+  const sprites = sequence?.frames[Math.min(frameIndex, sequence.frames.length - 1)]
+  if (!sprites || sprites.length === 0) return null
+  const directions = sprites.length
+  const dir = angleToDir(angle, directions)
+  const sprite = sprites[dir]!
+  const frame = elemFrameName(anim, sprite.name)
+  const size = frameSize(frame)
+  if (!size) return null
+  return {
+    frame,
+    x: anchor[0] + sprite.dx,
+    y: anchor[1] + sprite.dy,
+    width: size.width,
+    height: size.height,
+    mirror: sprite.mirror,
+    dir,
+    directions,
+  }
 }
 
 /**

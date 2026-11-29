@@ -25,6 +25,7 @@ import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
+import { createGameSession, isGreenBeret } from '../game/gameSession'
 import { Camera } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { attachCameraInput } from '../map/cameraInput'
@@ -116,6 +117,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
   }
   bus.on('ui:entity-direction', onEntityDirection)
   cleanups.push(() => bus.off('ui:entity-direction', onEntityDirection))
+  // Listens to the bus from now on (the UI sends its state when the engine starts); starts
+  // simulating once the map is built.
+  const game = createGameSession(app, bus)
+  cleanups.push(() => game.destroy())
 
   async function load() {
     const [atlasData, vol, choq, sec, entitiesFile, anims, elemData, atlasTexture, elemTexture] =
@@ -250,7 +255,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       sprite.scale.x = placement.mirror ? -1 : 1
       sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
     }
-    const entityRecords: EntityRecord[] = entities.filter(isDrawable).map((entity) => {
+    // The green beret moves: it is drawn live over the baked map, not baked into it.
+    const liveEntity = entities.find((e) => isDrawable(e) && isGreenBeret(e, anims)) ?? null
+    const staticEntities = entities.filter((e) => isDrawable(e) && e !== liveEntity)
+    const entityRecords: EntityRecord[] = staticEntities.map((entity) => {
       const poses = entityPoses(entity, anims, frameSize)
       const sprites = poses.map((pose) => {
         const sprite = new Sprite({ label: entity.token })
@@ -264,12 +272,14 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
 
     // Every tile in draw order, topmost last (for the tile picker).
     let records: TileRecord[] = []
+    let bakedOrder: SortablePoly[] = []
     const arrange = () => {
       const order = sortPolys<SortablePoly>([
         ...vol.polys,
         // Hidden entities stay out, so the map keeps exactly its own order.
         ...(layerVisible.entities ? entityRecords.map((r) => r.sortable) : []),
       ])
+      bakedOrder = order
       tilesSource.removeChildren()
       records = []
       for (const item of order) {
@@ -283,6 +293,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
           records.push(record)
         }
       }
+      game.invalidateOccluders()
     }
     arrange()
 
@@ -418,9 +429,12 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         }
         // The baked map does not see sprite changes until it is drawn again.
         baked.rebake()
+        game.invalidateOccluders()
         if (!visible && picked?.tile.hidden) clearPick()
       } else if (layer === 'tilePicker') {
         if (!visible) clearPick()
+      } else if (layer === 'navRoute') {
+        game.setRouteVisible(visible)
       } else {
         overlays[layer]!.visible = visible
       }
@@ -456,10 +470,34 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
           if (picked) clearPick()
           return
         }
-        if (layerVisible.tilePicker) pick(x, y)
+        if (layerVisible.tilePicker) {
+          pick(x, y)
+          return
+        }
+        game.tap(x, y)
       },
     })
     cleanups.push(detachInput)
+
+    if (liveEntity) {
+      game.attach({
+        camera,
+        sec,
+        anims,
+        elemSheet,
+        entity: liveEntity,
+        occluders: {
+          order: () => bakedOrder,
+          sprites: (item) =>
+            entityBySortable.get(item)?.sprites ??
+            tilesByPoly.get(item as VolPoly)?.flatMap((r) => r.sprites) ??
+            [],
+        },
+        // Just above the baked map, under the debug overlays.
+        addToMap: (layer) => world.addChildAt(layer, 1),
+      })
+      cleanups.push(() => game.destroy())
+    }
 
     applyCamera()
     bus.emit('engine:map-loaded', {

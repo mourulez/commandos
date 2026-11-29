@@ -35,16 +35,13 @@ export async function createEngine(host: HTMLElement): Promise<Engine> {
     antialias: true,
   })
 
+  // The viewer also runs the game: `ui:pause` stops the simulation, not the ticker, so the map
+  // still draws (camera, single steps) while paused.
   const viewer = createMapViewer(app, bus, MISSION_0000)
 
   // `resizeTo` only listens to window resizes; an element can change size on its own.
   const resizeObserver = new ResizeObserver(() => app.queueResize())
   resizeObserver.observe(host)
-
-  const pause = () => app.ticker.stop()
-  const resume = () => app.ticker.start()
-  bus.on('ui:pause', pause)
-  bus.on('ui:resume', resume)
 
   let destroyed = false
   const engine: Engine = {
@@ -53,8 +50,6 @@ export async function createEngine(host: HTMLElement): Promise<Engine> {
       if (destroyed) return
       destroyed = true
       liveEngines.delete(engine)
-      bus.off('ui:pause', pause)
-      bus.off('ui:resume', resume)
       resizeObserver.disconnect()
       // Before app.destroy: the viewer frees its atlas through Assets, which app.destroy cannot.
       viewer.destroy()

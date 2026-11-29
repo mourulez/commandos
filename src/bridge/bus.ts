@@ -9,6 +9,7 @@ export const DEBUG_LAYERS = [
   'tilePicker',
   'entities',
   'entityMarkers',
+  'navRoute',
 ] as const
 export type DebugLayer = (typeof DEBUG_LAYERS)[number]
 
@@ -21,6 +22,7 @@ export const DEBUG_LAYER_DEFAULTS: Readonly<Record<DebugLayer, boolean>> = {
   tilePicker: false,
   entities: true,
   entityMarkers: false,
+  navRoute: false,
 }
 
 /** The tile under a tap, as the engine reports it to the UI. Plain data, nothing from Pixi. */
@@ -53,6 +55,34 @@ export interface PickedEntity {
   graphics: { anim: string; sequence: string; dir: number; directions: number }[]
 }
 
+/** How the selected character moves (the original's three speeds). */
+export type MoveMode = 'walk' | 'run' | 'crawl'
+
+/** Simulation speeds the debug panel offers. */
+export const SIM_SPEEDS = [1, 2, 4] as const
+
+/** State of the selected character, as the engine reports it. Plain data. */
+export interface UnitStatus {
+  token: string
+  mode: MoveMode
+  moving: boolean
+  crouched: boolean
+  /** Simulation tick. */
+  tick: number
+  paused: boolean
+  /** Ticks per real second (debug multiplier × 20). */
+  ticksPerSecond: number
+  /** Speed of the last tick in world units per game second (u/tick × 20). */
+  speed: number
+  /** World coordinates. */
+  position: [number, number, number]
+  /** Sector under the character (index in the SEC), -1 if none, and its type. */
+  sector: number
+  sectorType: string | null
+  /** Sectors in the current route (0 when standing still). */
+  routeSectors: number
+}
+
 /**
  * Every event that crosses the canvas ⇄ UI boundary, with its payload type.
  * `ui:*` events are emitted by the Vue side, `engine:*` events by the engine.
@@ -63,6 +93,12 @@ export type BridgeEvents = {
   'ui:debug-layer': { layer: DebugLayer; visible: boolean }
   /** Forces every entity to one of 8 directions (0 east, clockwise); `null` uses its angle. */
   'ui:entity-direction': { dir: number | null }
+  /** Crawl (true) or stand up (false). */
+  'ui:crouch': { crouched: boolean }
+  /** Debug: simulation speed multiplier (one of SIM_SPEEDS). */
+  'ui:sim-speed': { multiplier: number }
+  /** Debug: run exactly one tick (meant for while paused). */
+  'ui:sim-step': void
   'engine:ready': void
   'engine:map-loaded': { mission: string; tiles: number; entities: number }
   'engine:map-error': { message: string }
@@ -70,6 +106,8 @@ export type BridgeEvents = {
   'engine:tile-picked': PickedTile | null
   /** `null` when the tap hit no entity marker or the markers were switched off. */
   'engine:entity-picked': PickedEntity | null
+  /** A few times per second, and at once when something changes. */
+  'engine:unit-status': UnitStatus
 }
 
 export function createBus() {

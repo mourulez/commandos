@@ -13,8 +13,13 @@ export interface CameraInputOptions {
   onTap?: (x: number, y: number) => void
 }
 
-/** Movement (CSS px) under which a press still counts as a tap. */
-const TAP_SLOP = 8
+/**
+ * Movement (CSS px) under which a press still counts as a tap, and not as a pan. A tap gives an
+ * order, so a finger, which wobbles more than a mouse, gets more room; past it the gesture pans
+ * and gives no order.
+ */
+const TAP_SLOP_TOUCH = 12
+const TAP_SLOP_MOUSE = 5
 const TAP_MAX_MS = 500
 
 export function attachCameraInput(
@@ -24,7 +29,7 @@ export function attachCameraInput(
 ): () => void {
   const pointers = new Map<number, { x: number; y: number }>()
   // Tap tracking: only a gesture that never had a second pointer and never moved is a tap.
-  let tap: { id: number; x: number; y: number; time: number } | null = null
+  let tap: { id: number; x: number; y: number; time: number; slop: number } | null = null
 
   const local = (e: PointerEvent) => {
     const rect = element.getBoundingClientRect()
@@ -51,7 +56,8 @@ export function attachCameraInput(
     }
     const p = local(e)
     pointers.set(e.pointerId, p)
-    tap = pointers.size === 1 ? { id: e.pointerId, ...p, time: performance.now() } : null
+    const slop = e.pointerType === 'mouse' ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH
+    tap = pointers.size === 1 ? { id: e.pointerId, ...p, time: performance.now(), slop } : null
   }
 
   const onPointerMove = (e: PointerEvent) => {
@@ -61,7 +67,7 @@ export function attachCameraInput(
     pointers.set(e.pointerId, p)
     const after = midpoint()
 
-    if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > TAP_SLOP) tap = null
+    if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > tap.slop) tap = null
     if (tap) return // still within the tap slop: do not nudge the map
 
     camera.panBy(after.x - before.x, after.y - before.y)

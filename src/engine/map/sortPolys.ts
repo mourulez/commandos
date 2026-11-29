@@ -178,7 +178,7 @@ export function compareFootprints(
 }
 
 /** -1: a is drawn before b; 1: after; 0: no geometric constraint. */
-function compareVolumes(
+export function compareVolumes(
   a: SortablePoly,
   fa: Footprint,
   b: SortablePoly,
@@ -191,10 +191,10 @@ function compareVolumes(
   return compareFootprints(fa, fb)
 }
 
-type Rect = { x0: number; y0: number; x1: number; y1: number } | null
+export type Rect = { x0: number; y0: number; x1: number; y1: number } | null
 
 /** Screen rectangle covered by all the poly's tiles (hidden ones too: they can be shown). */
-function screenBounds(poly: SortablePoly): Rect {
+export function screenBounds(poly: SortablePoly): Rect {
   if (poly.tiles.length === 0) return null
   let x0 = Infinity
   let y0 = Infinity
@@ -210,6 +210,6 @@ function screenBounds(poly: SortablePoly): Rect {
   return { x0, y0, x1, y1 }
 }
 
-function rectsOverlap(a: Rect | undefined, b: Rect | undefined): boolean {
+export function rectsOverlap(a: Rect | undefined, b: Rect | undefined): boolean {
   return !!a && !!b && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 }
