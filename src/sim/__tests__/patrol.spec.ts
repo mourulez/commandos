@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest'
+
+import type { EntityRoute, RoutePoint } from '@/formats/entities'
+
+import type { SequenceInfo } from '../animation'
+import { buildNavMesh } from '../nav/navMesh'
+import { gridSec } from '../nav/__tests__/fixtures'
+import { patrolRoute } from '../patrol'
+import { World } from '../world'
+
+const SEQUENCES: Record<string, SequenceInfo> = {
+  ANDAR: { name: 'ANDAR', frames: 8, directions: 8, distance: 33, duration: 0, loop: true },
+  REPOSO: { name: 'REPOSO', frames: 3, directions: 8, distance: 0, duration: 6, loop: false },
+}
+
+/** A strip of ground x 0…1000, y 0…100. */
+const mesh = () =>
+  buildNavMesh(
+    gridSec(
+      Array.from({ length: 10 }, (_, c) => ({ c, r: 0, typeId: 0 })),
+      10,
+      1,
+    ),
+  )
+
+const point = (x: number, extra: Partial<RoutePoint> = {}): RoutePoint => ({
+  position: [x, 50, 0],
+  wait: 0,
+  angle: 0,
+  speed: 2,
+  ...extra,
+})
+
+function patrolling(route: EntityRoute) {
+  const x = route.points[0]!.position[0]
+  const w = new World(mesh(), [
+    {
+      id: 'P',
+      anim: 'ALEMAN2',
+      x,
+      y: 50,
+      angle: 0,
+      sequences: SEQUENCES,
+      behaviour: patrolRoute(route),
+    },
+  ])
+  return { w, p: w.unit('P')! }
+}
+
+/** The x of each point where the soldier turned around or stopped, over `ticks`. */
+function turns(w: World, ticks: number) {
+  const p = w.units[0]!
+  const out: number[] = []
+  let last = p.x
+  let dir = 0
+  for (let i = 0; i < ticks; i++) {
+    w.step()
+    const d = Math.sign(p.x - last)
+    if (d !== 0 && dir !== 0 && d !== dir) out.push(Math.round(last))
+    if (d !== 0) dir = d
+    last = p.x
+  }
+  return out
+}
+
+describe('patrolRoute', () => {
+  it('goes there and back on a PINGPONG route, at the route speed', () => {
+    const { w, p } = patrolling({
+      name: 'R',
+      type: 'PINGPONG',
+      speed: 2,
+      points: [point(150), point(350), point(550)],
+    })
+    w.step()
+    w.step()
+    expect(p.stepDistance).toBeCloseTo(2)
+    expect(p.sequence).toBe('ANDAR')
+    expect(turns(w, 1000)).toEqual([550, 150, 550, 150])
+  })
+
+  it('starts again from the first point on a LOOP route', () => {
+    const { w, p } = patrolling({
+      name: 'R',
+      type: 'LOOP',
+      speed: 2,
+      points: [point(150), point(350)],
+    })
+    const seen: number[] = []
+    for (let i = 0; i < 400; i++) {
+      w.step()
+      if (p.path.length === 0) seen.push(Math.round(p.x))
+    }
+    expect(new Set(seen)).toEqual(new Set([150, 350]))
+  })
+
+  it('walks each leg at the speed of the point it goes to; back on a PINGPONG, of the one it leaves', () => {
+    const { w, p } = patrolling({
+      name: 'R',
+      type: 'PINGPONG',
+      speed: 2,
+      points: [point(150, { speed: 1 }), point(450, { speed: 3 })],
+    })
+    const speeds = new Set<number>()
+    for (let i = 0; i < 400; i++) {
+      w.step()
+      // Leaving out the tick the motor stands still on entering a sector, and the braking at the end.
+      if (p.path.length > 2 && p.stepDistance > 0) speeds.add(Math.round(p.stepDistance * 10) / 10)
+    }
+    // To the second point at its 3; back to the first, also at 3 (the point it leaves).
+    expect(speeds).toEqual(new Set([3]))
+  })
+
+  it('on a point with ESPERA and ANGULO, turns to the angle and stands still the wait', () => {
+    const { w, p } = patrolling({
+      name: 'R',
+      type: 'PINGPONG',
+      speed: 2,
+      points: [point(150), point(210, { wait: 125, angle: 30 })],
+    })
+    let arrived = -1
+    let left = -1
+    // What it looks like while it stands on the point, after the tick it turns.
+    const standing = new Set<string>()
+    for (let i = 1; i <= 300; i++) {
+      w.step()
+      if (arrived < 0 && Math.abs(p.x - 210) < 1e-6) arrived = i
+      if (arrived > 0 && left < 0 && p.x < 210 - 1e-6) left = i
+      if (arrived > 0 && left < 0 && i > arrived + 1) standing.add(`${p.angle} ${p.sequence}`)
+    }
+    expect([...standing]).toEqual(['30 REPOSO'])
+    // Arrival, a tick to turn, one to take the wait, 125 counted down, one to set off; then the
+    // first step of the way back.
+    expect(left - arrived).toBe(125 + 4)
+  })
+
+  it('stays on its last point on a STOPPED route', () => {
+    const { w, p } = patrolling({
+      name: 'R',
+      type: 'STOPPED',
+      speed: 2,
+      points: [point(150), point(250)],
+    })
+    for (let i = 0; i < 200; i++) w.step()
+    expect(p.x).toBeCloseTo(250)
+    expect(p.path).toEqual([])
+  })
+})

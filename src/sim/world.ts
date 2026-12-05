@@ -77,6 +77,8 @@ export interface Unit {
   readonly id: string
   readonly anim: string
   readonly runSpeed: number
+  /** Walking speed of the current order (u/tick): WALK_SPEED unless the order gives one. */
+  walkSpeed: number
   readonly sequences: Readonly<Record<string, SequenceInfo>>
   readonly radius: number
   readonly height: number
@@ -184,7 +186,15 @@ const freshFollower = (): FollowerMemory => ({
 })
 
 export type Command =
-  | { type: 'moveTo'; unit: string; x: number; y: number; run: boolean }
+  | {
+      type: 'moveTo'
+      unit: string
+      x: number
+      y: number
+      run: boolean
+      /** Walking speed for this order (u/tick), instead of WALK_SPEED: a patrol's leg speed. */
+      speed?: number
+    }
   | { type: 'crouch'; unit: string; crouched: boolean }
   | { type: 'stop'; unit: string }
 
@@ -268,7 +278,7 @@ export class World {
 
   /** World units per tick for the unit's posture and order, before the water factor. */
   static baseSpeed(u: Unit): number {
-    return u.crouched ? CRAWL_SPEED : u.running ? u.runSpeed : WALK_SPEED
+    return u.crouched ? CRAWL_SPEED : u.running ? u.runSpeed : u.walkSpeed
   }
 
   private createUnit(init: UnitInit): Unit {
@@ -286,6 +296,7 @@ export class World {
       id: init.id,
       anim: init.anim,
       runSpeed: RUN_SPEEDS[init.anim] ?? DEFAULT_RUN_SPEED,
+      walkSpeed: WALK_SPEED,
       sequences: init.sequences,
       radius: init.radius ?? UNIT_RADIUS,
       height: init.height ?? UNIT_HEIGHT,
@@ -358,6 +369,7 @@ export class World {
       u.follower = freshFollower()
       // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
       u.running = command.run && !u.crouched
+      u.walkSpeed = command.speed ?? WALK_SPEED
     }
   }
 
