@@ -15,6 +15,7 @@ import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from 
 import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
+import { patrolRoute } from '@/sim/patrol'
 import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
 import { waterDrift, type WaterParams } from '@/sim/water'
 import { World, type Behaviour, type Unit } from '@/sim/world'
@@ -59,6 +60,8 @@ export function isCharacter(entity: MissionEntity, anims: Readonly<Record<string
 function behaviourOf(entity: MissionEntity, brains: SoldierBrains): Behaviour | undefined {
   const has = (name: string) => entity.actions.some((a) => a.name.toUpperCase() === name)
   if (has('ACBANPE2')) return banpe2Calm(brains)
+  // acPatrulla walks its first route (`+0x28` starts at 0).
+  if (has('ACPATRULLA') && entity.routes[0]) return patrolRoute(entity.routes[0])
   return undefined
 }
 
