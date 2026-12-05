@@ -34,6 +34,7 @@ import {
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
+import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 
 export type MoveMode = 'walk' | 'run' | 'crawl'
 
@@ -173,12 +174,16 @@ export interface WorldOptions {
   footprints?: FootprintGround
   /** Solid obstacles off the SEC (CHOQxxxx.VOL): steps bounce off them, the follower gets round. */
   obstacles?: readonly Obstacle[]
+  /** The mission's animated sea (`.WATER`). Without it there is none. */
+  water?: WaterParams | null
 }
 
 export class World {
   readonly units: Unit[]
   readonly footprints: FootprintGround | null
   readonly obstacles: ObstacleField | null
+  /** The sea's ripple clock, or null if the mission has no `.WATER`. */
+  readonly water: WaterState | null
   private queue: Command[] = []
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
@@ -191,6 +196,7 @@ export class World {
     this.obstacles = options.obstacles?.length ? new ObstacleField(options.obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
     this.footprints = options.footprints ?? null
+    this.water = options.water ? createWater(options.water) : null
   }
 
   unit(id: string): Unit | undefined {
@@ -221,6 +227,8 @@ export class World {
         leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
+    // Then the water (FUN_0059bad0 calls it right after the marks' manager).
+    if (this.water) stepWater(this.water)
   }
 
   /** How the unit moves now. */
