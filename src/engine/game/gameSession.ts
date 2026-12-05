@@ -15,8 +15,9 @@ import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from 
 import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
+import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
 import { waterDrift, type WaterParams } from '@/sim/water'
-import { World, type Unit } from '@/sim/world'
+import { World, type Behaviour, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
@@ -52,6 +53,13 @@ export function isCharacter(entity: MissionEntity, anims: Readonly<Record<string
     const walk = anims[anim]?.sequences.find((s) => s.name === 'ANDAR')
     return walk !== undefined && walk.frames.length > 1 && walk.frames[0]?.length === 8
   })
+}
+
+/** What drives a character on its own, from the actions the MIS gives it. */
+function behaviourOf(entity: MissionEntity, brains: SoldierBrains): Behaviour | undefined {
+  const has = (name: string) => entity.actions.some((a) => a.name.toUpperCase() === name)
+  if (has('ACBANPE2')) return banpe2Calm(brains)
+  return undefined
 }
 
 /** The ANM a character is drawn with: its first graphic that has one. */
@@ -228,6 +236,8 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
         DEFAULT_FOOTPRINT_CAPACITY,
         worldToScreen,
       )
+      // Shared by every soldier's brain, as the game's object of the world.
+      const brains = new SoldierBrains()
       const sim = new World(
         mesh,
         characters.map((character) => {
@@ -241,6 +251,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
             sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
             radius: character.collisionRadius,
             height: character.collision?.h,
+            behaviour: behaviourOf(character, brains),
           }
         }),
         {
