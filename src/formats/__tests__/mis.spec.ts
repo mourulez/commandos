@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 
-import { misGet, misPath, parseMis, resolveMissionFiles } from '../mis'
+import { misGet, misPath, parseMis, resolveMissionFiles, resolveWater } from '../mis'
 import { decodeLatin1 } from '../text'
 
 // Hand-written mission in the MIS syntax, shaped like the minimal one in the level tutorial.
@@ -97,6 +97,32 @@ describe('resolveMissionFiles', () => {
       sectors: 'MAPA9999.SEC',
       wadMap: 'FASE9999',
       wadMapIsDefault: false,
+    })
+  })
+})
+
+describe('resolveWater', () => {
+  it('reads the four keys the game uses', () => {
+    const tree = parseMis(
+      '.FASE0000 [ .DATOSFICHEROSMISION [ ] .WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP ' +
+        '.BMPDST MAR0DST.BMP .VELINC 3 .ANGINC 315 .SININC 5 ] ]',
+    )
+    expect(resolveWater(tree)).toEqual({
+      texture: 'MAR0DST.BMP',
+      velInc: 3,
+      angInc: 315,
+      sinInc: 5,
+    })
+  })
+
+  it('is null without the block or its texture, and 0 for a missing number', () => {
+    expect(resolveWater(parseMis('.FASE0000 [ .XY [ 1 2 ] ]'))).toBeNull()
+    expect(resolveWater(parseMis('.FASE0000 [ .WATER [ .VELINC 1 ] ]'))).toBeNull()
+    expect(resolveWater(parseMis('.FASE0000 [ .WATER [ .BMPDST A.BMP .SININC 1 ] ]'))).toEqual({
+      texture: 'A.BMP',
+      velInc: 0,
+      angInc: 0,
+      sinInc: 1,
     })
   })
 })

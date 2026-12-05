@@ -2,7 +2,7 @@
 // Usage: pnpm convert:mission 0000
 //
 // Output:
-//   mission.json   manifest: linked files, WAD used, map size, counts
+//   mission.json   manifest: linked files, WAD used, map size, animated water, counts
 //   mis.json       MIS as a generic tree
 //   vol.json       map volumes (VolFile)
 //   choq.json      CHOQ obstacles (VolFile): solid obstacles for the simulation, not drawn
@@ -20,7 +20,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { EntitiesFile } from '../src/formats/entities.ts'
-import { parseMis, resolveMissionFiles } from '../src/formats/mis.ts'
+import { parseMis, resolveMissionFiles, resolveWater } from '../src/formats/mis.ts'
 import { parseSec } from '../src/formats/sec.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
 import { parseVol, type VolFile } from '../src/formats/vol.ts'
@@ -82,6 +82,15 @@ function main(id: string | undefined) {
   // 5. Fail before writing anything if a drawn sprite is missing.
   const spriteIndex = buildSpriteIndex(wad.images, vol, choq)
 
+  // The animated sea redraws one 256×256 texture of the WAD in place (docs/motor/agua.md).
+  const water = resolveWater(misTree)
+  if (water) {
+    const image = wad.images.find((i) => i.name.toUpperCase() === water.texture.toUpperCase())
+    if (!image) console.log(`   warning: .WATER texture ${water.texture} is not in the WAD`)
+    else if (image.width !== 256 || image.height !== 256)
+      console.log(`   warning: .WATER texture ${water.texture} is not 256×256: not animated`)
+  }
+
   // 6. Entities and their graphics. Missing files are reported, not fatal.
   const elements = convertElements(misTree, MISSIONS_DIR, ELEM_DIR)
   const elemAtlas = packAtlas(elements.atlasInputs)
@@ -131,6 +140,7 @@ function main(id: string | undefined) {
     files,
     mapWidth: vol.mapWidth,
     mapHeight: vol.mapHeight,
+    water,
     counts: {
       polys: vol.polys.length,
       tiles: tiles.length,

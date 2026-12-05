@@ -137,6 +137,20 @@ export function misPath(list: MisList, keys: readonly string[]): MisValue | null
   return current
 }
 
+/**
+ * The `.FASExxxx [ … ]` block that wraps the mission: the first top-level `FASExxxx` key (it is
+ * `.FASE0000` also in the tutorial's MAPA9999).
+ */
+function phaseBlock(tree: MisList): MisEntry & { value: MisList } {
+  const phaseEntry = tree.find(
+    (item): item is MisEntry => isMisEntry(item) && /^FASE\d+$/i.test(item.key),
+  )
+  if (!phaseEntry || !Array.isArray(phaseEntry.value)) {
+    throw new FormatError('MIS', 'no .FASExxxx [ … ] block')
+  }
+  return phaseEntry as MisEntry & { value: MisList }
+}
+
 /** Files that `.DATOSFICHEROSMISION` links to (names as written, e.g. `MAPA0000.VOL`). */
 export interface MissionFiles {
   /** The `.FASExxxx` key that wraps the mission. */
@@ -158,12 +172,7 @@ export interface MissionFiles {
  * (`0000` for MAPA0000.MIS). ASSUMPTION: without `.WADMAP` the graphics are `FASE` + that number.
  */
 export function resolveMissionFiles(tree: MisList, mapNumber: string): MissionFiles {
-  const phaseEntry = tree.find(
-    (item): item is MisEntry => isMisEntry(item) && /^FASE\d+$/i.test(item.key),
-  )
-  if (!phaseEntry || !Array.isArray(phaseEntry.value)) {
-    throw new FormatError('MIS', 'no .FASExxxx [ … ] block')
-  }
+  const phaseEntry = phaseBlock(tree)
   const files = misGet(phaseEntry.value, 'DATOSFICHEROSMISION')
   if (!Array.isArray(files)) throw new FormatError('MIS', 'no .DATOSFICHEROSMISION [ … ] block')
 
@@ -182,5 +191,42 @@ export function resolveMissionFiles(tree: MisList, mapNumber: string): MissionFi
     tooltips: str('BOXTOOLTIP'),
     wadMap: wadMap ?? `FASE${mapNumber}`,
     wadMapIsDefault: wadMap === undefined,
+  }
+}
+
+/**
+ * `.WATER [ … ]`: the animated sea. Only these four keys matter in the game (FUN_005ff310); `.BMP`
+ * and `.BMPSRC` are read by the editor alone and name no file in the data.
+ */
+export interface MissionWater {
+  /** `.BMPDST`: the map texture the game redraws in place every tick (`MAR0DST.BMP`). */
+  texture: string
+  /** `.VELINC`: drift of the texture, map pixels per tick. */
+  velInc: number
+  /** `.ANGINC`: direction of the drift, degrees. */
+  angInc: number
+  /** `.SININC`: how much the ripple's phase advances per tick (an integer). */
+  sinInc: number
+}
+
+/**
+ * Reads the mission's `.WATER` block, or null if it has none (or no `.BMPDST`). A missing number
+ * is 0 (ASSUMPTION: not checked how the game's reader fills an absent key).
+ */
+export function resolveWater(tree: MisList): MissionWater | null {
+  const water = misGet(phaseBlock(tree).value, 'WATER')
+  if (!Array.isArray(water)) return null
+  const texture = misGet(water, 'BMPDST')
+  if (typeof texture !== 'string' && typeof texture !== 'number') return null
+  const num = (key: string) => {
+    const value = Number(misGet(water, key) ?? 0)
+    return Number.isFinite(value) ? value : 0
+  }
+  return {
+    texture: String(texture),
+    velInc: num('VELINC'),
+    angInc: num('ANGINC'),
+    // Read as a `long` (the game writes it back with `.SININC %ld`).
+    sinInc: Math.trunc(num('SININC')),
   }
 }

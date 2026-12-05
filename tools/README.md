@@ -14,7 +14,7 @@ Lee `source-data/original/DATOS` y regenera `assets/missions/<id>/` entero:
 
 | Fichero | Contenido |
 | --- | --- |
-| `mission.json` | ficheros enlazados por el MIS, WAD usado, tamaño del mapa, recuentos |
+| `mission.json` | ficheros enlazados por el MIS, WAD usado, tamaño del mapa, agua animada (`water`, ver [agua.md](../docs/motor/agua.md)), recuentos |
 | `mis.json` | el MIS como árbol genérico |
 | `vol.json`, `choq.json` | volúmenes del mapa y obstáculos CHOQ |
 | `sec.json` | navmesh |
