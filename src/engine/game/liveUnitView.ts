@@ -94,8 +94,10 @@ export class LiveUnitView {
     this.ring.position.set(...anchor)
     this.ringOver.position.set(...anchor)
 
-    const end = unit.path[unit.path.length - 1]
-    this.destination.visible = end !== undefined
+    // The order's destination, not the end of the points being walked: that one moves to the
+    // cells of a local search and back.
+    const end = unit.destination
+    this.destination.visible = end !== null
     if (end) this.destination.position.set(...screenAnchor(end[0], end[1]))
 
     const frameSize = (frame: string) => {
