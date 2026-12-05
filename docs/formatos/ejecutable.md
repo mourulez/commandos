@@ -82,6 +82,16 @@ Detalle en [pisadas.md](../motor/pisadas.md).
 | `AcDejarRastro` / `AcPisada` (rastro lógico) | `FUN_004fbc80` / `FUN_0051f000` | entidades con `FL_VIS_PISADA`, 500 ticks |
 | Enlace sector → `BASE` | `0x61485d` | solo en sectores de tipo 2 |
 
+### Agua
+
+Detalle en [agua.md](../motor/agua.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Lector de `.WATER` / inicio | `FUN_005ff310` / `FUN_005ff240` | objeto de 0x20 bytes en `mundo+0x1444`; copia la textura y renombra la copia a `OLVIDAME` |
+| Tick del agua | `FUN_005ff190` | desde el frame de la partida (`0x59bb9c`), solo sin pausa |
+| Redibujo de la textura | `FUN_00629db0` | 256 × 256, tabla de senos `0x7d0a10` (`FUN_00629a60`) |
+
 ### Obstáculos CHOQ y colisiones
 
 Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).

@@ -48,9 +48,12 @@ La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9
 
 `.WADMAP` dice qué WAD tiene los gráficos (el MIS del tutorial usa `.WADMAP FASE9999`). **MAPA0000.MIS no lo trae.** Por defecto se usa `FASE` + el número del mapa (`FASE0000`). Es una suposición: funciona para MAPA0000, pero no está comprobada en otros mapas. `resolveMissionFiles` devuelve `wadMapIsDefault: true` cuando la aplica, y `pnpm convert:mission` lo avisa.
 
+## `.WATER` — confirmado (ejecutable)
+
+`.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]` es el mar animado. El juego redibuja en cada tick, en su sitio, la textura `.BMPDST` del WAD (la que pintan los tiles de agua) con una ondulación de fase `SININC` y una deriva de `VELINC` píxeles hacia `ANGINC` grados. `.BMP` y `.BMPSRC` solo los lee el editor y no existen en los datos. `VELINC` y `ANGINC` son decimales y `SININC` entero (el juego reescribe el bloque con `.VELINC %g .ANGINC %g .SININC %ld`). `resolveWater` lo lee y la conversión lo guarda en `mission.json`. Detalle en [agua.md](../motor/agua.md).
+
 ## Abierto
 
-- `.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]`: parece una capa de agua animada bajo el mapa. `MAR0DST.BMP` está en `FASE0000.WAD`; las otras dos no. El visor no la pinta: con el recorte de los tiles volteados bien calculado no queda ningún hueco que la necesite. **Tipos, confirmados en el ejecutable**: el juego reescribe el bloque con `.VELINC %g .ANGINC %g .SININC %ld`, así que `VELINC` y `ANGINC` son decimales y `SININC` es entero.
 - `.MAP [ .SCALE .XY .BITMAP ]`: parece el minimapa.
 - `.GESTORMAPDRAW [ .SNOW n .NPISADAS n ]`: **confirmado en el ejecutable** (`FUN_0057c6a0`). Configura el gestor de pisadas: `.SNOW` (1 si falta) elige la paleta de las rodadas de vehículos, y `.NPISADAS` (5000 si falta) es la capacidad de marcas. Solo seis MIS traen el bloque, todos con `.SNOW 0`. Ver [pisadas.md](../motor/pisadas.md).
 - `.XY [ 1396 1839 ]` en el bloque de la fase: quizá la posición inicial de la cámara.
