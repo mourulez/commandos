@@ -44,8 +44,8 @@ export interface MissionEntity {
   position: [number, number, number] | null
   /** Degrees: 0 east, clockwise (+y is south). */
   angle: number
-  /** Where `angle` came from: the data, the parent element, a patrol route, or 0 by default. */
-  angleSource: 'data' | 'parent' | 'route' | 'default'
+  /** Where `angle` came from: the data, the parent element, or 0 by default. */
+  angleSource: 'data' | 'parent' | 'default'
   graphics: EntityGraphic[]
   collision: EntityCollision | null
   /** `.R` of `.VOLCOLISION`, 10 if there is none (or it is a polygon). */
@@ -86,8 +86,40 @@ export const elemFrameName = (anim: string, sprite: string): string => `${anim}/
 
 /** Default collision radius when `.VOLCOLISION` gives none. */
 export const DEFAULT_COLLISION_RADIUS = 10
-/** ASSUMPTION: gap between patrol soldiers standing in a row behind their leader (world units). */
-export const PATROL_SPACING = 25
+/**
+ * What the game's patrol reader (FUN_005bec90) takes when a key is missing: soldiers besides the
+ * corporal, their graphics, and the formation (columns and gaps across and along, world units).
+ */
+export const PATROL_DEFAULTS = {
+  soldiers: 4,
+  animCabo: 'CABO',
+  animSoldado: 'ALEGABAR',
+  columns: 2,
+  formX: 40,
+  formY: 30,
+} as const
+
+/**
+ * Where the game creates soldier `i` (0-based) of a patrol, after its corporal (FUN_0046aac0):
+ * rows of `columns` soldiers, `formY` apart along the angle, centred across it `formX` apart.
+ * The along offset goes along `(cos a, −sin a)` and the across one along `(−sin a, −cos a)`, as
+ * the code does it (with y growing south, that mirrors the angle).
+ */
+export function patrolSoldierPosition(
+  leader: readonly [number, number, number],
+  angle: number,
+  i: number,
+  columns: number,
+  formX: number,
+  formY: number,
+): [number, number, number] {
+  const rad = Math.fround(angle * 0.017453292)
+  const c = Math.fround(Math.cos(rad))
+  const s = Math.fround(Math.sin(rad))
+  const along = (Math.trunc(i / columns) + 1) * formY
+  const across = formX * (1 - columns) * 0.5 + (i % columns) * formX
+  return [leader[0] + c * along - s * across, leader[1] - along * s - c * across, leader[2]]
+}
 
 const asString = (v: MisValue | null | undefined): string | null =>
   typeof v === 'string' || typeof v === 'number' ? String(v) : null
@@ -152,19 +184,6 @@ function poseFor(parentActions: readonly EntityAction[]): string[] {
   return parentActions.some((a) => sameKey(a.name, 'AcNidoMetralleta'))
     ? ['CANONERO', 'REPOSO']
     : ['REPOSO']
-}
-
-/** Facing of the first leg of a route, in the `.ANGULO` convention (0 east, clockwise). */
-function routeAngle(entry: MisList): number | null {
-  const routes = misGet(entry, 'RUTADEF')
-  if (!Array.isArray(routes) || !Array.isArray(routes[0])) return null
-  const points = misGet(routes[0], 'RUTA')
-  if (!Array.isArray(points) || points.length < 2) return null
-  const [a, b] = points
-    .slice(0, 2)
-    .map((p) => (Array.isArray(p) ? asPosition(misGet(p, 'XYZ')) : null))
-  if (!a || !b) return null
-  return (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI
 }
 
 /**
@@ -250,22 +269,27 @@ export function resolveEntities(
     for (const entry of patrols) {
       if (!Array.isArray(entry)) continue
       const token = asString(misGet(entry, 'TOKEN')) ?? `(patrulla #${entities.length})`
-      const count = asNumber(misGet(entry, 'NSOLDIERS')) ?? 1
+      // The reader truncates these to integers (FUN_006519c0).
+      const int = (key: string, fallback: number) => {
+        const v = asNumber(misGet(entry, key))
+        return v === null ? fallback : Math.trunc(v)
+      }
+      const soldiers = int('NSOLDIERS', PATROL_DEFAULTS.soldiers)
+      const columns = Math.max(1, int('NCOLUMNS', PATROL_DEFAULTS.columns))
+      const formX = int('FORMX', PATROL_DEFAULTS.formX)
+      const formY = int('FORMY', PATROL_DEFAULTS.formY)
       const leader = asPosition(misGet(entry, 'XYZ'))
+      // Without `.ANGULO` the reader leaves 0.
       const dataAngle = asNumber(misGet(entry, 'ANGULO'))
-      const fromRoute = dataAngle === null ? routeAngle(entry) : null
-      const angle = dataAngle ?? fromRoute ?? 0
-      const rad = (angle * Math.PI) / 180
-      const cabo = asString(misGet(entry, 'ANIMCABO'))
-      const soldier = asString(misGet(entry, 'ANIMSOLDADO')) ?? cabo
-      for (let i = 0; i < count; i++) {
+      const angle = dataAngle ?? 0
+      const cabo = asString(misGet(entry, 'ANIMCABO')) ?? PATROL_DEFAULTS.animCabo
+      const soldier = asString(misGet(entry, 'ANIMSOLDADO')) ?? PATROL_DEFAULTS.animSoldado
+      // The corporal at `.XYZ`, then `.NSOLDIERS` soldiers in formation (FUN_0046aac0).
+      for (let i = 0; i <= soldiers; i++) {
         const anim = i === 0 ? cabo : soldier
-        // ASSUMPTION: the others stand in a row behind the leader, facing the same way.
-        const position: [number, number, number] | null = leader && [
-          leader[0] - Math.cos(rad) * PATROL_SPACING * i,
-          leader[1] - Math.sin(rad) * PATROL_SPACING * i,
-          leader[2],
-        ]
+        const position: [number, number, number] | null =
+          leader &&
+          (i === 0 ? leader : patrolSoldierPosition(leader, angle, i - 1, columns, formX, formY))
         entities.push({
           token: `${token}#${i}`,
           class: 'PATRULLA',
@@ -273,7 +297,7 @@ export function resolveEntities(
           side: 'ALEMAN',
           position,
           angle,
-          angleSource: dataAngle !== null ? 'data' : fromRoute !== null ? 'route' : 'default',
+          angleSource: dataAngle !== null ? 'data' : 'default',
           graphics: anim ? [{ anim, pose: ['REPOSO'], sequence: null }] : [],
           collision: null,
           collisionRadius: DEFAULT_COLLISION_RADIUS,
@@ -282,7 +306,7 @@ export function resolveEntities(
           parent: null,
           carried: false,
           origin: 'patrol',
-          positionAssumed: i > 0,
+          positionAssumed: false,
           unresolved: [],
           tree: entry,
         })

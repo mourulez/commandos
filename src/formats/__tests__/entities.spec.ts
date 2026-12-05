@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 
-import { missionPhase, PATROL_SPACING, resolveEntities } from '../entities'
+import { missionPhase, patrolSoldierPosition, resolveEntities } from '../entities'
 import { parseMac } from '../mac'
 import { parseMis } from '../mis'
 
@@ -75,13 +75,32 @@ describe('resolveEntities', () => {
     })
   })
 
-  it('splits a patrol into a leader and soldiers in a row behind (assumed)', () => {
+  it('splits a patrol into its corporal and NSOLDIERS soldiers in formation (FUN_0046aac0)', () => {
     expect(byToken('PAT#0')).toMatchObject({ position: [100, 200, 0], positionAssumed: false })
     expect(byToken('PAT#0').graphics[0]!.anim).toBe('CABO')
-    expect(byToken('PAT#1')).toMatchObject({
-      position: [100 - PATROL_SPACING, 200, 0],
-      positionAssumed: true,
-    })
-    expect(byToken('PAT#1').graphics[0]!.anim).toBe('SOLD')
+    // Two columns 40 apart, a row 30 along the angle (0): the code puts it towards +x.
+    expect(byToken('PAT#1')).toMatchObject({ position: [130, 220, 0], positionAssumed: false })
+    expect(byToken('PAT#2')).toMatchObject({ position: [130, 180, 0] })
+    expect(byToken('PAT#2').graphics[0]!.anim).toBe('SOLD')
+    expect(byToken('PAT#3')).toBeUndefined()
+  })
+
+  it('takes the game defaults for a patrol without keys: 4 soldiers, CABO, ALEGABAR, angle 0', () => {
+    const { entities } = resolveEntities(
+      missionPhase(parseMis('.FASE0000 [ .PATRULLAS [ [ .TOKEN P .XYZ [ 0 0 0 ] ] ] ]'))!,
+      () => undefined,
+    )
+    expect(entities.map((e) => e.token)).toEqual(['P#0', 'P#1', 'P#2', 'P#3', 'P#4'])
+    expect(entities[0]).toMatchObject({ angle: 0, angleSource: 'default' })
+    expect(entities[0]!.graphics[0]!.anim).toBe('CABO')
+    expect(entities[1]!.graphics[0]!.anim).toBe('ALEGABAR')
+    // The second row: 60 along, the same two columns.
+    expect(entities[3]!.position).toEqual([60, 20, 0])
+  })
+
+  it('turns the formation with the angle as the code does', () => {
+    const [x, y] = patrolSoldierPosition([0, 0, 0], 90, 0, 2, 40, 30)
+    expect(x).toBeCloseTo(20)
+    expect(y).toBeCloseTo(-30)
   })
 })
