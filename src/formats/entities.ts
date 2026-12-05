@@ -80,6 +80,11 @@ export interface MissionEntity {
   actions: EntityAction[]
   /** Patrol routes: of its `acPatrulla` action, or of the patrol for a patrol's corporal. */
   routes: EntityRoute[]
+  /**
+   * A member of a `.PATRULLAS` patrol: 0 the corporal, 1… the soldiers, and the patrol's
+   * formation (`.NCOLUMNS`, `.FORMX`, `.FORMY`). Null for the elements.
+   */
+  formation: { index: number; columns: number; formX: number; formY: number } | null
   /** `.ORGANOS` as written. */
   organs: MisList | null
   /** Token of the element that contains this one (`.ELEMENTOS` inside an element). */
@@ -318,6 +323,7 @@ export function resolveEntities(
       collisionRadius: collision?.kind === 'cylinder' ? collision.r : DEFAULT_COLLISION_RADIUS,
       actions,
       routes: actionRoutes(actions),
+      formation: null,
       organs: Array.isArray(misGet(tree, 'ORGANOS')) ? (misGet(tree, 'ORGANOS') as MisList) : null,
       parent: parent?.token ?? null,
       carried: isCharacter,
@@ -379,6 +385,7 @@ export function resolveEntities(
           actions: [],
           // The patrol's routes go with its corporal.
           routes: i === 0 ? parseRoutes(misGet(entry, 'RUTADEF')) : [],
+          formation: { index: i, columns, formX, formY },
           organs: null,
           parent: null,
           carried: false,
