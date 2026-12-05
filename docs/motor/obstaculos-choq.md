@@ -59,7 +59,7 @@ El método 3 de `ClassEngineJuego` (`FUN_005926a0`) es el paso de física:
 | --- | --- | --- |
 | 1 | `FUN_00439030` | **cruce de sectores**: recorre de arista en arista (`FUN_00437450`) los sectores que atraviesa el paso y pregunta al simulador en cada cruce (método 17 de `SimPeaton`, `FUN_00461de0`: transitable y desnivel). Si no puede cruzar, recorta el paso hasta donde corta la arista (`FUN_00437540`) y le suma 0,01 en la dirección de la normal de la arista (`[2]`, `[3]` del registro). No resbala por la pared: se para en ella. Al cruzar de verdad avisa al simulador (método 18) |
 | 2 | `FUN_00439350` | **altura**: si la posición nueva queda más de 0,01 por debajo del plano del sector, el parachoques (método 4; el peatón responde 3) sube el paso hasta el suelo |
-| 4 | `FUN_0043d3d0` | sectores (con el grafo SEC) |
+| 4 | `FUN_0043d3d0` | **paredes con el cuerpo**: el cuerpo contra las aristas del SEC que no se pueden cruzar (abajo) |
 | **8** | **`FUN_0043ec10`** | **elementos del quadtree del CHOQ** |
 | `0x10` | `FUN_00440010` | otros bichos (`FUN_0043f4a0`) |
 
@@ -93,6 +93,40 @@ Solo se trata **el primer contacto** de cada intento: tras corregir el paso, `FU
 **Deslizamiento en una arista** (`FUN_0043c720`): con la normal `n` de la arista, se mide la coordenada a lo largo de la arista de la posición actual y del destino. El avance a lo largo se limita a la longitud del paso (`FUN_0041d1f0`) y el punto nuevo se pone sobre la recta paralela a la arista a distancia `r + 0,1`. Si el avance a lo largo es menor de 0,1, el paso queda a cero.
 
 El mismo par de funciones (`FUN_0043d110`, `FUN_0043c720`) lo usa la fase de sectores (`FUN_0043d3d0`) con las paredes del SEC.
+
+### Paredes con el cuerpo (fase 4, observado)
+
+`FUN_0043d3d0` prueba el cuerpo contra las aristas del SEC en la posición nueva:
+
+1. **Qué aristas mira.** Recorre en anchura los sectores desde el de la posición nueva (cola de hasta 1023, marca de visita en `sector+0x70`). En cada uno mira las aristas en las que el centro está del lado de dentro y a no más de `radio + 0,01` de la recta (`x·n.x + y·n.y + c`, con la normal interior de `[2]`, `[3]` y `[4]`). El sector del otro lado de cada arista tocada entra en la cola.
+2. **Contacto** (`FUN_0043a460`, cuerpo circular): con la **arista** si la distancia a la recta es menor que `radio + 0,01` y el centro cae estrictamente entre sus extremos; si no, con un **vértice** (primero `p`, luego `q`) a menos del radio. El registro de la arista lleva su primer vértice y su normal; el del vértice, el punto.
+3. **Si frena** lo decide el método 3 del parachoques (`ParachoquesPeaton`, `FUN_00460de0`):
+   - el vecino no existe o no se puede pisar (`FUN_00460d30`, flag 4 o agua profunda) → frena (3), salvo que el sector actual del bicho sea ese vecino (0);
+   - el vecino se puede pisar: se comparan las alturas de los dos sectores en la proyección del centro sobre la recta de la arista. Frena si el vecino está más de **15** por encima (`parachoques+0x14`) o más de **20** por debajo (`+0x10`); una bajada no frena si el bicho está más de 21 por encima de los dos;
+   - las cintas transportadoras (tipo 4) tienen excepciones en los dos sentidos (según la dirección de la cinta y la velocidad del bicho, `FUN_004368c0`).
+4. **Respuesta** (3): arista → **deslizamiento** a `radio + 0,1` (`FUN_0043c720`); vértice → **órbita** con `ρ = radio + 0,01` (`FUN_0043d110` → `FUN_0043cd70`). La fase falla y se reintenta con el paso corregido. Solo se trata la primera arista que frena; las que no frenan no cambian nada.
+
+**Avisos.** En la primera pasada de cada tick (la que lleva paso), el parachoques avisa además:
+
+- al simulador (`SimPeaton` método 19, `FUN_00461790` → `FUN_00435180`): si la arista da a una cinta y el sector desde el que se toca no lo es, empuja 8 unidades en la dirección de la cinta;
+- al motor (`MotorAliado` método 32, `FUN_00445f20`): si la arista no frena, apunta el sector vecino en una lista de hasta 8 sin repetidos (`FUN_00440ff0`; no se ha visto quién la lee); si frena y el motor no sigue una ruta (`+0xa4 = 0`), empieza a bordearla (`FUN_00444200`, el mismo bordeo que con un CHOQ);
+- si frena, al bicho (`ClassBicho` método 9, `FUN_00558a40`), que manda `MSGA_COLISION_MURO`. La orden "ir a" pone el bit `0x10` (`FUN_0041dd30`) y su tick lo borra sin más (`FUN_0041e4e0`); también lo atienden el lanzallamas y el misil. **El seguidor de ruta no se entera.**
+
+Una arista con el bit `0x100` que se toca sin frenar llama a `FUN_005f0d80` (sin leer).
+
+### Encaje del cuerpo (nuestro)
+
+Con la fase 4, el cuerpo (radio 10) no puede acercarse a menos de 10 de una pared que frena. Pero la ruta y la rejilla no tienen en cuenta el radio: en MAPA0000, 162 de los 2730 extremos de portal estrechados (las esquinas posibles de la ruta, a 11 del vértice **a lo largo** del portal) quedan a menos de 10 de una pared, porque la pared sale del vértice en ángulo; el destino corregido queda a 8 de la pared (`FUN_00570ea0`) y las celdas de la rejilla solo se comprueban contra los troncos. El código leído no tiene nada que aparte esos puntos, y con él el comando se atasca en ellos: en MAPA0000, en el paso de (994, 3448) que hay en casi cualquier ruta hacia el oeste desde el inicio, la esquina queda a 8,4 del muro, el comando se rinde, la rejilla lo manda a una celda a 5 del muro y la orden termina allí. En el juego, según se ha probado, no pasa.
+
+Así que antes de darle un punto al motor lo movemos donde el cuerpo cabe (`fitBody`): los puntos entre sectores, a lo largo de su arista; el destino y las celdas, en línea recta desde la pared, hasta 10,6 de ella. Es nuestro, no del ejecutable. La causa de la diferencia sigue abierta.
+
+### Atasco (observado)
+
+Cada tick, el método 10 del simulador (`FUN_00435d80`) cuenta los ticks **atascados** (`sim+0xac`) y los libres (`sim+0xb0`). Un tick está atascado si ningún intento del paso valió (método 12, `sim+0xa8 = 1`) o si el motor pidió moverse (`sim+0xa4`, `FUN_004354e0`) y el paso corregido quedó en nada: `|paso|² < 0,0001` y `|giro| < 0,01`. Con **más de 16** atascados, avisa al motor (método 30, `FUN_004441a0`), anula el paso y vuelve a contar; con más de 4 libres, vuelve a contar.
+
+El motor, si no estaba bordeando, apunta el tick (`+0x150`), marca `+0xbc = 1` y pasa a estado 0 (`FUN_004421c0`): con un objetivo pendiente manda `MSGA_MOTOR_DESTINOINALCANZABLE`. El seguidor (`FUN_0048e890` / `FUN_0048e8d0`), si sigue la ruta de sectores, lanza la búsqueda local **sin obstáculo** (`FUN_0048e1b0(0)`) y termina la orden si falla (`FUN_0048d750`); si ya iba por las celdas de una rejilla, termina la orden. Sin obstáculo no se mira "el mismo obstáculo a menos de 8" y `SeekBackToPath` (`FUN_00488870`) no hace nada: en el sector del destino va derecha a él, y si no, prueba los puntos siguientes de la ruta.
+
+Es lo que resuelve un punto que el cuerpo no puede alcanzar: el destino corregido 8 dentro de un sector junto a una pared (el cuerpo se queda a 10,1), una celda de rejilla o una esquina de la ruta pegadas a un muro.
 
 ### El motor rodea el obstáculo (observado)
 
@@ -130,7 +164,7 @@ El mismo par de funciones (`FUN_0043d110`, `FUN_0043c720`) lo usa la fase de sec
 
 **Rendirse** (`FUN_00441af0`) es poner como objetivo intermedio la posición actual del bicho: lo alcanza al instante, se gira y avisa "destino inalcanzable".
 
-**Con el seguidor de ruta el motor no rodea.** El seguidor manda cada punto con el método 21 del motor (`0x443f80`), que pone el estado 3 con **subestado 2**; en él `+0xa4 = 1` y `FUN_00446060` no atiende los contactos. El rodeo del motor es para movimientos directos (subestado 1). Cuando el comando sigue una ruta, los troncos los resuelven la corrección del paso (arriba) y la búsqueda en rejilla del seguidor (§3).
+**Con el seguidor de ruta el motor no rodea.** El seguidor manda los puntos entre sectores con el método 22 (`FUN_00443d70`, estado 3 con **subestado 3**) y el destino y las celdas con el método 21 (`0x443f80`, **subestado 2**); en los dos `+0xa4 = 1` y `FUN_00446060` no atiende los contactos. Detalle en [navegacion.md](navegacion.md#andar-la-ruta). El rodeo del motor es para movimientos directos (subestado 1). Cuando el comando sigue una ruta, los troncos los resuelven la corrección del paso (arriba) y la búsqueda en rejilla del seguidor (§3).
 
 `MotorAndante`, `MotorPablo` y `MotorPerro` tienen el mismo par de métodos (33 y 34). Que el método 20 del bicho sea el que pasa el contacto al motor es inferido.
 
@@ -189,13 +223,13 @@ Es como el original rodea lo que el A* sobre sectores no ve. `GridSeek` es la ba
 
 **El camino** (`FUN_0048a0c0`) se reconstruye desde la meta bajando de número, con preferencia arriba, izquierda, abajo, derecha y después las diagonales. Son los centros de celda (`origen + (i + 0,5)·25`, `FUN_00489b20`) sin la de salida, acabando en la meta.
 
-**Seguirlo y volver a la ruta** (`FUN_0048dfb0`, al recibir `MSGA_MOTOR_PUNTOALCANZADO`): con el camino de la rejilla, cada punto alcanzado pasa al siguiente centro de celda. Al acabarlo, el seguidor busca el sector en que está el bicho en la lista de sectores de la ruta (todos, también el último) y **sigue por el punto de la ruta siguiente**. Si no lo encuentra, termina la orden (`FUN_0048d750`). Si no había lista de sectores, `FUN_0048d060` da la orden por terminada donde está el bicho: pone como destino su posición actual y reinicia el seguidor.
+**Seguirlo y volver a la ruta** (`FUN_0048dfb0`, al recibir `MSGA_MOTOR_PUNTOALCANZADO`): con el camino de la rejilla, cada punto alcanzado pasa al siguiente centro de celda. Al acabarlo, el seguidor busca el sector en que está el bicho en la lista de sectores de la ruta (todos, también el último) y **sigue por el punto de la ruta que sale de él**, con los puntos que ya tenía (no recalcula el embudo). Si no lo encuentra, termina la orden (`FUN_0048d750`). Si no había lista de sectores, `FUN_0048d060` da la orden por terminada donde está el bicho: pone como destino su posición actual y reinicia el seguidor.
 
 **Terminar la orden** (`FUN_0048d750`): avisa al motor y, si el bicho está a menos de **10** del destino, la da por cumplida; si no, la termina donde está (`FUN_0048d060`). En los dos casos se para.
 
 **Los puntos de la ruta** (`FUN_0048c8b0`) son la salida, uno por portal y el destino. Los calcula un embudo con ángulos (`FUN_0048c0b0`): cada portal se estrecha por sus dos extremos con dos holguras de la propia ruta (`FUN_0048bd50`; si mide 1 o menos, se toma su mitad), y cada punto es una esquina del camino tensado o el corte de la recta tensada con el portal (`FUN_0048bec0`), **1 unidad dentro del sector siguiente** (le resta la normal interior de la arista, `[2]`, `[3]` de su registro). Detalle en [navegacion.md](navegacion.md#ruta).
 
-Por la ruta de sectores, cada punto alcanzado avanza el índice de puntos (`FUN_0048cb40`; al acabar la lista, la vacía) y cada sector alcanzado (`MSGA_MOTOR_BUSCADORSECTORALCANZADO`, `FUN_0048df40`) avanza el de sectores; cuando se acaban los sectores, termina la orden (`FUN_0048d750`).
+Por la ruta de sectores, cada sector alcanzado (`MSGA_MOTOR_BUSCADORSECTORALCANZADO`, `FUN_0048df40`) avanza el índice (`[0x19]`) y el seguidor da al motor el punto siguiente en su tick (`FUN_0048daa0`); cuando se acaban, termina la orden (`FUN_0048d750`). El destino llega con `MSGA_MOTOR_PUNTOALCANZADO` y da la orden por cumplida (`FUN_0048dfb0`).
 
 ## 4. Disparos (observado)
 
@@ -223,7 +257,8 @@ Distancia mínima entre el centro del comando y el de un tronco: 10 + 5 = **15 u
 Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corrección del paso), [gridSeek.ts](../../src/sim/nav/gridSeek.ts) (búsqueda en rejilla), `traceSegment` en [navMesh.ts](../../src/sim/nav/navMesh.ts), [path.ts](../../src/sim/nav/path.ts) (puntos de la ruta) y [world.ts](../../src/sim/world.ts) (paso y seguidor). Clona lo observado arriba:
 
 1. **Datos:** `obstaclesFromVol` convierte el CHOQ en obstáculos `{ x, y, z, altura, círculo | polígono convexo }`. El personaje es un cilindro: `.VOLCOLISION` de su entidad, o radio 10 y altura 40. La ruta (A* y embudo) no los ve.
-2. **Paso de cada tick** (`World.move`): el paso hacia el punto siguiente se limita al radio del personaje y se prueba hasta 3 veces. Si cruza una pared, se recorta donde la corta más 0,01 hacia dentro (fase 1). Si acaba tocando un obstáculo (centro a menos de los dos radios, alturas que se cruzan), se corrige: órbita alrededor de un círculo o un vértice, deslizamiento sobre una arista. Sin intento válido, el personaje se queda quieto ese tick. Un paso corregido alcanza un punto si acaba a menos de 1 de él.
+2. **Paso de cada tick** (`World.move`): el paso hacia el punto siguiente se limita al radio del personaje y se prueba hasta 3 veces. Si el centro cruza una pared, se recorta donde la corta más 0,01 hacia dentro (fase 1). Si el cuerpo acaba contra una pared que frena (`wallContact` en [navMesh.ts](../../src/sim/nav/navMesh.ts), fase 4), se desliza a `radio + 0,1` o rodea la esquina a `radio + 0,01`. Si acaba tocando un obstáculo (centro a menos de los dos radios, alturas que se cruzan), se corrige: órbita alrededor de un círculo o un vértice, deslizamiento sobre una arista (fase 8). Sin intento válido, el personaje se queda quieto ese tick. Un paso corregido alcanza un punto si acaba a menos de 1 de él.
+   - **Atasco** (`World.countStall`): más de 16 ticks atascados (con no más de 4 libres entre medias) son `DESTINOINALCANZABLE`: búsqueda local sin obstáculo por la ruta, o fin de la orden.
 3. **Seguidor** (`World.bumped`, `localSearch`, `backToRoute`): cada contacto es un mensaje al seguidor. Si el obstáculo ocupa el punto al que va, termina la orden (destino) o salta el punto (celda). Si no, lanza la búsqueda: en el sector del destino, `seekToPoint` hasta él; si no, `seekBackToPath` y luego los puntos siguientes de la ruta, con las mismas distancias, esperas y orden que el original. Al acabar las celdas retoma la ruta desde el sector en que esté, rehaciendo el embudo desde ahí; si ese sector no está en la ruta, termina la orden.
 4. **Rejilla** (`gridSeek.ts`): celda de 25, zona y alineación de `FUN_00487dc0` y `FUN_00489b60`, obstáculos de la zona (16 como mucho), celda libre a 14,75, aristas con el tramo alargado un 8 % (SEC y CHOQ a z = 0), onda con los mismos órdenes de vecinos, diagonales y límite de 64 por frente, y camino de vuelta igual.
 
@@ -236,17 +271,30 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
 | Quitar obstáculos de la meta (`FUN_00487ff0`) | prueba `FUN_0043c110`, sin leer | el obstáculo contiene la meta |
 | Contador de mensajes | todos los mensajes del seguidor | contactos y puntos alcanzados |
 | Bicho justo en el centro de un tronco | desempate aleatorio | siempre hacia el este |
-| Fases 4 y `0x10` (paredes con radio, otros bichos) | `FUN_0043d3d0`, `FUN_00440010` | no hay |
+| Fase `0x10` (otros bichos) | `FUN_00440010` | no hay |
+| Cintas transportadoras en la fase 4 | excepciones del parachoques y empuje de 8 (`FUN_00460de0`, `FUN_00461790`) | no hay cintas |
+| Lista de sectores tocados del motor | `FUN_00440ff0`, sin uso conocido | no se guarda |
+| Bordeo de una pared por el motor | `FUN_00445f20` → `FUN_00444200`, solo sin ruta (`+0xa4 = 0`) | no hay: el comando solo se mueve por ruta |
+| `MSGA_COLISION_MURO` | lo manda el bicho; "ir a" lo ignora, lo usan el lanzallamas y el misil | no se manda |
+| Arista con bit `0x100` tocada | `FUN_005f0d80`, sin leer | nada |
+| Cola de sectores de la fase 4 | 1023 como mucho | sin límite |
+| Segundo volumen del parachoques (`ctx[8…10]`) | se prueba igual que el primero | solo el cilindro del personaje |
+| Rodeo del motor al rendirse en estado de bordeo | vuelve al estado anterior (`FUN_004441a0`) | no hay bordeo |
+| Puntos donde el cuerpo no cabe | se dan tal cual al motor | se apartan de la pared (`fitBody`, [arriba](#encaje-del-cuerpo-nuestro)) |
+| Empuje hacia la arista buena (`SimPeaton` método 17, `FUN_00461de0`) | si el paso va a cruzar a un sector que no es el del punto (`sim+0xe8`, `FUN_004609f0`), suma al paso un empuje hacia la mitad de la arista que lleva a él | no hay |
 | Motor en modo "rodear" | solo en movimientos directos (subestado 1) | no hay: el comando solo se mueve por ruta |
 
-**Con MAPA0000** (120 órdenes aleatorias, la mitad junto a un tronco, unos 20 000 ticks): el comando no se mete nunca en un tronco; hubo 29 órdenes con choque y 28 búsquedas en rejilla. Un tick tarda 0,01 ms de media y 8 ms como mucho (con búsqueda). 8 órdenes acabaron lejos del destino, todas tras un choque: 5 a menos de 18 (la meta de la rejilla en la esquina de su celda, o un tronco pegado al destino) y 3 a entre 390 y 620 unidades, porque el camino de la rejilla acabó en un sector que no está en la ruta y el seguidor terminó la orden. Es lo que dice el código leído; no se ha comprobado en el juego.
+**Con MAPA0000** (300 toques al azar sobre la zona del comando, desde su posición del MIS, con troncos y paredes): 148 caen donde no hay ruta y el comando no se mueve. De los 125 destinos exactos en suelo abierto, 119 llegan, 3 acaban a menos de 20 y 3 lejos; de los 27 pegados a una pared o corregidos, todos acaban junto a ella, salvo uno. Ninguno se queda congelado. Los 4 que acaban lejos empiezan con un choque con un tronco: o la rejilla acaba en un sector que no está en la ruta y la orden termina (`FUN_0048dfb0`), o la rejilla tiene más de 8 celdas y el seguro del seguidor la termina (`[5]`). Las dos cosas son lo que dice el código; no se han comprobado en el juego.
 
 La capa de depuración "Obstáculos CHOQ" los pinta, y "Ruta y sectores del comando" enseña el camino de la rejilla mientras se recorre.
 
 ## Abierto
 
 - El contacto círculo–polígono (`FUN_0043db30`) y la prueba de punto en forma de `FUN_00487ff0` (`FUN_0043c110`).
-- Las fases 4 (`FUN_0043d3d0`, paredes) y `0x10` (`FUN_00440010`, otros bichos) del paso.
+- La fase `0x10` (`FUN_00440010`, otros bichos) del paso.
+- Para qué usa el motor la lista de sectores tocados (`FUN_00440ff0`) y qué hace `FUN_005f0d80` con las aristas de bit `0x100`.
+- Por qué el juego no se atasca en los puntos donde el cuerpo no cabe ([encaje del cuerpo](#encaje-del-cuerpo-nuestro)): con todo lo leído (forma del bicho en `+0x50` con `.R` 10, fase 4, holguras 4/11, embudo, subestado 3, rejilla con centros de celda) debería. Falta algo por leer, quizá el orden del frame o el empuje del método 17.
+- **En el juego:** si una rejilla larga (9 celdas o más, tras chocar con un tronco) termina la orden, y si el comando rebota cuando su punto queda justo tras la esquina de una pared.
 - El significado del resto de estados y subestados del motor (se han leído el 0, el 2 y el 3 con subestados 1, 2, 4 y 5).
 - `ParachoquesPeaton` `+0x10` = 20 y `+0x14` = 15 (por defecto, los mismos valores que el desnivel del `SimPeaton`): no se ha visto dónde se usan.
 - Los otros dos consumidores del quadtree: `FUN_005b6620` → `FUN_006201c0` (sin llamadores directos) y `FUN_004367d0` (solo lo publica).
