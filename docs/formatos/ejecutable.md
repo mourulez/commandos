@@ -92,10 +92,24 @@ Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
 | Elemento (`ClassElementos`) | constructor `FUN_006214c0`, vtable `0x6fbeb8` | forma en `+0x50` (2 círculo, 4 polígono), radio `+0x54`, altura `+0x58` |
 | Quadtree del CHOQ | `mapa+0x154`; llenar `FUN_006211a0`, dividir `FUN_00620f00` | consulta por segmento `FUN_006206b0`; `mapa` = `[0x7b72f0]` |
 | Paso de física | `ClassEngineJuego` método 3 (`FUN_005926a0`) → `FUN_004367d0`, `FUN_004406a0` | `DAT_00776fa8` = SEC, `DAT_00776fac` = quadtree, `DAT_00776fb0` = bichos |
-| Mover un bicho / validar un paso | `FUN_00440430` / `FUN_00440270` | fases por bits: 4 sectores, 8 CHOQ (`FUN_0043ec10`), `0x10` bichos |
+| Mover un bicho / validar un paso | `FUN_00440430` / `FUN_00440270` | fases por bits: 1 cruce de sectores (`FUN_00439030`), 2 altura (`FUN_00439350`), 4 sectores, 8 CHOQ (`FUN_0043ec10`), `0x10` bichos |
+| Rodear (conducción por tick) | `FUN_00442f50` | modo 1 arista, modo 2 círculo; estados `FUN_004421c0` |
+| Seguidor de ruta: mensajes | `FUN_0048f250` | choque `FUN_0048e940`, punto `FUN_0048dfb0`, sector `FUN_0048df40`; `SeekBackToPath` `FUN_00488870` |
+| Seguidor de ruta: terminar | `FUN_0048d750` → `FUN_0048d060` | cumplida a menos de 10 del destino; si no, termina donde está |
+| Puntos de la ruta | `FUN_0048c8b0` → embudo `FUN_0048c0b0` | portal estrechado `FUN_0048bd50`, corte `FUN_0048bec0` (1 unidad dentro del sector siguiente); cono `FUN_0062b6c0` → `FUN_0062b5b0`, estrechar `FUN_0062b450`, lado de un punto `FUN_0062b560` → `FUN_0062b360`, ángulo a [0, 360) `FUN_004e5750` |
+| Corrección del destino | `FUN_0041e7d0` → `FUN_00570d60`, `FUN_00570ea0` | punto más cercano de un segmento `FUN_00570db0`; punto en sector `FUN_00610870` |
+| Motor hacia un punto | `FUN_00442a60` (estado 3, subestado 2) | dirección `FUN_0041efc0`, orientación `FUN_00616ee0` (`bicho+0x44`), diferencia a [−180, 180) `FUN_00441070`, `ceil` `FUN_00440f70`, paso y giro `FUN_00461220` → `FUN_004354e0` |
+| Rejilla: crear / mundo→celda | `FUN_00489b60` / `FUN_00489ae0` | origen una celda por debajo del borde; truncar |
+| Motor: conducción / rendirse | `FUN_00442a60`, método 16 `FUN_00445d10` / `FUN_00441af0` | llegada a menos de 1 en el subestado 2; el seguidor usa el método 21 (`0x443f80`, estado 3/2) |
+| Centro y caja del sector | `FUN_006143c0` | centro (media de los vértices) en `+8`, `+0xc`, su z en `+0x10`; caja en `+0x54…+0x60`; factor de coste `+0x1c` = 1,0 |
+| Búsqueda de ruta | `FUN_0048d1c0` → A* `FUN_0048b2d0` | coste `FUN_0048aaa0` (entre puntos medios de arista), estimación `FUN_0048aba0`, lista abierta `FUN_0048a710`, camino `FUN_0048a770` |
+| Comprobador de ruta del peatón | `FUN_005b3680` (el de agua: `FUN_005b3820`) | arista cruzable `FUN_005b3610` (desnivel `FUN_005b3250(15, 20)`); holgura 11/4 con `FUN_00439510`; ancho `FUN_0048a860` |
 | Choque de dos formas | `FUN_0043e170` | círculo, cuadrado y polígono; comprueba la altura |
 | Respuesta del peatón | `ParachoquesPeaton` método 5 (`0x4607e0`) | 3 = corregir el paso (`FUN_0043e9d0`) |
-| Rodear (motor) | `MotorAliado` método 33 (`FUN_00446060`) → `FUN_00444790` / `FUN_00444200` | elige lado en `motor+0xf8`, desvío en `+0xf4` |
+| Corregir el paso | `FUN_0043e9d0` → `FUN_0043d110` / `FUN_0043c720` | órbita `FUN_0043cd70`; parar `FUN_004356b0` |
+| Límite del paso / bloqueado | `SimPeaton` método 16 (`0x460b70`) / método 12 (`0x4355e0`) | paso ≤ radio, giro ≤ 45°; `sim+0xa8 = 1` |
+| Búsqueda en rejilla | lanzar `FUN_0048e1b0`, preparar `FUN_004882c0`, buscar `FUN_00489430`, camino `FUN_0048a0c0` | celda 25 (`0x6e263c`); mensajes en `FUN_0048f250` |
+| Rodear (motor) | `MotorAliado` método 33 (`FUN_00446060`) → `FUN_00444790` / `FUN_00444200` | modo `motor+0xdc = 2`, radio `+0xf0`, lado `+0xf8`, desvío `+0xf4` |
 | ¿Línea recta de A a B? | `FUN_005b2f30` | SEC + CHOQ; la usan `SeekToPoint` (`FUN_004880d0`), `SeekBackToPath` y el seguidor de ruta `FUN_0048daa0` |
 | Forma del bicho | `CILINDRO` → tipo 2 (`0x56c0ea`) | el comando: `.R 10 .H 40` |
 

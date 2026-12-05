@@ -168,14 +168,13 @@ Secuencias estáticas: `REPOSO` (1 frame, `b` = 2), `CAMUFLARSE` (19 frames, `b`
 
 ### Observado
 
-- `FUN_0048d910(x, y, z, sector, flag)` prepara una petición `{8, función de coste}`; hay dos funciones de coste según `flag` (`0x40ac72` / `0x405489`).
+- `FUN_0048d910(x, y, z, sector, flag)` prepara una petición `{8, comprobador}`. El comprobador de cada arista depende de `flag`: el del peatón (`FUN_005b3680`) o uno que solo acepta sectores de agua (`FUN_005b3820`). La orden "ir a" pasa `flag` = `acción+0x44 == 1`.
 - `FUN_0048d1c0`: busca el sector del destino (`FUN_00612b50`), falla si tiene el flag 4, da la orden por cumplida si está a menos de 2 unidades (`d² < 4`) y si no llama a `FUN_0048b2d0` con el grafo global (`[0x7b72f0]+0x150`), el origen (posición y sector del bicho) y el destino.
-- `FUN_0048b2d0` (1085 bytes) recorre el grafo llamando a la función de coste por cada arista; `FUN_0048c8b0` construye la lista de puntos.
-- La orden "ir a" (`FUN_0041e7d0`) corrige antes el destino con `FUN_00570d60` / `FUN_00570ea0` (1468 bytes) cuando no es válido.
+- `FUN_0048b2d0` es un A* sobre sectores; `FUN_0048c8b0` construye los puntos de la ruta con un embudo (`FUN_0048c0b0`). Detalle (coste, estimación, orden de la lista, holguras de los portales, puntos) en [navegacion.md](navegacion.md).
+- La orden "ir a" (`FUN_0041e7d0`) corrige antes el destino con `FUN_00570d60` / `FUN_00570ea0` cuando cae en un sector donde no puede acabar; cómo, en [navegacion.md](navegacion.md#ruta).
 
 ### Inferido
 
-- Búsqueda tipo A*/Dijkstra sobre sectores con coste por arista. No se ha mirado si suaviza la ruta. Las clases `SeekToPoint`, `SeekToNextSec`, `GridSeek…` apuntan a un seguimiento por tramos y a una rejilla local para rodear obstáculos.
 - **Confirmado después:** el A* no ve los obstáculos del CHOQ. Los esquivan el seguidor de ruta (`FUN_0048daa0`) y `SeekToPoint` / `SeekBackToPath`, con la prueba de línea recta `FUN_005b2f30`, y la física de cada tick. Ver [obstaculos-choq.md](obstaculos-choq.md).
 
 ## Abierto
@@ -187,7 +186,6 @@ Secuencias estáticas: `REPOSO` (1 frame, `b` = 2), `CAMUFLARSE` (19 frames, `b`
 - La velocidad de giro (`FUN_00441070` normaliza la diferencia de ángulo; no se ha leído el límite por tick).
 - Dónde se rellena la matriz de la cámara.
 - El campo `sector+0x48`.
-- Si el buscador suaviza la ruta.
 
 ## Fase 2 — Protocolo de medición
 

@@ -1,57 +1,79 @@
 # Navegación sobre el SEC
 
-Código: [src/sim/nav/](../../src/sim/nav/). Implementación propia; el buscador del original solo se ha localizado ([ejecutable-gameplay.md §6](ejecutable-gameplay.md#6-búsqueda-de-camino-original)).
+Código: [src/sim/nav/](../../src/sim/nav/). Clona la búsqueda de ruta del original (`FUN_0048d1c0`), leída en el ejecutable. Direcciones en [ejecutable.md](../formatos/ejecutable.md); los obstáculos CHOQ, en [obstaculos-choq.md](obstaculos-choq.md).
 
 ## Reglas de paso
 
-Del ejecutable (`FUN_00460d30`), para un personaje que no bucea:
+Un personaje que no bucea **pisa** un sector si no tiene el flag 4 y su tipo no es 3 (agua profunda) (`FUN_00460d30`). Tierra (0), agua poco profunda (1), nieve o arena (2) y cinta (4) se pisan; en agua (tipos 1 y 3) se va a la mitad de velocidad.
 
-- un sector es transitable si **no** tiene el flag 4 y su tipo **no** es 3 (agua profunda);
-- tierra (0), agua poco profunda (1), nieve o arena (2) y cinta (4) se pisan;
-- en agua (tipos 1 y 3) se va a la mitad de velocidad.
+Una arista común se puede **cruzar** hacia el sector vecino (`FUN_005b3610`, el comprobador de ruta del peatón) si el vecino:
 
-El original también rechaza un paso entre sectores por desnivel: si sube más de 15 unidades o baja más de 20 (`SimPeaton` `+0xd0` y `+0xcc`, valores por defecto del `MotorAliado`; ver [ejecutable-gameplay.md §5](ejecutable-gameplay.md#5-reglas-de-paso-sobre-el-sec)). Aquí todavía: **dos sectores no se conectan si sus planos difieren más de 10 unidades** en el punto medio de la arista común (`MAX_STEP`). En MAPA0000 da lo mismo: las únicas aristas con desnivel son las de dos plataformas a 70 unidades.
+- no es agua profunda ni tiene el flag 4 ni el flag 8;
+- no está más de **15** por encima ni más de **20** por debajo (`FUN_005b3250(15, 20)`). Si ninguno de los dos sectores es rampa (flag 1), se comparan las z de sus centros (`sector+0x10`); si alguno lo es, las de los dos sectores en cada extremo de la arista.
 
-Los troncos y obstáculos pequeños del `CHOQxxxx.VOL` no están en el SEC. Como en el original, el A* no los ve: la ruta los rodea después y la colisión de cada tick no deja meterse en ellos ([obstaculos-choq.md](obstaculos-choq.md)).
+Son los mismos límites que el paso del `SimPeaton` (`+0xd0` = 15, `+0xcc` = 20, [ejecutable-gameplay.md §5](ejecutable-gameplay.md#5-reglas-de-paso-sobre-el-sec)). El desnivel no es simétrico: se puede bajar por donde no se puede subir.
+
+Los troncos y obstáculos pequeños del `CHOQxxxx.VOL` no están en el SEC. El A* no los ve: se resuelven al andar ([obstaculos-choq.md](obstaculos-choq.md)).
 
 ## Grafo
 
 [navMesh.ts](../../src/sim/nav/navMesh.ts), `buildNavMesh`:
 
-- Nodos: los sectores del SEC y después los sectores puente.
-- Aristas: dos sectores transitables son vecinos si comparten los mismos dos índices de vértice. En los SEC del juego basta: en MAPA0000 los 552 sectores son convexos, tienen el mismo sentido de giro y no hay uniones en T.
-- Cada arista común es un **portal** con sus extremos izquierdo y derecho vistos desde el sector, y marca si cada extremo toca una pared (una arista sin vecino transitable).
-- **Componentes conexos:** para mandar una orden imposible al punto alcanzable más cercano.
-- **Localizar** un punto: rejilla de 64 unidades con los sectores de cada celda y prueba de punto en polígono convexo. Si hay sectores superpuestos (puentes), gana el transitable con la Z más cercana a la del personaje.
-- **Z:** `z = kx·x + ky·y + bz` con el plano del sector.
+- **Nodos:** los sectores del SEC y después los sectores puente. El **centro** de un sector es la media de sus vértices (`sector+8`, `+0xc`, `FUN_006143c0`) y su z es la del plano en ese punto (`+0x10`).
+- **Vecinos:** el sector del otro lado de cada arista (`edge[6]` en el original), se pueda cruzar o no.
+- **Portales:** cada arista que se puede cruzar, en el orden de las aristas del sector, con sus extremos `p` y `q` en ese orden. Todos los sectores de los SEC van en sentido antihorario (en MAPA0000, los 552), así que, mirando desde dentro, `q` queda a la izquierda de `p` en el sentido de los ángulos.
+- **Holgura de cada extremo** (`FUN_005b3680`): **11** si hay una arista que no se puede cruzar (o sin vecino) a menos de 11 del extremo, y **4** si no. Se busca recorriendo en anchura los sectores que se alcanzan cruzando aristas desde el del portal, mirando las aristas cercanas por su lado interior (`FUN_00439510`, `FUN_005b2c50`).
+- **Portal de ruta:** el que es más largo que la suma de sus dos holguras (`FUN_0048a860`). Un hueco de 22 o menos entre dos paredes no sirve para la ruta, aunque se pueda pasar andando.
+- **Localizar** un punto: rejilla de 64 unidades con los sectores de cada celda y prueba de punto en polígono convexo. Si hay sectores superpuestos (puentes), gana el transitable con la z más cercana a la del personaje.
 
 ## Ruta
 
 [path.ts](../../src/sim/nav/path.ts), `findPath`:
 
-1. **Destino:** si cae fuera de lo transitable (roca, agua profunda) o en otro componente, se cambia por el punto transitable más cercano del componente del personaje, metido medio punto dentro de su sector. La ruta lo indica con `exact: false`.
-2. **A\*** entre sectores. Cada sector se alcanza en el punto medio del portal por el que se entra; el coste es la distancia entre esos puntos, **× 2 dentro del agua** porque se cruza a la mitad de velocidad. Heurística: distancia en línea recta al destino.
-3. **Suavizado:** algoritmo del embudo (*string pulling*) por los portales. Sale el camino más corto dentro del pasillo de sectores, sin zigzag de centro a centro.
-4. **Holgura:** antes del embudo, los extremos de portal que tocan una pared se acortan **8 unidades** (suposición: el radio de colisión del comando es 10). Así la ruta no roza rocas ni casas. Cada portal acortado achaflana la esquina, y la ruta puede tener un punto más en cada esquina.
-5. **Obstáculos CHOQ:** cada tramo que pase a menos del radio del personaje de uno se cambia por un rodeo ([obstaculos-choq.md](obstaculos-choq.md#en-el-port)). Si el destino cae sobre un obstáculo, la ruta acaba justo fuera, con `exact: false`.
+1. **Destino** (orden "ir a", `FUN_0041e7d0`): si no cae en ningún sector no hay ruta. Si cae en un sector donde una orden no puede acabar (flag 4, flag 8 o agua profunda, `FUN_00570d60`), se mueve (`correctDestination`, `FUN_00570ea0`; `exact: false`):
+   - al punto más cercano al destino de las aristas que dan a un sector donde sí puede acabar (`FUN_00570db0`, punto más cercano del segmento; en empate, la primera arista);
+   - si no hay ninguna, se recorren sectores desde el destino hacia el personaje: en cada uno, la primera arista con vecino que pasa la prueba lleva al sector siguiente, hasta llegar a uno válido. La prueba del original no es el corte de la recta con la arista: con `e` la arista y `d` la dirección usa `ex·dx − ey·dy` como denominador y productos igual de cruzados en los dos parámetros (leído del ensamblador; Ghidra da lo mismo). En la práctica casi nunca encuentra nada: una dirección horizontal o vertical da denominador 0 en todas las aristas de una rejilla;
+   - el punto se desliza por la arista para quedar a 4 de sus extremos (a la mitad si mide menos de 8) y se mete 8 en el sector nuevo, contra la normal de la arista, partiendo el empuje a la mitad hasta que quede dentro (0 por debajo de 0,125).
 
-En MAPA0000 construir la malla tarda unos 17 ms y una ruta, alrededor de 1 ms.
+   Si el destino no se puede alcanzar por portales de ruta, el A* falla y no hay ruta. El seguidor ya se ha vaciado al pedirla (`FUN_0048d1c0` → `FUN_0048b890`, `FUN_0048cd80`), así que el personaje deja también la orden anterior y se para.
+2. **A\*** (`FUN_0048b2d0`) por portales de ruta:
+   - el coste de un paso es la distancia entre los puntos medios de la arista por la que se entró en el sector (o la salida, en el primero) y la arista por la que se sale, por el factor del sector (`sector+0x1c`, 1,0 al cargar; no se ha visto que el agua lo cambie);
+   - la estimación es la distancia del centro del sector al destino (`FUN_0048aba0`);
+   - la lista abierta va ordenada por `g + h`, y un nodo nuevo se pone detrás de los que tienen el mismo valor (`FUN_0048a710`). Un camino mejor a un nodo ya visto lo actualiza ahí mismo, sin reordenarlo;
+   - los vecinos se miran en el orden de las aristas del sector;
+   - **termina en cuanto aparece el sector del destino** como vecino, sin esperar a sacarlo de la lista.
+3. **Puntos de la ruta** (`FUN_0048c8b0`): cada portal se estrecha por cada extremo con su holgura (`FUN_0048bd50`) y un embudo con ángulos (`FUN_0048c0b0`) elige las esquinas. Hay un punto por portal y el destino al final:
+   - desde el vértice (el inicio, luego cada esquina) se abre un **cono** con los ángulos, en grados, hacia los dos extremos estrechados del primer portal (`FUN_0062b6c0` → `FUN_0062b5b0`: `atan2`, apertura `q − p` llevada a [−180, 180), `FUN_004e5750`);
+   - cada portal siguiente estrecha el cono (`FUN_0062b450`). Un extremo que queda dentro del cono (`FUN_0062b560` → `FUN_0062b360`) pasa a ser la esquina candidata de su lado;
+   - si un portal queda fuera, el cono se cierra y la esquina es la candidata del otro lado: el lado `q` si lo último que se movió fue el lado `p`, y al revés. Con una apertura de exactamente 0, la esquina es `p` salvo que pasar por ella (vértice → `p` → mitad de ese portal) sea más corto que por `q`; el original se queda con `p` si es más largo o igual;
+   - tras el último portal decide el destino: dentro del cono, el resto es recto; fuera, la candidata de su lado es la esquina;
+   - los portales entre el vértice y la esquina reciben el punto donde la recta corta la arista entera (la mitad de la arista si casi son paralelas, `|d × e| < 0,1`), **1 unidad dentro del sector siguiente** (`FUN_0048bec0`: resta la normal interior de la arista). El portal de la esquina recibe la esquina tal cual.
+
+En MAPA0000 construir la malla tarda unos 45 ms, sobre todo por las holguras.
+
+## Andar la ruta
+
+[world.ts](../../src/sim/world.ts), `walk`. Es el motor del comando con el seguidor de ruta (`FUN_00442a60`, estado 3, subestado 2):
+
+- avanza en línea recta hacia el punto actual de la ruta: la dirección se recalcula cada tick (`FUN_0041efc0`) y el desplazamiento es `(cos, sin) · velocidad` (`FUN_00461220` → `FUN_004354e0`). Cuando le quedan menos de 4 pasos, los reparte en pasos iguales que acaban justo en el punto (`ceil` en `FUN_00440f70`); en agua, a la mitad de esos pasos (el reparto va antes que el agua);
+- la **orientación** va aparte. El rumbo objetivo (`+0x5c`) es la dirección al punto, pero solo se actualiza mientras el punto está a más de `√1,5 · radio` (12,2 con radio 10). Cada tick la orientación gira hasta el rumbo objetivo: la diferencia entera llevada a [−180, 180) (`FUN_00441070` no limita el giro, solo normaliza), y en agua la mitad. Por eso, con un punto cercano, el personaje puede andar sin girarse;
+- el reloj de la animación de andar avanza con el paso proyectado sobre la orientación (`FUN_00582d50`), así que andando de lado avanza menos, y hacia atrás retrocede;
+- un punto a menos de 1 está alcanzado: ese tick **se queda quieto** (el motor avisa al seguidor y pasa a estado 0) y en el siguiente va al punto siguiente. Hay, por tanto, una parada de un tick en cada punto de la ruta;
+- el paso pasa por la física de cada tick (paredes y obstáculos, [obstaculos-choq.md](obstaculos-choq.md#2-física-de-cada-tick-observado)).
 
 ## Diferencias con el original
 
 | | Original | Aquí |
 | --- | --- | --- |
-| Búsqueda | sobre el grafo global, con dos funciones de coste según el tipo de personaje | A* con coste por distancia y agua × 2 |
-| Suavizado | no se sabe; hay clases `SeekToPoint`, `SeekToNextSec`, `GridSeek…` | embudo con holgura en las esquinas |
-| Destino no transitable | la búsqueda falla; la orden "ir a" corrige antes el destino (`FUN_00570ea0`) | punto transitable más cercano del mismo componente |
-| Desnivel | sube ≤ 15, baja ≤ 20 (`SimPeaton` `+0xd0`, `+0xcc`) | 10 unidades en la arista común |
-| Obstáculos CHOQ | fuera del A*: prueba de línea recta, rejilla local, choque y deslizamiento por tick ([obstaculos-choq.md](obstaculos-choq.md)) | fuera del A*: rodeo por octógonos con la prueba de línea recta, empuje hacia fuera por tick |
-| Colisiones con otros personajes | `ParachoquesPeaton` | ninguna |
+| Números | `float` de 32 bits | `double`: puede cambiar un empate exacto (una apertura de 0, una distancia igual) |
+| Sector del destino | el que pasa la interfaz (bajo el cursor) | `locate` con la altura del personaje |
+| Prueba de punto en sector al empujar el destino | `FUN_00610870` (cuadrantes) | punto en polígono convexo, bordes incluidos |
+| Colisiones con otros personajes | `ParachoquesPeaton`, fase `0x10` | ninguna |
 
 ## MAPA0000
 
-Hay 6 componentes conexos. El del comando (78 sectores) es la zona del sur y está cerrada por el bosque (sectores con flags 276 = 256 + 16 + 4). La única salida es un muro escalable: dos sectores a z = 70 con el flag 64 (pared escalable), que el comando sube con `auEscalar` (`ESCALAMUROS SI` en el MIS). Escalar queda fuera de esta fase, así que andando no puede salir de esa zona: una orden fuera de ella lleva al punto más cercano dentro.
+Hay 6 componentes conexos y 10 portales que no sirven para la ruta por estrechos. El del comando (78 sectores) es la zona del sur y está cerrada por el bosque (sectores con flags 276 = 256 + 16 + 4). La única salida es un muro escalable: dos sectores a z = 70 con el flag 64 (pared escalable), que el comando sube con `auEscalar` (`ESCALAMUROS SI` en el MIS). Escalar queda fuera de esta fase, así que andando no puede salir de esa zona: una orden fuera de ella no tiene ruta y el comando se para (en una prueba con 150 destinos al azar en todo el mapa, 116).
 
 ## Depuración
 
-Capa "Ruta y sectores del comando": la ruta pendiente (polilínea y esquinas), los sectores que recorre y el sector bajo el comando.
+Capa "Ruta y sectores del comando": la ruta pendiente (polilínea y puntos), los sectores que recorre y el sector bajo el comando.
