@@ -168,6 +168,31 @@ Es lo que resuelve un punto que el cuerpo no puede alcanzar: el destino corregid
 
 `MotorAndante`, `MotorPablo` y `MotorPerro` tienen el mismo par de métodos (33 y 34). Que el método 20 del bicho sea el que pasa el contacto al motor es inferido.
 
+### Choque entre bichos (fase `0x10`, observado)
+
+`FUN_004406a0` tiene tres pasadas por la lista de bichos:
+
+1. **Mover.** Cada bicho con simulador mueve con `FUN_00440430`, con los bits del simulador **menos `0x10`**. La posición se guarda en el momento, bicho a bicho. **Al moverse nadie mira a los demás bichos**: dos personajes pueden solaparse. Después, `FUN_0043eb40` actualiza al bicho en la rejilla dinámica del mapa, salvo los que tienen el bit `0x4000` de `+0x228`, que van a otra cola de 64.
+2. **Contactos.** Con todos ya movidos, cada bicho llama a `FUN_00440270(1, posición, paso, simulador, bits & 0x10)`: **solo la fase `0x10`**, en la posición en que ha quedado. `FUN_00440010` pide a la rejilla dinámica (`FUN_00583e70`) los bichos de un rectángulo alrededor y prueba cada uno con `FUN_0043f4a0`, saltándose a sí mismo y a los que tienen `+0x134 ≠ 0`. La comprobación `(flags & 0x4000) != 1` siempre es cierta, así que siempre se usa la rejilla.
+3. **Cerrar el tick.** Método 10 del simulador (`FUN_00461c90`): el contador de atasco (`FUN_00435d80`) y limpieza.
+
+`FUN_0043f4a0` (un bicho contra otro):
+
+- **Filtro:** distancia en planta `≤ max(radios propios) + max(radios del otro) + 0,01`. Cada bicho tiene hasta dos volúmenes (el del parachoques y otro opcional).
+- **Contacto:** `FUN_0043e170` forma contra forma (con la altura) y `FUN_0043c560` (línea tapada; el peatón no lleva esos bits).
+- **Aviso:** con el primer argumento a 1 (el de la segunda pasada), manda un mensaje al bicho y otro al otro, con el contacto y su normal. Es el `MSGA_COLISION_DINAMICA`.
+- **Respuesta:** si ninguno de los dos tiene `FL_NOSOLIDO` (bit 1 de `+0x228`), pregunta al parachoques con su **método 6** (`ParachoquesPeaton`: `FUN_00460840`). Responde 3 (corregir el paso con `FUN_0043e9d0`, como con un tronco) y marca el bit `0x10` en `parachoques+0x28`, salvo en dos casos, en que responde 0: si `FUN_004365c0` dice que los dos van en el mismo objeto con el otro más abajo (mismos `+8` y `+0xc` menor: un vehículo y su ocupante, inferido), o si el otro es de tipo 1 y `parachoques+0x20 ≠ 0`. Con el bit `0x10` de `parachoques+0x24` no choca nunca. La respuesta 2 invierte el paso (`FUN_004363f0`).
+- La corrección cambia **el paso guardado del simulador**, no la posición, que ya está fijada. No se ha seguido qué efecto tiene después; lo que sí lee ese paso es el contador de atasco de la tercera pasada.
+
+**El seguidor de ruta** (`FUN_0048f250`) atiende `MSGA_COLISION_DINAMICA` solo si:
+
+- tiene ruta: `[0x18] ≠ 0`, que pone a 1 `FUN_0048d1c0` al encontrarla;
+- el otro bicho no es `FL_NOSOLIDO`;
+- la prioridad del otro es mayor que 1: la de la acción que controla su motor (`+4` del objeto que devuelve su método 6), o **5** si no hay ninguna;
+- el otro está delante: con `d` = punto del seguidor − posición del bicho y `n` la normal del contacto, `d·n < 0` y `(d·n)² > 0,75·|d|²`, es decir, a menos de 30°.
+
+Entonces lo trata **como un CHOQ** (`FUN_0048e940`): salta el punto o termina la orden si el otro está encima del punto al que va, y si no lanza la búsqueda local. La rejilla ya cuenta con los bichos de la zona como obstáculos (`FUN_0043f300`).
+
 ## 3. Ir en línea recta de A a B (observado)
 
 `FUN_005b2f30(comprobador, A, sectorA, B, &t)` responde si se puede andar en línea recta de A a B:
@@ -271,7 +296,9 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
 | Quitar obstáculos de la meta (`FUN_00487ff0`) | prueba `FUN_0043c110`, sin leer | el obstáculo contiene la meta |
 | Contador de mensajes | todos los mensajes del seguidor | contactos y puntos alcanzados |
 | Bicho justo en el centro de un tronco | desempate aleatorio | siempre hacia el este |
-| Fase `0x10` (otros bichos) | `FUN_00440010` | no hay |
+| Fase `0x10` (otros bichos) | segunda pasada; corrige el paso guardado (`FUN_00460840` → `FUN_0043e9d0`) | segunda pasada con el aviso al seguidor; la corrección del paso no se hace |
+| Prioridad del otro bicho en `MSGA_COLISION_DINAMICA` | la de la acción que controla su motor, 5 sin ninguna | siempre mayor que 1 (los carismas de los datos valen 100 o más) |
+| Bichos que no chocan (`FUN_004365c0`, `FL_NOSOLIDO`) | vehículo y ocupante, inferido | todos chocan |
 | Cintas transportadoras en la fase 4 | excepciones del parachoques y empuje de 8 (`FUN_00460de0`, `FUN_00461790`) | no hay cintas |
 | Lista de sectores tocados del motor | `FUN_00440ff0`, sin uso conocido | no se guarda |
 | Bordeo de una pared por el motor | `FUN_00445f20` → `FUN_00444200`, solo sin ruta (`+0xa4 = 0`) | no hay: el comando solo se mueve por ruta |

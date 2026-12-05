@@ -120,6 +120,10 @@ Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
 | Búsqueda de ruta | `FUN_0048d1c0` → A* `FUN_0048b2d0` | coste `FUN_0048aaa0` (entre puntos medios de arista), estimación `FUN_0048aba0`, lista abierta `FUN_0048a710`, camino `FUN_0048a770` |
 | Comprobador de ruta del peatón | `FUN_005b3680` (el de agua: `FUN_005b3820`) | arista cruzable `FUN_005b3610` (desnivel `FUN_005b3250(15, 20)`); holgura 11/4 con `FUN_00439510`; ancho `FUN_0048a860` |
 | Choque de dos formas | `FUN_0043e170` | círculo, cuadrado y polígono; comprueba la altura |
+| Pasadas de física por bicho | `FUN_004406a0` | mover (sin fase `0x10`), contactos entre bichos (solo `0x10`), cerrar el tick (`SimPeaton` método 10, `FUN_00461c90`) |
+| Fase `0x10`: bichos cercanos / un bicho contra otro | `FUN_00440010` / `FUN_0043f4a0` | rejilla dinámica `FUN_00583e70`; avisa a los dos (`MSGA_COLISION_DINAMICA`) |
+| Respuesta a otro bicho | `ParachoquesPeaton` método 6, `FUN_00460840` | 3 (corregir el paso), salvo `FUN_004365c0` (mismo objeto) |
+| Seguidor: mensajes | `FUN_0048f250` | `MSGA_COLISION_DINAMICA` si `[0x18]` (ruta, `FUN_0048d1c0`), el otro sólido, prioridad > 1 (5 por defecto) y delante a menos de 30° |
 | Respuesta del peatón | `ParachoquesPeaton` método 5 (`0x4607e0`) | 3 = corregir el paso (`FUN_0043e9d0`) |
 | Corregir el paso | `FUN_0043e9d0` → `FUN_0043d110` / `FUN_0043c720` | órbita `FUN_0043cd70`; parar `FUN_004356b0` |
 | Límite del paso / bloqueado | `SimPeaton` método 16 (`0x460b70`) / método 12 (`0x4355e0`) | paso ≤ radio, giro ≤ 45°; `sim+0xa8 = 1` |

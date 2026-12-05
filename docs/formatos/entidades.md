@@ -73,7 +73,9 @@ Pendiente: revisar a ojo lo que queda delante de cada entidad en MAPA0000. La ú
 
 ## Entidades que se mueven
 
-Volver a componer el mapa en cada frame no escala: son cuatro texturas de 1024 px y cientos de sprites. El boina verde (la entidad cuyo ANM tiene `CAMUFLARSE` y `LLEVABARRIL`) sale de la composición y se pinta en vivo encima, interpolado entre ticks ([simulacion.md](../motor/simulacion.md)). Código: [liveUnitView.ts](../../src/engine/game/liveUnitView.ts) y [occlusion.ts](../../src/engine/map/occlusion.ts).
+Volver a componer el mapa en cada frame no escala: son cuatro texturas de 1024 px y cientos de sprites. Los **personajes** (`isCharacter` en [gameSession.ts](../../src/engine/game/gameSession.ts): un `ANDAR` de 8 direcciones y más de un frame, sin padre) salen de la composición, se simulan y se pintan en vivo encima, interpolados entre ticks ([simulacion.md](../motor/simulacion.md)). En MAPA0000 son 13: los tres aliados y los diez alemanes, también los de las patrullas. El artillero del nido se queda en la composición con su ametralladora. Los toques dan órdenes solo al boina verde (la entidad cuyo ANM tiene `CAMUFLARSE` y `LLEVABARRIL`), que es el único con anillo y marca de destino. Código: [liveUnitView.ts](../../src/engine/game/liveUnitView.ts), [occlusion.ts](../../src/engine/map/occlusion.ts) y [liveOrder.ts](../../src/engine/map/liveOrder.ts).
+
+**Entre ellos** se ordenan en cada frame con la comparación del juego para dos cilindros y, si no da orden, por la y de los pies. Cada uno lleva su propio parche de oclusores, así que un árbol que tapa a uno no tapa al que está delante del árbol. El juego ordena sus entidades móviles en otra lista (`FUN_00622790`), sin analizar: este orden es nuestro.
 
 **Lo que lo tapa:** en cada frame se miran los elementos del mapa (polígonos y entidades quietas) cuyos sprites tocan el rectángulo del personaje. Está delante el que la comparación del juego (`compareVolumes` en [sortPolys](../../src/engine/map/sortPolys.ts)) pone delante. Si no da orden, está delante si el punto del personaje cae al norte de la mitad de la sección de su huella en esa x, y fuera del rango x de la huella, si su `cy` es mayor. Desde el primero que está delante, se vuelven a pintar todos los que tocan el rectángulo en su orden de dibujado, salvo los que la comparación pone detrás: en la imagen compuesta tapan a ese primero. Se pintan con copias de sus sprites, recortadas al rectángulo del personaje con **una máscara de stencil** (un `Graphics` rectangular).
 
@@ -96,7 +98,8 @@ Si un elemento posterior está "detrás" del personaje pero solapa en pantalla a
 
 En el panel de capas (todo por el bus, ver [bus.ts](../../src/bridge/bus.ts)):
 
-- **Entidades:** las muestra u oculta. Al ocultarlas, el mapa recupera exactamente su orden.
+- **Entidades:** las muestra u oculta, también los personajes en vivo salvo el boina verde. Al ocultarlas, el mapa recupera exactamente su orden.
+- Los marcadores y el toque sobre una entidad solo cubren las entidades horneadas: los personajes en vivo no tienen marcador.
 - **Marcadores de entidad (.XYZ):** una cruz en el punto, la elipse del radio de colisión (y el polígono del camión). Color: verde aliado, rojo alemán, amarillo neutral, naranja posición supuesta. Al tocar un marcador, el token aparece en el mapa y los datos en el panel.
 - **Dirección:** fuerza una de las 8 direcciones en todas las entidades. Con 16, 24 o 48 direcciones se usa la equivalente.
 
