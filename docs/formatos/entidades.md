@@ -27,7 +27,7 @@ Una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las p
 | `macro` | `.MACRO` |
 | `side` | `.BANDO` |
 | `position` | `.XYZ`, coordenadas de mundo (las del SEC) |
-| `angle`, `angleSource` | `.ANGULO` en grados (0° = este, en sentido horario; ver [anm.md](anm.md)), y de dónde sale: `data`, `parent`, `route` o `default` |
+| `angle`, `angleSource` | `.ANGULO` en grados (0° = este, en sentido horario; ver [anm.md](anm.md)), y de dónde sale: `data`, `parent` o `default` |
 | `graphics` | cada `.ANIM` de `.GRAPH`, con las poses preferidas y la `sequence` encontrada |
 | `collision`, `collisionRadius` | `.VOLCOLISION` (`CILINDRO` con `.R .H`, o `POLY` con `.H .VERT`). Radio por defecto: 10 |
 | `actions` | `.ACCIONES`: nombre y parámetros |
@@ -54,8 +54,27 @@ La conversión avisa si falta una macro, un ANM, un WAD o un sprite. En MAPA0000
   - Dentro de un personaje (`BICHOALIADO`), son objetos del inventario: `carried: true`, sin posición y sin pintar. Es el caso del señuelo `SEGNUELOUNO` del comando.
   - Dentro de un objeto, se colocan en la posición del padre y heredan su ángulo (`angleSource: parent`). Es el caso del artillero `ART_AMETRALLADORA` del nido `NIDOMET`.
 - **Pose del artillero:** el hijo de un elemento con la acción `AcNidoMetralleta` usa `CANONERO` (el cabo agarrado a la ametralladora, 24 direcciones) en lugar de `REPOSO`. En el visor queda detrás del arma y con las manos en ella.
-- **Patrullas** (`.PATRULLAS`). El líder (`#0`, gráfico `.ANIMCABO`) va en `.XYZ`. Los demás (`#1…`, `.ANIMSOLDADO`) no tienen posición en los datos: se colocan en fila detrás del líder, cada 25 unidades, mirando hacia el mismo lado (`positionAssumed: true`). Si la patrulla no trae `.ANGULO` (`pat_cond0`), mira hacia el primer tramo de su ruta (`angleSource: route`).
 - **`TESTIGO`** se pinta: es una X roja dentro de un círculo, que parece una marca del editor y no algo visible en el juego. Falta confirmarlo con una captura.
+
+## Patrullas — confirmado (ejecutable)
+
+El lector de `.PATRULLAS` es `FUN_005bec90` y la creación, `FUN_0046aac0`:
+
+- **Un cabo más `NSOLDIERS` soldados.** El cabo (`#0`, gráfico `.ANIMCABO`) se crea en `.XYZ` con `.ANGULO` (`FUN_004684d0`). Después, un bucle crea `.NSOLDIERS` soldados (`#1…`, `.ANIMSOLDADO`, `FUN_00468da0`). En MAPA0000, `PATR_NORTE` (`.NSOLDIERS 2`) son 3 y `pat_cond0` (`.NSOLDIERS 1`) son 2.
+- **Formación.** Para el soldado `i` (desde 0), con `c = cos a`, `s = sin a` del ángulo:
+
+  ```
+  fila   = trunc(i / NCOLUMNS) + 1
+  largo  = fila · FORMY
+  ancho  = FORMX · (1 − NCOLUMNS) / 2 + (i mod NCOLUMNS) · FORMX
+  x = x₀ + c·largo − s·ancho
+  y = y₀ − s·largo − c·ancho
+  ```
+
+  Con `y` hacia el sur, `(c, −s)` es el ángulo reflejado: con 0° la fila queda al este del cabo. Es lo que hace el código; cómo se recoloca después al andar es de la fase de patrullas.
+- **Valores por defecto** si falta la clave: `NSOLDIERS` 4, `ANIMCABO` `CABO`, `ANIMSOLDADO` `ALEGABAR`, `NCOLUMNS` 2, `FORMX` 40, `FORMY` 30 y `.ANGULO` **0**, también en `pat_cond0`, que no lo trae. Los enteros se truncan.
+- El lector también lee `STARTATHOME`, `REGENERATE`, `SIGUEHUELLAS`, `NONSTOP`, `LOOKBACK` y `REGENERATEPATROL` como bits (1, 2, 4, 8, `0x10`, `0x20`), `NSOLDIERSATTACK` (5), `TOLERANCIA` (100), `DISTANCIA` (200), `TIEMPORECARGA` (15), `DISPARARCABO` y `DISPARARSOLDADO` (`FUSIL`), `RUTADEF`, `VIGILARDEF` (`.ANGBARRIDO 50 .DEMORA 50` si falta) y los eventos `EXITHOME_EVENTS` y `REACT_EVENTS`.
+- Los nombres se forman con `sprintf` a partir del token (o `PATRULLA(%c)_` sin él) y `FUN_005944f0`; no se ha mirado el resultado. En el port son `TOKEN#n`.
 
 ## Orden de dibujado — implementado así
 
@@ -108,4 +127,3 @@ En el panel de capas (todo por el bus, ver [bus.ts](../../src/bridge/bus.ts)):
 - La Z: todas valen 0 en MAPA0000 salvo las de las casas, que no se pintan.
 - `.GRAPH .RENDERVOL` (p. ej. la balsa: `CILINDRO .R 30 .H 0.01`, casi plana) podría ser el volumen que el juego usa para ordenar. Ahora se usa `.VOLCOLISION`, como pedía la spec. Pista en el ejecutable: son dos claves distintas, y el editor integrado pone `.RENDERVOL [ CILINDRO [ .R 10 .H 40 ] ]` por defecto a los aliados. Falta el código que lo use.
 - Si la balsa empieza inflada (`ANDAR`) o plegada (primer frame de `INFLAR`).
-- La posición real de los soldados de las patrullas al empezar.
