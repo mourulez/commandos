@@ -48,9 +48,23 @@ describe('World movement', () => {
   it('runs 6 world units per tick (COMANDO)', () => {
     const w = world()
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: true })
-    run(w, 10)
-    expect(w.unit('C')!.x).toBeCloseTo(110)
+    run(w, 4)
+    expect(w.unit('C')!.x).toBeCloseTo(74)
     expect(World.mode(w.unit('C')!)).toBe('run')
+  })
+
+  it('lands on each route point in equal steps and stands still there for a tick', () => {
+    // The first route point is where the line meets the edge at x = 100, one unit past it.
+    const w = world()
+    w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: true })
+    const c = w.unit('C')!
+    const xs: number[] = []
+    for (let i = 0; i < 11; i++) {
+      w.step()
+      xs.push(Math.round(c.x * 100) / 100)
+    }
+    // 51 to go: four steps of 6, then 21 left (under four steps) split into 5.25 each.
+    expect(xs).toEqual([56, 62, 68, 74, 80, 85.25, 90.5, 95.75, 101, 101, 107])
   })
 
   it('crawls at the walking speed and ignores a run order while crouched', () => {
@@ -85,6 +99,35 @@ describe('World movement', () => {
     expect(steps.slice(4)).toEqual([0, 0])
     expect(w.unit('C')!.x).toBe(59)
     expect(w.unit('C')!.sequence).toBe('REPOSO')
+  })
+
+  it('turns to the point at once and keeps the facing when the point is near', () => {
+    const far = world()
+    far.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
+    far.step()
+    expect(far.unit('C')!.angle).toBeCloseTo(0)
+    // 9 away is within √1.5 · 10: the facing stays at the MIS angle while it walks east.
+    const near = world()
+    near.command({ type: 'moveTo', unit: 'C', x: 59, y: 50, run: false })
+    near.step()
+    const c = near.unit('C')!
+    expect(c.x).toBeCloseTo(52.25)
+    expect(c.angle).toBeCloseTo(135)
+    // The walking clock goes by the step projected on that facing: backwards.
+    expect(c.distancePos).toBeCloseTo(2.25 * Math.cos((135 * Math.PI) / 180))
+  })
+
+  it('turns half of the way each tick in water', () => {
+    const w = world(strip(true), { x: 520 })
+    w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
+    const angles: number[] = []
+    for (let i = 0; i < 3; i++) {
+      w.step()
+      angles.push(w.unit('C')!.angle)
+    }
+    expect(angles[0]).toBeCloseTo(67.5)
+    expect(angles[1]).toBeCloseTo(33.75)
+    expect(angles[2]).toBeCloseTo(16.875)
   })
 
   it('ignores an order closer than 2 units', () => {
@@ -174,62 +217,59 @@ describe('World animation', () => {
 describe('World obstacles (CHOQ)', () => {
   const TRUNK = { x: 300, y: 50, z: 0, height: 159, polygon: null, radius: 5 }
 
-  function withTrunk() {
+  function withTrunk(init: Partial<UnitInit> = {}) {
     return new World(
       strip(),
-      [{ id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 0, sequences: COMANDO_SEQUENCES }],
+      [{ id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 0, sequences: COMANDO_SEQUENCES, ...init }],
       { obstacles: [TRUNK] },
     )
   }
 
-  it('walks around a trunk in the way and arrives', () => {
+  /** Steps until the order is over, checking the unit never gets inside the trunk. */
+  function walkOut(w: World, clearance: number, ticks = 600) {
+    const c = w.unit('C')!
+    let grid = false
+    for (let i = 0; i < ticks && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      grid ||= c.grid !== null
+      expect(Math.hypot(c.x - 300, c.y - 50)).toBeGreaterThanOrEqual(clearance - 1e-6)
+    }
+    return { c, grid }
+  }
+
+  it('bumps into a trunk, goes round it through a local search and arrives', () => {
     const w = withTrunk()
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
-    const c = w.unit('C')!
-    for (let i = 0; i < 400 && (i === 0 || c.path.length > 0); i++) {
-      w.step()
-      expect(Math.hypot(c.x - 300, c.y - 50)).toBeGreaterThanOrEqual(15 - 1e-6)
-    }
-    expect([c.x, c.y]).toEqual([550, 50])
+    const { c, grid } = walkOut(w, 15)
+    expect(grid).toBe(true)
+    expect(c.grid).toBeNull()
+    expect(c.x).toBeCloseTo(550)
+    expect(c.y).toBeCloseTo(50)
   })
 
-  it('slides out of a trunk on a stale route and searches again when stuck', () => {
-    const w = withTrunk()
+  it('keeps the speed of the step while going round (an orbit, not a stop)', () => {
+    const w = withTrunk({ x: 270, y: 52 })
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
-    w.step()
     const c = w.unit('C')!
-    // A route straight through the trunk, as if it had been computed without it.
-    c.path = [[550, 50]]
-    for (let i = 0; i < 400 && c.path.length > 0; i++) {
+    for (let i = 0; i < 10; i++) {
       w.step()
-      expect(Math.hypot(c.x - 300, c.y - 50)).toBeGreaterThanOrEqual(15 - 1e-6)
+      expect(c.stepDistance).toBeCloseTo(2.5)
     }
-    expect([c.x, c.y]).toEqual([550, 50])
+  })
+
+  it('ends the order on touching a trunk that stands on the destination', () => {
+    const w = withTrunk({ x: 250, y: 50 })
+    w.command({ type: 'moveTo', unit: 'C', x: 303, y: 50, run: false })
+    const { c } = walkOut(w, 15, 100)
+    expect(c.path).toEqual([])
+    expect(Math.hypot(c.x - 300, c.y - 50)).toBeLessThan(18)
   })
 
   it('collides with the cylinder given by the MIS', () => {
-    const w = new World(
-      strip(),
-      [
-        {
-          id: 'C',
-          anim: 'COMANDO',
-          x: 50,
-          y: 50,
-          angle: 0,
-          sequences: COMANDO_SEQUENCES,
-          radius: 20,
-          height: 40,
-        },
-      ],
-      { obstacles: [TRUNK] },
-    )
+    const w = withTrunk({ radius: 20 })
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: true })
-    const c = w.unit('C')!
-    for (let i = 0; i < 200 && (i === 0 || c.path.length > 0); i++) {
-      w.step()
-      expect(Math.hypot(c.x - 300, c.y - 50)).toBeGreaterThanOrEqual(25 - 1e-6)
-    }
-    expect([c.x, c.y]).toEqual([550, 50])
+    const { c } = walkOut(w, 25)
+    expect(c.x).toBeCloseTo(550)
+    expect(c.y).toBeCloseTo(50)
   })
 })

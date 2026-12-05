@@ -1,5 +1,5 @@
 // Walkable graph over the SEC sectors: which sectors a walking character can step on, which
-// ones touch, where a point is, and its height. See docs/motor/navegacion.md.
+// ones touch and how, where a point is, and its height. See docs/motor/navegacion.md.
 
 import type { SecFile, SecSector } from '@/formats/sec'
 
@@ -8,27 +8,42 @@ export type Point = [number, number]
 /** Sector types (SEC): 1 shallow water, 3 deep water. */
 const SHALLOW_WATER = 1
 const DEEP_WATER = 3
-/** SEC flag 4: not walkable (`NOTRANSITABLE`). */
+/** SEC flags: 1 ramp or stairs (`INCLINADO`), 4 not walkable (`NOTRANSITABLE`), 8 (unnamed). */
+const RAMP = 1
 const NOT_WALKABLE = 4
+const FLAG_8 = 8
 
 /**
- * Highest step between two walkable sectors, in world units, measured on the edge they share.
- * SIMPLIFIED: the game rejects a step that rises more than 15 or drops more than 20 (SimPeaton
- * +0xd0 / +0xcc, set by MotorAliado, FUN_00461de0). In MAPA0000 every shared edge joins at the
- * same height except the walls of two raised platforms (70 units), which stay out either way.
+ * Highest step up and down between sectors (FUN_005b3250 called with 15 and 20 by the walker's
+ * route checker FUN_005b3610; the same limits as SimPeaton +0xd0 / +0xcc).
  */
-export const MAX_STEP = 10
+export const STEP_UP = 15
+export const STEP_DOWN = 20
 
-/** A shared edge from one sector into a neighbour, oriented as seen from inside the first. */
+/**
+ * Clearance the route keeps at a portal end (FUN_005b3680): 11 when an edge that cannot be
+ * crossed lies within 11 of that end, 4 otherwise.
+ */
+export const WALL_CLEARANCE = 11
+export const OPEN_CLEARANCE = 4
+
+/** A shared edge from one sector into a neighbour, as the edge of the first sector. */
 export interface Portal {
   /** Neighbour sector index. */
   to: number
-  /** Endpoints: `left` and `right` looking from this sector across the edge. */
-  left: Point
-  right: Point
-  /** The endpoint is also on a wall (an edge with no walkable neighbour): keep clear of it. */
-  leftWall: boolean
-  rightWall: boolean
+  /** Index of the edge in this sector (from `points[edge]` to the next point). */
+  edge: number
+  /**
+   * Endpoints in this sector's order (counter-clockwise in map coordinates, as every sector of
+   * the SEC files): looking across from inside, `q` is counter-clockwise from `p`.
+   */
+  p: Point
+  q: Point
+  /** Clearance of the route at each end (OPEN_CLEARANCE or WALL_CLEARANCE). */
+  pClearance: number
+  qClearance: number
+  /** Wide enough for a route: longer than both clearances together (FUN_0048a860). */
+  route: boolean
 }
 
 export interface NavSector {
@@ -43,12 +58,15 @@ export interface NavSector {
   walkable: boolean
   /** Water slows a character down (sector types 1 and 3). */
   water: boolean
+  /** Mean of the vertices (the game's `sector+8`, `+0xc`, FUN_006143c0). */
   centroid: Point
+  /** Height of the plane at the centroid (`sector+0x10`). */
+  centreZ: number
   bounds: { x0: number; y0: number; x1: number; y1: number }
-  /** Walkable neighbours reachable without a step higher than MAX_STEP. */
+  /** Neighbour across each edge (`edge[6]` in the game), -1 for none: `neighbours[edge]`. */
+  neighbours: number[]
+  /** Neighbours a walking character can step into (`canCross`), in this sector's edge order. */
   portals: Portal[]
-  /** Connected component among walkable sectors (-1 if not walkable). */
-  component: number
 }
 
 export interface NavMesh {
@@ -65,6 +83,14 @@ export function isWalkableSector(sector: Pick<SecSector, 'flags' | 'typeId'>): b
   return (sector.flags & NOT_WALKABLE) === 0 && sector.typeId !== DEEP_WATER
 }
 
+/**
+ * Whether a walker's order may end in a sector (FUN_00570d60, not diving): neither flag 4 nor
+ * flag 8, and not deep water.
+ */
+export function isTargetSector(sector: Pick<SecSector, 'flags' | 'typeId'>): boolean {
+  return (sector.flags & (NOT_WALKABLE | FLAG_8)) === 0 && sector.typeId !== DEEP_WATER
+}
+
 /** Height of a sector's plane at a point: `z = kx·x + ky·y + bz` (docs/formatos/sec.md). */
 export function sectorZ(sector: Pick<NavSector, 'kx' | 'ky' | 'bz'>, x: number, y: number): number {
   return sector.kx * x + sector.ky * y + sector.bz
@@ -73,6 +99,21 @@ export function sectorZ(sector: Pick<NavSector, 'kx' | 'ky' | 'bz'>, x: number, 
 /** Cross product of (b − a) and (c − a). Positive: c to the left of a→b (y-up convention). */
 export function cross(a: Point, b: Point, c: Point): number {
   return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/**
+ * Whether a walker can cross the edge p–q from sector `from` into `to` (FUN_005b3610): `to` is
+ * not deep water and has neither flag 4 nor flag 8, and the step is within STEP_UP / STEP_DOWN
+ * (FUN_005b3250): between the centres for flat sectors, at both edge ends if one is a ramp.
+ */
+export function canCross(from: NavSector, to: NavSector, p: Point, q: Point): boolean {
+  if (to.typeId === DEEP_WATER || (to.flags & (NOT_WALKABLE | FLAG_8)) !== 0) return false
+  const within = (a: number, b: number) => b <= a + STEP_UP && b >= a - STEP_DOWN
+  if ((from.flags & RAMP) === 0 && (to.flags & RAMP) === 0) return within(from.centreZ, to.centreZ)
+  return (
+    within(sectorZ(from, p[0], p[1]), sectorZ(to, p[0], p[1])) &&
+    within(sectorZ(from, q[0], q[1]), sectorZ(to, q[0], q[1]))
+  )
 }
 
 const GRID_SIZE = 64
@@ -85,6 +126,10 @@ export function buildNavMesh(
     const points = s.points.map((i) => [...sec.vertices[i]!] as Point)
     const xs = points.map((p) => p[0])
     const ys = points.map((p) => p[1])
+    const centroid: Point = [
+      xs.reduce((a, b) => a + b, 0) / xs.length,
+      ys.reduce((a, b) => a + b, 0) / ys.length,
+    ]
     return {
       index,
       points,
@@ -95,23 +140,21 @@ export function buildNavMesh(
       flags: s.flags,
       walkable: isWalkableSector(s),
       water: s.typeId === SHALLOW_WATER || s.typeId === DEEP_WATER,
-      centroid: [
-        xs.reduce((a, b) => a + b, 0) / xs.length,
-        ys.reduce((a, b) => a + b, 0) / ys.length,
-      ],
+      centroid,
+      centreZ: s.kx * centroid[0] + s.ky * centroid[1] + s.bz,
       bounds: {
         x0: Math.min(...xs),
         y0: Math.min(...ys),
         x1: Math.max(...xs),
         y1: Math.max(...ys),
       },
+      neighbours: points.map(() => -1),
       portals: [],
-      component: -1,
     }
   })
 
   // Neighbours share an edge: the same two vertex indices (the SEC files have no T-junctions).
-  const edges = new Map<string, { sector: number; a: number; b: number }[]>()
+  const edges = new Map<string, { sector: number; edge: number }[]>()
   source.forEach((s, index) => {
     const n = s.points.length
     for (let i = 0; i < n; i++) {
@@ -119,80 +162,95 @@ export function buildNavMesh(
       const b = s.points[(i + 1) % n]!
       const key = a < b ? `${a}-${b}` : `${b}-${a}`
       const list = edges.get(key) ?? []
-      list.push({ sector: index, a, b })
+      list.push({ sector: index, edge: i })
       edges.set(key, list)
     }
   })
+  /** Neighbour of each sector edge: `neighbour[sector][edge]`, -1 for none. */
+  const neighbour = sectors.map((s) => s.neighbours)
   for (const list of edges.values()) {
     for (const from of list) {
-      for (const to of list) {
-        if (from === to) continue
-        const A = sectors[from.sector]!
-        const B = sectors[to.sector]!
-        if (!A.walkable || !B.walkable) continue
-        const p = sec.vertices[from.a]!
-        const q = sec.vertices[from.b]!
-        const mx = (p[0] + q[0]) / 2
-        const my = (p[1] + q[1]) / 2
-        if (Math.abs(sectorZ(A, mx, my) - sectorZ(B, mx, my)) > MAX_STEP) continue
-        const { left, right } = orientPortal(A.centroid, [...p], [...q])
-        A.portals.push({ to: to.sector, left, right, leftWall: false, rightWall: false })
-      }
+      for (const to of list) if (from !== to) neighbour[from.sector]![from.edge] = to.sector
     }
+  }
+  const crossable = (s: number, e: number) => {
+    const to = neighbour[s]![e]!
+    if (to < 0) return false
+    const A = sectors[s]!
+    return canCross(A, sectors[to]!, A.points[e]!, A.points[(e + 1) % A.points.length]!)
   }
 
-  // Wall vertices: on an edge of a walkable sector that leads nowhere walkable.
-  const wallVertices = new Set<string>()
-  const key = (p: Point) => `${p[0]},${p[1]}`
-  for (const s of sectors) {
-    if (!s.walkable) continue
-    const n = s.points.length
-    for (let i = 0; i < n; i++) {
-      const a = s.points[i]!
-      const b = s.points[(i + 1) % n]!
-      const open = s.portals.some(
-        (p) => (sameP(p.left, a) && sameP(p.right, b)) || (sameP(p.left, b) && sameP(p.right, a)),
-      )
-      if (!open) {
-        wallVertices.add(key(a))
-        wallVertices.add(key(b))
-      }
+  for (const A of sectors) {
+    if (!A.walkable) continue
+    const n = A.points.length
+    for (let e = 0; e < n; e++) {
+      if (!crossable(A.index, e)) continue
+      const p = A.points[e]!
+      const q = A.points[(e + 1) % n]!
+      const clearP = wallWithin(sectors, neighbour, crossable, A.index, p)
+        ? WALL_CLEARANCE
+        : OPEN_CLEARANCE
+      const clearQ = wallWithin(sectors, neighbour, crossable, A.index, q)
+        ? WALL_CLEARANCE
+        : OPEN_CLEARANCE
+      const route = Math.hypot(q[0] - p[0], q[1] - p[1]) > clearP + clearQ
+      A.portals.push({
+        to: neighbour[A.index]![e]!,
+        edge: e,
+        p,
+        q,
+        pClearance: clearP,
+        qClearance: clearQ,
+        route,
+      })
     }
-  }
-  for (const s of sectors) {
-    for (const p of s.portals) {
-      p.leftWall = wallVertices.has(key(p.left))
-      p.rightWall = wallVertices.has(key(p.right))
-    }
-  }
-
-  // Connected components, to send an unreachable order to the nearest reachable point.
-  let component = 0
-  for (const start of sectors) {
-    if (!start.walkable || start.component >= 0) continue
-    const stack = [start.index]
-    start.component = component
-    while (stack.length > 0) {
-      for (const { to } of sectors[stack.pop()!]!.portals) {
-        if (sectors[to]!.component < 0) {
-          sectors[to]!.component = component
-          stack.push(to)
-        }
-      }
-    }
-    component++
   }
 
   return { sectors, grid: buildGrid(sectors) }
 }
 
-function sameP(a: Point, b: Point): boolean {
-  return a[0] === b[0] && a[1] === b[1]
+/**
+ * Whether an edge that cannot be crossed lies within WALL_CLEARANCE of `point` (FUN_00439510
+ * with FUN_005b2c50): a breadth-first walk over the sectors reached through crossable edges,
+ * from `start`, looking at the edges near the point (on their inner side, closer than the
+ * radius to the segment).
+ */
+function wallWithin(
+  sectors: readonly NavSector[],
+  neighbour: readonly (readonly number[])[],
+  crossable: (sector: number, edge: number) => boolean,
+  start: number,
+  point: Point,
+): boolean {
+  const r = WALL_CLEARANCE
+  const seen = new Set<number>([start])
+  const queue = [start]
+  for (let k = 0; k < queue.length; k++) {
+    const s = sectors[queue[k]!]!
+    const n = s.points.length
+    for (let e = 0; e < n; e++) {
+      const p = s.points[e]!
+      const q = s.points[(e + 1) % n]!
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1
+      // Signed distance to the edge line, positive inside the sector.
+      const inside = Math.sign(cross(p, q, s.centroid))
+      const d = (cross(p, q, point) * inside) / len
+      if (d < -0.01 || d >= r) continue
+      if (distanceToSegment(point, p, q) >= r) continue
+      if (!crossable(s.index, e)) return true
+      const to = neighbour[s.index]![e]!
+      if (!seen.has(to)) {
+        seen.add(to)
+        queue.push(to)
+      }
+    }
+  }
+  return false
 }
 
-/** Orders a shared edge's endpoints as left / right, looking from `from` across the edge. */
-function orientPortal(from: Point, p: Point, q: Point): { left: Point; right: Point } {
-  return cross(from, p, q) > 0 ? { left: q, right: p } : { left: p, right: q }
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const q = closestOnSegment(p, a, b)
+  return Math.hypot(p[0] - q[0], p[1] - q[1])
 }
 
 function buildGrid(sectors: NavSector[]): NavMesh['grid'] {
@@ -249,55 +307,86 @@ export function locate(mesh: NavMesh, x: number, y: number, zHint = 0): number {
   return best
 }
 
+/** Where a straight segment leaves the walkable sectors: through a wall. */
+export interface WallHit {
+  /** Fraction of the segment walked before the wall. */
+  t: number
+  /** Unit normal of the wall, pointing back into the sector the segment was in. */
+  nx: number
+  ny: number
+}
+
 /**
- * Whether a character can walk in a straight line from `a` to `b` without leaving the walkable
- * sectors: the segment goes from sector to sector only through shared edges (portals). The
- * first half of the game's straight-line test (FUN_005b2f30, which walks the sectors along the
- * segment with FUN_005b2d50); the obstacles are the other half (obstacles.ts).
+ * Follows the segment a → b from sector to sector through the shared edges (portals). Returns
+ * null if it stays on walkable ground, or the wall it runs into. Undefined if `a` is not on
+ * walkable ground. It walks the sectors along the segment like the game (FUN_005b2d50 in the
+ * straight-line test FUN_005b2f30, FUN_00437450 in the step check FUN_00439030).
  */
-export function segmentWalkable(mesh: NavMesh, a: Point, b: Point, zHint = 0): boolean {
+export function traceSegment(
+  mesh: NavMesh,
+  a: Point,
+  b: Point,
+  zHint = 0,
+  routeOnly = false,
+): WallHit | null | undefined {
   let index = locate(mesh, a[0], a[1], zHint)
-  if (index < 0 || !mesh.sectors[index]!.walkable) return false
+  if (index < 0 || !mesh.sectors[index]!.walkable) return undefined
   const dx = b[0] - a[0]
   const dy = b[1] - a[1]
   const len = Math.hypot(dx, dy)
-  if (len < 1e-9) return true
+  if (len < 1e-9) return null
   // Probe a hundredth of a unit past each exit to find the sector on the other side.
   const nudge = 0.01 / len
   let t = 0
   for (let guard = 0; guard <= mesh.sectors.length; guard++) {
     const sector = mesh.sectors[index]!
-    if (containsPoint(sector.points, b[0], b[1])) return true
-    t = Math.max(t, exitParam(sector, a, dx, dy)) + nudge
-    if (t >= 1) return true
+    if (containsPoint(sector.points, b[0], b[1])) return null
+    const exit = exitEdge(sector, a, dx, dy)
+    const tExit = Math.max(t, exit.t)
+    if (tExit >= 1) return null
+    t = tExit + nudge
     const probe: Point = [a[0] + dx * t, a[1] + dy * t]
-    const portal = sector.portals.find((p) =>
-      containsPoint(mesh.sectors[p.to]!.points, probe[0], probe[1]),
+    const portal = sector.portals.find(
+      (p) =>
+        (!routeOnly || p.route) && containsPoint(mesh.sectors[p.to]!.points, probe[0], probe[1]),
     )
     if (portal) {
       index = portal.to
       continue
     }
     // Exactly through a corner, into a sector that only shares that vertex: accept it if it
-    // could be stepped on from here.
-    const z = sectorZ(sector, probe[0], probe[1])
-    const next = locate(mesh, probe[0], probe[1], z)
+    // could be stepped into from here.
+    const next = locate(mesh, probe[0], probe[1], sectorZ(sector, probe[0], probe[1]))
     const target = mesh.sectors[next]
-    if (
-      !target?.walkable ||
-      target.component !== sector.component ||
-      Math.abs(sectorZ(target, probe[0], probe[1]) - z) > MAX_STEP
-    ) {
-      return false
+    if (!target?.walkable || !canCross(sector, target, probe, probe)) {
+      return { t: tExit, nx: exit.nx, ny: exit.ny }
     }
     index = next
   }
-  return false
+  return { t, nx: 0, ny: 0 }
 }
 
-/** Largest `t` for which `a + t·(dx, dy)` is still inside the convex sector. */
-function exitParam(sector: NavSector, a: Point, dx: number, dy: number): number {
-  let exit = Infinity
+/**
+ * Whether a character can walk in a straight line from `a` to `b` through route portals: the
+ * sector half of the game's straight-line test (FUN_005b2f30), which asks the route checker
+ * about each edge and rejects one narrower than its clearances. The obstacles are the other
+ * half (obstacles.ts).
+ */
+export function segmentWalkable(mesh: NavMesh, a: Point, b: Point, zHint = 0): boolean {
+  return traceSegment(mesh, a, b, zHint, true) === null
+}
+
+/**
+ * Largest `t` for which `a + t·(dx, dy)` is still inside the convex sector, and the inward unit
+ * normal of the edge it leaves through.
+ */
+function exitEdge(
+  sector: NavSector,
+  a: Point,
+  dx: number,
+  dy: number,
+): { t: number; nx: number; ny: number } {
+  let exit = { t: Infinity, nx: 0, ny: 0 }
   const n = sector.points.length
   for (let i = 0; i < n; i++) {
     const p = sector.points[i]!
@@ -306,9 +395,32 @@ function exitParam(sector: NavSector, a: Point, dx: number, dy: number): number 
     const f0 = cross(p, q, a) * inside
     const fd = ((q[0] - p[0]) * dy - (q[1] - p[1]) * dx) * inside
     // f(t) = f0 + t·fd must stay ≥ 0: it is left where it drops to 0.
-    if (fd < 0) exit = Math.min(exit, -f0 / fd)
+    if (fd < 0 && -f0 / fd < exit.t) {
+      const ex = q[0] - p[0]
+      const ey = q[1] - p[1]
+      const el = Math.hypot(ex, ey) || 1
+      // The normal (−ey, ex) points left of p→q; flip it to the centroid's side.
+      exit = { t: -f0 / fd, nx: (-ey / el) * inside, ny: (ex / el) * inside }
+    }
   }
   return exit
+}
+
+/**
+ * Unit normal of a sector's edge pointing into the sector (the game keeps it in `edge[2]`,
+ * `edge[3]`).
+ */
+export function inwardNormal(sector: NavSector, edge: number): Point {
+  const [px, py] = sector.points[edge]!
+  const [qx, qy] = sector.points[(edge + 1) % sector.points.length]!
+  const len = Math.hypot(qx - px, qy - py) || 1
+  let nx = -(qy - py) / len
+  let ny = (qx - px) / len
+  if (nx * (sector.centroid[0] - px) + ny * (sector.centroid[1] - py) < 0) {
+    nx = -nx
+    ny = -ny
+  }
+  return [nx, ny]
 }
 
 /** Closest point to `p` on the segment a–b. */
@@ -322,19 +434,19 @@ export function closestOnSegment(p: Point, a: Point, b: Point): Point {
 }
 
 /**
- * The walkable point nearest to (x, y), optionally only in one connected component, nudged
- * half a unit into its sector so `locate` finds it. Null if there is none.
+ * The walkable point nearest to (x, y), nudged half a unit into its sector so `locate` finds it.
+ * Null if there is none. Ours: only to place a character whose MIS position is off walkable
+ * ground.
  */
 export function nearestWalkablePoint(
   mesh: NavMesh,
   x: number,
   y: number,
-  component?: number,
 ): { point: Point; sector: number } | null {
   let best: { point: Point; sector: number } | null = null
   let bestD = Infinity
   for (const s of mesh.sectors) {
-    if (!s.walkable || (component !== undefined && s.component !== component)) continue
+    if (!s.walkable) continue
     if (containsPoint(s.points, x, y)) return { point: [x, y], sector: s.index }
     for (let i = 0; i < s.points.length; i++) {
       const q = closestOnSegment([x, y], s.points[i]!, s.points[(i + 1) % s.points.length]!)

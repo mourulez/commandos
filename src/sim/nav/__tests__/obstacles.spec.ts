@@ -1,22 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildNavMesh, segmentWalkable, type Point } from '../navMesh'
-import { obstaclesFromVol, ObstacleField, type Obstacle } from '../obstacles'
-import { findPath } from '../path'
+import { backToPathSectors, GRID_CELL, seekBackToPath, seekToPoint } from '../gridSeek'
+import { buildNavMesh, segmentWalkable, traceSegment, type Point } from '../navMesh'
+import { deflect, obstaclesFromVol, ObstacleField, orbit, slide, type Obstacle } from '../obstacles'
 import { gridSec, ringSec } from './fixtures'
 
 /** The commando's cylinder (`.VOLCOLISION [ CILINDRO [ .R 10 .H 40 ] ]`). */
 const BODY = { radius: 10, height: 40 }
 
-/** A strip of ground 1000 × 100 (x 0..1000, y 0..100). */
-const strip = () =>
-  buildNavMesh(
-    gridSec(
-      Array.from({ length: 10 }, (_, c) => ({ c, r: 0 })),
-      10,
-      1,
-    ),
-  )
+/** A field of 1000 × 300 (three rows of ten sectors). */
+const field3 = () => {
+  const cells = []
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 10; c++) cells.push({ c, r })
+  return buildNavMesh(gridSec(cells, 10, 3))
+}
 
 /** A tree trunk as in CHOQ0000.VOL: a circle of radius 5, 159 high. */
 const trunk = (x: number, y: number, z = 0): Obstacle => ({
@@ -28,19 +25,7 @@ const trunk = (x: number, y: number, z = 0): Obstacle => ({
   radius: 5,
 })
 
-/** Points every `step` units along the polyline start → points. */
-function sample(start: Point, points: readonly Point[], step = 0.5): Point[] {
-  const out: Point[] = []
-  let prev = start
-  for (const p of points) {
-    const d = Math.hypot(p[0] - prev[0], p[1] - prev[1])
-    for (let t = 0; t <= d; t += step) {
-      out.push([prev[0] + ((p[0] - prev[0]) * t) / d, prev[1] + ((p[1] - prev[1]) * t) / d])
-    }
-    prev = p
-  }
-  return out
-}
+const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 describe('obstaclesFromVol', () => {
   it('reads a RADIO volume as a circle and one with points as a polygon in world space', () => {
@@ -73,7 +58,7 @@ describe('obstaclesFromVol', () => {
   })
 })
 
-describe('segmentWalkable', () => {
+describe('traceSegment', () => {
   it('follows the segment from sector to sector', () => {
     const mesh = buildNavMesh(ringSec())
     expect(segmentWalkable(mesh, [20, 50], [280, 60])).toBe(true)
@@ -84,96 +69,33 @@ describe('segmentWalkable', () => {
     expect(segmentWalkable(mesh, [50, 150], [160, 60])).toBe(false)
     // Exactly through the rock's corner, from a cell to the one that only shares that vertex.
     expect(segmentWalkable(mesh, [50, 150], [150, 50])).toBe(true)
-    expect(segmentWalkable(mesh, [50, 50], [250, 50])).toBe(true)
+  })
+
+  it('says where a step meets a wall, with the normal pointing back in', () => {
+    const mesh = buildNavMesh(ringSec())
+    const hit = traceSegment(mesh, [80, 150], [120, 150])!
+    expect(hit.t).toBeCloseTo(0.5)
+    expect(hit.nx).toBeCloseTo(-1)
+    expect(hit.ny).toBeCloseTo(0)
+    expect(traceSegment(mesh, [20, 50], [80, 50])).toBeNull()
   })
 })
 
-describe('routes around obstacles', () => {
-  it('goes around a trunk in the way, keeping the body clear of it', () => {
-    const mesh = strip()
-    const obstacles = new ObstacleField(mesh, [trunk(300, 50)])
-    const start: Point = [50, 50]
-    const route = findPath(mesh, start, 0, [950, 50], { obstacles, body: BODY })!
-    expect(route.exact).toBe(true)
-    expect(route.points[route.points.length - 1]).toEqual([950, 50])
-    expect(route.points.length).toBeGreaterThan(1)
-    for (const [x, y] of sample(start, route.points)) {
-      expect(Math.hypot(x - 300, y - 50)).toBeGreaterThanOrEqual(15 - 1e-6)
-    }
+describe('contact', () => {
+  it('touches a trunk when closer than the two radii, and only at its height', () => {
+    const field = new ObstacleField([trunk(300, 50), trunk(500, 50, 60)])
+    expect(field.contact(285, 50, 0, BODY)).toBeNull()
+    expect(field.contact(286, 50, 0, BODY)).toMatchObject({
+      obstacle: 0,
+      kind: 'circle',
+      radius: 5,
+    })
+    // The second trunk starts at 60, above a 40-high body on the ground.
+    expect(field.contact(500, 45, 0, BODY)).toBeNull()
+    expect(field.contact(500, 45, 30, BODY)).toMatchObject({ obstacle: 1 })
   })
 
-  it('leaves the route alone when the trunk is off to the side', () => {
-    const mesh = strip()
-    const obstacles = new ObstacleField(mesh, [trunk(300, 80)])
-    const route = findPath(mesh, [50, 50], 0, [950, 50], { obstacles, body: BODY })!
-    expect(route.points).toEqual([[950, 50]])
-  })
-
-  it('ignores an obstacle above the character', () => {
-    const mesh = strip()
-    const obstacles = new ObstacleField(mesh, [trunk(300, 50, 60)])
-    const route = findPath(mesh, [50, 50], 0, [950, 50], { obstacles, body: BODY })!
-    expect(route.points).toEqual([[950, 50]])
-  })
-
-  it('stops just outside a trunk when ordered onto it', () => {
-    const mesh = strip()
-    const obstacles = new ObstacleField(mesh, [trunk(300, 50)])
-    const route = findPath(mesh, [50, 50], 0, [302, 50], { obstacles, body: BODY })!
-    expect(route.exact).toBe(false)
-    const [x, y] = route.points[route.points.length - 1]!
-    expect(Math.hypot(x - 300, y - 50)).toBeGreaterThanOrEqual(15)
-    expect(Math.hypot(x - 300, y - 50)).toBeLessThan(17)
-  })
-
-  it('goes around a polygon', () => {
-    const mesh = strip()
-    const [poly] = obstaclesFromVol([
-      {
-        cx: 500,
-        cy: 50,
-        cz: 0,
-        height: 125,
-        points: [
-          [1, -10],
-          [8, 7],
-          [-1, 10],
-          [-8, -6],
-        ],
-      },
-    ])
-    const obstacles = new ObstacleField(mesh, [poly!])
-    const start: Point = [50, 50]
-    const route = findPath(mesh, start, 0, [950, 50], { obstacles, body: BODY })!
-    for (const p of sample(start, route.points)) {
-      expect(obstacles.pushOut(p[0], p[1], 0, BODY)).toEqual(p)
-    }
-  })
-
-  it('finds a way between two trunks too close to pass between', () => {
-    const mesh = strip()
-    const obstacles = new ObstacleField(mesh, [trunk(300, 40), trunk(300, 62)])
-    const start: Point = [50, 50]
-    const route = findPath(mesh, start, 0, [950, 50], { obstacles, body: BODY })!
-    for (const [x, y] of sample(start, route.points)) {
-      expect(Math.hypot(x - 300, y - 40)).toBeGreaterThanOrEqual(15 - 1e-6)
-      expect(Math.hypot(x - 300, y - 62)).toBeGreaterThanOrEqual(15 - 1e-6)
-      expect(y).toBeGreaterThanOrEqual(0)
-      expect(y).toBeLessThanOrEqual(100)
-    }
-  })
-})
-
-describe('pushOut', () => {
-  it('moves a body out of a trunk along the shortest way', () => {
-    const obstacles = new ObstacleField(strip(), [trunk(300, 50)])
-    const [x, y] = obstacles.pushOut(290, 52, 0, BODY)
-    expect(Math.hypot(x - 300, y - 50)).toBeCloseTo(15)
-    expect(x).toBeLessThan(290)
-    expect(obstacles.pushOut(280, 50, 0, BODY)).toEqual([280, 50])
-  })
-
-  it('moves a body out of a polygon through the nearest side', () => {
+  it('tells a polygon edge from a vertex', () => {
     const square: Obstacle = {
       x: 300,
       y: 50,
@@ -187,9 +109,76 @@ describe('pushOut', () => {
       ],
       radius: Math.hypot(10, 10),
     }
-    const obstacles = new ObstacleField(strip(), [square])
-    const [x, y] = obstacles.pushOut(285, 50, 0, BODY)
-    expect(x).toBeCloseTo(280)
-    expect(y).toBeCloseTo(50)
+    const field = new ObstacleField([square])
+    const edge = field.contact(282, 50, 0, BODY)
+    expect(edge).toMatchObject({ kind: 'edge', x: 290, y: 50, nx: -1 })
+    expect(edge?.kind === 'edge' && edge.ny).toBeCloseTo(0)
+    expect(field.contact(284, 34, 0, BODY)).toMatchObject({ kind: 'vertex', x: 290, y: 40 })
+  })
+})
+
+describe('step correction', () => {
+  it('orbits a trunk: onto the circle, as far as the step was long, on its side', () => {
+    const p: Point = [285, 50]
+    const [vx, vy] = orbit(p, 2.5, 0.5, 300, 50, 15.01)
+    const next: Point = [p[0] + vx, p[1] + vy]
+    expect(dist(next, [300, 50])).toBeCloseTo(15.01)
+    expect(Math.hypot(vx, vy)).toBeCloseTo(Math.hypot(2.5, 0.5))
+    // Heading slightly down (+y): it goes round that way.
+    expect(next[1]).toBeGreaterThan(50)
+    expect(orbit(p, 2.5, -0.5, 300, 50, 15.01)[1]).toBeLessThan(0)
+  })
+
+  it('goes straight out to the circle when the step is too short to reach round it', () => {
+    const [vx, vy] = orbit([290, 50], 0.5, 0, 300, 50, 15.01)
+    expect(vx).toBeCloseTo(-5.01)
+    expect(vy).toBeCloseTo(0)
+  })
+
+  it('slides along an edge at the radius + 0.1, no further than the step', () => {
+    const edge = { x: 290, y: 50, nx: -1, ny: 0 }
+    const [vx, vy] = slide([281, 50], 2, 3, edge, 10)
+    expect(281 + vx).toBeCloseTo(279.9)
+    expect(50 + vy).toBeCloseTo(53)
+    // Hardly any progress along the edge: no step.
+    expect(slide([281, 50], 2, 0.05, edge, 10)).toEqual([0, 0])
+    // A vertex is orbited like a point.
+    const [ox, oy] = deflect({ obstacle: 0, kind: 'vertex', x: 290, y: 40 }, [282, 34], 2, 0, BODY)
+    expect(dist([282 + ox, 34 + oy], [290, 40])).toBeCloseTo(10.01)
+  })
+})
+
+describe('grid search', () => {
+  it('SeekToPoint gets round a trunk through free cells, ending on the cell of the goal', () => {
+    const mesh = field3()
+    const field = new ObstacleField([trunk(300, 150)])
+    const from: Point = [285, 150]
+    const to: Point = [400, 150]
+    const cells = seekToPoint(mesh, field, from, to)!
+    expect(cells).not.toBeNull()
+    // The goal falls on a cell corner: the path ends at that cell's centre.
+    expect(cells[cells.length - 1]).toEqual([to[0] + GRID_CELL / 2, to[1] + GRID_CELL / 2])
+    for (const c of cells) expect(dist(c, [300, 150])).toBeGreaterThanOrEqual(14.75 + 5)
+  })
+
+  it('SeekToPoint leaves out an obstacle on the destination when asked', () => {
+    const mesh = field3()
+    const field = new ObstacleField([trunk(300, 150), trunk(402, 152)])
+    expect(seekToPoint(mesh, field, [285, 150], [400, 150])).toBeNull()
+    expect(seekToPoint(mesh, field, [285, 150], [400, 150], true)).not.toBeNull()
+  })
+
+  it('SeekBackToPath reaches a cell well inside a route sector past the obstacle', () => {
+    const mesh = field3()
+    const field = new ObstacleField([{ ...trunk(300, 150), radius: 30 }])
+    // Middle row: sectors 10..19, x 0..1000. Bumped at x 255; the route goes on east.
+    const route = [12, 13, 14, 15]
+    const aims = backToPathSectors(mesh, route, 2, field.obstacles[0]!)
+    expect(aims).toEqual([14, 15])
+    const cells = seekBackToPath(mesh, field, [255, 150], 0, [13, 14, 15])!
+    expect(cells).not.toBeNull()
+    const [x, y] = cells[cells.length - 1]!
+    expect(x).toBeGreaterThanOrEqual(305)
+    expect(y).toBeGreaterThan(100)
   })
 })

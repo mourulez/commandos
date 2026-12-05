@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildNavMesh,
   containsPoint,
+  inwardNormal,
+  isTargetSector,
   isWalkableSector,
   locate,
   nearestWalkablePoint,
@@ -32,16 +34,38 @@ describe('buildNavMesh', () => {
     expect(mesh.sectors[4]!.portals).toEqual([])
   })
 
-  it('marks the endpoints that touch a wall', () => {
-    const mesh = buildNavMesh(ringSec())
+  it('keeps 11 off a portal end near a wall and 4 elsewhere', () => {
+    const ring = buildNavMesh(ringSec())
     // Edge between cells (0,0) and (1,0): x = 100, y 0..100. (100,100) is a corner of the rock,
     // (100,0) is on the outer border of the map.
-    const portal = mesh.sectors[0]!.portals.find((p) => p.to === 1)!
-    expect([portal.left, portal.right]).toContainEqual([100, 100])
-    expect(portal.leftWall && portal.rightWall).toBe(true)
+    const portal = ring.sectors[0]!.portals.find((p) => p.to === 1)!
+    expect([portal.pClearance, portal.qClearance]).toEqual([11, 11])
+    expect(portal.route).toBe(true)
+    // In the middle of a 3 × 3 field, nothing that cannot be crossed is within 11.
+    const cells = []
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cells.push({ c, r })
+    const field = buildNavMesh(gridSec(cells))
+    const inner = field.sectors[4]!.portals.find((p) => p.to === 5)!
+    expect([inner.pClearance, inner.qClearance]).toEqual([4, 4])
   })
 
-  it('orients portals left/right as seen from inside', () => {
+  it('leaves out of routes a portal narrower than its two clearances', () => {
+    // A corridor 20 wide: both ends of the shared edge are on walls, 11 + 11 > 20.
+    const mesh = buildNavMesh(
+      gridSec(
+        [
+          { c: 0, r: 0 },
+          { c: 1, r: 0 },
+        ],
+        2,
+        1,
+        20,
+      ),
+    )
+    expect(mesh.sectors[0]!.portals[0]!.route).toBe(false)
+  })
+
+  it('keeps the ends of a portal in the order of its sector, and every neighbour', () => {
     const mesh = buildNavMesh(
       gridSec(
         [
@@ -52,14 +76,31 @@ describe('buildNavMesh', () => {
         1,
       ),
     )
-    // Looking east from cell 0. `cross` uses the y-up convention, so its "left" is +y: on the
-    // y-down map that is the south side.
+    // Cell 0 goes (0,0) → (100,0) → (100,100) → (0,100): its edge 1 is the shared one.
     const portal = mesh.sectors[0]!.portals[0]!
-    expect(portal.left).toEqual([100, 100])
-    expect(portal.right).toEqual([100, 0])
+    expect(portal.edge).toBe(1)
+    expect(portal.p).toEqual([100, 0])
+    expect(portal.q).toEqual([100, 100])
+    expect(mesh.sectors[0]!.neighbours).toEqual([-1, 1, -1, -1])
+    expect(mesh.sectors[1]!.neighbours).toEqual([-1, -1, -1, 0])
   })
 
-  it('does not link sectors with a step higher than MAX_STEP', () => {
+  it('steps up at most 15 and down at most 20', () => {
+    const stepped = buildNavMesh(
+      gridSec(
+        [
+          { c: 0, r: 0 },
+          { c: 1, r: 0, bz: 18 },
+        ],
+        2,
+        1,
+      ),
+    )
+    expect(stepped.sectors[0]!.portals).toEqual([])
+    expect(stepped.sectors[1]!.portals.map((p) => p.to)).toEqual([0])
+  })
+
+  it('does not link sectors with a step higher than that', () => {
     const mesh = buildNavMesh(
       gridSec(
         [
@@ -71,22 +112,7 @@ describe('buildNavMesh', () => {
       ),
     )
     expect(mesh.sectors[0]!.portals).toEqual([])
-    expect(mesh.sectors[0]!.component).not.toBe(mesh.sectors[1]!.component)
-  })
-
-  it('splits the walkable area into connected components', () => {
-    const mesh = buildNavMesh(
-      gridSec(
-        [
-          { c: 0, r: 0 },
-          { c: 2, r: 0 },
-        ],
-        3,
-        1,
-      ),
-    )
-    expect(mesh.sectors[0]!.component).toBe(0)
-    expect(mesh.sectors[1]!.component).toBe(1)
+    expect(mesh.sectors[1]!.portals).toEqual([])
   })
 })
 
@@ -97,6 +123,25 @@ describe('locate', () => {
     expect(locate(mesh, 250, 250)).toBe(8)
     expect(locate(mesh, 150, 150)).toBe(4)
     expect(locate(mesh, -10, 50)).toBe(-1)
+  })
+})
+
+describe('isTargetSector', () => {
+  it('also rules out flag 8, which the walker cannot step into either', () => {
+    expect(isTargetSector({ flags: 384, typeId: 0 })).toBe(true)
+    expect(isTargetSector({ flags: 384, typeId: 1 })).toBe(true)
+    expect(isTargetSector({ flags: 392, typeId: 0 })).toBe(false)
+    expect(isTargetSector({ flags: 388, typeId: 0 })).toBe(false)
+    expect(isTargetSector({ flags: 384, typeId: 3 })).toBe(false)
+  })
+})
+
+describe('inwardNormal', () => {
+  it('is the unit normal of an edge pointing into its sector', () => {
+    const mesh = buildNavMesh(ringSec())
+    const [nx, ny] = inwardNormal(mesh.sectors[0]!, 1)
+    expect(nx).toBeCloseTo(-1)
+    expect(ny).toBeCloseTo(0)
   })
 })
 

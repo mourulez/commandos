@@ -50,10 +50,3 @@ export const ARRIVED_DISTANCE = 2
  */
 export const UNIT_RADIUS = 10
 export const UNIT_HEIGHT = 40
-
-/**
- * Ticks walking without getting anywhere (an obstacle in the way) before looking for the route
- * again, and then giving up. OUR OWN: the game's route follower searches again when the next
- * point cannot be reached in a straight line (FUN_0048daa0), and abandons if that fails too.
- */
-export const STUCK_TICKS = 10
