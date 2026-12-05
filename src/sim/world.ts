@@ -139,6 +139,12 @@ export interface Unit {
   timePos: number
   /** Getting down (AGACHARSE forwards) or up (backwards, ASSUMPTION): the unit does not move. */
   transition: { reverse: boolean } | null
+  /**
+   * A sequence an action asks the graphic to play while the unit stands (FUMAR…), instead of
+   * REPOSO: the game's animation requests, a list on the bicho (`+0x190`) sorted by priority
+   * (FUN_004da0a0). Null: REPOSO.
+   */
+  ambient: string | null
   /** AcPisar: where it last left a mark in the snow. */
   footprints: FootprintWalker
 }
@@ -310,6 +316,7 @@ export class World {
       distancePos: 0,
       timePos: 0,
       transition: null,
+      ambient: null,
       // The game seeds it with the character's name (ASSUMPTION: the MIS token).
       footprints: createFootprintWalker(init.id),
     }
@@ -847,9 +854,11 @@ export class World {
       if (u.sequence !== SEQ.crawl) this.setSequence(u, SEQ.crawl)
       return
     }
-    if (u.sequence !== SEQ.idle) this.setSequence(u, SEQ.idle)
+    // An action's request wins; when it is dropped, REPOSO starts again from its first frame.
+    const name = u.ambient && u.sequences[u.ambient] ? u.ambient : SEQ.idle
+    if (u.sequence !== name) this.setSequence(u, name)
     u.timePos += 1
-    const seq = u.sequences[SEQ.idle]
+    const seq = u.sequences[name]
     u.frame = seq ? frameAt(u.timePos, seq.duration, seq.frames, seq.loop) : 0
   }
 
