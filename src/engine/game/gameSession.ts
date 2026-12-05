@@ -2,7 +2,7 @@
 // Pixi ticker, the bus and taps on the map. The simulation never sees Pixi or the clock: this
 // module feeds it real time and orders, and draws what it says.
 
-import type { Application, Container, Spritesheet, Ticker } from 'pixi.js'
+import { Container, type Application, type Spritesheet, type Ticker } from 'pixi.js'
 
 import { SIM_SPEEDS, type Bus, type UnitStatus } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
@@ -18,6 +18,7 @@ import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { waterDrift, type WaterParams } from '@/sim/water'
 import { World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
+import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
 import { FootprintLayer } from './footprintLayer'
 import { LiveUnitView, type OccluderSource } from './liveUnitView'
@@ -40,6 +41,24 @@ export function isGreenBeret(entity: MissionEntity, anims: Readonly<Record<strin
   })
 }
 
+/**
+ * A character: an entity that walks (an `ANDAR` of 8 directions with more than one frame), standing
+ * on the map on its own. Characters are simulated and drawn live, not baked. The gunner of the
+ * machine-gun nest is part of the nest (it has a parent) and stays baked.
+ */
+export function isCharacter(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
+  if (entity.carried || entity.parent || !entity.position) return false
+  return entity.graphics.some(({ anim }) => {
+    const walk = anims[anim]?.sequences.find((s) => s.name === 'ANDAR')
+    return walk !== undefined && walk.frames.length > 1 && walk.frames[0]?.length === 8
+  })
+}
+
+/** The ANM a character is drawn with: its first graphic that has one. */
+function characterAnim(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
+  return entity.graphics.find((g) => anims[g.anim])?.anim ?? entity.graphics[0]!.anim
+}
+
 export interface GameSessionContext {
   camera: Camera
   sec: SecFile
@@ -49,8 +68,10 @@ export interface GameSessionContext {
   obstacles: readonly VolPoly[]
   anims: Readonly<Record<string, AnmFile>>
   elemSheet: Spritesheet
-  /** The character to simulate and draw live (left out of the baked map). */
+  /** The selected character: the one the taps give orders to. */
   entity: MissionEntity
+  /** Every character, the selected one too: simulated and drawn live (left out of the baked map). */
+  characters: readonly MissionEntity[]
   /** The mission's `.WATER`, and what redraws its texture after a tick. Null if it has none. */
   water: {
     params: WaterParams
@@ -72,6 +93,8 @@ export interface GameSession {
   invalidateOccluders(): void
   setRouteVisible(visible: boolean): void
   setFootprintsVisible(visible: boolean): void
+  /** Shows or hides the characters other than the selected one (the "Entities" layer). */
+  setOthersVisible(visible: boolean): void
   destroy(): void
 }
 
@@ -83,14 +106,20 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     crouched: false,
     routeVisible: false,
     footprintsVisible: true,
+    othersVisible: true,
   }
   let state: {
     context: GameSessionContext
     mesh: NavMesh
     sim: World
     loop: FixedStepLoop
+    /** The selected character. */
     unit: Unit
+    /** Every character's view, in the order of `sim.units`; the selected one's is `view`. */
+    views: LiveUnitView[]
     view: LiveUnitView
+    /** The characters' views, in draw order. */
+    live: Container
     route: RouteOverlay
     footprints: FootprintLayer
   } | null = null
@@ -137,10 +166,23 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       const drift = waterDrift(water)
       state.context.water.layer.draw(water.phase, drift.x, drift.y)
     }
-    state.view.update(state.unit, state.loop.alpha)
+    const { sim, views, live, loop } = state
+    sim.units.forEach((unit, i) => views[i]!.update(unit, loop.alpha))
+    sortLive(views, live)
     state.route.update(state.unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
     sendStatus(false)
+  }
+
+  /** Puts the characters' views in draw order (only touches the container if it changed). */
+  function sortLive(views: readonly LiveUnitView[], live: Container) {
+    const volumes = views.map((v) => v.sortable)
+    if (volumes.some((v) => v === null)) return
+    const order = liveOrder(volumes as NonNullable<(typeof volumes)[number]>[])
+    order.forEach((index, at) => {
+      const root = views[index]!.root
+      if (live.getChildIndex(root) !== at) live.setChildIndex(root, at)
+    })
   }
 
   function sendStatus(force: boolean) {
@@ -175,7 +217,9 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     attach(context) {
       if (state) return
       const { entity, anims } = context
-      const anim = entity.graphics.find((g) => anims[g.anim])?.anim ?? entity.graphics[0]!.anim
+      const characters = context.characters.includes(entity)
+        ? context.characters
+        : [entity, ...context.characters]
       const mesh = buildNavMesh(context.sec)
       // MAPA0000 has no `.GESTORMAPDRAW` block: the game's default capacity.
       const ground = footprintGround(
@@ -186,25 +230,27 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       )
       const sim = new World(
         mesh,
-        [
-          {
-            id: entity.token,
+        characters.map((character) => {
+          const anim = characterAnim(character, anims)
+          return {
+            id: character.token,
             anim,
-            x: entity.position![0],
-            y: entity.position![1],
-            angle: entity.angle,
+            x: character.position![0],
+            y: character.position![1],
+            angle: character.angle,
             sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
-            radius: entity.collisionRadius,
-            height: entity.collision?.h,
-          },
-        ],
+            radius: character.collisionRadius,
+            height: character.collision?.h,
+          }
+        }),
         {
           footprints: ground,
           obstacles: obstaclesFromVol(context.obstacles),
           water: context.water?.params,
         },
       )
-      const unit = sim.units[0]!
+      const selected = characters.indexOf(entity)
+      const unit = sim.units[selected]!
       if (settings.crouched) {
         // Already crouched in the UI (remount, HMR): no getting-down animation.
         unit.crouched = true
@@ -213,22 +259,32 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       const loop = new FixedStepLoop(() => sim.step())
       loop.paused = settings.paused
       loop.speed = settings.speed
-      const view = new LiveUnitView(
-        anim,
-        anims[anim],
-        context.elemSheet,
-        context.occluders,
-        entity.collisionRadius,
-      )
+      const views = characters.map((character, i) => {
+        const anim = characterAnim(character, anims)
+        const view = new LiveUnitView(
+          anim,
+          anims[anim],
+          context.elemSheet,
+          context.occluders,
+          character.collisionRadius,
+          i === selected,
+        )
+        if (i !== selected) view.root.visible = settings.othersVisible
+        return view
+      })
+      const view = views[selected]!
+      const live = new Container({ label: 'characters' })
+      live.addChild(...views.map((v) => v.root))
       const route = new RouteOverlay(mesh)
       route.setVisible(settings.routeVisible)
       const footprints = new FootprintLayer()
       footprints.setVisible(settings.footprintsVisible)
       context.addToGround(footprints.view)
       context.addToMap(route.view)
-      context.addToMap(view.root)
-      state = { context, mesh, sim, loop, unit, view, route, footprints }
-      view.update(unit, 1)
+      context.addToMap(live)
+      state = { context, mesh, sim, loop, unit, views, view, live, route, footprints }
+      sim.units.forEach((u, i) => views[i]!.update(u, 1))
+      sortLive(views, live)
       app.ticker.add(onTick)
       sendStatus(true)
     },
@@ -256,7 +312,14 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     },
 
     invalidateOccluders() {
-      state?.view.invalidate()
+      for (const view of state?.views ?? []) view.invalidate()
+    },
+
+    setOthersVisible(visible) {
+      settings.othersVisible = visible
+      for (const view of state?.views ?? []) {
+        if (view !== state!.view) view.root.visible = visible
+      }
     },
 
     setRouteVisible(visible) {
@@ -277,7 +340,8 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       bus.off('ui:crouch', onCrouch)
       if (!state) return
       app.ticker.remove(onTick)
-      state.view.destroy()
+      for (const view of state.views) view.destroy()
+      state.live.destroy()
       state.route.view.destroy()
       state.footprints.destroy()
       state = null

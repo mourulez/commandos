@@ -26,7 +26,7 @@ import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
-import { createGameSession, isGreenBeret } from '../game/gameSession'
+import { createGameSession, isCharacter, isGreenBeret } from '../game/gameSession'
 import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { attachCameraInput } from '../map/cameraInput'
@@ -289,9 +289,13 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       sprite.scale.x = placement.mirror ? -1 : 1
       sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
     }
-    // The green beret moves: it is drawn live over the baked map, not baked into it.
+    // The characters move: they are drawn live over the baked map, not baked into it. The green
+    // beret is the one the taps give orders to.
     const liveEntity = entities.find((e) => isDrawable(e) && isGreenBeret(e, anims)) ?? null
-    const staticEntities = entities.filter((e) => isDrawable(e) && e !== liveEntity)
+    const characters = entities.filter((e) => isDrawable(e) && isCharacter(e, anims))
+    const staticEntities = entities.filter(
+      (e) => isDrawable(e) && e !== liveEntity && !characters.includes(e),
+    )
     const entityRecords: EntityRecord[] = staticEntities.map((entity) => {
       const poses = entityPoses(entity, anims, frameSize)
       const sprites = poses.map((pose) => {
@@ -498,6 +502,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       const visible = layerVisible[layer]
       if (layer === 'entities') {
         for (const { sprites } of entityRecords) for (const s of sprites) s.visible = visible
+        game.setOthersVisible(visible)
         arrange()
         baked.rebake()
       } else if (layer === 'entityMarkers') {
@@ -574,6 +579,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         anims,
         elemSheet,
         entity: liveEntity,
+        characters,
         water: water && waterLayer ? { params: water, layer: waterLayer } : null,
         occluders: {
           order: () => bakedOrder,

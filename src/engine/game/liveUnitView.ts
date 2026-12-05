@@ -37,6 +37,8 @@ export class LiveUnitView {
   private readonly clones = new Map<SortablePoly, Container>()
   private occluderKey = ''
   private clipKey = ''
+  /** The character as a volume on its last drawn frame, to sort it among the others. */
+  private volume: SortablePoly | null = null
 
   constructor(
     private readonly anim: string,
@@ -44,6 +46,8 @@ export class LiveUnitView {
     private readonly sheet: Spritesheet,
     private readonly source: OccluderSource,
     private readonly radius: number,
+    /** The selected character: selection ring and destination marker. */
+    private readonly selected = true,
   ) {
     for (const [ring, alpha] of [
       [this.ring, 0.9],
@@ -65,6 +69,7 @@ export class LiveUnitView {
       .stroke({ color: 0xffffff, width: 1 })
     this.destination.visible = false
     this.ringOver.visible = false
+    this.ring.visible = selected
     this.occluders.mask = this.clip
     this.root.addChild(
       this.destination,
@@ -97,7 +102,7 @@ export class LiveUnitView {
     // The order's destination, not the end of the points being walked: that one moves to the
     // cells of a local search and back.
     const end = unit.destination
-    this.destination.visible = end !== null
+    this.destination.visible = this.selected && end !== null
     if (end) this.destination.position.set(...screenAnchor(end[0], end[1]))
 
     const frameSize = (frame: string) => {
@@ -130,19 +135,22 @@ export class LiveUnitView {
     const y0 = Math.min(placement.y, anchor[1] - ry)
     const x1 = Math.max(placement.x + placement.width, anchor[0] + rx)
     const y1 = Math.max(placement.y + placement.height, anchor[1] + ry)
-    this.updateOccluders(
-      {
-        name: unit.id,
-        cx: x,
-        cy: y,
-        cz: z,
-        height: UNIT_HEIGHT,
-        radius: this.radius,
-        points: [],
-        tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],
-      },
-      { x0, y0, x1, y1 },
-    )
+    this.volume = {
+      name: unit.id,
+      cx: x,
+      cy: y,
+      cz: z,
+      height: UNIT_HEIGHT,
+      radius: this.radius,
+      points: [],
+      tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],
+    }
+    this.updateOccluders(this.volume, { x0, y0, x1, y1 })
+  }
+
+  /** The character as a volume where it was last drawn (null before the first frame). */
+  get sortable(): SortablePoly | null {
+    return this.volume
   }
 
   destroy(): void {
@@ -171,7 +179,7 @@ export class LiveUnitView {
         .fill(0xffffff)
     }
     this.occluders.visible = front.length > 0
-    this.ringOver.visible = front.length > 0
+    this.ringOver.visible = this.selected && front.length > 0
   }
 
   private cloneOf(item: SortablePoly): Container {
