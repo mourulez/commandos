@@ -156,7 +156,13 @@ describe('World footprints', () => {
     const { w, pool } = make()
     w.unit('C')!.x = 150
     w.command({ type: 'moveTo', unit: 'C', x: 390, y: 50, run: true })
-    for (let i = 0; i < 10; i++) w.step()
-    expect(pool.head).toBe(10)
+    let moved = 0
+    for (let i = 0; i < 10; i++) {
+      w.step()
+      if (w.unit('C')!.stepDistance > 0) moved++
+    }
+    // One tick is spent standing at the crossing into the next sector.
+    expect(moved).toBe(9)
+    expect(pool.head).toBe(moved)
   })
 })

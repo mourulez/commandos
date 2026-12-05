@@ -23,15 +23,17 @@ import {
 import { backToPathSectors, seekBackToPath, seekToPoint } from './nav/gridSeek'
 import {
   containsPoint,
+  fitBody,
   locate,
   nearestWalkablePoint,
   sectorZ,
   traceSegment,
+  wallContact,
   type NavMesh,
   type Point,
 } from './nav/navMesh'
-import { deflect, ObstacleField, type Obstacle } from './nav/obstacles'
-import { findPath, routeThrough, type Route } from './nav/path'
+import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
+import { findPath, type Route } from './nav/path'
 
 export type MoveMode = 'walk' | 'run' | 'crawl'
 
@@ -87,16 +89,34 @@ export interface Unit {
   running: boolean
   /** Route of the last order: A* sectors and route points (one per crossed edge, then the goal). */
   route: Route | null
+  /**
+   * Where the current order goes, fixed when it is given: the point asked for, or where it had
+   * to be moved to (`correctDestination`, `fitBody`). Null without an order. Unlike the end of
+   * `path`, it stays the same while the follower takes a local search.
+   */
+  destination: Point | null
   /** Points still to walk: the route's, or the cell centres of a local search. */
   path: Point[]
-  /** Index in `route.sectors` of the sector being crossed (the route follower's progress). */
+  /**
+   * Index in `route.sectors` of the sector being crossed (the route follower's progress, the
+   * game's `[0x19]` less one): its point is `route.points[routeIndex]`, the crossing into the next
+   * sector, or the destination from the last sector.
+   */
   routeIndex: number
+  /** The route leg the motor has taken (method 22, FUN_00443d70), -1 for none. */
+  leg: number
   /** Walking the cells of a local search started by bumping into this obstacle. */
   grid: { obstacle: number } | null
   /** The route follower's memory between obstacle contacts (FUN_0048e1b0). */
   follower: FollowerMemory
   /** No attempt of the last step was valid: it stayed where it was (SimPeaton +0xa8). */
   blocked: boolean
+  /**
+   * Ticks it was stuck and ticks it was not, since the last reset (SimPeaton +0xac, +0xb0,
+   * FUN_00435d80): more than STALL_TICKS stuck make the motor give up; more than FREE_TICKS free
+   * start the count again.
+   */
+  stall: { stuck: number; free: number }
   /** World units moved in the last tick. */
   stepDistance: number
   sequence: string
@@ -120,10 +140,14 @@ export interface FollowerMemory {
   failObstacle: number
   failX: number
   failY: number
+  /** Ticks the unit has stood on the point it was given (follower `[5]`, FUN_0048e790). */
+  onTarget: number
 }
 
-/** The motor keeps turning to the point while it is farther than √1.5 radii (FUN_00442a60). */
-const HEADING_RADII = 1.5
+/** More stuck ticks than this make the motor give up on its point (FUN_00435d80). */
+const STALL_TICKS = 16
+/** More free ticks than this reset the stuck count (FUN_00435d80). */
+const FREE_TICKS = 4
 
 const degrees = (rad: number) => ((((rad * 180) / Math.PI) % 360) + 360) % 360
 const radians = (deg: number) => (deg * Math.PI) / 180
@@ -136,6 +160,7 @@ const freshFollower = (): FollowerMemory => ({
   failObstacle: -1,
   failX: 0,
   failY: 0,
+  onTarget: 0,
 })
 
 export type Command =
@@ -155,6 +180,8 @@ export class World {
   readonly footprints: FootprintGround | null
   readonly obstacles: ObstacleField | null
   private queue: Command[] = []
+  /** For a local search on a map without CHOQ obstacles. */
+  private readonly noObstacles = new ObstacleField([])
 
   constructor(
     readonly mesh: NavMesh,
@@ -236,11 +263,14 @@ export class World {
       crouched: false,
       running: false,
       route: null,
+      destination: null,
       path: [],
       routeIndex: 0,
+      leg: -1,
       grid: null,
       follower: freshFollower(),
       blocked: false,
+      stall: { stuck: 0, free: 0 },
       stepDistance: 0,
       sequence: SEQ.idle,
       frame: 0,
@@ -267,9 +297,10 @@ export class World {
       }
     } else {
       if (u.sector < 0) return
-      const route = findPath(this.mesh, [u.x, u.y], u.sector, [command.x, command.y])
+      const found = findPath(this.mesh, [u.x, u.y], u.sector, [command.x, command.y])
       // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
       // order is gone too.
+      const route = found && this.fitRoute(found, u.radius)
       if (!route) {
         this.endOrder(u)
         return
@@ -279,8 +310,10 @@ export class World {
         return
       }
       u.route = route
+      u.destination = [route.goal[0], route.goal[1]]
       u.path = route.points.map((p) => [p[0], p[1]] as Point)
       u.routeIndex = 0
+      u.leg = -1
       u.grid = null
       u.follower = freshFollower()
       // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
@@ -290,12 +323,41 @@ export class World {
 
   private update(u: Unit): void {
     u.stepDistance = 0
-    if (u.transition) {
-      this.updateTransition(u)
-      return
-    }
-    if (u.path.length > 0) this.walk(u)
+    let stuck = false
+    if (u.transition) this.updateTransition(u)
+    else if (u.path.length > 0) stuck = this.walk(u)
     else this.idle(u)
+    this.countStall(u, stuck)
+  }
+
+  /**
+   * FUN_00435d80, each tick: a tick is stuck when no attempt of the step was valid, or when the
+   * motor asked to move and the corrected step is nothing (under 0.01 long and 0.01° of turn).
+   * After more than STALL_TICKS stuck ticks (with no more than FREE_TICKS free ones in between)
+   * the motor gives up (FUN_004441a0): it stops with its point pending, which sends
+   * MSGA_MOTOR_DESTINOINALCANZABLE to the route follower (FUN_004421c0).
+   */
+  private countStall(u: Unit, stuck: boolean): void {
+    if (stuck) u.stall.stuck++
+    else u.stall.free++
+    if (u.stall.stuck > STALL_TICKS) {
+      u.stall = { stuck: 0, free: 0 }
+      this.unreachable(u)
+    }
+    if (u.stall.free > FREE_TICKS) u.stall = { stuck: 0, free: 0 }
+  }
+
+  /**
+   * The route follower on MSGA_MOTOR_DESTINOINALCANZABLE (FUN_0048e890): along the route, a local
+   * search with no obstacle, ending the order if it fails; on the cells of a local search, the
+   * order ends (FUN_0048d750).
+   */
+  private unreachable(u: Unit): void {
+    if (u.path.length === 0) return
+    // The motor is stopped: the follower has to give it the point again.
+    u.leg = -1
+    u.follower.messages++
+    if (u.grid || !u.route || !this.localSearch(u, -1)) this.endOrder(u)
   }
 
   private updateTransition(u: Unit): void {
@@ -311,26 +373,97 @@ export class World {
   }
 
   /**
-   * The motor walking to the route follower's current point (FUN_00442a60, sub-state 2). A point
-   * less than 1 away is reached: the motor reports it and stands still this tick; the next point
-   * comes on the next tick. Within four steps of the point it walks in equal steps that end on
-   * it; in water (sector types 1 and 3) at half that.
+   * One tick of an order: the route follower gives the motor its point (FUN_0048e790), and the
+   * motor drives to it. A point of the route between two sectors is driven to in sub-state 3
+   * (`seekSector`): it counts as reached as soon as the unit is in the next sector. The
+   * destination and the cells of a local search are driven to in sub-state 2 (`seekPoint`): the
+   * unit has to come within 1 of them.
+   */
+  private walk(u: Unit): boolean {
+    if (!u.grid && u.route && !this.follow(u)) return false
+    if (u.path.length === 0) return false
+    const [px, py] = u.path[0]!
+    // The follower ends an order once the unit has been on the point it was given for more than
+    // 8 ticks, counted over the whole route or local search (`[5]`, reset only by a new route or
+    // search). A cell reached in equal steps is reached exactly, so each one counts once.
+    if ((px - u.x) ** 2 + (py - u.y) ** 2 < 0.0001 && ++u.follower.onTarget > 8) {
+      this.endOrder(u)
+      return false
+    }
+    const crossing = !u.grid && u.route !== null && u.routeIndex < u.route.sectors.length - 1
+    return crossing ? this.seekSector(u) : this.seekPoint(u)
+  }
+
+  /**
+   * The route follower's point for this tick (FUN_0048daa0). From the last sector, the
+   * destination (motor method 21). Otherwise the crossing into the next sector of the route
+   * (motor method 22, FUN_00443d70): the motor takes it only if the unit's sector has an edge into
+   * that next sector, and it then heads for the point as seen from where the unit is. If not,
+   * the follower looks for the unit's sector further on in the route and takes the crossing out
+   * of it; failing that, on the first leg it searches a new route from where the unit is
+   * (FUN_0048d1c0), and otherwise the order ends (FUN_0048d750).
+   */
+  private follow(u: Unit, recover = true): boolean {
+    const route = u.route!
+    const n = route.sectors.length
+    const r = u.routeIndex
+    if (r >= n - 1) {
+      u.path = [route.goal]
+      return true
+    }
+    // The motor already has this point: method 22 leaves it as it is.
+    if (u.leg === r) return true
+    const next = route.sectors[r + 1]!
+    if (u.sector >= 0 && this.mesh.sectors[u.sector]!.neighbours.includes(next)) {
+      const [px, py] = route.points[r]!
+      u.leg = r
+      u.path = route.points.slice(r)
+      u.heading = degrees(Math.atan2(py - u.y, px - u.x))
+      return true
+    }
+    if (recover) {
+      for (let i = r + 1; i < n; i++) {
+        if (route.sectors[i] !== u.sector) continue
+        u.routeIndex = i
+        if (this.follow(u, false)) return true
+        break
+      }
+      if (u.routeIndex === 0 && u.sector >= 0) {
+        const again = findPath(this.mesh, [u.x, u.y], u.sector, route.goal)
+        if (again) {
+          u.route = this.fitRoute(again, u.radius)
+          u.routeIndex = 0
+          u.leg = -1
+          u.follower.onTarget = 0
+          if (this.follow(u, false)) return true
+        }
+      }
+    }
+    this.endOrder(u)
+    return false
+  }
+
+  /**
+   * The motor walking to a point it has to reach (FUN_00442a60, sub-state 2): the destination or
+   * a cell. A point less than 1 away is reached: the motor reports it and stands still this tick;
+   * the next point comes on the next tick. Within four steps of the point it walks in equal steps
+   * that end on it; in water (sector types 1 and 3) at half that.
    *
    * The step always goes straight to the point. The facing is apart: it turns all the way to
-   * `heading` in one tick (half of the way in water), and `heading` follows the direction to the
-   * point only while the point is more than √1.5 radii away.
+   * `heading` in one tick (half of the way in water). The follower gives the point again every
+   * tick (method 21 → method 20, FUN_00443b30), which sets `heading` to the direction to it; the
+   * motor's own rule (keep `heading` once within √1.5 radii, FUN_00442a60) changes nothing then.
    */
-  private walk(u: Unit): void {
+  private seekPoint(u: Unit): boolean {
     const [px, py] = u.path[0]!
     const d2 = (px - u.x) ** 2 + (py - u.y) ** 2
     if (d2 < 1) {
       this.pointReached(u)
       if (u.path.length === 0) u.running = false
-      return
+      return false
     }
     const d = Math.sqrt(d2)
-    const toPoint = degrees(Math.atan2(py - u.y, px - u.x))
-    if (d2 > HEADING_RADII * u.radius * u.radius) u.heading = toPoint
+    u.heading = degrees(Math.atan2(py - u.y, px - u.x))
     let turn = wrap180(u.heading - u.angle)
     let v = World.baseSpeed(u)
     if (d2 < ARRIVAL_TICKS * ARRIVAL_TICKS * v * v) v = d / Math.ceil(d / v)
@@ -339,15 +472,41 @@ export class World {
       turn *= WATER_SPEED_FACTOR
     }
     const k = Math.min(v, d) / d
+    return this.stepBy(u, (px - u.x) * k, (py - u.y) * k, turn)
+  }
 
+  /**
+   * The motor crossing into the next sector of the route (FUN_00442780, sub-state 3). Once the
+   * unit is in that sector it reports it (MSGA_MOTOR_BUSCADORSECTORALCANZADO) and stands still
+   * this tick. Until then it walks straight to the point at its full speed (half in water), with
+   * no equal steps at the end, and the facing turns to the heading taken with the point.
+   */
+  private seekSector(u: Unit): boolean {
+    const route = u.route!
+    if (u.sector === route.sectors[u.routeIndex + 1]) {
+      this.sectorReached(u)
+      return false
+    }
+    const [px, py] = u.path[0]!
+    let turn = wrap180(u.heading - u.angle)
+    let v = World.baseSpeed(u)
+    if (u.sector >= 0 && this.mesh.sectors[u.sector]!.water) {
+      v *= WATER_SPEED_FACTOR
+      turn *= WATER_SPEED_FACTOR
+    }
+    const a = Math.atan2(py - u.y, px - u.x)
+    return this.stepBy(u, Math.cos(a) * v, Math.sin(a) * v, turn)
+  }
+
+  /**
+   * The step of the tick through the physics, then the facing and the walking animation. Returns
+   * whether the tick was stuck (FUN_00435d80): no attempt valid, or nothing left of the step.
+   */
+  private stepBy(u: Unit, sx: number, sy: number, turn: number): boolean {
     const x0 = u.x
     const y0 = u.y
-    const step = this.move(u, (px - x0) * k, (py - y0) * k)
+    const step = this.move(u, sx, sy)
     this.updateSector(u)
-    if (u.route) {
-      const index = u.route.sectors.indexOf(u.sector, u.routeIndex)
-      if (index > u.routeIndex) u.routeIndex = index
-    }
     for (const obstacle of step.contacts) this.bumped(u, obstacle)
 
     const dx = u.x - x0
@@ -363,14 +522,19 @@ export class World {
     const seq = u.sequences[name]
     u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
     if (u.path.length === 0) u.running = false
+    return u.blocked || (dx * dx + dy * dy < 0.0001 && Math.abs(turn) < 0.01)
   }
 
   /**
    * One step of the character's physics (FUN_00440430 with FUN_00440270). The step is at most
-   * the body's radius long (SimPeaton method 16). Up to three attempts: a step that crosses a
-   * wall is cut where it meets it, plus 0.01 back in (FUN_00439030); one that ends touching an
-   * obstacle is bent round it (FUN_0043ec10 → FUN_0043e9d0). The first valid attempt is taken;
-   * with none, the unit stays where it is this tick (SimPeaton method 12).
+   * the body's radius long (SimPeaton method 16). Up to three attempts, each checked in the
+   * game's order: a step whose centre crosses a wall is cut where it meets it, plus 0.01 back in
+   * (phase 1, FUN_00439030); one that ends with the body against a wall slides along it at the
+   * radius + 0.1 or goes round its corner at the radius + 0.01 (phase 4, FUN_0043d3d0 →
+   * FUN_0043c720 / FUN_0043d110); one that ends touching an obstacle is bent round it (phase 8,
+   * FUN_0043ec10 → FUN_0043e9d0). The first valid attempt is taken; with none, the unit stays
+   * where it is this tick (SimPeaton method 12). Only the obstacles are reported: the route
+   * follower never hears of walls (MSGA_COLISION_MURO is dropped by the go-to order).
    */
   private move(u: Unit, dx: number, dy: number): { contacts: number[] } {
     const contacts: number[] = []
@@ -390,6 +554,17 @@ export class World {
         vy = vy * wall.t + wall.ny * 0.01
         continue
       }
+      const start = locate(this.mesh, cx, cy, u.z)
+      const touched = wallContact(this.mesh, cx, cy, u.z, u.radius, start, u.sector)
+      if (touched) {
+        const bent =
+          touched.kind === 'edge'
+            ? slide([u.x, u.y], vx, vy, touched, u.radius)
+            : orbit([u.x, u.y], vx, vy, touched.x, touched.y, u.radius + 0.01)
+        vx = bent[0]
+        vy = bent[1]
+        continue
+      }
       const contact = this.obstacles?.contact(cx, cy, u.z, u)
       if (contact) {
         contacts.push(contact.obstacle)
@@ -407,16 +582,36 @@ export class World {
     return { contacts }
   }
 
-  /** The route follower's point reached (FUN_0048dfb0): the next one, or back to the route. */
+  /**
+   * MSGA_MOTOR_PUNTOALCANZADO (FUN_0048dfb0): the destination is reached, or the next cell of a
+   * local search, or back to the route after the last one.
+   */
   private pointReached(u: Unit): void {
     u.follower.messages++
     u.path.shift()
     if (u.grid && u.path.length === 0) this.backToRoute(u)
+    else if (u.path.length === 0) u.destination = null
   }
 
   /**
-   * The end of a local search's cells (FUN_0048dfb0): the route goes on from the sector the unit
-   * is in, if that sector is on it; otherwise the order ends (FUN_0048d750).
+   * MSGA_MOTOR_BUSCADORSECTORALCANZADO (FUN_0048df40): the next leg of the route; past the last
+   * one the order ends.
+   */
+  private sectorReached(u: Unit): void {
+    const route = u.route!
+    u.follower.messages++
+    u.routeIndex++
+    if (u.routeIndex >= route.sectors.length) {
+      this.endOrder(u)
+      return
+    }
+    u.path = route.points.slice(u.routeIndex)
+  }
+
+  /**
+   * The end of a local search's cells (FUN_0048dfb0): the route goes on, with the points it
+   * already had, from the first sector of the route the unit is in; if it is in none, the order
+   * ends (FUN_0048d750).
    */
   private backToRoute(u: Unit): void {
     u.grid = null
@@ -427,7 +622,9 @@ export class World {
       return
     }
     u.routeIndex = index
-    u.path = routeThrough(this.mesh, [u.x, u.y], route.sectors.slice(index), route.goal)
+    u.leg = -1
+    u.follower.onTarget = 0
+    u.path = route.points.slice(index)
   }
 
   /**
@@ -459,20 +656,22 @@ export class World {
   }
 
   /**
-   * FUN_0048e1b0: cells to get round the obstacle. Not again within 20 messages of a failure, nor
-   * against the same obstacle less than 8 from where it failed. In the destination's sector,
-   * straight to the destination; otherwise back to the route further on (SeekBackToPath), or
-   * to one of the next route points (the first one brought within 125 if it is 250 or more
-   * away; the others only within 250), or halfway to it.
+   * FUN_0048e1b0: cells to get round the obstacle (-1 for none: the motor gave up). Not again
+   * within 20 messages of a failure, nor against the same obstacle less than 8 from where it
+   * failed. In the destination's sector, straight to the destination; otherwise back to the
+   * route further on (SeekBackToPath, which does nothing without an obstacle, FUN_00488870), or
+   * to one of the next route points (the first one brought within 125 if it is 250 or more away;
+   * the others only within 250), or halfway to it.
    */
   private localSearch(u: Unit, obstacle: number): boolean {
-    const field = this.obstacles!
+    const field = this.obstacles ?? this.noObstacles
     const route = u.route!
     const memory = u.follower
     const here: Point = [u.x, u.y]
     const near = Math.hypot(u.x - memory.failX, u.y - memory.failY) < 8
-    if (obstacle === memory.failObstacle && near) return false
+    if (obstacle >= 0 && obstacle === memory.failObstacle && near) return false
     if (memory.messages < memory.failAt + 20) return false
+    memory.onTarget = 0
 
     const n = route.sectors.length
     let cells: Point[] | null = null
@@ -481,8 +680,10 @@ export class World {
     } else {
       // The route point being walked to: point k, the crossing between sectors k − 1 and k.
       const k = u.routeIndex + 1
-      const aims = backToPathSectors(this.mesh, route.sectors, k + 1, field.obstacles[obstacle]!)
-      cells = seekBackToPath(this.mesh, field, here, obstacle, aims)
+      if (obstacle >= 0) {
+        const aims = backToPathSectors(this.mesh, route.sectors, k + 1, field.obstacles[obstacle]!)
+        cells = seekBackToPath(this.mesh, field, here, obstacle, aims)
+      }
       for (let idx = k + 1; !cells && idx <= n; idx++) {
         let w: Point = route.points[idx - 1]!
         let d2 = (w[0] - u.x) ** 2 + (w[1] - u.y) ** 2
@@ -499,8 +700,9 @@ export class World {
       }
     }
     if (cells) {
-      u.path = cells
+      u.path = cells.map(([x, y]) => fitBody(this.mesh, x, y, u.radius))
       u.grid = { obstacle }
+      u.leg = -1
       u.follower = { ...memory, failAt: -100, failObstacle: -1 }
       return true
     }
@@ -514,9 +716,33 @@ export class World {
     return false
   }
 
+  /**
+   * OURS: the route with its points moved where the body fits (`fitBody`). A point between two
+   * sectors only moves along its edge, so that crossing it still takes the unit into the next
+   * sector; the destination moves straight away from the wall.
+   */
+  private fitRoute(route: Route, radius: number): Route {
+    const n = route.sectors.length
+    const points = route.points.map(([x, y], i): Point => {
+      if (i >= n - 1) return fitBody(this.mesh, x, y, radius)
+      const from = this.mesh.sectors[route.sectors[i]!]!
+      const list = from.portals.filter((p) => p.to === route.sectors[i + 1])
+      const portal = list.find((p) => p.route) ?? list[0]
+      if (!portal) return [x, y]
+      const len = Math.hypot(portal.q[0] - portal.p[0], portal.q[1] - portal.p[1])
+      if (len < 1e-9) return [x, y]
+      const ux = (portal.q[0] - portal.p[0]) / len
+      const uy = (portal.q[1] - portal.p[1]) / len
+      return fitBody(this.mesh, x, y, radius, { ux, uy, limit: len / 2 })
+    })
+    return { ...route, points, goal: points[points.length - 1]! }
+  }
+
   /** The order is over: done, given up or stopped (FUN_0048d750, FUN_0048d060). */
   private endOrder(u: Unit): void {
+    u.destination = null
     u.path = []
+    u.leg = -1
     u.grid = null
     u.running = false
   }

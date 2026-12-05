@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest'
 import {
   buildNavMesh,
   containsPoint,
+  fitBody,
   inwardNormal,
   isTargetSector,
   isWalkableSector,
   locate,
   nearestWalkablePoint,
   sectorZ,
+  wallContact,
 } from '../navMesh'
 import { gridSec, ringSec } from './fixtures'
 
@@ -142,6 +144,75 @@ describe('inwardNormal', () => {
     const [nx, ny] = inwardNormal(mesh.sectors[0]!, 1)
     expect(nx).toBeCloseTo(-1)
     expect(ny).toBeCloseTo(0)
+  })
+})
+
+describe('wallContact', () => {
+  const ring = buildNavMesh(ringSec())
+
+  it('touches the edge of a rock within the radius + 0.01', () => {
+    // Cell 1 (x 100..200, y 0..100) goes round to (200,100) → (100,100), the edge on the rock.
+    const contact = wallContact(ring, 150, 92, 0, 10, 1, 1)!
+    expect(contact).toMatchObject({ kind: 'edge', x: 200, y: 100, ny: -1 })
+    expect(contact.kind === 'edge' && Math.abs(contact.nx)).toBe(0)
+    expect(wallContact(ring, 150, 89.9, 0, 10, 1, 1)).toBeNull()
+  })
+
+  it('is not stopped by an edge it can cross, and finds the corner behind it', () => {
+    // Near (100,100) the edges of cell 0 lead to cells 1 and 3; from cell 1 the corner of the
+    // rock is closer than the radius.
+    expect(wallContact(ring, 95, 95, 0, 10, 0, 0)).toEqual({ kind: 'vertex', x: 100, y: 100 })
+    expect(wallContact(ring, 50, 95, 0, 10, 0, 0)).toBeNull()
+  })
+
+  it('lets the body into a sector it is already in', () => {
+    expect(wallContact(ring, 150, 92, 0, 10, 1, 4)).toBeNull()
+  })
+
+  it('stops a step up of more than 15, not a step down', () => {
+    const mesh = buildNavMesh(
+      gridSec(
+        [
+          { c: 0, r: 0 },
+          { c: 1, r: 0, bz: 18 },
+        ],
+        2,
+        1,
+      ),
+    )
+    expect(wallContact(mesh, 95, 50, 0, 10, 0, 0)).toEqual({
+      kind: 'edge',
+      x: 100,
+      y: 0,
+      nx: -1,
+      ny: 0,
+    })
+    expect(wallContact(mesh, 105, 50, 18, 10, 1, 1)).toBeNull()
+  })
+})
+
+describe('fitBody', () => {
+  const ring = buildNavMesh(ringSec())
+
+  it('moves a point next to a wall out to where the body fits, 10.6 off it', () => {
+    const [x, y] = fitBody(ring, 150, 95, 10)
+    expect(x).toBeCloseTo(150)
+    expect(y).toBeCloseTo(89.4)
+    // A point where the body already fits stays.
+    expect(fitBody(ring, 50, 50, 10)).toEqual([50, 50])
+  })
+
+  it('moves a point only along the given line', () => {
+    // On the edge x = 100 between cells 0 and 1, 5 from the rock's corner (100, 100).
+    const [x, y] = fitBody(ring, 100, 95, 10, { ux: 0, uy: -1, limit: 50 })
+    expect(x).toBe(100)
+    expect(y).toBeCloseTo(89.4)
+  })
+
+  it('leaves the point as it is where the body cannot fit', () => {
+    // A corridor 15 wide: no point in it is 10 off both walls.
+    const narrow = buildNavMesh(gridSec([{ c: 0, r: 0 }], 1, 1, 15))
+    expect(fitBody(narrow, 7, 7, 10)).toEqual([7, 7])
   })
 })
 

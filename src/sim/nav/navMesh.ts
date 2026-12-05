@@ -423,6 +423,175 @@ export function inwardNormal(sector: NavSector, edge: number): Point {
   return [nx, ny]
 }
 
+/**
+ * Where a round body touches a wall, as the game's contact record of a sector edge
+ * (FUN_0043a460): on the edge (its first vertex and its normal pointing into the body's sector)
+ * or on one of its two vertices.
+ */
+export type WallContact =
+  | { kind: 'edge'; x: number; y: number; nx: number; ny: number }
+  | { kind: 'vertex'; x: number; y: number }
+
+/**
+ * Phase 4 of the game's step check (FUN_0043d3d0) for a round body of `radius` at (x, y, z): the
+ * first wall it touches, or null.
+ *
+ * From `start` (the sector of the position) it goes breadth-first through the sectors behind
+ * the edges the body touches. It looks at an edge when the centre is on its inner side, at most
+ * the radius + 0.01 from its line. The body touches the edge if the centre is strictly between
+ * its ends and closer than the radius + 0.01, and otherwise an end closer than the radius.
+ *
+ * The walker's bumper (ParachoquesPeaton, FUN_00460de0) decides whether the edge stops it: when
+ * there is nothing behind it, or a sector it cannot step on (unless the body already stands in
+ * it, `current`), or one more than STEP_UP above or STEP_DOWN below where the centre meets the
+ * edge's line. A drop is let through when the body is over 1 + STEP_DOWN above both sides. The
+ * bumper's exceptions for conveyor belts (sector type 4) are left out.
+ */
+export function wallContact(
+  mesh: NavMesh,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  start: number,
+  current: number,
+): WallContact | null {
+  if (start < 0) return null
+  const visited = new Set([start])
+  const queue = [start]
+  for (let i = 0; i < queue.length; i++) {
+    const sector = mesh.sectors[queue[i]!]!
+    const n = sector.points.length
+    for (let e = 0; e < n; e++) {
+      const p = sector.points[e]!
+      const q = sector.points[(e + 1) % n]!
+      const [nx, ny] = inwardNormal(sector, e)
+      const d = (x - p[0]) * nx + (y - p[1]) * ny
+      if (!(d >= 0 && d <= radius + 0.01)) continue
+      const contact = touch(x, y, radius, p, q, nx, ny, d)
+      if (!contact) continue
+      const to = sector.neighbours[e]!
+      if (to >= 0 && !visited.has(to)) {
+        visited.add(to)
+        queue.push(to)
+      }
+      if (stops(mesh, sector, to, current, x, y, z, p, nx, ny)) return contact
+    }
+  }
+  return null
+}
+
+/**
+ * `fitBody` looks for walls this much beyond the body's radius and leaves the point a little
+ * further out: past the radius + 0.1 where the step's slide puts the body.
+ */
+const FIT_MARGIN = 0.5
+const FIT_OUT = 0.6
+const FIT_TRIES = 8
+
+/**
+ * OURS: the point nearest to (x, y) where a round body of `radius` stands clear of every wall
+ * that stops it (`wallContact`), or (x, y) itself if it already is, or if no such point is found
+ * within a few pushes. With `along`, the point only moves along that line (a unit vector through
+ * (x, y)), within `limit` of where it started.
+ *
+ * The game's route points, destinations and local-search cells can lie closer than the body's
+ * radius to a wall, and phase 4 then keeps the body from ever reaching them: the motor stalls
+ * and gives up. The game, as played, does not do that; this is how we keep those points
+ * reachable. See docs/motor/obstaculos-choq.md.
+ */
+export function fitBody(
+  mesh: NavMesh,
+  x: number,
+  y: number,
+  radius: number,
+  along?: { ux: number; uy: number; limit: number },
+): Point {
+  let px = x
+  let py = y
+  for (let i = 0; i < FIT_TRIES; i++) {
+    const sector = locate(mesh, px, py)
+    if (sector < 0) return [x, y]
+    const z = mesh.sectors[sector]!.centreZ
+    const wall = wallContact(mesh, px, py, z, radius + FIT_MARGIN, sector, sector)
+    if (!wall) return [px, py]
+    let dx: number
+    let dy: number
+    if (wall.kind === 'edge') {
+      const d = (px - wall.x) * wall.nx + (py - wall.y) * wall.ny
+      dx = wall.nx * (radius + FIT_OUT - d)
+      dy = wall.ny * (radius + FIT_OUT - d)
+    } else {
+      const vx = px - wall.x
+      const vy = py - wall.y
+      const len = Math.hypot(vx, vy)
+      if (len < 1e-9) return [x, y]
+      const push = radius + FIT_OUT - len
+      dx = (vx / len) * push
+      dy = (vy / len) * push
+    }
+    if (along) {
+      // Only the part of the push along the line, and at least a little so it gets out.
+      let t = dx * along.ux + dy * along.uy
+      if (Math.abs(t) < 0.05) t = t < 0 ? -0.05 : 0.05
+      px += along.ux * t
+      py += along.uy * t
+      if (Math.hypot(px - x, py - y) > along.limit) return [x, y]
+    } else {
+      px += dx
+      py += dy
+    }
+  }
+  return [x, y]
+}
+
+/** FUN_0043a460 for a circle against the edge p–q (tangent (ny, −nx), from p to q). */
+function touch(
+  x: number,
+  y: number,
+  r: number,
+  p: Point,
+  q: Point,
+  nx: number,
+  ny: number,
+  d: number,
+): WallContact | null {
+  const between = (p[0] - x) * ny - (p[1] - y) * nx < 0 && (q[0] - x) * ny - (q[1] - y) * nx > 0
+  if (Math.abs(d) < r + 0.01 && between) return { kind: 'edge', x: p[0], y: p[1], nx, ny }
+  if ((p[0] - x) ** 2 + (p[1] - y) ** 2 < r * r) return { kind: 'vertex', x: p[0], y: p[1] }
+  if ((q[0] - x) ** 2 + (q[1] - y) ** 2 < r * r) return { kind: 'vertex', x: q[0], y: q[1] }
+  return null
+}
+
+/** FUN_00460de0 without the conveyor belts: whether the edge into `to` stops the walker. */
+function stops(
+  mesh: NavMesh,
+  sector: NavSector,
+  to: number,
+  current: number,
+  x: number,
+  y: number,
+  z: number,
+  p: Point,
+  nx: number,
+  ny: number,
+): boolean {
+  const beyond = to >= 0 ? mesh.sectors[to]! : null
+  if (!beyond?.walkable) return to !== current
+  // Heights of both sides where the centre meets the edge's line.
+  const along = (x - p[0]) * ny - (y - p[1]) * nx
+  const px = p[0] + along * ny
+  const py = p[1] - along * nx
+  const here = sectorZ(sector, px, py)
+  const there = sectorZ(beyond, px, py)
+  const dz = there - here
+  if (dz > 0.1) return dz > STEP_UP
+  if (dz < 0.1) {
+    return dz < -STEP_DOWN && !(z > here + STEP_DOWN + 1 && z > there + STEP_DOWN + 1)
+  }
+  return false
+}
+
 /** Closest point to `p` on the segment a–b. */
 export function closestOnSegment(p: Point, a: Point, b: Point): Point {
   const dx = b[0] - a[0]

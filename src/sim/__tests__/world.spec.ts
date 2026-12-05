@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import type { SecFile, SecSector } from '@/formats/sec'
+
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec, ringSec } from '../nav/__tests__/fixtures'
@@ -21,6 +23,46 @@ const COMANDO_SEQUENCES: Record<string, SequenceInfo> = {
 function strip(water = false) {
   const cells = Array.from({ length: 10 }, (_, c) => ({ c, r: 0, typeId: water && c >= 5 ? 1 : 0 }))
   return buildNavMesh(gridSec(cells, 10, 1))
+}
+
+/**
+ * A 100 × 100 room (sector 0) with a dead end to the east (sector 1): 30 wide where it meets the
+ * room, 12 wide at its far end, x = 160.
+ */
+function deadEnd(): SecFile {
+  const vertices: [number, number][] = [
+    [0, 0],
+    [100, 0],
+    [100, 35],
+    [100, 65],
+    [100, 100],
+    [0, 100],
+    [160, 44],
+    [160, 56],
+  ]
+  const sector = (points: number[]): SecSector => ({
+    points,
+    kx: 0,
+    ky: 0,
+    bz: 0,
+    typeId: 0,
+    type: 'ground',
+    height: 0,
+    offset: 0,
+    flags: 384,
+    rampOrStairs: false,
+    bridge: false,
+    notWalkable: false,
+    occluder: false,
+    climbableWall: false,
+  })
+  return {
+    vertices,
+    sectors: [sector([0, 1, 2, 3, 4, 5]), sector([2, 6, 7, 3])],
+    bridgeSectors: [],
+    areas: [],
+    connections: [],
+  }
 }
 
 function world(mesh = strip(), init: Partial<UnitInit> = {}) {
@@ -53,8 +95,9 @@ describe('World movement', () => {
     expect(World.mode(w.unit('C')!)).toBe('run')
   })
 
-  it('lands on each route point in equal steps and stands still there for a tick', () => {
-    // The first route point is where the line meets the edge at x = 100, one unit past it.
+  it('crosses into each sector at full speed and stands still there for a tick', () => {
+    // The first route point is where the line meets the edge at x = 100, one unit past it. The
+    // motor only has to get into the next sector (sub-state 3): no equal steps before it.
     const w = world()
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: true })
     const c = w.unit('C')!
@@ -63,8 +106,8 @@ describe('World movement', () => {
       w.step()
       xs.push(Math.round(c.x * 100) / 100)
     }
-    // 51 to go: four steps of 6, then 21 left (under four steps) split into 5.25 each.
-    expect(xs).toEqual([56, 62, 68, 74, 80, 85.25, 90.5, 95.75, 101, 101, 107])
+    // In sector 1 at x = 104: the next tick it reports it and stands still.
+    expect(xs).toEqual([56, 62, 68, 74, 80, 86, 92, 98, 104, 104, 110])
   })
 
   it('crawls at the walking speed and ignores a run order while crouched', () => {
@@ -101,20 +144,20 @@ describe('World movement', () => {
     expect(w.unit('C')!.sequence).toBe('REPOSO')
   })
 
-  it('turns to the point at once and keeps the facing when the point is near', () => {
+  it('turns to the point at once, also to a near one', () => {
     const far = world()
     far.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
     far.step()
     expect(far.unit('C')!.angle).toBeCloseTo(0)
-    // 9 away is within √1.5 · 10: the facing stays at the MIS angle while it walks east.
+    // The follower gives the destination again every tick, and with it the heading: the motor's
+    // rule of keeping it within √1.5 radii of the point does not get to act.
     const near = world()
     near.command({ type: 'moveTo', unit: 'C', x: 59, y: 50, run: false })
     near.step()
     const c = near.unit('C')!
     expect(c.x).toBeCloseTo(52.25)
-    expect(c.angle).toBeCloseTo(135)
-    // The walking clock goes by the step projected on that facing: backwards.
-    expect(c.distancePos).toBeCloseTo(2.25 * Math.cos((135 * Math.PI) / 180))
+    expect(c.angle).toBeCloseTo(0)
+    expect(c.distancePos).toBeCloseTo(2.25)
   })
 
   it('turns half of the way each tick in water', () => {
@@ -138,18 +181,24 @@ describe('World movement', () => {
     expect(w.unit('C')!.path).toEqual([])
   })
 
-  it('takes a second order into a rock after reaching the point the first one corrected to', () => {
-    // Both orders resolve to the same nearest walkable point, where the commando already stands.
+  it('takes an order into a rock to where the body fits against it, then the next order', () => {
+    // The order is moved to (150, 92), 8 off the rock; the body (radius 10) is sent to 10.6 off.
     const w = world(buildNavMesh(ringSec()))
     w.command({ type: 'moveTo', unit: 'C', x: 150, y: 120, run: false })
-    run(w, 100)
     const c = w.unit('C')!
-    const at = [c.x, c.y]
-    w.command({ type: 'moveTo', unit: 'C', x: 150, y: 130, run: false })
-    expect(() => w.step()).not.toThrow()
-    expect([c.x, c.y]).toEqual(at)
+    let ticks = 0
+    let maxStuck = 0
+    while (ticks < 400 && (ticks === 0 || c.path.length > 0)) {
+      w.step()
+      ticks++
+      maxStuck = Math.max(maxStuck, c.stall.stuck)
+    }
+    expect(c.path).toEqual([])
+    expect(maxStuck).toBe(0)
+    expect(c.x).toBeCloseTo(150)
+    expect(c.y).toBeCloseTo(89.4)
     w.command({ type: 'moveTo', unit: 'C', x: 50, y: 50, run: false })
-    run(w, 100)
+    run(w, 200)
     expect([c.x, c.y]).toEqual([50, 50])
   })
 
@@ -214,6 +263,63 @@ describe('World animation', () => {
   })
 })
 
+describe('World walls (phase 4)', () => {
+  it('slides along a wall with the body and stops where it fits by a point next to the wall', () => {
+    // The point is 3 from the border of the strip: the body goes to 10.6 off it.
+    const w = world()
+    w.command({ type: 'moveTo', unit: 'C', x: 400, y: 3, run: false })
+    const c = w.unit('C')!
+    let minY = Infinity
+    let ticks = 0
+    while (ticks < 600 && (ticks === 0 || c.path.length > 0)) {
+      w.step()
+      ticks++
+      minY = Math.min(minY, c.y)
+    }
+    // A body closer than the radius + 0.01 touches the wall and is put back at the radius + 0.1.
+    expect(minY).toBeGreaterThan(10.01)
+    expect(c.path).toEqual([])
+    expect(c.x).toBeCloseTo(400)
+    expect(c.y).toBeCloseTo(10.6)
+  })
+
+  it('gives up after 17 stuck ticks where the body does not fit, and the order ends', () => {
+    // A room with a dead end that narrows below the body's width: 30 at its mouth, 12 at the end.
+    const w = new World(buildNavMesh(deadEnd()), [
+      { id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 0, sequences: COMANDO_SEQUENCES },
+    ])
+    w.command({ type: 'moveTo', unit: 'C', x: 150, y: 50, run: false })
+    const c = w.unit('C')!
+    let maxStuck = 0
+    let ticks = 0
+    while (ticks < 600 && (ticks === 0 || c.path.length > 0)) {
+      w.step()
+      ticks++
+      maxStuck = Math.max(maxStuck, c.stall.stuck)
+    }
+    // 16 stuck ticks are kept; the 17th makes the motor give up and the count starts again.
+    expect(maxStuck).toBe(16)
+    expect(c.path).toEqual([])
+    // It got as far in as the body fits: where the dead end is 20.2 wide.
+    expect(c.x).toBeGreaterThan(125)
+    expect(c.x).toBeLessThan(135)
+  })
+
+  it('goes round the corner of a rock instead of cutting it', () => {
+    const w = world(buildNavMesh(ringSec()), { x: 50, y: 150 })
+    w.command({ type: 'moveTo', unit: 'C', x: 250, y: 150, run: false })
+    const c = w.unit('C')!
+    for (let i = 0; i < 400 && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      // The rock is 100..200 × 100..200: the body keeps 10 off it.
+      const dx = Math.max(100 - c.x, 0, c.x - 200)
+      const dy = Math.max(100 - c.y, 0, c.y - 200)
+      expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(10 - 1e-6)
+    }
+    expect([c.x, c.y]).toEqual([250, 150])
+  })
+})
+
 describe('World obstacles (CHOQ)', () => {
   const TRUNK = { x: 300, y: 50, z: 0, height: 159, polygon: null, radius: 5 }
 
@@ -247,6 +353,23 @@ describe('World obstacles (CHOQ)', () => {
     expect(c.y).toBeCloseTo(50)
   })
 
+  it('keeps the destination of the order while the follower walks the cells of a search', () => {
+    const w = withTrunk()
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
+    const c = w.unit('C')!
+    const seen = new Set<string>()
+    let ends = 0
+    for (let i = 0; i < 600 && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      if (c.destination) seen.add(c.destination.join(','))
+      if (c.grid) ends++
+    }
+    // During the search the path ends elsewhere; the destination does not move.
+    expect(ends).toBeGreaterThan(0)
+    expect([...seen]).toEqual(['550,50'])
+    expect(c.destination).toBeNull()
+  })
+
   it('keeps the speed of the step while going round (an orbit, not a stop)', () => {
     const w = withTrunk({ x: 270, y: 52 })
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
@@ -266,10 +389,31 @@ describe('World obstacles (CHOQ)', () => {
   })
 
   it('collides with the cylinder given by the MIS', () => {
-    const w = withTrunk({ radius: 20 })
-    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: true })
-    const { c } = walkOut(w, 25)
+    // Three rows, so that the walls stay out of reach of a body of radius 20.
+    const cells = []
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 10; c++) cells.push({ c, r })
+    const w = new World(
+      buildNavMesh(gridSec(cells, 10, 3)),
+      [
+        {
+          id: 'C',
+          anim: 'COMANDO',
+          x: 50,
+          y: 150,
+          angle: 0,
+          sequences: COMANDO_SEQUENCES,
+          radius: 20,
+        },
+      ],
+      { obstacles: [{ ...TRUNK, y: 150 }] },
+    )
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 150, run: true })
+    const c = w.unit('C')!
+    for (let i = 0; i < 600 && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      expect(Math.hypot(c.x - 300, c.y - 150)).toBeGreaterThanOrEqual(25 - 1e-6)
+    }
     expect(c.x).toBeCloseTo(550)
-    expect(c.y).toBeCloseTo(50)
+    expect(c.y).toBeCloseTo(150)
   })
 })
