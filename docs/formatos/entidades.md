@@ -31,6 +31,7 @@ Una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las p
 | `graphics` | cada `.ANIM` de `.GRAPH`, con las poses preferidas y la `sequence` encontrada |
 | `collision`, `collisionRadius` | `.VOLCOLISION` (`CILINDRO` con `.R .H`, o `POLY` con `.H .VERT`). Radio por defecto: 10 |
 | `actions` | `.ACCIONES`: nombre y parámetros |
+| `routes` | rutas de patrulla: las de su `acPatrulla` (`.PATRULLA`) o, en el cabo de una patrulla, su `.RUTADEF` ([patrullas.md](../motor/patrullas.md)) |
 | `organs` | `.ORGANOS`, tal cual |
 | `parent`, `carried` | hijos de un `.ELEMENTOS` anidado |
 | `positionAssumed` | `true` si la posición es una suposición nuestra |

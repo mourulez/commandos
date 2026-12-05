@@ -103,6 +103,16 @@ Detalle en [soldados.md](../motor/soldados.md).
 | Reloj de fumar / espera | `FUN_004de950` / `FUN_004da900` | `FUMAR` 500 ticks; espera `trunc(T[n mod 40]·700 + 300)`, tabla `0x769070`, contador común |
 | `AcVigilar` tick / barrido | `FUN_0053da10` / `FUN_0053d8b0` | solo gira la cabeza de la vista (`MSGO_VISTA_SETANGCABEZA_CHANGEMOD`) |
 
+### Soldados con ruta
+
+Detalle en [patrullas.md](../motor/patrullas.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| `ClassAcPatrulla`: lectura / tick / mensajes | `FUN_005172a0` / `FUN_00518960` / `FUN_00517cd0` | estado `+0x40` (5 andando, 4 en el punto) |
+| Lectura de una ruta | `FUN_00516780` | `TIPORUTA`, `VEL` (1,5), puntos con `ESPERA`, `ANGULO`, `VELOCIDADTRAMO` |
+| En el punto / siguiente punto / mandar el tramo | `FUN_005177e0` / `FUN_00517560` / `FUN_005165c0` | `MSGA_ROUTE_CHANGED` con la velocidad del tramo |
+
 ### Obstáculos CHOQ y colisiones
 
 Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
