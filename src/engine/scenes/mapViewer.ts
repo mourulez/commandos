@@ -23,6 +23,7 @@ import {
 } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
+import type { MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import { createGameSession, isGreenBeret } from '../game/gameSession'
@@ -46,9 +47,15 @@ import type { MissionAssetUrls } from '../map/missionAssets'
 import { PROJECTION_Y_SCALE, tileScreenY } from '../map/projection'
 import { insertVolumes, isGroundPoly, sortPolys, type SortablePoly } from '../map/sortPolys'
 import { placePiece, tilePieces } from '../map/tileLayout'
+import { WaterLayer } from '../map/waterLayer'
 
 export interface MapViewer {
   destroy(): void
+}
+
+/** What the viewer reads from `mission.json`. */
+interface MissionManifest {
+  water?: MissionWater | null
 }
 
 interface TileRecord {
@@ -123,18 +130,29 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
   cleanups.push(() => game.destroy())
 
   async function load() {
-    const [atlasData, vol, choq, sec, entitiesFile, anims, elemData, atlasTexture, elemTexture] =
-      await Promise.all([
-        fetchJson<SpritesheetData>(urls.atlasJson),
-        fetchJson<VolFile>(urls.vol),
-        fetchJson<VolFile>(urls.choq),
-        fetchJson<SecFile>(urls.sec),
-        fetchJson<EntitiesFile>(urls.entities),
-        fetchJson<Record<string, AnmFile>>(urls.anims),
-        fetchJson<SpritesheetData>(urls.elemAtlasJson),
-        Assets.load<Texture>(urls.atlasPng),
-        Assets.load<Texture>(urls.elemAtlasPng),
-      ])
+    const [
+      manifest,
+      atlasData,
+      vol,
+      choq,
+      sec,
+      entitiesFile,
+      anims,
+      elemData,
+      atlasTexture,
+      elemTexture,
+    ] = await Promise.all([
+      fetchJson<MissionManifest>(urls.mission),
+      fetchJson<SpritesheetData>(urls.atlasJson),
+      fetchJson<VolFile>(urls.vol),
+      fetchJson<VolFile>(urls.choq),
+      fetchJson<SecFile>(urls.sec),
+      fetchJson<EntitiesFile>(urls.entities),
+      fetchJson<Record<string, AnmFile>>(urls.anims),
+      fetchJson<SpritesheetData>(urls.elemAtlasJson),
+      Assets.load<Texture>(urls.atlasPng),
+      Assets.load<Texture>(urls.elemAtlasPng),
+    ])
     // Hand-built sheets: the JSON's meta.image is not used, Vite gives us the PNG URL.
     const sheet = new Spritesheet({ texture: atlasTexture, data: atlasData })
     const elemSheet = new Spritesheet({ texture: elemTexture, data: elemData })
@@ -148,7 +166,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     // Destroyed while loading (unmount, HMR): nothing was built, just free the atlases.
     if (destroyed) return release()
     cleanups.push(release)
-    build(vol, choq, sec, sheet, entitiesFile.entities, anims, elemSheet)
+    build(vol, choq, sec, sheet, entitiesFile.entities, anims, elemSheet, manifest.water ?? null)
   }
 
   function build(
@@ -159,6 +177,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     entities: MissionEntity[],
     anims: Record<string, AnmFile>,
     elemSheet: Spritesheet,
+    water: MissionWater | null,
   ) {
     const mapWidth = vol.mapWidth
     const mapHeight = vol.mapHeight
@@ -212,6 +231,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     // Sprites are created once; `arrange` puts them in draw order in `tilesSource`.
     const tilesByPoly = new Map<VolPoly, TileRecord[]>()
     const missing = new Set<string>()
+    // The `.WATER` texture's ground tiles: drawn live by the water layer, holes in the baked ground.
+    const waterTexture = water?.texture.toUpperCase()
+    const waterTiles: VolTile[] = []
+    const waterSprites: Sprite[] = []
     for (const poly of vol.polys) {
       const polyRecords: TileRecord[] = []
       tilesByPoly.set(poly, polyRecords)
@@ -243,6 +266,12 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
           return sprite
         })
         polyRecords.push({ poly, tile, sprites })
+        // In the game any tile with that texture changes. Only ground tiles do here (all of
+        // them in the maps seen); one among the objects would stay still.
+        if (tile.sprite.toUpperCase() === waterTexture && isGroundPoly(poly)) {
+          waterTiles.push(tile)
+          waterSprites.push(...sprites)
+        }
       }
     }
     if (missing.size > 0)
@@ -309,14 +338,30 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     }
     arrange()
 
+    const waterLayer =
+      water && waterTiles.length > 0
+        ? WaterLayer.create(app.renderer, sheet.textures[water.texture]!, waterTiles)
+        : null
+    if (water && waterTiles.length > 0 && !waterLayer)
+      console.info(`Map viewer: ${water.texture} is not 256×256, the sea stays still`)
+    // Animated: the water tiles cut holes in the ground, in their place in the order, so the
+    // shore drawn after them stays on top; the water layer goes under the baked ground.
+    const setWaterHoles = (animated: boolean) => {
+      for (const sprite of waterSprites) sprite.blendMode = animated ? 'erase' : 'normal'
+      if (waterLayer) waterLayer.view.visible = animated
+    }
+    if (waterLayer) setWaterHoles(layerVisible.water)
+
     const bakedGround = bakeLayer(app.renderer, groundSource, mapWidth, mapHeight)
     const bakedObjects = bakeLayer(app.renderer, objectsSource, mapWidth, mapHeight)
     world.addChildAt(bakedGround.view, 0)
     world.addChildAt(bakedObjects.view, 1)
+    if (waterLayer) world.addChildAt(waterLayer.view, 0)
     // world.destroy takes the chunk sprites; this frees their render textures.
     cleanups.push(() => {
       bakedGround.destroy()
       bakedObjects.destroy()
+      waterLayer?.destroy()
     })
     const baked = {
       rebake() {
@@ -472,6 +517,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         game.setRouteVisible(visible)
       } else if (layer === 'footprints') {
         game.setFootprintsVisible(visible)
+      } else if (layer === 'water') {
+        if (!waterLayer) return
+        setWaterHoles(visible)
+        bakedGround.rebake()
       } else {
         overlays[layer]!.visible = visible
       }
@@ -525,6 +574,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         anims,
         elemSheet,
         entity: liveEntity,
+        water: water && waterLayer ? { params: water, layer: waterLayer } : null,
         occluders: {
           order: () => bakedOrder,
           sprites: (item) =>

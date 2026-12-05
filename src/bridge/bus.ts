@@ -11,10 +11,11 @@ export const DEBUG_LAYERS = [
   'entityMarkers',
   'navRoute',
   'footprints',
+  'water',
 ] as const
 export type DebugLayer = (typeof DEBUG_LAYERS)[number]
 
-/** Every debug layer starts off, except the entities themselves and the snow marks. */
+/** Every debug layer starts off, except the entities themselves, the snow marks and the sea. */
 export const DEBUG_LAYER_DEFAULTS: Readonly<Record<DebugLayer, boolean>> = {
   volOutlines: false,
   secNavmesh: false,
@@ -25,6 +26,7 @@ export const DEBUG_LAYER_DEFAULTS: Readonly<Record<DebugLayer, boolean>> = {
   entityMarkers: false,
   navRoute: false,
   footprints: true,
+  water: true,
 }
 
 /** The tile under a tap, as the engine reports it to the UI. Plain data, nothing from Pixi. */

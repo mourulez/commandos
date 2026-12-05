@@ -21,6 +21,7 @@ const LABELS: Record<DebugLayer, string> = {
   entityMarkers: 'Marcadores de entidad (.XYZ)',
   navRoute: 'Ruta y sectores del comando',
   footprints: 'Pisadas en la nieve',
+  water: 'Agua animada',
 }
 const layers = Object.keys(LABELS) as DebugLayer[]
 

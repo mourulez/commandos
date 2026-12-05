@@ -15,6 +15,7 @@ import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from 
 import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
+import { waterDrift, type WaterParams } from '@/sim/water'
 import { World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { screenToWorld, worldToScreen } from '../map/projection'
@@ -50,6 +51,11 @@ export interface GameSessionContext {
   elemSheet: Spritesheet
   /** The character to simulate and draw live (left out of the baked map). */
   entity: MissionEntity
+  /** The mission's `.WATER`, and what redraws its texture after a tick. Null if it has none. */
+  water: {
+    params: WaterParams
+    layer: { draw(phase: number, driftX: number, driftY: number): void }
+  } | null
   occluders: OccluderSource
   /** Where the live layer goes (in map pixels): just above the baked map. */
   addToMap(layer: Container): void
@@ -125,6 +131,12 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
   const onTick = (ticker: Ticker) => {
     if (!state) return
     state.loop.advance(ticker.deltaMS)
+    const water = state.sim.water
+    // The game shows the texture as it is in the WAD until the first tick redraws it.
+    if (water && state.context.water && state.loop.tick > 0) {
+      const drift = waterDrift(water)
+      state.context.water.layer.draw(water.phase, drift.x, drift.y)
+    }
     state.view.update(state.unit, state.loop.alpha)
     state.route.update(state.unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
@@ -186,7 +198,11 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
             height: entity.collision?.h,
           },
         ],
-        { footprints: ground, obstacles: obstaclesFromVol(context.obstacles) },
+        {
+          footprints: ground,
+          obstacles: obstaclesFromVol(context.obstacles),
+          water: context.water?.params,
+        },
       )
       const unit = sim.units[0]!
       if (settings.crouched) {

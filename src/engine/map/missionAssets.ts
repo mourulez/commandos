@@ -8,11 +8,14 @@ import choqUrl from '@assets/missions/0000/choq.json?url'
 import elemAtlasJsonUrl from '@assets/missions/0000/elem-atlas.json?url'
 import elemAtlasPngUrl from '@assets/missions/0000/elem-atlas.png?url'
 import entitiesUrl from '@assets/missions/0000/entities.json?url'
+import missionUrl from '@assets/missions/0000/mission.json?url'
 import secUrl from '@assets/missions/0000/sec.json?url'
 import volUrl from '@assets/missions/0000/vol.json?url'
 
 export interface MissionAssetUrls {
   id: string
+  /** Manifest: map size, `.WATER`… */
+  mission: string
   atlasJson: string
   atlasPng: string
   vol: string
@@ -26,6 +29,7 @@ export interface MissionAssetUrls {
 
 export const MISSION_0000: MissionAssetUrls = {
   id: '0000',
+  mission: missionUrl,
   atlasJson: atlasJsonUrl,
   atlasPng: atlasPngUrl,
   vol: volUrl,
