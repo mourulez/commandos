@@ -29,7 +29,7 @@ El motor llama a `advance(ticker.deltaMS)` en cada frame de Pixi ([gameSession.t
 
 ### Un tick
 
-Los comportamientos (`Behaviour`, las acciones del juego que mueven a un personaje por su cuenta) se ejecutan después de las órdenes encoladas y antes de que nadie se mueva. Dan sus órdenes con `World.order`, que actúa en el mismo tick. Los personajes sin comportamiento se quedan quietos en `REPOSO`.
+Los comportamientos (`Behaviour`, las acciones del juego que mueven a un personaje por su cuenta) se ejecutan después de las órdenes encoladas y antes de que nadie se mueva. Dan sus órdenes con `World.order`, que actúa en el mismo tick. Los personajes sin comportamiento se quedan quietos en `REPOSO`. Un comportamiento puede pedir otra secuencia para cuando el personaje está parado (`Unit.ambient`, p. ej. `FUMAR`, ver [soldados.md](soldados.md)); al quitarla, `REPOSO` vuelve a empezar.
 
 1. Se guarda la posición anterior (`prevX`, `prevY`, `prevZ`) para interpolar.
 2. Se aplican las órdenes.

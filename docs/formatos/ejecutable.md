@@ -92,6 +92,17 @@ Detalle en [agua.md](../motor/agua.md).
 | Tick del agua | `FUN_005ff190` | desde el frame de la partida (`0x59bb9c`), solo sin pausa |
 | Redibujo de la textura | `FUN_00629db0` | 256 × 256, tabla de senos `0x7d0a10` (`FUN_00629a60`) |
 
+### Soldados en calma
+
+Detalle en [soldados.md](../motor/soldados.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Constructor `AcBanpe2` | `FUN_004d9760` | hereda de `AcBap2` (`FUN_004e0430`) y activa fumar (`+0x180 = 1`) |
+| Estados de calma del cerebro | `FUN_004dea90` | estado 3 (empezar), 4 (en calma); método 11 `FUN_004e10a0` para la alerta |
+| Reloj de fumar / espera | `FUN_004de950` / `FUN_004da900` | `FUMAR` 500 ticks; espera `trunc(T[n mod 40]·700 + 300)`, tabla `0x769070`, contador común |
+| `AcVigilar` tick / barrido | `FUN_0053da10` / `FUN_0053d8b0` | solo gira la cabeza de la vista (`MSGO_VISTA_SETANGCABEZA_CHANGEMOD`) |
+
 ### Obstáculos CHOQ y colisiones
 
 Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
