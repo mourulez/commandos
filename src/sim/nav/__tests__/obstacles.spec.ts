@@ -45,7 +45,16 @@ describe('obstaclesFromVol', () => {
       },
       { cx: 0, cy: 0, cz: 0, height: 10, points: [] },
     ])
-    expect(circle).toEqual({ x: 1400, y: 3053, z: 0, height: 159, polygon: null, radius: 5 })
+    expect(circle).toEqual({
+      id: 'choq:0',
+      x: 1400,
+      y: 3053,
+      z: 0,
+      height: 159,
+      polygon: null,
+      radius: 5,
+    })
+    expect(poly!.id).toBe('choq:1')
     expect(poly!.polygon).toEqual([
       [284, 2977],
       [295, 2989],

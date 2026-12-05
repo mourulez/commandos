@@ -417,3 +417,63 @@ describe('World obstacles (CHOQ)', () => {
     expect(c.y).toBeCloseTo(150)
   })
 })
+
+describe('World characters against each other (phase 0x10)', () => {
+  const unit = (id: string, x: number, y: number): UnitInit => ({
+    id,
+    anim: 'COMANDO',
+    x,
+    y,
+    angle: 0,
+    sequences: COMANDO_SEQUENCES,
+  })
+
+  it('walks into a character standing in the way, then goes round it through a local search', () => {
+    const w = new World(strip(), [unit('C', 50, 50), unit('S', 300, 50)])
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
+    const c = w.unit('C')!
+    const s = w.unit('S')!
+    let grid = false
+    let closest = Infinity
+    for (let i = 0; i < 600 && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      grid ||= c.grid?.obstacle === 'unit:S'
+      closest = Math.min(closest, Math.hypot(c.x - s.x, c.y - s.y))
+    }
+    expect(grid).toBe(true)
+    // The physics does not keep them apart: only the follower reacts, after touching.
+    expect(closest).toBeLessThan(20)
+    expect(s.x).toBe(300)
+    expect(c.x).toBeCloseTo(550)
+    expect(c.y).toBeCloseTo(50)
+  })
+
+  it('ignores a character it touches behind it', () => {
+    const w = new World(strip(), [unit('C', 312, 50), unit('S', 300, 50)])
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
+    const c = w.unit('C')!
+    for (let i = 0; i < 4; i++) {
+      w.step()
+      expect(c.grid).toBeNull()
+    }
+    expect(c.x).toBeCloseTo(322)
+  })
+
+  it('lets a behaviour give orders that act in the same tick', () => {
+    let ticks = 0
+    const w = new World(strip(), [
+      {
+        ...unit('P', 50, 50),
+        behaviour: {
+          tick(u, world) {
+            if (ticks++ === 0)
+              world.order({ type: 'moveTo', unit: u.id, x: 150, y: 50, run: false })
+          },
+        },
+      },
+    ])
+    w.step()
+    expect(w.unit('P')!.x).toBeCloseTo(52.5)
+    expect(ticks).toBe(1)
+  })
+})

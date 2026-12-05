@@ -60,6 +60,17 @@ export interface UnitInit {
   /** Collision cylinder (`.VOLCOLISION`); UNIT_RADIUS and UNIT_HEIGHT if not given. */
   radius?: number
   height?: number
+  /** What drives it when nobody gives it orders (the game's actions). None: it stands. */
+  behaviour?: Behaviour
+}
+
+/**
+ * The actions that drive a character on their own (patrols, watching…). Called once per tick,
+ * after the queued orders and before anyone moves; it gives its orders with `World.order`, which
+ * take effect at once.
+ */
+export interface Behaviour {
+  tick(unit: Unit, world: World): void
 }
 
 export interface Unit {
@@ -69,6 +80,7 @@ export interface Unit {
   readonly sequences: Readonly<Record<string, SequenceInfo>>
   readonly radius: number
   readonly height: number
+  readonly behaviour: Behaviour | null
   x: number
   y: number
   z: number
@@ -106,8 +118,8 @@ export interface Unit {
   routeIndex: number
   /** The route leg the motor has taken (method 22, FUN_00443d70), -1 for none. */
   leg: number
-  /** Walking the cells of a local search started by bumping into this obstacle. */
-  grid: { obstacle: number } | null
+  /** Walking the cells of a local search started by bumping into this obstacle (its `id`). */
+  grid: { obstacle: string | null } | null
   /** The route follower's memory between obstacle contacts (FUN_0048e1b0). */
   follower: FollowerMemory
   /** No attempt of the last step was valid: it stayed where it was (SimPeaton +0xa8). */
@@ -138,7 +150,8 @@ export interface Unit {
 export interface FollowerMemory {
   messages: number
   failAt: number
-  failObstacle: number
+  /** `Obstacle.id` of the last failed search, null for none. */
+  failObstacle: string | null
   failX: number
   failY: number
   /** Ticks the unit has stood on the point it was given (follower `[5]`, FUN_0048e790). */
@@ -158,7 +171,7 @@ const wrap180 = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
 const freshFollower = (): FollowerMemory => ({
   messages: 0,
   failAt: -100,
-  failObstacle: -1,
+  failObstacle: null,
   failX: 0,
   failY: 0,
   onTarget: 0,
@@ -193,7 +206,9 @@ export class World {
     inits: readonly UnitInit[],
     options: WorldOptions = {},
   ) {
-    this.obstacles = options.obstacles?.length ? new ObstacleField(options.obstacles) : null
+    // The follower remembers obstacles by id: `choq:<index>`, also for ones built without it.
+    const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
+    this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
     this.footprints = options.footprints ?? null
     this.water = options.water ? createWater(options.water) : null
@@ -208,6 +223,11 @@ export class World {
     this.queue.push(command)
   }
 
+  /** An order from a behaviour, during the tick: it takes effect at once. */
+  order(command: Command): void {
+    this.apply(command)
+  }
+
   /** Advances one tick. */
   step(): void {
     for (const u of this.units) {
@@ -218,7 +238,11 @@ export class World {
     const queue = this.queue
     this.queue = []
     for (const command of queue) this.apply(command)
+    for (const u of this.units) u.behaviour?.tick(u, this)
+    // The physics moves each character without looking at the others (FUN_00440430 with every
+    // phase but 0x10), then checks the characters against each other where they ended up.
     for (const u of this.units) this.update(u)
+    this.touchOthers()
     // Every character in the data carries AcPisar (ASSUMPTION for the ones simulated here). The
     // manager ages the marks after the characters' actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
@@ -259,6 +283,7 @@ export class World {
       sequences: init.sequences,
       radius: init.radius ?? UNIT_RADIUS,
       height: init.height ?? UNIT_HEIGHT,
+      behaviour: init.behaviour ?? null,
       x,
       y,
       z,
@@ -365,7 +390,7 @@ export class World {
     // The motor is stopped: the follower has to give it the point again.
     u.leg = -1
     u.follower.messages++
-    if (u.grid || !u.route || !this.localSearch(u, -1)) this.endOrder(u)
+    if (u.grid || !u.route || !this.localSearch(u, null)) this.endOrder(u)
   }
 
   private updateTransition(u: Unit): void {
@@ -515,7 +540,7 @@ export class World {
     const y0 = u.y
     const step = this.move(u, sx, sy)
     this.updateSector(u)
-    for (const obstacle of step.contacts) this.bumped(u, obstacle)
+    for (const obstacle of step.contacts) this.bumped(u, `choq:${obstacle}`)
 
     const dx = u.x - x0
     const dy = u.y - y0
@@ -641,15 +666,18 @@ export class World {
    * destination, the point is skipped if it is a cell of a local search. Otherwise, on the
    * route, a local search; if that fails on the last stretch, the order ends.
    */
-  private bumped(u: Unit, obstacle: number): void {
+  private bumped(u: Unit, obstacle: string): void {
     const route = u.route
-    if (!route || u.path.length === 0 || !this.obstacles) return
+    if (!route || u.path.length === 0) return
+    const field = this.searchField(u)
+    const index = field.indexOf(obstacle)
+    if (index < 0) return
     u.follower.messages++
     const last = u.routeIndex >= route.sectors.length - 1
     const target = u.grid
       ? u.path[0]!
       : route.points[Math.min(u.routeIndex, route.points.length - 1)]!
-    if (this.obstacles.overlapsCircle(obstacle, target[0], target[1], u.radius)) {
+    if (field.overlapsCircle(index, target[0], target[1], u.radius)) {
       if (u.grid) {
         this.pointReached(u)
         return
@@ -664,6 +692,63 @@ export class World {
   }
 
   /**
+   * What a local search around `u` sees: the other characters first, then the CHOQ volumes
+   * (FUN_0043f410 takes the bichos of the zone, FUN_0043f300, before the quadtree's elements).
+   * The characters are circles of their `.VOLCOLISION`, standing where they are now.
+   */
+  private searchField(u: Unit): ObstacleField {
+    const others: Obstacle[] = []
+    for (const o of this.units) {
+      if (o === u) continue
+      others.push({
+        id: `unit:${o.id}`,
+        dynamic: true,
+        x: o.x,
+        y: o.y,
+        z: o.z,
+        height: o.height,
+        polygon: null,
+        radius: o.radius,
+      })
+    }
+    if (others.length === 0) return this.obstacles ?? this.noObstacles
+    return new ObstacleField([...others, ...(this.obstacles?.obstacles ?? [])])
+  }
+
+  /**
+   * The second pass of the physics (FUN_004406a0 → FUN_00440270 with phase 0x10 alone,
+   * FUN_00440010 → FUN_0043f4a0): each character against the others where they all ended up.
+   * A contact (the two cylinders overlap) is MSGA_COLISION_DINAMICA. The route follower
+   * (FUN_0048f250) takes it only while it has a route (`[0x18]`, set by FUN_0048d1c0), and only
+   * if the other one is solid (not FL_NOSOLIDO), its motor's priority is above 1 and it is in
+   * front: the contact normal, from the other to this one, is within 30° of the way back from
+   * the point being walked to (`d·n < 0` and `(d·n)² > 0.75·|d|²`). It is then bumped into like
+   * a CHOQ (FUN_0048e940). ASSUMPTION: every character is solid with a priority above 1 (the
+   * default without a controlling action is 5, and the data's CARISMA values are 100 or more).
+   * The step correction the game also makes here (answer 3 of ParachoquesPeaton method 6,
+   * FUN_00460840) is not done: it only rewrites the step already taken.
+   */
+  private touchOthers(): void {
+    for (const u of this.units) {
+      if (!u.route || u.path.length === 0) continue
+      for (const o of this.units) {
+        if (o === u || u.path.length === 0) continue
+        const nx = u.x - o.x
+        const ny = u.y - o.y
+        const dist2 = nx * nx + ny * ny
+        const sum = u.radius + o.radius
+        if (dist2 >= sum * sum || dist2 < 1e-12) continue
+        if (!(o.z <= u.z + u.height && u.z < o.z + o.height)) continue
+        const [px, py] = u.path[0]!
+        const dx = px - u.x
+        const dy = py - u.y
+        const dot = (dx * nx + dy * ny) / Math.sqrt(dist2)
+        if (dot < 0 && 0.75 * (dx * dx + dy * dy) < dot * dot) this.bumped(u, `unit:${o.id}`)
+      }
+    }
+  }
+
+  /**
    * FUN_0048e1b0: cells to get round the obstacle (-1 for none: the motor gave up). Not again
    * within 20 messages of a failure, nor against the same obstacle less than 8 from where it
    * failed. In the destination's sector, straight to the destination; otherwise back to the
@@ -671,13 +756,14 @@ export class World {
    * to one of the next route points (the first one brought within 125 if it is 250 or more away;
    * the others only within 250), or halfway to it.
    */
-  private localSearch(u: Unit, obstacle: number): boolean {
-    const field = this.obstacles ?? this.noObstacles
+  private localSearch(u: Unit, obstacleId: string | null): boolean {
+    const field = this.searchField(u)
+    const obstacle = field.indexOf(obstacleId)
     const route = u.route!
     const memory = u.follower
     const here: Point = [u.x, u.y]
     const near = Math.hypot(u.x - memory.failX, u.y - memory.failY) < 8
-    if (obstacle >= 0 && obstacle === memory.failObstacle && near) return false
+    if (obstacle >= 0 && obstacleId === memory.failObstacle && near) return false
     if (memory.messages < memory.failAt + 20) return false
     memory.onTarget = 0
 
@@ -709,15 +795,15 @@ export class World {
     }
     if (cells) {
       u.path = cells.map(([x, y]) => fitBody(this.mesh, x, y, u.radius))
-      u.grid = { obstacle }
+      u.grid = { obstacle: obstacleId }
       u.leg = -1
-      u.follower = { ...memory, failAt: -100, failObstacle: -1 }
+      u.follower = { ...memory, failAt: -100, failObstacle: null }
       return true
     }
     u.follower = {
       ...memory,
       failAt: memory.messages,
-      failObstacle: obstacle,
+      failObstacle: obstacleId,
       failX: u.x,
       failY: u.y,
     }

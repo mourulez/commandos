@@ -7,6 +7,16 @@ import type { VolPoly } from '@/formats/vol'
 import { closestOnSegment, containsPoint, type Point } from './navMesh'
 
 export interface Obstacle {
+  /**
+   * Stable identity, for the route follower's memory of a failed search: `choq:<index>` for a
+   * CHOQ volume, `unit:<token>` for a character.
+   */
+  id?: string
+  /**
+   * A character (another bicho), not a CHOQ volume: it counts for a local search's free cells
+   * but not for the straight-line test, which only sees the SEC and the CHOQ (FUN_005b2f30).
+   */
+  dynamic?: boolean
   /** Centre, world coordinates. */
   x: number
   y: number
@@ -44,12 +54,14 @@ export function obstaclesFromVol(
 ): Obstacle[] {
   const out: Obstacle[] = []
   for (const p of polys) {
+    const id = `choq:${out.length}`
     if (p.points.length >= 3) {
       const polygon = p.points.map(([x, y]) => [p.cx + x, p.cy + y] as Point)
       const radius = Math.max(...p.points.map(([x, y]) => Math.hypot(x, y)))
-      out.push({ x: p.cx, y: p.cy, z: p.cz, height: p.height, polygon, radius })
+      out.push({ id, x: p.cx, y: p.cy, z: p.cz, height: p.height, polygon, radius })
     } else if ((p.radius ?? 0) > 0) {
-      out.push({ x: p.cx, y: p.cy, z: p.cz, height: p.height, polygon: null, radius: p.radius! })
+      const radius = p.radius!
+      out.push({ id, x: p.cx, y: p.cy, z: p.cz, height: p.height, polygon: null, radius })
     }
   }
   return out
@@ -116,6 +128,11 @@ export class ObstacleField {
     return containsPoint(o.polygon, x, y) || outlineDistance(o.polygon, x, y) < r
   }
 
+  /** Index of the obstacle with this `id`, or -1. */
+  indexOf(id: string | null): number {
+    return id === null ? -1 : this.obstacles.findIndex((o) => o.id === id)
+  }
+
   /** The point is inside the obstacle, in plan. */
   containsPoint(index: number, x: number, y: number): boolean {
     const o = this.obstacles[index]!
@@ -160,7 +177,7 @@ export class ObstacleField {
     const y1 = Math.max(a[1], b[1])
     for (const i of this.near(x0, y0, x1, y1)) {
       const o = this.obstacles[i]!
-      if (!(o.z <= 0 && 0 < o.z + o.height)) continue
+      if (o.dynamic || !(o.z <= 0 && 0 < o.z + o.height)) continue
       if (!o.polygon) {
         const q = closestOnSegment([o.x, o.y], a, b)
         if ((q[0] - o.x) ** 2 + (q[1] - o.y) ** 2 < o.radius * o.radius) return true
