@@ -77,8 +77,16 @@ export interface Unit {
   readonly id: string
   readonly anim: string
   readonly runSpeed: number
-  /** Walking speed of the current order (u/tick): WALK_SPEED unless the order gives one. */
-  walkSpeed: number
+  /**
+   * Speed of the current order (u/tick) when it gives one (a patrol leg, a soldier catching up
+   * with its place in the formation); null: WALK_SPEED, or the running speed on a run order.
+   */
+  orderSpeed: number | null
+  /**
+   * The motor is stopped for this tick by an action (MSGO_MOTOR_PARAR from AcpSargento while its
+   * soldiers catch up): the order stays, the unit does not move. Cleared after the tick.
+   */
+  held: boolean
   readonly sequences: Readonly<Record<string, SequenceInfo>>
   readonly radius: number
   readonly height: number
@@ -278,7 +286,8 @@ export class World {
 
   /** World units per tick for the unit's posture and order, before the water factor. */
   static baseSpeed(u: Unit): number {
-    return u.crouched ? CRAWL_SPEED : u.running ? u.runSpeed : u.walkSpeed
+    if (u.crouched) return CRAWL_SPEED
+    return u.orderSpeed ?? (u.running ? u.runSpeed : WALK_SPEED)
   }
 
   private createUnit(init: UnitInit): Unit {
@@ -296,7 +305,8 @@ export class World {
       id: init.id,
       anim: init.anim,
       runSpeed: RUN_SPEEDS[init.anim] ?? DEFAULT_RUN_SPEED,
-      walkSpeed: WALK_SPEED,
+      orderSpeed: null,
+      held: false,
       sequences: init.sequences,
       radius: init.radius ?? UNIT_RADIUS,
       height: init.height ?? UNIT_HEIGHT,
@@ -369,14 +379,18 @@ export class World {
       u.follower = freshFollower()
       // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
       u.running = command.run && !u.crouched
-      u.walkSpeed = command.speed ?? WALK_SPEED
+      u.orderSpeed = command.speed ?? null
     }
   }
 
   private update(u: Unit): void {
     u.stepDistance = 0
     let stuck = false
-    if (u.transition) this.updateTransition(u)
+    if (u.held) {
+      // Stopped by an action this tick: it stands, with its order kept.
+      u.held = false
+      this.idle(u)
+    } else if (u.transition) this.updateTransition(u)
     else if (u.path.length > 0) stuck = this.walk(u)
     else this.idle(u)
     this.countStall(u, stuck)
