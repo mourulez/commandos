@@ -16,6 +16,7 @@ import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { patrolRoute } from '@/sim/patrol'
+import { squadBehaviours } from '@/sim/squad'
 import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
 import { waterDrift, type WaterParams } from '@/sim/water'
 import { World, type Behaviour, type Unit } from '@/sim/world'
@@ -63,6 +64,31 @@ function behaviourOf(entity: MissionEntity, brains: SoldierBrains): Behaviour | 
   // acPatrulla walks its first route (`+0x28` starts at 0).
   if (has('ACPATRULLA') && entity.routes[0]) return patrolRoute(entity.routes[0])
   return undefined
+}
+
+/**
+ * The behaviours of the `.PATRULLAS` patrols, by token: their members (`TOKEN#n`) in formation
+ * order, the corporal first with the patrol's route.
+ */
+function squads(characters: readonly MissionEntity[]): Map<string, Behaviour> {
+  const byPatrol = new Map<string, MissionEntity[]>()
+  for (const c of characters) {
+    if (!c.formation) continue
+    const patrol = c.token.slice(0, c.token.lastIndexOf('#'))
+    byPatrol.set(patrol, [...(byPatrol.get(patrol) ?? []), c])
+  }
+  const out = new Map<string, Behaviour>()
+  for (const members of byPatrol.values()) {
+    members.sort((a, b) => a.formation!.index - b.formation!.index)
+    const corporal = members[0]!
+    const behaviours = squadBehaviours(
+      members.map((m) => m.token),
+      corporal.routes[0],
+      corporal.formation!,
+    )
+    members.forEach((m, i) => out.set(m.token, behaviours[i]!))
+  }
+  return out
 }
 
 /** The ANM a character is drawn with: its first graphic that has one. */
@@ -241,6 +267,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       )
       // Shared by every soldier's brain, as the game's object of the world.
       const brains = new SoldierBrains()
+      const patrols = squads(characters)
       const sim = new World(
         mesh,
         characters.map((character) => {
@@ -254,7 +281,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
             sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
             radius: character.collisionRadius,
             height: character.collision?.h,
-            behaviour: behaviourOf(character, brains),
+            behaviour: patrols.get(character.token) ?? behaviourOf(character, brains),
           }
         }),
         {
