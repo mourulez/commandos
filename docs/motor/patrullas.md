@@ -69,8 +69,48 @@ Supuestos:
 - El motor del soldado (`MotorAndante`) se comporta como el del comando: frenada en los últimos 4 ticks, mitad en agua y parada de un tick al cambiar de sector. No se ha leído.
 - No se hacen el enlace por nombre, los eventos ni los mensajes de la IA.
 
+## Patrullas de grupo (`.PATRULLAS`, observado)
+
+Cómo se crean y su formación inicial: [entidades.md](../formatos/entidades.md#patrullas--confirmado-ejecutable).
+
+**Las acciones** (las que crean `FUN_004684d0` y `FUN_00468da0`, por nombre con `FUN_005c0b50`):
+
+- **cabo:** `AcPisar`, `AcVigilar`, `AcUsaHab`, **`AcPatrulla`** (con el `.RUTADEF` como `.PATRULLA`), `AcBuscador`, `AcpAndar`, `AcDisparar`, **`AcpSargento`** (`CARISMA` 550) y `AcMuerte`;
+- **soldados:** `AcPisar`, `AcVigilar`, `AcUsaHab`, `AcBuscador`, **`AcpAndar`**, `AcDisparar`, **`AcpPatrullero`** (`CARISMA` 500, que se apunta al cabo con `MSGA_REGISTER_SOLDIER`) y `AcMuerte`.
+
+Así que **el cabo recorre la ruta con el mismo `acPatrulla`** de los soldados sueltos (arriba), y los dos llevan `AcPisar`: todos dejan pisadas.
+
+**El cabo** (`AcpSargento`, tick `FUN_00552740`, estado en `+0x28`):
+
+- **Estado 0, reunirse** (`FUN_00550f60`): para su motor (`MSGO_MOTOR_PARAR`) y manda a cada soldado a su sitio de salida (`MSGA_ORDEN_MUEVETE`). Cuando todos están a menos de **2** de su sitio, o han pasado **80** ticks (contador `+0x18`), pasa al estado 2. Como la creación los pone por delante del cabo (la fórmula reflejada de `FUN_0046aac0`), lo primero que se ve es a los soldados rodearlo para ponerse detrás.
+- **Andando** (estados 1, 2, 3, 5, 6, 15 y 16, `FUN_0054cd70`): cada tick manda a cada soldado su sitio. Para su motor ese tick si uno de los de la primera fila está a más de `FORMX + FORMY` de su sitio (`FUN_00549380`), pero solo durante los 30 primeros ticks de cada 120: no espera para siempre. Si su rumbo cambia más de 135° llama a `FUN_00549430` (sin leer; probablemente reordena la formación).
+
+**El sitio de cada soldado** (`FUN_0054c570`, con `+0x68` columnas, `+0x6c` `FORMX` y `+0x70` `FORMY`; columnas = `min(NCOLUMNS, soldados)`):
+
+| | Referencia | A la derecha | Detrás |
+| --- | --- | --- | --- |
+| Al reunirse | el cabo | `trunc((1 − columnas)·FORMX·0,5 + (i mod columnas)·FORMX)` | `trunc((i div columnas + 1)·FORMY)` |
+| Andando, primera fila (`i < columnas`) | el cabo | igual | `FORMY` |
+| Andando, el resto | el soldado `i − columnas` | 0 | `FORMY` |
+
+Andando van **en fila**: cada soldado sigue al de delante de su columna. El punto (`FUN_00550140`) es `ref + derecha·(cos, sin)(a + 90°) − detrás·(cos, sin)(a)`, con `a` el rumbo de la referencia.
+
+**El soldado** (`AcpPatrullero` → `MSGA_ANDAR_FOLLOW` → `AcpAndar`, `FUN_00540150`), con `d` la distancia a su sitio:
+
+- velocidad `v = s`, y si `d > 2`, `v = s + (d − 2)/5`, como mucho `2s`. **`s` = 2,5** (`FUN_0053f4b0` copia el float de andar, `0x6dc054`; solo lo cambia `MSGA_ANDAR_SETVEL`). El cabo va a 1,5 (el `.VEL` por defecto), así que los soldados lo alcanzan;
+- si `d > v`, va hacia el sitio (`MSGO_MOTOR_GOTO` + `MSGO_MOTOR_SETVEL`) con `CORRE` si `v` supera 2,8 y `d ≥ 10` (14 si `d < 10`, es decir, nunca), o con `ANDAR`;
+- si no, tras 5 ticks así se para y gira hacia el rumbo de su referencia, como mucho 5° por tick (`MSGO_MOTOR_SETDIR`).
+- **Fumar en reposo** (`FUN_0053fcd0`): tras 200 ticks parado, `FUMAR` mirando a 135° o 45°, solo si su ANM tiene `FUMAR` (`+0x38`, en `FUN_0053f4b0`). `ALEGABAR` no lo tiene.
+
+### En el port
+
+[squad.ts](../../src/sim/squad.ts), `squadBehaviours`: el cabo con su `patrolRoute` y los estados de reunión y marcha; cada soldado con el seguimiento de `AcpAndar`. Las entidades llevan la formación en `formation` (ver [entidades.md](../formatos/entidades.md)). "Parar el motor un tick" es `Unit.held`: el personaje no se mueve ese tick y conserva su orden.
+
+Supuestos: el contador del cabo vuelve a 0 al echar a andar; no se reordena la formación al darse la vuelta (`FUN_00549430`); `NONSTOP` y `LOOKBACK` no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5).
+
 ## Abierto
 
+- `FUN_00549430` (giro de más de 135°), `NONSTOP`, `LOOKBACK` y el resto de estados de `AcpSargento`.
 - `MotorAndante` (vtable `0x6de47c`): velocidad (`+0x8c`), giro y frenada.
 - `FUN_005163f0` (lo que hace el estado 5 tras volver de un punto) y `FUN_00515a90` (preparar el tramo).
 - El tipo de ruta por defecto sin `.TIPORUTA`.
@@ -84,3 +124,7 @@ Supuestos:
 | Mandar el tramo (`MSGA_ROUTE_CHANGED`) | `FUN_005165c0` |
 | En el punto (subestados) / siguiente punto | `FUN_005177e0` / `FUN_00517560` |
 | Cambio de ruta por evento | `FUN_00518650` |
+| Crear cabo / soldado | `FUN_004684d0` / `FUN_00468da0` |
+| `AcpSargento`: tick / reunirse / andando / sitio / su punto / ¿se queda atrás? | `FUN_00552740` / `FUN_00550f60` / `FUN_0054cd70` / `FUN_0054c570` / `FUN_00550140` / `FUN_00549380` |
+| `AcpPatrullero`: tick / cambio de estado | `FUN_00545450` / `FUN_00542a80` |
+| `AcpAndar`: init / seguir / animación de reposo | `FUN_0053f4b0` / `FUN_00540150` / `FUN_0053fcd0` |

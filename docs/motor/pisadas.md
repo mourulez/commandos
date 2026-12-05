@@ -251,7 +251,7 @@ Solo las marcas visibles en modo persona: el rastro lógico (§6) no tiene senti
 
 Supuestos del port:
 
-- Todos los personajes simulados llevan `AcPisar`. La semilla sale del token del MIS: no está comprobado que `bicho+0x14` sea ese nombre.
+- Todos los personajes simulados llevan `AcPisar`. En los datos lo llevan los aliados, los `BAP2` y `BANPE2`, y las patrullas de grupo se lo dan a todos sus miembros al crearlos (`FUN_004684d0`, `FUN_00468da0`; ver [patrullas.md](patrullas.md#patrullas-de-grupo-patrullas-observado)). El artillero del nido no lo lleva, pero no se simula. La semilla sale del token del MIS: no está comprobado que `bicho+0x14` sea ese nombre (en las patrullas el juego forma otro nombre con `sprintf`).
 - `pasos` empieza en 0.
 - Las ranuras vacías tienen dirección −1 y vida 0, así que no se dibujan nunca.
 - La proyección a píxeles trunca.

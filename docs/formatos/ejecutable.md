@@ -112,6 +112,7 @@ Detalle en [patrullas.md](../motor/patrullas.md).
 | `ClassAcPatrulla`: lectura / tick / mensajes | `FUN_005172a0` / `FUN_00518960` / `FUN_00517cd0` | estado `+0x40` (5 andando, 4 en el punto) |
 | Lectura de una ruta | `FUN_00516780` | `TIPORUTA`, `VEL` (1,5), puntos con `ESPERA`, `ANGULO`, `VELOCIDADTRAMO` |
 | En el punto / siguiente punto / mandar el tramo | `FUN_005177e0` / `FUN_00517560` / `FUN_005165c0` | `MSGA_ROUTE_CHANGED` con la velocidad del tramo |
+| Patrulla de grupo: cabo / sitio de un soldado / seguir | `FUN_00552740` / `FUN_0054c570` / `FUN_00540150` | el cabo usa `AcPatrulla`; los soldados van en fila a 2,5 + (d − 2)/5 |
 
 ### Obstáculos CHOQ y colisiones
 
