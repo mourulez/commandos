@@ -24,6 +24,33 @@ export interface EntityAction {
   params: MisList
 }
 
+/**
+ * `.TIPORUTA`: what a route does past its last point (FUN_00516780 → FUN_00517560). `LOOP` starts
+ * again, `PINGPONG` (any word but the others) turns back, `JUMP` jumps to the first point, `EXIT`
+ * ends the patrol and `STOPPED` stays on the last point.
+ */
+export type RouteType = 'LOOP' | 'PINGPONG' | 'JUMP' | 'EXIT' | 'STOPPED'
+
+export interface RoutePoint {
+  /** `.XYZ`, world coordinates. */
+  position: [number, number, number]
+  /** `.ESPERA`: ticks to stand on the point. */
+  wait: number
+  /** `.ANGULO`: where to face on arriving (degrees); 0 means do not turn. */
+  angle: number
+  /** `.VELOCIDADTRAMO`: walking speed of the leg (u/tick), the route's `.VEL` if not given. */
+  speed: number
+}
+
+/** A patrol route: an `acPatrulla`'s `.PATRULLA [ … ]` or a patrol's `.RUTADEF [ … ]`. */
+export interface EntityRoute {
+  name: string | null
+  type: RouteType
+  /** `.VEL`, u/tick: DEFAULT_ROUTE_SPEED if missing or empty (`.VEL [ ]`). */
+  speed: number
+  points: RoutePoint[]
+}
+
 export interface EntityGraphic {
   /** ANM (and WAD) name in DATOS/RECURSOS/ELEM. */
   anim: string
@@ -51,6 +78,8 @@ export interface MissionEntity {
   /** `.R` of `.VOLCOLISION`, 10 if there is none (or it is a polygon). */
   collisionRadius: number
   actions: EntityAction[]
+  /** Patrol routes: of its `acPatrulla` action, or of the patrol for a patrol's corporal. */
+  routes: EntityRoute[]
   /** `.ORGANOS` as written. */
   organs: MisList | null
   /** Token of the element that contains this one (`.ELEMENTOS` inside an element). */
@@ -83,6 +112,9 @@ export interface ResolvedEntities {
 
 /** Name of an ANM sprite in the ELEM atlas: the same sprite name can differ between WADs. */
 export const elemFrameName = (anim: string, sprite: string): string => `${anim}/${sprite}`
+
+/** `.VEL` of a route that does not give one (FUN_00516780: the float 1.5). */
+export const DEFAULT_ROUTE_SPEED = 1.5
 
 /** Default collision radius when `.VOLCOLISION` gives none. */
 export const DEFAULT_COLLISION_RADIUS = 10
@@ -166,6 +198,47 @@ export function parseActions(v: MisValue | null | undefined): EntityAction[] {
   })
 }
 
+/** A value the game reads as a number: a missing key or an empty list (`.VEL [ ]`) is none. */
+const presentNumber = (v: MisValue | null | undefined): number | null =>
+  typeof v === 'number' ? v : Array.isArray(v) && typeof v[0] === 'number' ? v[0] : null
+
+/** One route, as FUN_00516780 reads it. */
+export function parseRoute(route: MisList): EntityRoute {
+  const kind = asString(misGet(route, 'TIPORUTA'))?.toUpperCase()
+  const type: RouteType =
+    kind === undefined || kind === 'LOOP'
+      ? 'LOOP'
+      : kind === 'JUMP' || kind === 'EXIT' || kind === 'STOPPED'
+        ? kind
+        : 'PINGPONG'
+  const speed = presentNumber(misGet(route, 'VEL')) ?? DEFAULT_ROUTE_SPEED
+  const list = misGet(route, 'RUTA')
+  const points = (Array.isArray(list) ? list : []).flatMap((p): RoutePoint[] => {
+    if (!Array.isArray(p)) return []
+    return [
+      {
+        position: asPosition(misGet(p, 'XYZ')) ?? [0, 0, 0],
+        wait: Math.trunc(presentNumber(misGet(p, 'ESPERA')) ?? 0),
+        angle: presentNumber(misGet(p, 'ANGULO')) ?? 0,
+        speed: presentNumber(misGet(p, 'VELOCIDADTRAMO')) ?? speed,
+      },
+    ]
+  })
+  return { name: asString(misGet(route, 'NOMBRE')), type, speed, points }
+}
+
+/** A list of routes (`.PATRULLA [ [ … ] … ]`, `.RUTADEF [ [ … ] … ]`). */
+function parseRoutes(v: MisValue | null | undefined): EntityRoute[] {
+  if (!Array.isArray(v)) return []
+  return v.filter((r): r is MisList => Array.isArray(r)).map(parseRoute)
+}
+
+/** The routes of an element's `acPatrulla` action. */
+function actionRoutes(actions: readonly EntityAction[]): EntityRoute[] {
+  const patrol = actions.find((a) => sameKey(a.name, 'acPatrulla'))
+  return patrol ? parseRoutes(misGet(patrol.params, 'PATRULLA')) : []
+}
+
 /** `.ANIM` names inside `.GRAPH` (an element can have more than one). */
 function graphAnims(tree: MisList): string[] {
   const graph = misGet(tree, 'GRAPH')
@@ -226,6 +299,7 @@ export function resolveEntities(
     const ownAngle = asNumber(misGet(tree, 'ANGULO'))
     const collision = parseCollision(misGet(tree, 'VOLCOLISION'))
     const isCharacter = parent !== null && sameKey(parent.class, 'BICHOALIADO')
+    const actions = parseActions(misGet(tree, 'ACCIONES'))
     const entity: MissionEntity = {
       token,
       class: asString(misGet(tree, 'CLASS')) ?? 'MACRO',
@@ -242,7 +316,8 @@ export function resolveEntities(
       })),
       collision,
       collisionRadius: collision?.kind === 'cylinder' ? collision.r : DEFAULT_COLLISION_RADIUS,
-      actions: parseActions(misGet(tree, 'ACCIONES')),
+      actions,
+      routes: actionRoutes(actions),
       organs: Array.isArray(misGet(tree, 'ORGANOS')) ? (misGet(tree, 'ORGANOS') as MisList) : null,
       parent: parent?.token ?? null,
       carried: isCharacter,
@@ -302,6 +377,8 @@ export function resolveEntities(
           collision: null,
           collisionRadius: DEFAULT_COLLISION_RADIUS,
           actions: [],
+          // The patrol's routes go with its corporal.
+          routes: i === 0 ? parseRoutes(misGet(entry, 'RUTADEF')) : [],
           organs: null,
           parent: null,
           carried: false,

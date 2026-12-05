@@ -44,6 +44,7 @@ function entity(overrides: Partial<MissionEntity> = {}): MissionEntity {
     collision: { kind: 'cylinder', r: 10, h: 29 },
     collisionRadius: 10,
     actions: [],
+    routes: [],
     organs: null,
     parent: null,
     carried: false,

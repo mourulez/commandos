@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 
-import { missionPhase, patrolSoldierPosition, resolveEntities } from '../entities'
+import { missionPhase, parseRoute, patrolSoldierPosition, resolveEntities } from '../entities'
 import { parseMac } from '../mac'
 import { parseMis } from '../mis'
 
@@ -102,5 +102,31 @@ describe('resolveEntities', () => {
     const [x, y] = patrolSoldierPosition([0, 0, 0], 90, 0, 2, 40, 30)
     expect(x).toBeCloseTo(20)
     expect(y).toBeCloseTo(-30)
+  })
+})
+
+describe('parseRoute', () => {
+  const route = (text: string) => parseRoute(parseMis(text) as never)
+
+  it('reads the points with their wait, angle and leg speed', () => {
+    const r = route(
+      '.NOMBRE R1 .TIPORUTA PINGPONG .VEL 2 .RUTA [ [ .XYZ [ 1 2 0 ] ] ' +
+        '[ .XYZ [ 3 4 0 ] .ESPERA 125 .ANGULO 30 .VELOCIDADTRAMO 1 ] ]',
+    )
+    expect(r).toEqual({
+      name: 'R1',
+      type: 'PINGPONG',
+      speed: 2,
+      points: [
+        { position: [1, 2, 0], wait: 0, angle: 0, speed: 2 },
+        { position: [3, 4, 0], wait: 125, angle: 30, speed: 1 },
+      ],
+    })
+  })
+
+  it('takes 1.5 for a missing or empty .VEL, and any unknown type as PINGPONG', () => {
+    expect(route('.TIPORUTA LOOP .VEL [ ] .RUTA [ ]')).toMatchObject({ type: 'LOOP', speed: 1.5 })
+    expect(route('.TIPORUTA IDA .RUTA [ ]')).toMatchObject({ type: 'PINGPONG', speed: 1.5 })
+    expect(route('.TIPORUTA stopped .RUTA [ ]').type).toBe('STOPPED')
   })
 })
