@@ -69,6 +69,10 @@ export interface UnitInit {
    * FUN_00436130). Only a character above 1 is gone round (FUN_0048f250). Default 1.
    */
   priority?: number
+  /** The game's name (`bicho+0x14`): it seeds AcPisar's random numbers. The id if not given. */
+  name?: string
+  /** It carries AcPisar and leaves marks in the snow. Default true. */
+  leavesFootprints?: boolean
 }
 
 /**
@@ -166,8 +170,8 @@ export interface Unit {
    * (FUN_004da0a0). Null: REPOSO.
    */
   ambient: string | null
-  /** AcPisar: where it last left a mark in the snow. */
-  footprints: FootprintWalker
+  /** AcPisar: where it last left a mark in the snow. Null without AcPisar. */
+  footprints: FootprintWalker | null
 }
 
 /**
@@ -285,12 +289,12 @@ export class World {
     // phase but 0x10), then checks the characters against each other where they ended up.
     for (const u of this.units) this.update(u)
     this.touchOthers()
-    // Every character in the data carries AcPisar (ASSUMPTION for the ones simulated here). The
-    // manager ages the marks after the characters' actions, once per tick (FUN_0059bad0).
+    // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
+    // actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
     if (ground) {
       for (const u of this.units)
-        leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
+        if (u.footprints) leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
@@ -358,8 +362,9 @@ export class World {
       transition: null,
       ambient: null,
       turnTo: null,
-      // The game seeds it with the character's name (ASSUMPTION: the MIS token).
-      footprints: createFootprintWalker(init.id),
+      // The game seeds it with the character's name (FUN_00520230 → FUN_005c08f0).
+      footprints:
+        (init.leavesFootprints ?? true) ? createFootprintWalker(init.name ?? init.id) : null,
     }
   }
 

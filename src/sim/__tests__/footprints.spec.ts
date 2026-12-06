@@ -114,11 +114,11 @@ describe('World footprints', () => {
       [-200, 50],
     ] as [number, number][],
   }
-  const make = () => {
+  const make = (unit: { name?: string; leavesFootprints?: boolean } = {}) => {
     const ground = footprintGround(mesh, [base], 5000, (x, y) => [x, y])
     const w = new World(
       mesh,
-      [{ id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 0, sequences: {} }],
+      [{ id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 0, sequences: {}, ...unit }],
       { footprints: ground },
     )
     return { w, pool: ground.pools[0]! }
@@ -164,5 +164,20 @@ describe('World footprints', () => {
     // One tick is spent standing at the crossing into the next sector.
     expect(moved).toBe(9)
     expect(pool.head).toBe(moved)
+  })
+
+  it('leaves none without AcPisar', () => {
+    const { w, pool } = make({ leavesFootprints: false })
+    w.unit('C')!.x = 150
+    w.command({ type: 'moveTo', unit: 'C', x: 390, y: 50, run: false })
+    for (let i = 0; i < 40; i++) w.step()
+    expect(w.unit('C')!.x).toBeGreaterThan(200)
+    expect(pool.head).toBe(0)
+  })
+
+  it("seeds the feet with the game's name, not the id", () => {
+    expect(make().w.unit('C')!.footprints!.random).toBe(footprintSeed('C'))
+    const { w } = make({ name: 'PATR_NORTE_0002' })
+    expect(w.unit('C')!.footprints!.random).toBe(footprintSeed('PATR_NORTE_0002'))
   })
 })

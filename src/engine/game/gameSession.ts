@@ -6,7 +6,7 @@ import { Container, type Application, type Spritesheet, type Ticker } from 'pixi
 
 import { SIM_SPEEDS, type Bus, type UnitStatus } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
-import type { MissionEntity } from '@/formats/entities'
+import { carriesAcPisar, type MissionEntity } from '@/formats/entities'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { sequenceTable } from '@/sim/animation'
@@ -282,6 +282,8 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
             radius: character.collisionRadius,
             height: character.collision?.h,
             behaviour: patrols.get(character.token) ?? behaviourOf(character, brains),
+            name: character.name,
+            leavesFootprints: carriesAcPisar(character),
           }
         }),
         {
