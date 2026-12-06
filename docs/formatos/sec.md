@@ -50,6 +50,8 @@ Al cargar el SEC, los sectores de tipo 2 guardan en `sector+0x4c` el polígono `
 
 MAPA0000: 384 ×437, 276 ×92, 260 ×12, 4 ×8, 385 ×2, 448 ×1.
 
+**Flags internos — confirmado (ejecutable).** El cargador (`FUN_006143c0`, en `0x61466b`) no guarda los flags tal cual en `sector+0x50`. Pone `1` si el plano tiene pendiente (`kx` o `ky` distintos de 0), sin mirar el bit 1 del fichero, y les suma los del fichero `& 0x3dc`. El `0x100` solo se queda si el sector tampoco es transitable (4). Lo usa el cono de visión: [vision.md](../motor/vision.md).
+
 ### Paso de un peatón — confirmado (ejecutable)
 
 Un sector es transitable si no tiene el bit 4 y, si el personaje no bucea, su tipo no es 3 (agua profunda). Buceando, solo los tipos 1 y 3. En agua (tipos 1 y 3) el motor del comando va a la mitad de velocidad. El paso entre sectores se rechaza también por desnivel. Detalle en [ejecutable-gameplay.md](../motor/ejecutable-gameplay.md#5-reglas-de-paso-sobre-el-sec).

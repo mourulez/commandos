@@ -4,7 +4,8 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 - el boina verde se mueve por él al tocar la pantalla, con la velocidad y las reglas de paso del original;
 - el agua se ondula;
 - los soldados hacen su vida en calma: fumar, recorrer rutas y patrullar en formación;
-- todos los que llevan `AcPisar` dejan pisadas en la nieve.
+- todos los que llevan `AcPisar` dejan pisadas en la nieve;
+- al tocar a un soldado se ve su cono de visión (el ojo del original), sin detección.
 
 Aún no hay detección, alarma ni disparos.
 
@@ -35,7 +36,7 @@ src/
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
   engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/, game/)
-  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), soldados, patrullas, pisadas, agua
+  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), soldados, patrullas, pisadas, agua, vista
   formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM) y entidades
 ```
 

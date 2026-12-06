@@ -1,6 +1,6 @@
 # Commandos
 
-Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es el mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento y capas de depuración. El agua se ondula, los soldados fuman, recorren sus rutas y patrullan en formación, todos dejan pisadas en la nieve, y el boina verde se mueve al tocar la pantalla. Todo con las reglas del original, sacadas de su ejecutable ([docs/](docs/)). Todavía no hay detección, alarma ni disparos.
+Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es el mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento y capas de depuración. El agua se ondula, los soldados fuman, recorren sus rutas y patrullan en formación, todos dejan pisadas en la nieve, al tocar a un soldado se ve su cono de visión, y el boina verde se mueve al tocar la pantalla. Todo con las reglas del original, sacadas de su ejecutable ([docs/](docs/)). Todavía no hay detección, alarma ni disparos.
 
 ## Requisitos
 
@@ -59,12 +59,12 @@ Cada push a `main` ejecuta [.github/workflows/deploy.yml](.github/workflows/depl
 ```
 assets/        assets generados (en git)
 docs/formatos/ formatos de ficheros del juego: confirmado y abierto
-docs/motor/    gameplay del ejecutable: simulación, navegación, agua, soldados, patrullas, pisadas
+docs/motor/    gameplay del ejecutable: simulación, navegación, agua, soldados, patrullas, pisadas, vista
 source-data/   datos de origen sin procesar (fuera de git)
 tools/         scripts offline
 src/
   formats/     parsers puros (MIS, MAC, VOL, SEC, WAD, ANM), compartidos por el visor y tools/
-  sim/         simulación en TypeScript puro: tick fijo, personajes, soldados, patrullas, pisadas, agua
+  sim/         simulación en TypeScript puro: tick fijo, personajes, soldados, patrullas, pisadas, agua, vista
   engine/      todo lo de Pixi, sin dependencias de Vue
   bridge/      bus de eventos tipado entre el canvas y la interfaz
   components/  PixiCanvas, DebugPanel, FullscreenButton, RotateDeviceOverlay
@@ -81,6 +81,7 @@ En el mapa se mueve lo mismo que en el juego, a 20 ticks por segundo:
 - **Los soldados quietos** (`BANPE2`) fuman de vez en cuando ([soldados.md](docs/motor/soldados.md)).
 - **Los soldados con ruta** (`BAP2`) la recorren a su velocidad, con sus esperas y sus giros, y **las patrullas** (`.PATRULLAS`) siguen al cabo en formación ([patrullas.md](docs/motor/patrullas.md)).
 - **Las pisadas**: quien lleva `AcPisar` deja marcas en la nieve, que se desvanecen ([pisadas.md](docs/motor/pisadas.md)).
+- **El cono de visión** (el ojo del original): tocar a un soldado enseña su cono, recortado por el SEC como en el juego y pintado sobre los píxeles del mapa con sus dos verdes; tocarlo otra vez lo quita y tocar a otro lo cambia. Solo se ve: aún no detecta a nadie ([vision.md](docs/motor/vision.md)).
 
 El botón de capas (arriba a la izquierda) abre el panel de depuración:
 - capas: contornos VOL, navmesh SEC, obstáculos CHOQ, tiles ocultos, información del tile que toques, entidades, marcadores de entidad, ruta del comando, pisadas y agua animada;

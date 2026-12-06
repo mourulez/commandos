@@ -102,7 +102,20 @@ Detalle en [soldados.md](../motor/soldados.md).
 | Constructor `AcBanpe2` | `FUN_004d9760` | hereda de `AcBap2` (`FUN_004e0430`) y activa fumar (`+0x180 = 1`) |
 | Estados de calma del cerebro | `FUN_004dea90` | estado 3 (empezar), 4 (en calma); método 11 `FUN_004e10a0` para la alerta |
 | Reloj de fumar / espera | `FUN_004de950` / `FUN_004da900` | `FUMAR` 500 ticks; espera `trunc(T[n mod 40]·700 + 300)`, tabla `0x769070`, contador común |
-| `AcVigilar` tick / barrido | `FUN_0053da10` / `FUN_0053d8b0` | solo gira la cabeza de la vista (`MSGO_VISTA_SETANGCABEZA_CHANGEMOD`) |
+| `AcVigilar` constructor / tick / barrido / rango elíptico | `FUN_0053cb90` / `FUN_0053da10` / `FUN_0053d8b0` / `FUN_0053cd60` | solo gira la cabeza de la vista: `sin(2π·(reloj mod DEMORA)/DEMORA)·ANGBARRIDO`; por defecto 50, 100, elíptica |
+
+### La vista y el ojo
+
+Detalle en [vision.md](../motor/vision.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Botón del ojo / clic con el ojo | `FUN_005eb370` (botón `0x28`) / `FUN_005e57d0` | `ClassPulsacionPendienteOjo`; clic derecho en el botón: `MSG_VISIONDINAMICA(-1)` |
+| Bicho cuyo cono se enseña | `FUN_005f94d0` | `ClassVisionVista` guarda un solo id |
+| `Vista01`: constructor / lectura | `FUN_005b6820` / `FUN_005b6150` | rango = 2 · `.MOD` (800), `.ANG` 70, `.CABEZA` 0, `.ALT` 150, `.PASO` 90 |
+| Cono / quesitos | `FUN_005b71c0` / `FUN_005f9600` | quesitos de ≤ 90° (12 como mucho), cada uno un triángulo; zona cercana hasta la mitad del rango en profundidad |
+| Recorte con el SEC / trozos cerca y lejos | `FUN_005fd100` / `FUN_005fc310` | aristas sin vecino, oclusoras (`0x10`) o más altas que los ojos (`FUN_005fc090`) |
+| Dibujo / colores | `FUN_005fe920` → `FUN_00636460` / `FUN_00594380` | media al 50 % en RGB565; cerca (2, 188, 111), lejos (7, 103, 90) con `TIPOTERRENO` 0 |
 
 ### Soldados con ruta
 

@@ -49,7 +49,7 @@ Entre 370 y 1000 ticks (de 18,5 a 50 s). El número de fumadores está al lado, 
 
 - **Lectura** (`FUN_0053ca20`): `ANGBARRIDO` (en `+0x28` y `+0x2c`), `DEMORA` (`+0x30`) y `VISTAELIPTICA` (`+0x78`), todos enteros.
 - **Tick** (`FUN_0053da10`): en calma (`+0x34 == 0`) avisa a la vista y llama a `FUN_0053d8b0`, que **solo si `DEMORA > 0` y `ANGBARRIDO > 0`** calcula `sin(…)·ANGBARRIDO` y lo manda a la vista con `MSGO_VISTA_SETANGCABEZA_CHANGEMOD`: gira **la cabeza de la vista**, es decir, el cono. **El cuerpo no gira**: el sprite del soldado no cambia. Con un enemigo a la vista (`+0x34 == 1`) lo sigue y, si lo pierde 4 ticks, manda `MSGA_ENEMIGO_PERDIDODEVISTA` y `MSGA_VIGILAR_ON`.
-- En MAPA0000, `BAP2` y `BANPE2` dejan `$AngBarrido` sin rellenar, así que, si el hueco queda vacío, ni siquiera el cono barre (inferido).
+- En MAPA0000, `BAP2` y `BANPE2` dejan `$AngBarrido` sin rellenar: el lector lo vacía y lo lee como 0, así que su cono no barre (observado). Barren los miembros de las patrullas (`.VIGILARDEF`). La fórmula, la fase de cada soldado y el rango elíptico están en [vision.md](vision.md#el-barrido-de-la-cabeza-acvigilar-observado).
 
 ## En el port
 
@@ -66,13 +66,12 @@ Supuestos:
 - `bicho+0x11c` vale 0: no hay alertas.
 - Cómo pinta el gráfico la petición (bucle de la secuencia y vuelta a `REPOSO` desde el principio).
 
-No se hace: el barrido de la cabeza de `AcVigilar` (no hay conos de visión) ni nada de la alerta.
+No se hace nada de la alerta. El cono de visión y el barrido de la cabeza de `AcVigilar`, sin detección, están en [vision.md](vision.md).
 
 ## Abierto
 
 - Quién recorre la lista de peticiones de animación del bicho (`+0x190`) y qué significa `+0x250 = 2`.
 - El valor inicial del contador compartido (se supone 0) y si algo más lo usa.
-- Qué hace el juego con un hueco de macro vacío como `$AngBarrido`.
 
 ## Direcciones
 
