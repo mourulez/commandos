@@ -106,7 +106,7 @@ describe('resolveEntities', () => {
     expect(entities[3]!.position).toEqual([60, 20, 0])
   })
 
-  it("names an element after its token and the patrol members TOKEN_0001… (FUN_00570b80)", () => {
+  it('names an element after its token and the patrol members TOKEN_0001… (FUN_00570b80)', () => {
     expect(byToken('HEROE').name).toBe('HEROE')
     expect(['PAT#0', 'PAT#1', 'PAT#2'].map((t) => byToken(t).name)).toEqual([
       'PAT_0001',
