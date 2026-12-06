@@ -62,6 +62,12 @@ export interface EntityGraphic {
 
 export interface MissionEntity {
   token: string
+  /**
+   * The game's name for it (`bicho+0x14`, copied by FUN_006214c0, 31 characters at most): the
+   * `.TOKEN` of an element, `TOKEN_0001`, `TOKEN_0002`… for the members of a patrol. AcPisar
+   * seeds its random numbers with it.
+   */
+  name: string
   /** `.CLASS`: BICHO, BICHOALIADO…; a macro keeps its template's class, or MACRO if it has none. */
   class: string
   macro: string | null
@@ -113,6 +119,34 @@ export interface ResolvedEntities {
   /** Macros referenced but not found. */
   missingMacros: string[]
   warnings: string[]
+}
+
+/** The game keeps 31 characters of a name (`strncpy` of 0x20 and a 0 at the end, FUN_006214c0). */
+const NAME_LENGTH = 31
+
+/**
+ * The numbered names of the patrol members (FUN_00570b80): the prefix and a 4-digit counter of
+ * that prefix, which goes up before it is used (FUN_00570910), so the first is `0001`. The world
+ * empties the counters when a mission starts (FUN_00599bf0, from FUN_0059a070 before it loads
+ * the mission). ASSUMPTION: no other name of the mission takes up the table's 50 prefixes.
+ */
+class NameCounter {
+  private readonly counts = new Map<string, number>()
+
+  next(prefix: string): string {
+    const n = (this.counts.get(prefix) ?? 0) + 1
+    this.counts.set(prefix, n)
+    return `${prefix}${String(n).padStart(4, '0')}`.slice(0, NAME_LENGTH)
+  }
+}
+
+/**
+ * Whether the character leaves marks in the snow: it carries `AcPisar`. An element when its
+ * actions say so; every member of a patrol, which the game gives it when it creates them
+ * (FUN_004684d0, FUN_00468da0).
+ */
+export function carriesAcPisar(entity: MissionEntity): boolean {
+  return entity.origin === 'patrol' || entity.actions.some((a) => sameKey(a.name, 'AcPisar'))
 }
 
 /** Name of an ANM sprite in the ELEM atlas: the same sprite name can differ between WADs. */
@@ -277,6 +311,7 @@ export function resolveEntities(
   const warnings: string[] = []
   // `$Name` with no value, per macro, with the tokens that hit it.
   const unresolvedByMacro = new Map<string, Map<string, string[]>>()
+  const names = new NameCounter()
 
   const addElement = (entry: MisList, parent: MissionEntity | null) => {
     let tree = entry
@@ -294,7 +329,8 @@ export function resolveEntities(
       }
     }
 
-    const token = asString(misGet(tree, 'TOKEN')) ?? `(sin token #${entities.length})`
+    const dataToken = asString(misGet(tree, 'TOKEN'))
+    const token = dataToken ?? `(sin token #${entities.length})`
     if (macro && unresolved.length > 0) {
       const byName = unresolvedByMacro.get(macro) ?? new Map<string, string[]>()
       for (const name of unresolved) byName.set(name, [...(byName.get(name) ?? []), token])
@@ -307,6 +343,9 @@ export function resolveEntities(
     const actions = parseActions(misGet(tree, 'ACCIONES'))
     const entity: MissionEntity = {
       token,
+      // The loader creates the bicho with its `.TOKEN` (FUN_005acc30 → FUN_0055ca10).
+      // ASSUMPTION: without one, an empty name.
+      name: (dataToken ?? '').slice(0, NAME_LENGTH),
       class: asString(misGet(tree, 'CLASS')) ?? 'MACRO',
       macro,
       side: asString(misGet(tree, 'BANDO')),
@@ -346,10 +385,19 @@ export function resolveEntities(
   }
 
   const patrols = misGet(phase, 'PATRULLAS')
+  let patrolCount = 0
   if (Array.isArray(patrols)) {
     for (const entry of patrols) {
       if (!Array.isArray(entry)) continue
-      const token = asString(misGet(entry, 'TOKEN')) ?? `(patrulla #${entities.length})`
+      const dataToken = asString(misGet(entry, 'TOKEN'))
+      const token = dataToken || `(patrulla #${entities.length})`
+      // FUN_0046aac0: the members' names start with `TOKEN_`, or without a token with
+      // `PATRULLA(A)_`, `(B)_`… ASSUMPTION: the letter counts the patrols before this one (the
+      // world's `+0xd2c`, which FUN_00465950 increments).
+      const prefix = dataToken
+        ? `${dataToken}_`
+        : `PATRULLA(${String.fromCharCode(65 + patrolCount)})_`
+      patrolCount++
       // The reader truncates these to integers (FUN_006519c0).
       const int = (key: string, fallback: number) => {
         const v = asNumber(misGet(entry, key))
@@ -373,6 +421,8 @@ export function resolveEntities(
           (i === 0 ? leader : patrolSoldierPosition(leader, angle, i - 1, columns, formX, formY))
         entities.push({
           token: `${token}#${i}`,
+          // The corporal first, then the soldiers in order: the same counter numbers them all.
+          name: names.next(prefix),
           class: 'PATRULLA',
           macro: null,
           side: 'ALEMAN',

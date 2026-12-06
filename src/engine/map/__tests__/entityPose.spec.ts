@@ -34,6 +34,7 @@ const frameSize = (frame: string) => SIZES[frame]
 function entity(overrides: Partial<MissionEntity> = {}): MissionEntity {
   return {
     token: 'T',
+    name: 'T',
     class: 'BICHO',
     macro: null,
     side: 'ALEMAN',

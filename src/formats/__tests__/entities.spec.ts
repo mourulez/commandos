@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 
-import { missionPhase, parseRoute, patrolSoldierPosition, resolveEntities } from '../entities'
+import {
+  carriesAcPisar,
+  missionPhase,
+  parseRoute,
+  patrolSoldierPosition,
+  resolveEntities,
+} from '../entities'
 import { parseMac } from '../mac'
 import { parseMis } from '../mis'
 
@@ -96,6 +102,64 @@ describe('resolveEntities', () => {
     expect(entities[1]!.graphics[0]!.anim).toBe('ALEGABAR')
     // The second row: 60 along, the same two columns.
     expect(entities[3]!.position).toEqual([60, 20, 0])
+  })
+
+  it("names an element after its token and the patrol members TOKEN_0001… (FUN_00570b80)", () => {
+    expect(byToken('HEROE').name).toBe('HEROE')
+    expect(['PAT#0', 'PAT#1', 'PAT#2'].map((t) => byToken(t).name)).toEqual([
+      'PAT_0001',
+      'PAT_0002',
+      'PAT_0003',
+    ])
+  })
+
+  it('keeps counting a prefix across patrols, and names a patrol without token by its letter', () => {
+    const { entities } = resolveEntities(
+      missionPhase(
+        parseMis(
+          '.FASE0000 [ .PATRULLAS [ [ .TOKEN P .NSOLDIERS 1 ] [ .NSOLDIERS 1 ] ' +
+            '[ .TOKEN P .NSOLDIERS 1 ] ] ]',
+        ),
+      )!,
+      () => undefined,
+    )
+    expect(entities.map((e) => e.name)).toEqual([
+      'P_0001',
+      'P_0002',
+      'PATRULLA(B)_0001',
+      'PATRULLA(B)_0002',
+      'P_0003',
+      'P_0004',
+    ])
+  })
+
+  it('keeps 31 characters of a name, as the game does', () => {
+    const long = 'A'.repeat(40)
+    const { entities } = resolveEntities(
+      missionPhase(parseMis(`.FASE0000 [ .ELEMENTOS [ [ .CLASS BICHO .TOKEN ${long} ] ] ]`))!,
+      () => undefined,
+    )
+    expect(entities[0]!.token).toBe(long)
+    expect(entities[0]!.name).toBe('A'.repeat(31))
+  })
+
+  it('knows who carries AcPisar: an element if it says so, every patrol member', () => {
+    const { entities } = resolveEntities(
+      missionPhase(
+        parseMis(
+          '.FASE0000 [ .ELEMENTOS [ [ .CLASS BICHO .TOKEN S .ACCIONES [ [ acPisar [ .CARISMA 1 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN G .ACCIONES [ [ acMetrallero [ ] ] ] ] ]' +
+            ' .PATRULLAS [ [ .TOKEN P .NSOLDIERS 1 ] ] ]',
+        ),
+      )!,
+      () => undefined,
+    )
+    expect(entities.map((e) => [e.token, carriesAcPisar(e)])).toEqual([
+      ['S', true],
+      ['G', false],
+      ['P#0', true],
+      ['P#1', true],
+    ])
   })
 
   it('turns the formation with the angle as the code does', () => {
