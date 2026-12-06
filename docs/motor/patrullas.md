@@ -32,7 +32,8 @@ En MAPA0000, los `BAP2` traen `.VEL 2` o `.VEL 1.5` y `PINGPONG`, sin `ESPERA` n
 El estado está en `+0x40`: **5** mientras anda hacia un punto y **4** al llegar. Hay otros para las pausas y los eventos (9 pausa, 6 y 7 esperar un obstáculo, 1 fin, 10 parado, 11). El subestado está en `+0x48`.
 
 - **Al empezar** (`FUN_005172a0`): manda al soldado al punto `+0x34` (0) con `FUN_005165c0`, es decir, `MSGA_ROUTE_CHANGED` al bicho con la velocidad del tramo (`+0x78`). El soldado ya está ahí en los datos.
-- **Al llegar** (`MSGA_MOTOR_PUNTOALCANZADO`, `FUN_00517cd0`): si el motor está en el punto (`FUN_00441790`), estado 4 y, desde el subestado 9, el 2.
+- **Andando** (estado 5, subestado 9, `FUN_005163f0`, **cada tick**): manda al motor del bicho (`bicho+0x208`, o el del vehículo en que va) **`MSGO_MOTOR_GOTO`** con el punto del tramo (`+0x6c`, que copia `FUN_00515a90`) y `MSGO_MOTOR_SETVEL` con la velocidad (`+0x78`). Es una línea recta: ni buscador (A*) ni seguidor de ruta. `MSGA_ROUTE_CHANGED` no lleva el punto, solo la velocidad y el rumbo hacia él (`+0x28`, `+0x78`), para las demás acciones.
+- **Al llegar** (`MSGA_MOTOR_PUNTOALCANZADO`, `FUN_00517cd0`): si el punto del mensaje es el del tramo (`FUN_00441790`, los tres `float` iguales), estado 4 y, desde el subestado 9, el 2. Es lo único que acaba un tramo: si el motor se rinde, `FUN_005163f0` le vuelve a mandar el punto el tick siguiente.
 - **En el punto** (`FUN_005177e0`, cada tick del estado 4, encadenando subestados en el mismo tick):
 
   | Subestado | Qué hace | Siguiente |
@@ -58,15 +59,15 @@ El estado está en `+0x40`: **5** mientras anda hacia un punto y **4** al llegar
 
 ## En el port
 
-[patrol.ts](../../src/sim/patrol.ts), `patrolRoute`: el comportamiento de los personajes con `acPatrulla` y una ruta (en MAPA0000: `VIGI_COM0`, `VIGI_LANCH0`, `VIGI_LANCH2` y `CUARTEL1`). Copia los estados, los subestados y `FUN_00517560` tal cual. Cada tramo es una orden "ir a" con su velocidad (`moveTo.speed`): A* sobre el SEC, seguidor de ruta y física, como el comando.
+[patrol.ts](../../src/sim/patrol.ts), `patrolRoute`: el comportamiento de los personajes con `acPatrulla` y una ruta (en MAPA0000: `VIGI_COM0`, `VIGI_LANCH0`, `VIGI_LANCH2` y `CUARTEL1`). Copia los estados, los subestados y `FUN_00517560` tal cual. Mientras anda, cada tick manda el tramo como `moveTo` con `direct` y su velocidad (`moveTo.speed`): el motor y la física, sin A* ni seguidor. El tramo acaba cuando el motor se ha parado a menos de `GOTO_REACH` (2) de su punto (`MSGA_MOTOR_PUNTOALCANZADO`).
+
+Todos los tramos de las rutas de MAPA0000 se pueden andar en línea recta. Con A* (como estaba antes), `VIGI_LANCH0` se iba por el agua de la orilla: sus sectores de tierra son cuñas largas, y el A* del original (coste entre puntos medios de aristas, estimación desde el centro del sector, parar en cuanto aparece el sector del destino) empataba casi exacto entre la tierra (sector 210, `g + h` ≈ 503) y el agua (228, ≈ 502).
 
 Las rutas se convierten en `entities.json` (`routes`, ver [entidades.md](../formatos/entidades.md)) con `parseRoute` ([entities.ts](../../src/formats/entities.ts)).
 
 Supuestos:
 
-- **Llegar al punto es acabar la orden**, también si acaba antes (el juego espera `MSGA_MOTOR_PUNTOALCANZADO` con el motor en el punto). Así un tramo imposible no deja al soldado parado para siempre.
 - El giro al `.ANGULO` es una orden `face`: el personaje se queda quieto y gira 45° por tick como mucho (lo que hace el simulador con el paso de solo giro de `MSGO_MOTOR_SETANG`).
-- El motor del soldado (`MotorAndante`) se comporta como el del comando: frenada en los últimos 4 ticks, mitad en agua y parada de un tick al cambiar de sector. No se ha leído.
 - No se hacen el enlace por nombre, los eventos ni los mensajes de la IA.
 
 ## Patrullas de grupo (`.PATRULLAS`, observado)
@@ -127,7 +128,7 @@ Supuestos: el contador del cabo vuelve a 0 al echar a andar, y también el rumbo
 
 ### El motor de los alemanes (`MotorAndante`, observado)
 
-`MotorAndante` (vtable `0x6de47c`) anda hacia un punto como el del comando: en su método 16 (`FUN_00449ed0`, estado 3), `FUN_00447cf0(velocidad)` mantiene el rumbo hacia el punto (lo renueva a más de √1,5 radios), reparte los últimos 4 ticks en pasos iguales, va a la mitad en agua (y pide la mitad del giro) y manda al simulador **el paso recto hacia el punto y el giro entero** hasta el rumbo. Da el punto por alcanzado a menos de **2** (`d² < 4`). Quien limita el giro es el simulador: `SimPeaton` método 16 (`0x460b70`) lo recorta a **±45° por tick** (`sim+0xc4`, el float 45 de `0x6dd658` que pone su constructor `FUN_00461070`). Así que el personaje puede avanzar un par de ticks de lado mientras se termina de girar, y una media vuelta dura 4 ticks.
+`MotorAndante` (vtable `0x6de47c`) anda hacia un punto como el del comando: en su método 16 (`FUN_00449ed0`, estado 3), `FUN_00447cf0(velocidad)` mantiene el rumbo hacia el punto (lo renueva a más de √1,5 radios), reparte los últimos 4 ticks en pasos iguales, va a la mitad en agua (y pide la mitad del giro) y manda al simulador **el paso recto hacia el punto y el giro entero** hasta el rumbo. Antes del paso, da el punto por alcanzado a menos de **2** (`d² < 4`, el float de `0x6de414`, salvo en el modo `+0x70` = 3): manda `MSGA_MOTOR_PUNTOALCANZADO` con el punto y se para (`FUN_004474e0`). En el port es la orden directa ([world.ts](../../src/sim/world.ts), `seekPoint`, `GOTO_REACH`); el motor del comando la da por alcanzada a menos de 1. Quien limita el giro es el simulador: `SimPeaton` método 16 (`0x460b70`) lo recorta a **±45° por tick** (`sim+0xc4`, el float 45 de `0x6dd658` que pone su constructor `FUN_00461070`). Así que el personaje puede avanzar un par de ticks de lado mientras se termina de girar, y una media vuelta dura 4 ticks.
 
 Al doblar una esquina, el cabo tarda uno o dos ticks en girar, pero los sitios de los soldados giran 2° por tick (la copia del rumbo de `AcpAndar`): el de fuera abre la curva andando y el de dentro la cierra a pasos cortos, porque su sitio se mueve despacio y a veces de lado. Nadie corre.
 
@@ -135,7 +136,7 @@ Al doblar una esquina, el cabo tarda uno o dos ticks en girar, pero los sitios d
 
 - `NONSTOP`, `LOOKBACK` y el resto de estados de `AcpSargento`.
 - `MotorAndante` (vtable `0x6de47c`): velocidad (`+0x8c`), giro y frenada.
-- `FUN_005163f0` (lo que hace el estado 5 tras volver de un punto) y `FUN_00515a90` (preparar el tramo).
+- Si `MSGO_MOTOR_GOTO` repetido con el mismo punto rehace el rumbo del motor cada tick (el port lo rehace, como con el seguidor del comando).
 - El tipo de ruta por defecto sin `.TIPORUTA`.
 
 ## Direcciones
@@ -146,6 +147,7 @@ Al doblar una esquina, el cabo tarda uno o dos ticks en girar, pero los sitios d
 | Lectura de una ruta | `FUN_00516780` |
 | Mandar el tramo (`MSGA_ROUTE_CHANGED`) | `FUN_005165c0` |
 | En el punto (subestados) / siguiente punto | `FUN_005177e0` / `FUN_00517560` |
+| Andando: `MSGO_MOTOR_GOTO` + `MSGO_MOTOR_SETVEL` / punto del tramo / ¿es el punto? | `FUN_005163f0` / `FUN_00515a90` / `FUN_00441790` |
 | Cambio de ruta por evento | `FUN_00518650` |
 | Crear cabo / soldado | `FUN_004684d0` / `FUN_00468da0` |
 | `AcpSargento`: tick / reunirse / andando / sitio / su punto / ¿se queda atrás? / media vuelta | `FUN_00552740` / `FUN_00550f60` / `FUN_0054cd70` / `FUN_0054c570` / `FUN_00550140` / `FUN_00549380` / `FUN_00549430` |
