@@ -24,7 +24,8 @@ El motor llama a `advance(ticker.deltaMS)` en cada frame de Pixi ([gameSession.t
 [world.ts](../../src/sim/world.ts), `World`:
 
 - **Unidad:** posición de mundo (x, y, z), ángulo (grados, 0 = este, en sentido horario, como `.ANGULO`), sector bajo ella, agachada o no, si la orden es de correr, ruta y lo que queda de ella, secuencia, frame y los dos relojes de la animación (distancia y ticks).
-- **Órdenes** (`command`): `moveTo` (con `run`), `crouch` y `stop`. Se encolan y se aplican al principio del siguiente tick: el resultado no depende de en qué momento del frame lleguen.
+- **Órdenes** (`command`): `moveTo` (con `run`; opcionalmente con la velocidad del tramo, `speed`, y en línea recta sin A*, `direct`), `crouch`, `stop` y `face` (girar parado hacia un ángulo). Las del jugador se encolan y se aplican al principio del siguiente tick: el resultado no depende de en qué momento del frame lleguen. Las de los comportamientos (`World.order`) actúan en el mismo tick.
+- **Por unidad, además:** su comportamiento, la prioridad del simulador, si lleva `AcPisar` (`leavesFootprints`) y su nombre del juego (`name`), que siembra las pisadas ([pisadas.md](pisadas.md)).
 - **Determinista:** mismas órdenes en los mismos ticks → mismo estado (hay un test).
 
 ### Un tick
@@ -35,10 +36,13 @@ Los comportamientos (`Behaviour`, las acciones del juego que mueven a un persona
 2. Se aplican las órdenes.
 3. Cada unidad:
    - **Agacharse / levantarse:** `AGACHARSE` hacia delante o hacia atrás, un tick por unidad de tiempo (`b` = 6 → 2 ticks por frame). No se mueve mientras tanto.
-   - **Andando:** `v` = 2,5 andando o arrastrándose, la velocidad de correr del personaje corriendo (6 el comando); × 0,5 en agua; en los últimos 4 ticks, la distancia que queda en pasos iguales. Avanza `v` por la ruta, mira hacia donde ha andado, actualiza sector y Z (plano del sector) y suma lo andado al reloj de distancia.
+   - **Retenida** (`Unit.held`, el `MSGO_MOTOR_PARAR` de un tick con que el cabo espera a sus soldados): no se mueve y conserva su orden.
+   - **Andando:** `v` = la velocidad de la orden si la trae (el tramo de una ruta, el soldado que sigue su sitio), o 2,5 andando o arrastrándose y la velocidad de correr del personaje corriendo (6 el comando); × 0,5 en agua; en los últimos 4 ticks, la distancia que queda en pasos iguales. Avanza `v` por la ruta, mira hacia donde ha andado, actualiza sector y Z (plano del sector) y suma lo andado al reloj de distancia.
    - **Parado:** `REPOSO` por tiempo. Agachado y parado conserva el último frame de `ARRASTRARSE` (suposición).
 4. **Contactos entre personajes:** con todos ya movidos, cada uno que sigue una ruta mira si toca a otro que tenga delante (fase `0x10`, ver [obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)). Solo lo rodea, con una búsqueda local como un tronco, si la prioridad del simulador del otro es mayor que 1. La de un peatón es 1, así que **los personajes se atraviesan**, como en el juego.
 5. El frame es `trunc(pos / longitud · nFrames)`, con la longitud `a` (distancia) o `b` (ticks) de la secuencia, como el original ([animation.ts](../../src/sim/animation.ts)).
+6. **Pisadas:** cada unidad con `AcPisar` deja, como mucho, una marca, y después envejecen las de todos los pools ([pisadas.md](pisadas.md)).
+7. **Agua:** avanza un paso la ondulación del mar ([agua.md](agua.md)). Como va en el tick, se para en pausa y va a la velocidad de depuración.
 
 Como en el original, una orden de correr se ignora mientras está agachado, y una orden a menos de 2 unidades no hace nada.
 

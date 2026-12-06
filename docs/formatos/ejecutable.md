@@ -81,6 +81,7 @@ Detalle en [pisadas.md](../motor/pisadas.md).
 | Dibujo de las marcas de personaje | `FUN_0057b2a0` | oscurece píxeles RGB565 de la `BASE` |
 | `AcDejarRastro` / `AcPisada` (rastro lógico) | `FUN_004fbc80` / `FUN_0051f000` | entidades con `FL_VIS_PISADA`, 500 ticks |
 | Enlace sector → `BASE` | `0x61485d` | solo en sectores de tipo 2 |
+| Nombre del bicho (`+0x14`), semilla de `AcPisar` | `FUN_006214c0` (copia), `FUN_00570b80` / `FUN_00570910` (nombres numerados) | 31 caracteres; elementos: `.TOKEN`; patrullas: `TOKEN_0001`… |
 
 ### Agua
 
@@ -112,7 +113,10 @@ Detalle en [patrullas.md](../motor/patrullas.md).
 | `ClassAcPatrulla`: lectura / tick / mensajes | `FUN_005172a0` / `FUN_00518960` / `FUN_00517cd0` | estado `+0x40` (5 andando, 4 en el punto) |
 | Lectura de una ruta | `FUN_00516780` | `TIPORUTA`, `VEL` (1,5), puntos con `ESPERA`, `ANGULO`, `VELOCIDADTRAMO` |
 | En el punto / siguiente punto / mandar el tramo | `FUN_005177e0` / `FUN_00517560` / `FUN_005165c0` | `MSGA_ROUTE_CHANGED` con la velocidad del tramo |
-| Patrulla de grupo: cabo / sitio de un soldado / seguir | `FUN_00552740` / `FUN_0054c570` / `FUN_00540150` | el cabo usa `AcPatrulla`; los soldados van en fila a 2,5 + (d − 2)/5 |
+| Patrulla de grupo: cabo / sitio de un soldado / seguir | `FUN_00552740` / `FUN_0054c570` / `FUN_00540150` | el cabo usa `AcPatrulla`; los soldados van en fila a `s + (d − 2)/5`, con `s` = 0,5 + la velocidad del cabo |
+| Orden de sitio (`MSGA_ORDEN_MUEVETE`): marca / recibirla / pasarla a `AcpAndar` | bit 0 de `+0x13c` (`FUN_005495f0`, `FUN_00547c10`, `FUN_00549430`) / `FUN_00543dc0` / `FUN_0053fa50` | solo se manda con la marca; lleva el rumbo de la referencia y la velocidad |
+| Copia del rumbo de la referencia y su sitio | `FUN_0053efe0` | `AcpAndar+0x6c`, 2° por tick como mucho |
+| Media vuelta: reordenar las filas | `FUN_00549430` | al acabar un giro de más de 135° (`FUN_0054cd70`) |
 
 ### Obstáculos CHOQ y colisiones
 
