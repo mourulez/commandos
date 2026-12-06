@@ -9,8 +9,7 @@ import { conePieces, sectorVisionFlags, type ConePiece } from '../visionCone'
 function field(changes: CellSpec[] = []) {
   const cells: CellSpec[] = []
   for (let r = 0; r < 10; r++)
-    for (let c = 0; c < 10; c++)
-      cells.push(changes.find((x) => x.c === c && x.r === r) ?? { c, r })
+    for (let c = 0; c < 10; c++) cells.push(changes.find((x) => x.c === c && x.r === r) ?? { c, r })
   return buildNavMesh(gridSec(cells, 10, 10))
 }
 
@@ -66,9 +65,17 @@ describe('conePieces', () => {
     expect(zoneAt(pieces, 560, 550)).toBeNull()
   })
 
-  it('cuts each piece to one sector', () => {
+  it('draws the triangle whole on the eyes’ sector when all the ground is at their height', () => {
     const pieces = conePieces(field(), cone(400, 40), sectorAt(1, 5))
-    const mesh = field()
+    expect(pieces).toHaveLength(2)
+    expect(pieces.every((p) => p.sector === sectorAt(1, 5))).toBe(true)
+  })
+
+  it('cuts sector by sector the spans that reach a sector at another height', () => {
+    const mesh = field([{ c: 3, r: 5, bz: -10 }])
+    const pieces = conePieces(mesh, cone(400, 40), sectorAt(1, 5))
+    const lower = pieces.filter((p) => p.sector === sectorAt(3, 5))
+    expect(lower.length).toBeGreaterThan(0)
     for (const piece of pieces) {
       const { x0, y0, x1, y1 } = mesh.sectors[piece.sector]!.bounds
       for (const [x, y] of piece.points) {
@@ -78,6 +85,18 @@ describe('conePieces', () => {
         expect(y).toBeLessThanOrEqual(y1 + 1e-6)
       }
     }
+    // The same area as uncut.
+    const total = pieces.reduce((s, p) => s + area(p.points), 0)
+    expect(total).toBeCloseTo(400 * 400 * Math.tan((20 * Math.PI) / 180), 1)
+  })
+
+  it('merges a straight wall made of several edges into one span', () => {
+    const wall = [4, 5, 6].map((r) => ({ c: 4, r, flags: 276 }))
+    const pieces = conePieces(field(wall), cone(800, 40), sectorAt(1, 5))
+    // One triangle up to the wall, 250 deep: all of it near.
+    expect(pieces).toHaveLength(1)
+    expect(pieces[0]!.near).toBe(true)
+    expect(area(pieces[0]!.points)).toBeCloseTo(250 * 250 * Math.tan((20 * Math.PI) / 180), 1)
   })
 
   it('stops at an occluder (16) and casts its shadow behind it', () => {
@@ -101,7 +120,8 @@ describe('conePieces', () => {
 
   it('stops at the edge of the map', () => {
     const pieces = conePieces(field(), cone(2000, 40), sectorAt(1, 5))
-    for (const piece of pieces) for (const [x] of piece.points) expect(x).toBeLessThanOrEqual(1000)
+    for (const piece of pieces)
+      for (const [x] of piece.points) expect(x).toBeLessThanOrEqual(1000 + 1e-6)
     // Half of 2000 is past the map: all of it is near.
     expect(zoneAt(pieces, 950, 550)).toBe(true)
   })

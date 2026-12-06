@@ -12,7 +12,7 @@ import { conePieces, type ConePiece } from '@/sim/visionCone'
 import type { Unit } from '@/sim/world'
 import { itemsInFront, prepareOccluders, type OccluderItem } from '../map/occlusion'
 import { worldToScreen } from '../map/projection'
-import type { SortablePoly } from '../map/sortPolys'
+import { rectsOverlap, type Rect, type SortablePoly } from '../map/sortPolys'
 import type { OccluderSource } from './liveUnitView'
 
 /**
@@ -99,7 +99,7 @@ export class VisionLayer {
     })
     this.cone.position.set(x0, y0)
     this.mask.position.set(x0, y0)
-    this.updateFront(pieces)
+    this.updateFront(pieces, { x0, y0, x1, y1 })
     this.view.visible = true
   }
 
@@ -168,43 +168,43 @@ export class VisionLayer {
   }
 
   /**
-   * The game merges the pieces of a sector into one polygon (FUN_005fcd40) before splitting it
-   * into the two zones, and each is a flat volume a little under its plane (FUN_006292f0 with the
-   * lowest z less 0.002, FUN_005fe380), sorted against the map like a character. Here, per sector
-   * and zone, the hull of its pieces. What is in front of any of them is drawn again over the cone.
+   * Each piece is a flat volume a little under its plane (FUN_006292f0 with the lowest z less
+   * 0.002, FUN_005fe380), sorted against the map like a character; here its hull. What is in
+   * front of any of them is drawn again over the cone. Only the map items over the cone's
+   * rectangle (`bounds`) can be in front of a piece.
    */
-  private updateFront(pieces: readonly ScreenPiece[]) {
+  private updateFront(pieces: readonly ScreenPiece[], bounds: Rect) {
     this.items ??= prepareOccluders(this.source.order())
-    const groups = new Map<string, ScreenPiece[]>()
-    for (const p of pieces) {
-      const key = `${p.piece.sector}|${p.piece.near}`
-      groups.set(key, [...(groups.get(key) ?? []), p])
-    }
+    const candidates = this.items.filter((entry) => rectsOverlap(entry.bounds, bounds))
     const front = new Map<number, OccluderItem>()
-    for (const group of groups.values()) {
-      const sector = this.mesh.sectors[group[0]!.piece.sector]!
-      const hull = convexHull(group.flatMap((p) => p.piece.points))
-      const xs = hull.map(([x]) => x)
-      const ys = hull.map(([, y]) => y)
-      const cx = (Math.min(...xs) + Math.max(...xs)) * 0.5
-      const cy = (Math.min(...ys) + Math.max(...ys)) * 0.5
-      const rect = {
-        x0: Math.min(...group.map((p) => p.rect.x0)),
-        y0: Math.min(...group.map((p) => p.rect.y0)),
-        x1: Math.max(...group.map((p) => p.rect.x1)),
-        y1: Math.max(...group.map((p) => p.rect.y1)),
+    for (const { piece, rect } of pieces) {
+      const sector = this.mesh.sectors[piece.sector]!
+      const hull = convexHull(piece.points)
+      let lx = Infinity
+      let ly = Infinity
+      let hx = -Infinity
+      let hy = -Infinity
+      let cz = Infinity
+      for (const [x, y] of hull) {
+        lx = Math.min(lx, x)
+        ly = Math.min(ly, y)
+        hx = Math.max(hx, x)
+        hy = Math.max(hy, y)
+        cz = Math.min(cz, sectorZ(sector, x, y))
       }
+      const cx = (lx + hx) * 0.5
+      const cy = (ly + hy) * 0.5
       const volume: SortablePoly = {
         name: 'VISION',
         cx,
         cy,
-        cz: Math.min(...hull.map(([x, y]) => sectorZ(sector, x, y))) - 0.002,
+        cz: cz - 0.002,
         height: 0,
         radius: 0,
         points: hull.map(([x, y]) => [x - cx, y - cy]),
         tiles: [{ x: rect.x0, y: rect.y0, width: rect.x1 - rect.x0, height: rect.y1 - rect.y0 }],
       }
-      for (const entry of itemsInFront(this.items, volume, rect)) front.set(entry.index, entry)
+      for (const entry of itemsInFront(candidates, volume, rect)) front.set(entry.index, entry)
     }
     const order = [...front.values()].sort((a, b) => a.index - b.index)
     const key = order.map((e) => e.index).join(',')
@@ -242,8 +242,7 @@ function convexHull(points: readonly Point[]): Point[] {
   const half = (list: Point[]) => {
     const out: Point[] = []
     for (const p of list) {
-      while (out.length >= 2 && cross(out[out.length - 2]!, out[out.length - 1]!, p) <= 0)
-        out.pop()
+      while (out.length >= 2 && cross(out[out.length - 2]!, out[out.length - 1]!, p) <= 0) out.pop()
       out.push(p)
     }
     out.pop()
