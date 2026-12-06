@@ -23,6 +23,7 @@ Una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las p
 | Campo | De dónde sale |
 | --- | --- |
 | `token` | `.TOKEN`; en las patrullas, `TOKEN#n` |
+| `name` | el nombre del juego (`bicho+0x14`, 31 caracteres como mucho): el `.TOKEN` de un elemento; en las patrullas, `TOKEN_0001` (el cabo), `TOKEN_0002`… (ver abajo). `AcPisar` siembra con él sus números aleatorios ([pisadas.md](../motor/pisadas.md#21-estado-observado)) |
 | `class` | `.CLASS`. En una macro, el `.CLASS` de la plantilla, o `MACRO` si no lo trae; en las patrullas, `PATRULLA` |
 | `macro` | `.MACRO` |
 | `side` | `.BANDO` |
@@ -76,7 +77,7 @@ El lector de `.PATRULLAS` es `FUN_005bec90` y la creación, `FUN_0046aac0`:
   Con `y` hacia el sur, `(c, −s)` es el ángulo reflejado: con 0° la fila queda al este del cabo. Es lo que hace el código; cómo se recoloca después al andar es de la fase de patrullas.
 - **Valores por defecto** si falta la clave: `NSOLDIERS` 4, `ANIMCABO` `CABO`, `ANIMSOLDADO` `ALEGABAR`, `NCOLUMNS` 2, `FORMX` 40, `FORMY` 30 y `.ANGULO` **0**, también en `pat_cond0`, que no lo trae. Los enteros se truncan.
 - El lector también lee `STARTATHOME`, `REGENERATE`, `SIGUEHUELLAS`, `NONSTOP`, `LOOKBACK` y `REGENERATEPATROL` como bits (1, 2, 4, 8, `0x10`, `0x20`), `NSOLDIERSATTACK` (5), `TOLERANCIA` (100), `DISTANCIA` (200), `TIEMPORECARGA` (15), `DISPARARCABO` y `DISPARARSOLDADO` (`FUSIL`), `RUTADEF`, `VIGILARDEF` (`.ANGBARRIDO 50 .DEMORA 50` si falta) y los eventos `EXITHOME_EVENTS` y `REACT_EVENTS`.
-- Los nombres se forman con `sprintf` a partir del token (o `PATRULLA(%c)_` sin él) y `FUN_005944f0`; no se ha mirado el resultado. En el port son `TOKEN#n`.
+- **Nombres** (observado): el prefijo es `TOKEN_` (`sprintf("%s_")`), o `PATRULLA(%c)_` sin token, con la letra `'A' +` el `+0xd2c` del mundo. Cada miembro se llama prefijo + un contador de 4 cifras de ese prefijo (`FUN_005944f0` → `FUN_00570b80`, `"%s%04ld"`; el contador de `FUN_00570910` sube antes de usarse). El cabo se crea primero, así que es `TOKEN_0001`, y los soldados `TOKEN_0002`, `TOKEN_0003`…; los contadores vuelven a 0 en cada misión (`FUN_00599bf0`). En el port, `name` lleva ese nombre y `token` es `TOKEN#n` (`n` = índice en la formación), para buscarlos. Supuesto: la letra de una patrulla sin token cuenta las patrullas anteriores.
 
 ## Orden de dibujado — implementado así
 

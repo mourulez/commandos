@@ -52,6 +52,7 @@ Las dos aparecen siempre con `.CARISMA 1` en los aliados (`.CARISMA 100` o `200`
 | `+0x12c..+0x134` | posición `(x, y, z)` de la última marca (persona) | 0 |
 
 - **Semilla** (`FUN_005c08f0`, sobre el nombre del bicho en `bicho+0x14`): `s = 0x12345678`; por cada carácter `c` (con signo), `s = ((s << 8) + c) XOR 0x12345678`.
+- **El nombre** (`bicho+0x14`, observado): el constructor base de las entidades (`FUN_006214c0`) copia el nombre con que se crean, `strncpy(+0x14, nombre, 0x20)`, y pone un 0 en `+0x33`, así que guarda **31 caracteres** como mucho. El cargador de la misión (`FUN_005acc30`) crea cada elemento con su `.TOKEN` (`FUN_0055ca10`). Los miembros de una patrulla (`FUN_0046aac0`) se llaman con el prefijo `TOKEN_` (`PATRULLA(A)_`, `(B)_`… si la patrulla no tiene token) y un contador de 4 cifras por prefijo (`FUN_00570b80`, `"%s%04ld"`), que sube antes de usarse (`FUN_00570910`): el cabo es `TOKEN_0001` y sus soldados `TOKEN_0002`, `TOKEN_0003`… El mundo vacía los contadores al empezar una misión (`FUN_00599bf0`, desde `FUN_0059a070` antes de cargarla).
 - **RNG** (`FUN_005c0930`): `s = s·0x343FD + 0x269EC3; return (s >> 16) & 0x7FFF` (el `rand` de MSVC, con estado propio).
 - **Inicialización desde el MIS** (`FUN_0051ff80`, vtbl 1): sin `.VEHICLE`, `+0x30 = 1` (persona). Con `.VEHICLE [ [ .POS [ x y ] ] … ]`, `+0x30 = 0`, y cada `.POS` (máx. 10) se guarda en polar: radio `sqrt` en `+0x10` y ángulo (`FUN_0046c580`) en `+0x14` del punto.
 - **Mensajes** (`FUN_0051fcf0`, vtbl 4): `MSGA_ARGG` y `MSGA_VAS_A_SER_TRANSMIGRADO` ponen el estado a 0. `MSGA_TRANSMIGRATE` lo pone a 2 si estaba a 0 y el bicho no tiene `FL_MUERTO` (`bicho+0x228 & 0x1000`). La condición exacta del caso `VAS_A_SER_TRANSMIGRADO` mira también el estado y `FL_MUERTO`, y acaba igual a 0.
@@ -251,7 +252,9 @@ Solo las marcas visibles en modo persona: el rastro lógico (§6) no tiene senti
 
 Supuestos del port:
 
-- Todos los personajes simulados llevan `AcPisar`. En los datos lo llevan los aliados, los `BAP2` y `BANPE2`, y las patrullas de grupo se lo dan a todos sus miembros al crearlos (`FUN_004684d0`, `FUN_00468da0`; ver [patrullas.md](patrullas.md#patrullas-de-grupo-patrullas-observado)). El artillero del nido no lo lleva, pero no se simula. La semilla sale del token del MIS: no está comprobado que `bicho+0x14` sea ese nombre (en las patrullas el juego forma otro nombre con `sprintf`).
+- Un elemento sin `.TOKEN` se llama con la cadena vacía, y la letra de una patrulla sin token cuenta las patrullas anteriores (el `+0xd2c` del mundo, que sube `FUN_00465950`; no está comprobado que lo haga antes de nombrar la siguiente).
+- **Quién deja marcas:** solo quien lleva `AcPisar` (`carriesAcPisar`, en [entities.ts](../../src/formats/entities.ts)): un elemento si sus acciones lo dicen, y todos los miembros de una patrulla, porque el juego se lo da al crearlos (`FUN_004684d0`, `FUN_00468da0`; ver [patrullas.md](patrullas.md#patrullas-de-grupo-patrullas-observado)). En MAPA0000 lo llevan el comando, los `BAP2`, los `BANPE2` y las dos patrullas; el artillero del nido no (y además no se simula). `World` lo recibe por unidad (`leavesFootprints`): sin él, `Unit.footprints` es `null`.
+- **La semilla** sale del nombre del juego (`MissionEntity.name`, §2.1): el token para los elementos, `PATR_NORTE_0001`… para las patrullas.
 - `pasos` empieza en 0.
 - Las ranuras vacías tienen dirección −1 y vida 0, así que no se dibujan nunca.
 - La proyección a píxeles trunca.
@@ -278,6 +281,7 @@ Supuestos del port:
 | `AcPisar` modo persona / colocar marca | `FUN_00520410` / `FUN_0051f630` |
 | `AcPisar` modo vehículo / colocar marca | `FUN_005204c0` / `FUN_0051f8c0` |
 | RNG: semilla por nombre / siguiente | `FUN_005c08f0` / `FUN_005c0930` |
+| Nombre del bicho: copia en `+0x14` / nombres numerados / contador por prefijo / vaciar contadores | `FUN_006214c0` / `FUN_00570b80` / `FUN_00570910` / `FUN_00599bf0` |
 | Gestor: leer `GESTORMAPDRAW` / crear pools / tick | `FUN_0057c6a0` / `FUN_0057bee0` / `FUN_00578e40` |
 | Pool A: insertar / tick | `FUN_00578810` / `FUN_00578890` |
 | Pool B: insertar / tick / paleta | `FUN_00578960` / `FUN_00578a00` / `FUN_00578ac0` |
