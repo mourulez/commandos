@@ -51,6 +51,13 @@ export const ARRIVAL_TICKS = 4
 export const ARRIVED_DISTANCE = 2
 
 /**
+ * The soldiers' motor (MotorAndante) has reached the point of an MSGO_MOTOR_GOTO once it is nearer
+ * than this: FUN_00449ed0, state 3, `d² < 4` (the float at 0x6de414), checked before the step. It
+ * then reports MSGA_MOTOR_PUNTOALCANZADO and stops.
+ */
+export const GOTO_REACH = 2
+
+/**
  * A character's collision cylinder when the MIS gives none: `.VOLCOLISION [ CILINDRO [ .R 10
  * .H 40 ] ]`, what the commando carries (docs/formatos/entidades.md).
  */

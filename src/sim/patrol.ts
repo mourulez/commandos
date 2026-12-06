@@ -2,6 +2,7 @@
 // the routes read by FUN_00516780. See docs/motor/patrullas.md.
 
 import type { EntityRoute } from '@/formats/entities'
+import { GOTO_REACH } from './constants'
 import type { Behaviour, Unit, World } from './world'
 
 /**
@@ -13,13 +14,16 @@ import type { Behaviour, Unit, World } from './world'
  * - 4 → 0: take the point's `.ESPERA`; with one, 1 counts it down one tick at a time;
  * - 3 → 8: the point's `.EVENTO` (none in MAPA0000), then back to walking;
  *
- * and FUN_00517560 picks the next point by `.TIPORUTA` and sends the leg (MSGA_ROUTE_CHANGED, at
- * the speed of the point it goes to; turning back on a PINGPONG, of the point it leaves). The
- * order of a leg is the game's "go to": A* on the SEC and the route follower.
+ * and FUN_00517560 picks the next point by `.TIPORUTA` and announces the leg (MSGA_ROUTE_CHANGED,
+ * at the speed of the point it goes to; turning back on a PINGPONG, of the point it leaves).
  *
- * ASSUMPTIONS: the route starts at its first point (where the data puts the soldier), the soldier
- * is at a point once its order is over, also if it ended short of it (the game waits for
- * MSGA_MOTOR_PUNTOALCANZADO).
+ * While walking (state 5, sub-state 9), every tick FUN_005163f0 sends the point and the speed
+ * straight to the motor (MSGO_MOTOR_GOTO + MSGO_MOTOR_SETVEL): a straight line, with no A* and no
+ * route follower. The leg is over only when the motor reports that point reached
+ * (MSGA_MOTOR_PUNTOALCANZADO, FUN_00517cd0); a motor that gave up gets the point again the next
+ * tick.
+ *
+ * ASSUMPTION: the route starts at its first point (where the data puts the soldier).
  */
 export function patrolRoute(
   route: EntityRoute,
@@ -33,14 +37,28 @@ export function patrolRoute(
   let previous = 0
   let step = 1
   let countdown = 0
+  /** The leg's speed (`+0x78`). */
+  let speed = 0
 
+  /** FUN_005163f0: MSGO_MOTOR_GOTO and MSGO_MOTOR_SETVEL to the motor. */
+  const goTo = (u: Unit, world: World) => {
+    const [x, y] = points[index]!.position
+    world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed, direct: true })
+  }
+
+  /** FUN_00515a90 and FUN_005165c0: the leg to `index`, then on to walking it. */
   const send = (u: Unit, world: World) => {
     const leg = route.type === 'PINGPONG' && step < 0 ? previous : index
-    const [x, y] = points[index]!.position
-    const speed = points[leg]!.speed
-    world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed })
+    speed = points[leg]!.speed
     onLeg?.(speed)
     state = 'walking'
+    goTo(u, world)
+  }
+
+  /** MSGA_MOTOR_PUNTOALCANZADO for the leg's point: the motor stopped within its reach of it. */
+  const reached = (u: Unit) => {
+    const [x, y] = points[index]!.position
+    return u.path.length === 0 && Math.hypot(x - u.x, y - u.y) < GOTO_REACH
   }
 
   /** FUN_00517560. */
@@ -125,7 +143,10 @@ export function patrolRoute(
         return
       }
       if (state === 'walking') {
-        if (u.path.length > 0 || u.transition) return
+        if (!reached(u)) {
+          goTo(u, world)
+          return
+        }
         // MSGA_MOTOR_PUNTOALCANZADO (FUN_00517cd0): state 4, and from sub-state 9 to 2.
         state = 'arrived'
         if (sub === 9) sub = 2

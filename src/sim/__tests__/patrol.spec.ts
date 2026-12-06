@@ -103,8 +103,8 @@ describe('patrolRoute', () => {
     const speeds = new Set<number>()
     for (let i = 0; i < 400; i++) {
       w.step()
-      // Leaving out the tick the motor stands still on entering a sector, and the braking at the end.
-      if (p.path.length > 2 && p.stepDistance > 0) speeds.add(Math.round(p.stepDistance * 10) / 10)
+      // Away from both ends: leaving out the braking at the end of a leg.
+      if (p.x > 200 && p.x < 400) speeds.add(Math.round(p.stepDistance * 10) / 10)
     }
     // To the second point at its 3; back to the first, also at 3 (the point it leaves).
     expect(speeds).toEqual(new Set([3]))
@@ -131,6 +131,34 @@ describe('patrolRoute', () => {
     // Arrival, a tick to turn, one to take the wait, 125 counted down, one to set off; then the
     // first step of the way back.
     expect(left - arrived).toBe(125 + 4)
+  })
+
+  it('walks a leg straight to its point, without A*: through a gap too narrow for a route', () => {
+    // Ground x 0…420, y 0…100 in cells of 20, with a wall across x 200…220 but for a gap of 20 at
+    // y 40…60: it can be walked, but with 11 of clearance at each end it is no route portal.
+    const cells = []
+    for (let r = 0; r < 5; r++)
+      for (let c = 0; c < 21; c++) if (c !== 10 || r === 2) cells.push({ c, r, typeId: 0 })
+    const w = new World(buildNavMesh(gridSec(cells, 21, 5, 20)), [
+      {
+        id: 'P',
+        anim: 'ALEMAN2',
+        x: 50,
+        y: 50,
+        angle: 0,
+        radius: 5,
+        sequences: SEQUENCES,
+        behaviour: patrolRoute({
+          name: 'R',
+          type: 'PINGPONG',
+          speed: 2,
+          points: [point(50), point(370)],
+        }),
+      },
+    ])
+    const p = w.unit('P')!
+    expect(turns(w, 600)).toEqual([370, 50, 370])
+    expect(p.route).toBeNull()
   })
 
   it('stays on its last point on a STOPPED route', () => {

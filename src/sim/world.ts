@@ -14,6 +14,7 @@ import {
   ARRIVED_DISTANCE,
   CRAWL_SPEED,
   DEFAULT_RUN_SPEED,
+  GOTO_REACH,
   RUN_SPEEDS,
   UNIT_HEIGHT,
   UNIT_RADIUS,
@@ -229,7 +230,7 @@ export type Command =
       speed?: number
       /**
        * Straight to the point, with no A* and no route follower (MSGO_MOTOR_GOTO, as AcpAndar
-       * sends it): only the motor and the physics.
+       * and acPatrulla send it): only the soldiers' motor and the physics.
        */
       direct?: boolean
     }
@@ -405,10 +406,7 @@ export class World {
         this.setSequence(u, SEQ.crouch)
       }
     } else if (command.direct) {
-      if (Math.hypot(command.x - u.x, command.y - u.y) < ARRIVED_DISTANCE) {
-        this.endOrder(u)
-        return
-      }
+      // The motor itself sees whether it is already there (seekPoint).
       u.route = null
       u.destination = [command.x, command.y]
       u.path = [[command.x, command.y]]
@@ -573,7 +571,8 @@ export class World {
   /**
    * The motor walking to a point it has to reach (FUN_00442a60, sub-state 2): the destination or
    * a cell. A point less than 1 away is reached: the motor reports it and stands still this tick;
-   * the next point comes on the next tick. Within four steps of the point it walks in equal steps
+   * the next point comes on the next tick. A direct order is the soldiers' MSGO_MOTOR_GOTO, and
+   * their motor (MotorAndante, FUN_00449ed0) takes its point as reached nearer than GOTO_REACH. Within four steps of the point it walks in equal steps
    * that end on it; in water (sector types 1 and 3) at half that.
    *
    * The step always goes straight to the point. The facing is apart: the motor asks for the whole
@@ -585,7 +584,7 @@ export class World {
   private seekPoint(u: Unit): boolean {
     const [px, py] = u.path[0]!
     const d2 = (px - u.x) ** 2 + (py - u.y) ** 2
-    if (d2 < 1) {
+    if (d2 < (u.route ? 1 : GOTO_REACH * GOTO_REACH)) {
       this.pointReached(u)
       if (u.path.length === 0) u.running = false
       return false
