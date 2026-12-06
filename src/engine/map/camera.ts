@@ -1,16 +1,19 @@
 // 2D camera over the map: pure maths, no Pixi. `x`, `y` are the map pixel at the viewport's
 // top-left corner; `zoom` is screen (CSS) pixels per map pixel.
 //
-// There is no player zoom: panning is the core mechanic and the game has no zoom. The scale is
-// derived from the viewport. Textures are sampled with nearest filtering and the map is drawn at a
-// whole number of canvas pixels per map pixel (`renderScale`), so every map pixel is a sharp block
-// of the same size, as in the game (which drew the map at 1:1).
+// The game has no zoom: the base scale (`baseZoom`) is derived from the viewport, to show as many
+// map rows as the game. On top of it the player can pinch (our addition, not the game's): out until
+// the map just covers the screen, in up to `MAX_ZOOM_IN` times the base. Textures are sampled with
+// nearest filtering and the map is drawn at a whole number of canvas pixels per map pixel
+// (`renderScale`), so every map pixel is a sharp block of the same size, as in the game (which drew
+// the map at 1:1).
 //
-// Usually the canvas has one pixel per device pixel and that whole number is the scale on screen.
-// A touch screen can ask for an in-between size (`minPixelSize`): the canvas then gets more pixels
-// than the screen (`resolution` above the device's ratio) and the browser shrinks it, with linear
-// filtering, to the fractional scale. It is "sharp bilinear", as in emulators: blocks of the same
-// size, sharp inside, with edges softened by at most a device pixel.
+// At the base scale the canvas usually has one pixel per device pixel and that whole number is the
+// scale on screen. A touch screen can ask for an in-between size (`minPixelSize`), and the player's
+// zoom is any size: the canvas then gets more pixels than the screen (`resolution` above the
+// device's ratio) and the browser shrinks it, with linear filtering, to the fractional scale. It is
+// "sharp bilinear", as in emulators: blocks of the same size, sharp inside, with edges softened by
+// at most a device pixel.
 
 /**
  * Map rows the original game shows: at 1024×768 (4:3, one game pixel per map pixel) the top HUD
@@ -25,6 +28,9 @@ export const GAME_VISIBLE_ROWS = 721
  * Not a whole number of device pixels on most phones: drawn sharp bilinear.
  */
 export const TOUCH_MIN_PIXEL_SIZE = 4 / 3
+
+/** Closest the player can zoom in, relative to the base scale. */
+export const MAX_ZOOM_IN = 1.5
 
 /** Scales this close to a whole number are taken as that number (floating-point noise). */
 const WHOLE_EPSILON = 1e-6
@@ -49,8 +55,14 @@ export interface ViewportOptions {
 export class Camera {
   x = 0
   y = 0
+  /** CSS pixels per map pixel: the base scale times the player's zoom. */
   zoom = 1
-  /** Device pixels per map pixel: a whole number, unless `minPixelSize` asks for less. */
+  /** The game's scale for the viewport, in CSS pixels per map pixel, without the player's zoom. */
+  baseZoom = 1
+  /**
+   * Device pixels per map pixel: a whole number at the base scale, unless `minPixelSize` asks for
+   * less; any size with the player's zoom.
+   */
   scale = 1
   /** Canvas pixels per map pixel: always a whole number, the scale rounded up. */
   renderScale = 1
@@ -61,6 +73,9 @@ export class Camera {
   readonly mapWidth: number
   readonly mapHeight: number
   readonly visibleRows: number
+  private pixelRatio = 1
+  /** The player's zoom relative to the base scale: kept when the viewport changes (rotation). */
+  private zoomFactor = 1
 
   constructor({ mapWidth, mapHeight, visibleRows = GAME_VISIBLE_ROWS }: CameraOptions) {
     this.mapWidth = mapWidth
@@ -105,7 +120,8 @@ export class Camera {
     const [cx, cy] = this.screenToWorld(this.viewWidth / 2, this.viewHeight / 2)
     this.viewWidth = Math.max(1, width)
     this.viewHeight = Math.max(1, height)
-    this.scale = Camera.scaleFor(
+    this.pixelRatio = pixelRatio
+    const baseScale = Camera.scaleFor(
       this.viewWidth * pixelRatio,
       this.viewHeight * pixelRatio,
       pixelRatio,
@@ -114,10 +130,46 @@ export class Camera {
       this.visibleRows,
       minPixelSize,
     )
-    this.zoom = this.scale / pixelRatio
-    this.renderScale = Math.ceil(this.scale)
-    this.resolution = this.renderScale === this.scale ? pixelRatio : this.renderScale / this.zoom
+    this.baseZoom = baseScale / pixelRatio
+    this.setZoom(this.baseZoom * this.zoomFactor)
     this.centerOn(cx, cy)
+  }
+
+  /** Farthest the player can zoom out: the map just covers the screen, so no bands show. */
+  get minZoom(): number {
+    return Math.min(
+      this.baseZoom,
+      Math.max(this.viewWidth / this.mapWidth, this.viewHeight / this.mapHeight),
+    )
+  }
+
+  /** Closest the player can zoom in. */
+  get maxZoom(): number {
+    return this.baseZoom * MAX_ZOOM_IN
+  }
+
+  /** Zooms by `factor` keeping the map point under (screenX, screenY) still. */
+  zoomAt(screenX: number, screenY: number, factor: number): void {
+    const [wx, wy] = this.screenToWorld(screenX, screenY)
+    this.setZoom(this.zoom * factor)
+    this.zoomFactor = this.zoom / this.baseZoom
+    this.x = wx - screenX / this.zoom
+    this.y = wy - screenY / this.zoom
+    this.clamp()
+  }
+
+  /** Sets the zoom within its limits and derives the device and canvas scales from it. */
+  private setZoom(zoom: number): void {
+    this.zoom = Math.min(Math.max(zoom, this.minZoom), this.maxZoom)
+    const scale = this.zoom * this.pixelRatio
+    const whole = Math.round(scale)
+    this.scale = Math.abs(scale - whole) < WHOLE_EPSILON ? whole : scale
+    if (this.scale === whole) this.zoom = whole / this.pixelRatio
+    // Below one device pixel per map pixel (zoomed out on a small screen) the canvas still draws
+    // a map pixel as one canvas pixel, and the browser shrinks it.
+    this.renderScale = Math.max(1, Math.ceil(this.scale))
+    this.resolution =
+      this.renderScale === this.scale ? this.pixelRatio : this.renderScale / this.zoom
   }
 
   centerOn(worldX: number, worldY: number): void {

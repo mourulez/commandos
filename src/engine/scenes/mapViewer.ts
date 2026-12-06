@@ -405,15 +405,19 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const camera = new Camera({ mapWidth, mapHeight })
     // Read on every resize: the pointer can change (a tablet's keyboard, the devtools emulator).
     // The device's ratio, not the renderer's: the camera may set the renderer's above it.
+    // A fractional scale draws the canvas at a whole scale, bigger than the screen, and the
+    // browser shrinks it (see camera.ts). Changing the resolution keeps the size in CSS pixels and
+    // does not emit `resize` again, but it reallocates the canvas: during a pinch the old one stays
+    // (blocks of uneven size for a moment) and the sharp one comes when the fingers lift.
+    const applyResolution = () => {
+      if (app.renderer.resolution !== camera.resolution) app.renderer.resolution = camera.resolution
+    }
     const setViewport = (width: number, height: number) => {
       camera.setViewport(width, height, {
         pixelRatio: window.devicePixelRatio,
         minPixelSize: matchMedia('(pointer: coarse)').matches ? TOUCH_MIN_PIXEL_SIZE : undefined,
       })
-      // A fractional scale draws the canvas at a whole scale, bigger than the screen, and the
-      // browser shrinks it (see camera.ts). Changing the resolution keeps the size in CSS pixels
-      // and does not emit `resize` again.
-      if (app.renderer.resolution !== camera.resolution) app.renderer.resolution = camera.resolution
+      applyResolution()
     }
     setViewport(app.screen.width, app.screen.height)
     camera.centerOn(mapWidth / 2, mapHeight / 2)
@@ -555,6 +559,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
 
     const detachInput = attachCameraInput(app.canvas, camera, {
       onChange: applyCamera,
+      onZoomEnd: applyResolution,
       onTap: (x, y) => {
         // An entity marker wins over the tile under it.
         if (layerVisible.entityMarkers && pickEntity(x, y)) {

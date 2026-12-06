@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../camera'
+import { Camera, MAX_ZOOM_IN, TOUCH_MIN_PIXEL_SIZE } from '../camera'
 
 // MAPA0000 size.
 const MAP = { mapWidth: 1453, mapHeight: 2450 }
@@ -101,7 +101,7 @@ describe('Camera scale', () => {
     expect(camera(1024, 768, 1, { mapWidth: 3000, mapHeight: 600 }).scale).toBe(2)
   })
 
-  it('keeps the scale when panning: there is no zoom', () => {
+  it('keeps the scale when panning', () => {
     const c = camera(1280, 720)
     const zoom = c.zoom
     c.panBy(300, -200)
@@ -116,6 +116,100 @@ describe('Camera scale', () => {
     const [cx, cy] = c.screenToWorld(590, 410)
     expect(cx).toBeCloseTo(700)
     expect(cy).toBeCloseTo(1300)
+  })
+})
+
+describe('Camera zoom (pinch)', () => {
+  /** Asserts the map covers the whole viewport. */
+  const expectNoBands = (c: Camera) => {
+    const [left, top] = c.worldToScreen(0, 0)
+    const [right, bottom] = c.worldToScreen(MAP.mapWidth, MAP.mapHeight)
+    expect(left).toBeLessThanOrEqual(1e-9)
+    expect(top).toBeLessThanOrEqual(1e-9)
+    expect(right).toBeGreaterThanOrEqual(c.viewWidth - 1e-9)
+    expect(bottom).toBeGreaterThanOrEqual(c.viewHeight - 1e-9)
+  }
+
+  it('starts at the base scale', () => {
+    const c = camera(1280, 720)
+    expect(c.zoom).toBe(c.baseZoom)
+  })
+
+  it('zooms in up to MAX_ZOOM_IN times the base scale', () => {
+    const c = camera(915, 412, 2.625, MAP, TOUCH_MIN_PIXEL_SIZE)
+    c.zoomAt(400, 200, 100)
+    expect(c.zoom).toBeCloseTo(TOUCH_MIN_PIXEL_SIZE * MAX_ZOOM_IN)
+    expect(c.maxZoom).toBeCloseTo(c.baseZoom * MAX_ZOOM_IN)
+  })
+
+  it('zooms out until the map just covers the screen, never further', () => {
+    for (const [w, h, ratio] of [
+      [1024, 768, 1], // the map width limits
+      [844, 390, 3],
+      [600, 1200, 1], // tall window: the map height limits
+    ] as const) {
+      const c = camera(w, h, ratio)
+      c.zoomAt(w / 2, h / 2, 0.001)
+      expect(c.zoom).toBeCloseTo(Math.max(w / MAP.mapWidth, h / MAP.mapHeight))
+      for (const [dx, dy] of [
+        [1e6, 1e6],
+        [-1e6, -1e6],
+      ] as const) {
+        c.panBy(dx, dy)
+        expectNoBands(c)
+      }
+    }
+  })
+
+  it('never zooms out past the base scale when the base already just covers the map', () => {
+    // 1920×1080: the base is 2 because 1 would leave bands, so the limit is 1920 / 1453.
+    const c = camera(1920, 1080)
+    c.zoomAt(0, 0, 0.5)
+    expect(c.zoom).toBeCloseTo(1920 / MAP.mapWidth)
+    expect(c.minZoom).toBeLessThanOrEqual(c.baseZoom)
+  })
+
+  it('keeps the map point under the fingers still', () => {
+    const c = camera(1280, 720)
+    c.centerOn(700, 1300)
+    const [wx, wy] = c.screenToWorld(300, 200)
+    c.zoomAt(300, 200, 1.3)
+    const [sx, sy] = c.worldToScreen(wx, wy)
+    expect(sx).toBeCloseTo(300)
+    expect(sy).toBeCloseTo(200)
+  })
+
+  it('draws any zoom at a whole number of canvas pixels per map pixel (sharp bilinear)', () => {
+    for (const [w, h, ratio] of [
+      [1280, 720, 1],
+      [844, 390, 3],
+      [915, 412, 2.625],
+    ] as const) {
+      const c = camera(w, h, ratio)
+      for (const factor of [1.17, 0.83, 0.6]) {
+        c.zoomAt(w / 2, h / 2, factor)
+        expect(Number.isInteger(c.renderScale)).toBe(true)
+        expect(c.renderScale).toBeGreaterThanOrEqual(1)
+        expect(c.zoom * c.resolution).toBeCloseTo(c.renderScale)
+        expect(c.resolution).toBeGreaterThanOrEqual(ratio - 1e-9) // never blurrier than the screen
+      }
+    }
+  })
+
+  it('goes back to the device ratio on a whole scale', () => {
+    const c = camera(1280, 720) // base 1
+    c.zoomAt(0, 0, 1.5) // 1.5: fractional
+    expect(c.resolution).toBeCloseTo(2 / 1.5)
+    c.zoomAt(0, 0, 1 / 1.5) // back to 1
+    expect(c.scale).toBe(1)
+    expect(c.resolution).toBe(1)
+  })
+
+  it("keeps the player's zoom relative to the base scale on resize (rotation)", () => {
+    const c = camera(1280, 720)
+    c.zoomAt(640, 360, 1.2)
+    c.setViewport(1180, 820, { pixelRatio: 2 })
+    expect(c.zoom / c.baseZoom).toBeCloseTo(1.2)
   })
 })
 

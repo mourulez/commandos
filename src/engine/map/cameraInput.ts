@@ -1,6 +1,6 @@
-// Pointer input for the camera: pan only. One finger (or the mouse) drags the map; with more
-// fingers it follows their midpoint. There is no zoom: the game has none, and the scale comes from
-// the viewport (see camera.ts).
+// Pointer input for the camera. One finger (or the mouse) drags the map; with more fingers it
+// follows their midpoint, and two fingers pinch to zoom (our addition: the game has no zoom; the
+// limits are in camera.ts).
 // Native DOM events on the canvas: they cover the empty areas too, and the coordinates are CSS
 // pixels, the same units as `app.screen`.
 
@@ -9,6 +9,8 @@ import type { Camera } from './camera'
 export interface CameraInputOptions {
   /** Called after every camera change. */
   onChange: () => void
+  /** A pinch has ended: the zoom will not change until the next one. */
+  onZoomEnd?: () => void
   /** A short press without movement, in CSS pixels relative to the canvas. */
   onTap?: (x: number, y: number) => void
 }
@@ -25,9 +27,10 @@ const TAP_MAX_MS = 500
 export function attachCameraInput(
   element: HTMLElement,
   camera: Camera,
-  { onChange, onTap }: CameraInputOptions,
+  { onChange, onZoomEnd, onTap }: CameraInputOptions,
 ): () => void {
   const pointers = new Map<number, { x: number; y: number }>()
+  let zooming = false
   // Tap tracking: only a gesture that never had a second pointer and never moved is a tap.
   let tap: { id: number; x: number; y: number; time: number; slop: number } | null = null
 
@@ -38,11 +41,14 @@ export function attachCameraInput(
 
   // Midpoint of the active pointers. A finger going down or up changes it without a move, so the
   // map never jumps: only the change between two moves pans.
-  const midpoint = () => {
+  // The pinch uses the distance between the first two.
+  const gesture = () => {
     const points = [...pointers.values()]
+    const [a, b] = points
     return {
       x: points.reduce((s, p) => s + p.x, 0) / points.length,
       y: points.reduce((s, p) => s + p.y, 0) / points.length,
+      spread: a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0,
     }
   }
 
@@ -62,27 +68,36 @@ export function attachCameraInput(
 
   const onPointerMove = (e: PointerEvent) => {
     if (!pointers.has(e.pointerId)) return
-    const before = midpoint()
+    const before = gesture()
     const p = local(e)
     pointers.set(e.pointerId, p)
-    const after = midpoint()
+    const after = gesture()
 
     if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > tap.slop) tap = null
     if (tap) return // still within the tap slop: do not nudge the map
 
+    // Zoom around the fingers, then follow them: the map point under them stays under them.
+    if (before.spread > 0 && after.spread > 0) {
+      camera.zoomAt(before.x, before.y, after.spread / before.spread)
+      zooming = true
+    }
     camera.panBy(after.x - before.x, after.y - before.y)
     onChange()
   }
 
   const onPointerUp = (e: PointerEvent) => {
     if (!pointers.delete(e.pointerId)) return
+    if (zooming && pointers.size < 2) {
+      zooming = false
+      onZoomEnd?.()
+    }
     if (tap && tap.id === e.pointerId && performance.now() - tap.time <= TAP_MAX_MS) {
       onTap?.(tap.x, tap.y)
     }
     tap = null
   }
 
-  // No zoom: swallow the wheel so the page neither scrolls nor zooms (ctrl + wheel) over the map.
+  // Swallow the wheel so the page neither scrolls nor zooms (ctrl + wheel) over the map.
   const onWheel = (e: WheelEvent) => e.preventDefault()
 
   element.addEventListener('pointerdown', onPointerDown)
