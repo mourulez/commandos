@@ -6,7 +6,12 @@ import { Container, type Application, type Spritesheet, type Ticker } from 'pixi
 
 import { SIM_SPEEDS, type Bus, type UnitStatus } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
-import { carriesAcPisar, type MissionEntity } from '@/formats/entities'
+import {
+  carriesAcPisar,
+  entityVision,
+  entityWatch,
+  type MissionEntity,
+} from '@/formats/entities'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { sequenceTable } from '@/sim/animation'
@@ -18,6 +23,7 @@ import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { patrolRoute } from '@/sim/patrol'
 import { squadBehaviours } from '@/sim/squad'
 import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
+import { SOLDIER_EYES, type VisionParams } from '@/sim/vision'
 import { waterDrift, type WaterParams } from '@/sim/water'
 import { World, type Behaviour, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
@@ -26,6 +32,8 @@ import { screenToWorld, worldToScreen } from '../map/projection'
 import { FootprintLayer } from './footprintLayer'
 import { LiveUnitView, type OccluderSource } from './liveUnitView'
 import { RouteOverlay } from './routeOverlay'
+import { unitAt } from './unitPick'
+import { VisionLayer } from './visionLayer'
 
 /** A second tap within this time and distance (CSS px) of the first is a double tap: run. */
 const DOUBLE_TAP_MS = 350
@@ -91,6 +99,12 @@ function squads(characters: readonly MissionEntity[]): Map<string, Behaviour> {
   return out
 }
 
+/** Its vision organ, with the eyes at its height (`bicho+0x58`, the `.H` of `.VOLCOLISION`). */
+function visionOf(entity: MissionEntity): VisionParams | null {
+  const vision = entityVision(entity)
+  return vision && { ...vision, turn: vision.step, eyes: entity.collision?.h ?? SOLDIER_EYES }
+}
+
 /** The ANM a character is drawn with: its first graphic that has one. */
 function characterAnim(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
   return entity.graphics.find((g) => anims[g.anim])?.anim ?? entity.graphics[0]!.anim
@@ -124,7 +138,10 @@ export interface GameSessionContext {
 export interface GameSession {
   /** Starts the simulation once the map is built. */
   attach(context: GameSessionContext): void
-  /** A tap on the map (CSS px relative to the canvas): an order for the selected character. */
+  /**
+   * A tap on the map (CSS px relative to the canvas): on a soldier that sees, shows or hides its
+   * vision cone (the game's eye); anywhere else, an order for the selected character.
+   */
   tap(x: number, y: number): void
   /** The baked map changed: the occluders must be cloned again. */
   invalidateOccluders(): void
@@ -159,6 +176,12 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     live: Container
     route: RouteOverlay
     footprints: FootprintLayer
+    vision: VisionLayer
+    /**
+     * Whose cone is shown: one soldier at most, as the game's ClassVisionVista keeps a single
+     * bicho (`+0x20`). Null: none.
+     */
+    watched: Unit | null
   } | null = null
   let lastTap: { time: number; x: number; y: number } | null = null
   let lastStatus = 0
@@ -208,6 +231,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     sortLive(views, live)
     state.route.update(state.unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
+    state.vision.update(state.watched)
     sendStatus(false)
   }
 
@@ -284,6 +308,8 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
             behaviour: patrols.get(character.token) ?? behaviourOf(character, brains),
             name: character.name,
             leavesFootprints: carriesAcPisar(character),
+            vision: visionOf(character),
+            watch: entityWatch(character),
           }
         }),
         {
@@ -322,10 +348,28 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       route.setVisible(settings.routeVisible)
       const footprints = new FootprintLayer()
       footprints.setVisible(settings.footprintsVisible)
+      // Over the whole baked map, under the characters; it draws again the map items in front.
+      const vision = new VisionLayer(app.renderer, mesh, context.occluders)
+      vision.setVisible(settings.othersVisible)
       context.addToGround(footprints.view)
       context.addToMap(route.view)
       context.addToMap(live)
-      state = { context, mesh, sim, loop, unit, views, view, live, route, footprints }
+      // Each layer goes right over the baked map, under the ones added before.
+      context.addToMap(vision.view)
+      state = {
+        context,
+        mesh,
+        sim,
+        loop,
+        unit,
+        views,
+        view,
+        live,
+        route,
+        footprints,
+        vision,
+        watched: null,
+      }
       sim.units.forEach((u, i) => views[i]!.update(u, 1))
       sortLive(views, live)
       app.ticker.add(onTick)
@@ -335,6 +379,19 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     tap(x, y) {
       if (!state) return
       const { camera } = state.context
+      const [mx, my] = camera.screenToWorld(x, y)
+
+      // The eye: a soldier that sees, shown on the map. The same one again hides its cone,
+      // another one takes its place (the game keeps one). Not an order, nor half a double tap.
+      const seer = settings.othersVisible
+        ? unitAt(state.sim.units, mx, my, (u) => u !== state!.unit && u.vision !== null)
+        : null
+      if (seer) {
+        state.watched = state.watched === seer ? null : seer
+        lastTap = null
+        return
+      }
+
       const now = performance.now()
       const run =
         lastTap !== null &&
@@ -344,7 +401,6 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
 
       // Map pixel → world: first on the ground (z = 0), then once more at the height of the
       // sector found there.
-      const [mx, my] = camera.screenToWorld(x, y)
       let [wx, wy] = screenToWorld(mx, my)
       const sector = locate(state.mesh, wx, wy)
       if (sector >= 0) {
@@ -356,6 +412,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
 
     invalidateOccluders() {
       for (const view of state?.views ?? []) view.invalidate()
+      state?.vision.invalidate()
     },
 
     setOthersVisible(visible) {
@@ -363,6 +420,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       for (const view of state?.views ?? []) {
         if (view !== state!.view) view.root.visible = visible
       }
+      state?.vision.setVisible(visible)
     },
 
     setRouteVisible(visible) {
@@ -387,6 +445,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       state.live.destroy()
       state.route.view.destroy()
       state.footprints.destroy()
+      state.vision.destroy()
       state = null
     },
   }
