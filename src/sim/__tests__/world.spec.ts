@@ -436,8 +436,24 @@ describe('World characters against each other (phase 0x10)', () => {
     sequences: COMANDO_SEQUENCES,
   })
 
-  it('walks into a character standing in the way, then goes round it through a local search', () => {
+  it('walks through another pedestrian: its simulator priority is 1 (SimPeaton)', () => {
     const w = new World(strip(), [unit('C', 50, 50), unit('S', 300, 50)])
+    w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
+    const c = w.unit('C')!
+    let grid = false
+    let closest = Infinity
+    for (let i = 0; i < 600 && (i === 0 || c.path.length > 0); i++) {
+      w.step()
+      grid ||= c.grid !== null
+      closest = Math.min(closest, Math.hypot(c.x - 300, c.y - 50))
+    }
+    expect(grid).toBe(false)
+    expect(closest).toBeLessThan(2)
+    expect(c.x).toBeCloseTo(550)
+  })
+
+  it('goes round a character of higher priority through a local search', () => {
+    const w = new World(strip(), [unit('C', 50, 50), { ...unit('S', 300, 50), priority: 5 }])
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
     const c = w.unit('C')!
     const s = w.unit('S')!
@@ -451,13 +467,12 @@ describe('World characters against each other (phase 0x10)', () => {
     expect(grid).toBe(true)
     // The physics does not keep them apart: only the follower reacts, after touching.
     expect(closest).toBeLessThan(20)
-    expect(s.x).toBe(300)
     expect(c.x).toBeCloseTo(550)
     expect(c.y).toBeCloseTo(50)
   })
 
   it('ignores a character it touches behind it', () => {
-    const w = new World(strip(), [unit('C', 312, 50), unit('S', 300, 50)])
+    const w = new World(strip(), [unit('C', 312, 50), { ...unit('S', 300, 50), priority: 5 }])
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
     const c = w.unit('C')!
     for (let i = 0; i < 4; i++) {

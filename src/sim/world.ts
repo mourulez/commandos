@@ -63,6 +63,12 @@ export interface UnitInit {
   height?: number
   /** What drives it when nobody gives it orders (the game's actions). None: it stands. */
   behaviour?: Behaviour
+  /**
+   * Its simulator's priority (`sim+0xc`, the interface `sim+8` the route follower reads). A
+   * pedestrian's is 1: SimPeaton's constructor passes 1 to the base one (FUN_00436310 →
+   * FUN_00436130). Only a character above 1 is gone round (FUN_0048f250). Default 1.
+   */
+  priority?: number
 }
 
 /**
@@ -92,6 +98,8 @@ export interface Unit {
   readonly radius: number
   readonly height: number
   readonly behaviour: Behaviour | null
+  /** Simulator priority: 1 for a pedestrian (UnitInit.priority). */
+  readonly priority: number
   x: number
   y: number
   z: number
@@ -321,6 +329,7 @@ export class World {
       radius: init.radius ?? UNIT_RADIUS,
       height: init.height ?? UNIT_HEIGHT,
       behaviour: init.behaviour ?? null,
+      priority: init.priority ?? 1,
       x,
       y,
       z,
@@ -784,19 +793,19 @@ export class World {
    * FUN_00440010 → FUN_0043f4a0): each character against the others where they all ended up.
    * A contact (the two cylinders overlap) is MSGA_COLISION_DINAMICA. The route follower
    * (FUN_0048f250) takes it only while it has a route (`[0x18]`, set by FUN_0048d1c0), and only
-   * if the other one is solid (not FL_NOSOLIDO), its motor's priority is above 1 and it is in
+   * if the other one is solid (not FL_NOSOLIDO), its simulator's priority is above 1 and it is in
    * front: the contact normal, from the other to this one, is within 30° of the way back from
    * the point being walked to (`d·n < 0` and `(d·n)² > 0.75·|d|²`). It is then bumped into like
-   * a CHOQ (FUN_0048e940). ASSUMPTION: every character is solid with a priority above 1 (the
-   * default without a controlling action is 5, and the data's CARISMA values are 100 or more).
-   * The step correction the game also makes here (answer 3 of ParachoquesPeaton method 6,
-   * FUN_00460840) is not done: it only rewrites the step already taken.
+   * a CHOQ (FUN_0048e940). A pedestrian's priority is 1 (SimPeaton), so pedestrians never go
+   * round each other: they walk through. The step correction the game also makes here (answer 3
+   * of ParachoquesPeaton method 6, FUN_00460840) is not done: it only rewrites the step already
+   * taken.
    */
   private touchOthers(): void {
     for (const u of this.units) {
       if (!u.route || u.path.length === 0) continue
       for (const o of this.units) {
-        if (o === u || u.path.length === 0) continue
+        if (o === u || u.path.length === 0 || o.priority <= 1) continue
         const nx = u.x - o.x
         const ny = u.y - o.y
         const dist2 = nx * nx + ny * ny
