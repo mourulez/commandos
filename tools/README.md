@@ -40,6 +40,10 @@ Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas l
 | `marco.png` | `MARC0000.RLE` de `GLOBAL.WAD`, el marco de un retrato, con su franja de abajo en espejo en lugar de su fila de arriba (62×48, simétrico) |
 | `ui.json` | geometría del marco (ventana del retrato, comprobada en los datos, y hueco de la barra, el del ejecutable), tamaño de la barra, secuencia de la animación y tira de cada comando |
 
+## `pnpm convert:audio`
+
+Regenera `assets/audio/voices/` con las voces de los comandos ([voces.md](../docs/motor/voces.md)): copia tal cual, como `<NOMBRE>.wav`, los WAV de `DATOS/RECURSOS/SONIDO/WAVE/ESA/` que están en la tabla de frases del juego (136, de la tabla de [src/audio/voices.ts](../src/audio/voices.ts)). Comprueba que son PCM sin comprimir y falla si falta alguno. Los que hay en la carpeta y no están en la tabla (`SNMV04`) se avisan y se dejan fuera.
+
 ## Ficheros
 
 - `convert-mission.ts`: el comando.
@@ -48,3 +52,4 @@ Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas l
 - `spriteIndex.ts`: cruce de los nombres de los VOL con los del WAD.
 - `elements.ts`: entidades (MIS + MAC) y sus gráficos (ANM + WAD de `ELEM`).
 - `convert-ui.ts`: el comando `convert:ui`; `frame.ts`: la franja de arriba del marco.
+- `convert-audio.ts`: el comando `convert:audio`.

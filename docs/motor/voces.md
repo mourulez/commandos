@@ -1,0 +1,87 @@
+# Las voces de los comandos
+
+Las frases que dice un comando al seleccionarlo o al mandarlo andar. Es la primera parte del audio: de momento no suenan efectos, ni música, ni las demás frases (fallos, heridas, muerte).
+
+Código: [src/audio/voices.ts](../../src/audio/voices.ts) (tabla y reglas, puro), [src/audio/webVoicePlayer.ts](../../src/audio/webVoicePlayer.ts) (Web Audio), [src/audio/speech.ts](../../src/audio/speech.ts) y [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts) (cuándo). Los WAV los copia `pnpm convert:audio` ([tools/README.md](../../tools/README.md)).
+
+## Los ficheros (observado)
+
+`DATOS/RECURSOS/SONIDO/WAVE/ESA/<VOZ><TIPO><NN>.WAV`, WAV PCM mono a 11 025 Hz (casi todos de 8 bits, algunos de 16). `FUN_005f7520` compone la ruta con `"%s%s.WAV"` y el prefijo `DATOS\RECURSOS\SONIDO\WAVE\ESA\` (`0x7b66f0`, lo pone `FUN_00599bf0` al cargar la misión).
+
+`0x76a4a8` es una tabla `char *[8][6][4]`: por comando, por tipo de frase, cuatro huecos con el nombre del WAV. Los vacíos apuntan a `""` (`0x6e0280`), y las frases de un tipo llenan sus primeros huecos.
+
+| Comando | Voz | SE | MV | NM | IM | SD | DI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `COMANDO` | `GB` | 1 | 4 | 3 | 3 | 3 | 4 |
+| `FRANCOT` | `SN` | 1 | 3 | 3 | 4 | 3 | 4 |
+| `LANCHERO` | `MA` | 1 | 3 | 3 | 3 | 3 | 4 |
+| `ARTIFIC` | `SA` | 1 | 3 | 3 | 3 | 3 | 4 |
+| `CONDUC` | `DR` | 1 | 4 | 3 | 3 | 3 | 4 |
+| `ESPIA` | `SP` | 1 | 3 | 3 | 3 | 3 | 4 |
+| `PILOTO` | `PI` | 1 | 3 | 2 | 2 | 3 | 4 |
+| `PRESO` | `PR` | 1 | 3 | 1 | 3 | 4 | 4 |
+
+136 frases. En la carpeta hay además `SNMV04.WAV`, que no está en la tabla: el francotirador nunca la dice, y `convert:audio` la deja fuera. Los `TENS*.WAV` de la misma carpeta no son de los comandos.
+
+Qué es cada tipo, por quién lo pide:
+
+| Índice | Tipo | Quién lo pide |
+| --- | --- | --- |
+| 0 | `SE` | `ClassSubInterfaceAliado`, método 6 (`FUN_005de9f0`): al activar el interfaz de un comando |
+| 1 | `MV` | métodos 23–25 de las acciones de usuario (`FUN_0041e960`, `FUN_0041e7d0`, `FUN_0041eab0`: ir a un punto, a un elemento, a un bicho), al empezar |
+| 2 | `NM` | muchas acciones al terminar sin conseguirlo (p. ej. `AcUsuarioGoto`, método 3, `FUN_0041e4e0`, con el bit `0x20`) |
+| 3 | `IM` | otras salidas con fallo de las acciones (el mismo método 3, con el bit 2) |
+| 4 | `SD` | `FUN_00513210` (daño) |
+| 5 | `DI` | `FUN_00513210` (inferido: la muerte, porque es la única que corta la frase anterior) |
+
+Los nombres de los tipos son los de los ficheros. Qué significan las siglas es supuesto; lo observado es quién los pide.
+
+## Qué frase toca (observado)
+
+Al crear el bicho, `FUN_0055ef80` busca su **nombre** (`bicho+0x14`) en `0x76a7a8` (`{nombre, índice}`, 8 entradas, el mismo orden que la tabla de arriba) y guarda el índice de voz en `bicho+0x240` (−1 si no es un comando). Después pone un contador por tipo (`bicho+0x244 + (6·voz + tipo)·4`) **igual al índice de voz** y lo adelanta hasta un hueco lleno.
+
+El contador (0–15) no es el hueco: el hueco es `0x76a7e8[contador]`:
+
+```
+0 1 2 3 1 3 0 2 3 1 2 0 2 0 3 1
+```
+
+`FUN_0055f9a0(tipo)` (thunk `0x40a466`) dice `tabla[voz][tipo][0x76a7e8[contador]]` y, si se ha dicho, adelanta el contador uno y luego los que hagan falta para caer en un hueco lleno (módulo 16). Así, con tres frases el orden es `0 1 2 1 0 2 1 2 0 2 0 1` y vuelta a empezar; con una sola, siempre la misma. No hay azar: `FUN_0055ef80` saca un número aleatorio para el contador de `DI`, pero el bucle de después lo sobrescribe con el índice de voz.
+
+Antes de elegir, `FUN_0055f9a0` comprueba que el sonido esté activo (`[0x7812b8]+0x14c0`, `+4`), que `bicho+0x348` exista y su `+4` no sea 0 (qué es no se ha visto) y que el índice de voz esté entre 0 y 7.
+
+## Una voz a la vez (observado)
+
+`FUN_005f7640` → `FUN_005f7520(voz, nombre, esDI)`, con nueve canales de 16 bytes en `0x7b68f8` (uno por voz; `{nombre[8], muestra, fin}`) y un contador de voces sonando en `0x7b68f0`:
+
+1. Si el canal de ese comando está sonando: con `DI` lo corta (`FUN_005f7460`); con otro tipo devuelve 0.
+2. Si suena **cualquier** voz (`0x7b68f0 ≥ 1`), devuelve 0.
+3. Si no, empieza la muestra (`FUN_005f7360`): `fin = timeGetTime() + duración` (500 ms si no la sabe) y suma 1 al contador. Devuelve 1, aunque la muestra no haya podido empezar.
+
+Cuando devuelve 0, la frase se pierde y el contador del tipo **no** avanza. Cada vuelta, `FUN_005f7770` (desde `0x59bf61`, el frame del motor) libera los canales cuyo `fin` ya pasó. Al cargar una misión, `FUN_005f74a0` los vacía todos.
+
+El reloj es el real (`timeGetTime`), no el de la simulación.
+
+## Cuándo habla un comando
+
+**Al seleccionarlo (observado).** `FUN_005e70a0` cambia el subinterfaz activo y llama a su método 6. El de un comando solo (`ClassSubInterfaceAliado`, `FUN_005de9f0`) dice `SE` si su estado (`+0xdb4`) no es 0 (sin bicho) ni 1 (fuera de juego); el de varios (`ClassSubInterfaceMultiple`, `FUN_005e1880`) no dice nada. Se dice cada vez que se activa, también si ya estaba seleccionado (supuesto: no se ha visto si quien llama a `FUN_005e70a0` lo evita).
+
+Aquí: cuando una pulsación deja seleccionado a **un solo** comando (corta, o larga si ya era el único), dice su `SE`. Si la selección queda con varios, nada. La selección del principio de la misión no habla.
+
+**Al mandarlo andar (observado).** `FUN_0041e7d0` (ir a, con sus hermanas `FUN_0041e960` y `FUN_0041eab0`) dice `MV` si su argumento de correr es 0: **andar habla, correr no**. El doble clic manda primero andar (frase) y luego correr (sin frase). Con varios seleccionados, `FUN_005e40f0` manda la orden a cada uno y cada uno intenta su `MV`; como solo suena una voz, habla el primero y a los demás se les pierde.
+
+Aquí: en cada orden de andar, se intenta la `MV` de cada seleccionado en el orden de la selección; con el doble toque, la del primer toque. Qué comando va primero en la lista del juego (`this+0xd80`) no se ha comprobado (supuesto: el orden en que se seleccionaron).
+
+## Navegador (nuestro)
+
+- Los WAV se cargan tal cual (Vite los sirve como URL; los de menos de 4 KB van incrustados) y se decodifican con `decodeAudioData`. Al empezar la misión se cargan los de sus comandos. Una frase que aún no se ha cargado no suena, pero gasta el turno, como en el juego.
+- El navegador deja el `AudioContext` suspendido hasta que el usuario hace algo. El reproductor lo reanuda en la primera pulsación o tecla (`pointerdown`, `pointerup`, `touchend`, `keydown`). La frase de esa primera pulsación se oye en cuanto se reanuda.
+- La duración de cada frase es la de su `AudioBuffer`, y la usa el bloqueo como el `fin` del canal.
+
+## Abierto
+
+- Qué es `bicho+0x348`, que debe existir para que hable.
+- Qué orden siguen los seleccionados al recibir una orden en grupo, y por tanto quién habla.
+- Si el juego vuelve a activar el interfaz (y dice `SE`) al pulsar el comando ya seleccionado.
+- Las frases `NM`, `IM`, `SD` y `DI`: quién las pide está anotado arriba, pero aún no hay fallos de acciones, daño ni muerte.
+- Volumen y panorámica: `FUN_005f7360` recibe un argumento que aquí siempre es 0 y llama a dos funciones de volumen distintas según él; no se ha mirado.

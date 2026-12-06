@@ -7,7 +7,8 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 - el agua se ondula;
 - los soldados hacen su vida en calma: fumar, recorrer rutas y patrullar en formación;
 - todos los que llevan `AcPisar` dejan pisadas en la nieve;
-- al tocar a un soldado se ve su cono de visión (el ojo del original), sin detección.
+- al tocar a un soldado se ve su cono de visión (el ojo del original), sin detección;
+- los comandos hablan como en el original al seleccionarlos solos y al mandarlos andar (las únicas frases de momento; aún no hay más audio).
 
 Aún no hay detección, alarma ni disparos.
 
@@ -25,7 +26,7 @@ Aún no hay detección, alarma ni disparos.
 ## Estructura
 
 ```
-assets/          assets generados → SÍ van a git (pnpm convert:mission <id>, pnpm convert:ui)
+assets/          assets generados → SÍ van a git (pnpm convert:mission <id>, pnpm convert:ui, pnpm convert:audio)
 docs/formatos/   formatos de ficheros del juego: confirmado y abierto (ejecutable.md: cómo contrastarlos con Commandos.exe)
 docs/motor/      gameplay del ejecutable, simulación y navegación
 source-data/     datos de origen sin procesar → fuera de git (salvo su README)
@@ -38,11 +39,12 @@ src/
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
   engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/, game/)
+  audio/         voces de los comandos: voices.ts (tabla y reglas del juego, puro), webVoicePlayer.ts (Web Audio), speech.ts (lo que usa el motor)
   sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), soldados, patrullas, pisadas, agua, vista
   formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM) y entidades
 ```
 
-`src/formats` lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
+`src/formats` (y `src/audio/voices.ts`) lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
 
 `src/sim` no conoce el render ni la interfaz: no lee el reloj ni el DOM, recibe órdenes y avanza ticks. ESLint (`app/sim-is-pure`) le prohíbe importar `pixi.js`, `vue`, `pinia`, `@/engine`, `@/bridge`, `@/components` y `@/stores`. El motor la conduce desde `src/engine/game/`.
 

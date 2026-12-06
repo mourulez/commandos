@@ -184,6 +184,23 @@ Detalle en [comandos.md](../motor/comandos.md).
 | Animación de selección | tablas desde `0x7714a0`, `0x50` bytes por comando | 18 retratos: `1…8`, `7 6 7 8 …`, acaba en `6` |
 | Orden a varios seleccionados | `ClassSubInterfaceMultiple` (vtable `0x6f9054`), método 9 `FUN_005e40f0` | el mismo punto a cada uno (`MSGA_MULTIPLEACTUASOBREPUNTO`); lo recibe `ClassSubInterfaceAliado` método 9 `FUN_005e0570` |
 
+### Voces de los comandos
+
+Detalle en [voces.md](../motor/voces.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Tabla de frases | `0x76a4a8` | `char *[8][6][4]`: comando × tipo (`SE MV NM IM SD DI`) × hueco; vacíos → `""` (`0x6e0280`) |
+| Nombre → índice de voz | `0x76a7a8` | `{nombre, índice}` × 8, el orden de la tabla de personajes |
+| Orden de los huecos | `0x76a7e8` | 16 enteros: `0 1 2 3 1 3 0 2 3 1 2 0 2 0 3 1` |
+| Iniciar las voces del bicho | `FUN_0055ef80` | índice en `bicho+0x240`, contadores en `bicho+0x244` |
+| Decir una frase | `FUN_0055f9a0` (thunk `0x40a466`) | `(tipo)`; adelanta el contador si se dijo |
+| Reproducir en el canal | `FUN_005f7640` → `FUN_005f7520` | 9 canales de 16 bytes en `0x7b68f8`, voces sonando en `0x7b68f0`; una sola a la vez, `DI` corta la suya |
+| Empezar / liberar / liberar las terminadas / vaciar | `FUN_005f7360` / `FUN_005f7460` / `FUN_005f7770` / `FUN_005f74a0` | `fin = timeGetTime() + duración` (500 ms si 0) |
+| Activar un subinterfaz | `FUN_005e70a0` | lo guarda en `+0x380` y llama a su método 6 |
+| `SE` al activar | `ClassSubInterfaceAliado` método 6, `FUN_005de9f0` | si el estado `+0xdb4` no es 0 ni 1; el de varios (`FUN_005e1880`) no habla |
+| `MV` al empezar a ir | `FUN_0041e960`, `FUN_0041e7d0`, `FUN_0041eab0` (métodos 23–25 de las acciones de usuario) | solo si el argumento de correr es 0 |
+
 ### Registro de secuencia (`0x7c` bytes)
 
 | Offset | Campo |

@@ -60,11 +60,12 @@ Cada push a `main` ejecuta [.github/workflows/deploy.yml](.github/workflows/depl
 ```
 assets/        assets generados (en git)
 docs/formatos/ formatos de ficheros del juego: confirmado y abierto
-docs/motor/    gameplay del ejecutable: simulación, navegación, agua, soldados, patrullas, pisadas, vista, comandos
+docs/motor/    gameplay del ejecutable: simulación, navegación, agua, soldados, patrullas, pisadas, vista, comandos, voces
 source-data/   datos de origen sin procesar (fuera de git)
 tools/         scripts offline
 src/
   formats/     parsers puros (MIS, MAC, VOL, SEC, WAD, ANM), compartidos por el visor y tools/
+  audio/       voces de los comandos (reglas del juego + Web Audio)
   sim/         simulación en TypeScript puro: tick fijo, personajes, soldados, patrullas, pisadas, agua, vista
   engine/      todo lo de Pixi, sin dependencias de Vue
   bridge/      bus de eventos tipado entre el canvas y la interfaz
@@ -77,6 +78,8 @@ src/
 Arrastra para moverte (con uno o varios dedos). Cada píxel del mapa se pinta como un bloque nítido (filtrado `nearest`) de un número entero de píxeles de pantalla: el más cercano a mostrar las 721 filas de mapa que muestra el juego a 1024×768 (768 menos la barra superior), subido si hace falta para que el mapa no deje bandas a los lados y para que un píxel del mapa no sea más pequeño que un píxel CSS. En una pantalla táctil, donde el píxel CSS es físicamente más pequeño, mide al menos 4/3 de píxel CSS, aunque no sea un número entero de píxeles de pantalla (3,5 en un Android con densidad 2,625). Entonces el mapa se pinta con `nearest` a la escala entera siguiente en un canvas más grande que la pantalla y el navegador lo reduce con filtrado lineal (*sharp bilinear*): bloques iguales y nítidos, con el borde suavizado como mucho un píxel. El juego no tiene zoom, pero aquí se puede pellizcar con dos dedos: alejar hasta que el mapa cubre justo la pantalla (sin bandas) y acercar hasta 1,5 veces esa escala inicial. Mientras se pellizca algunos bloques pueden salir desiguales; al levantar los dedos el canvas se repinta a la resolución que los deja iguales. Toca el mapa para mandar andando a los comandos seleccionados, y toca dos veces para que corran; si hay varios, van todos al mismo punto, como en el original. El botón de la esquina inferior derecha los tumba para arrastrarse y los vuelve a poner de pie.
 
 **Los comandos** ([comandos.md](docs/motor/comandos.md)): abajo a la izquierda hay una pila con un retrato por comando de la misión, en su marco y con su barra roja de energía (llena: aún no hay daño). El seleccionado pasa del blanco y negro al color con la animación del original. Una pulsación corta en el retrato o en el cuerpo del comando lo selecciona solo a él; una larga lo añade a la selección. Al seleccionarlo, la cámara viaja hasta él sin cambiar el zoom ni enseñar bandas.
+
+**Las voces** ([voces.md](docs/motor/voces.md)): al seleccionar a un comando solo, dice su frase de selección, y al mandarlo andar, una de sus frases de orden, en el mismo orden que el original y nunca dos voces a la vez (al correr no habla). El navegador no deja sonar nada hasta la primera pulsación.
 
 En el mapa se mueve lo mismo que en el juego, a 20 ticks por segundo:
 

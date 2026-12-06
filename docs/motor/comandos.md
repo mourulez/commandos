@@ -96,6 +96,10 @@ El original pinta las caras en la banda de arriba, fuera del mapa, con más boto
 - las tarjetas van pegadas, sin hueco: el marco ya hace de borde. El original las separaba 3 px en horizontal (65 − 62);
 - el tamaño (`portraitScale`): un número entero de píxeles de dispositivo por píxel del marco y del retrato, el más cercano al tamaño del píxel del mapa (1:1 a 1080p; ~4/3 de píxel CSS en táctil). Se reduce si la pila no cabe en el alto.
 
+## Voces
+
+Al seleccionar a uno solo y al mandarlo andar, el comando habla: [voces.md](voces.md).
+
 ## Abierto
 
 - Dónde cronometra el juego la animación de los retratos, y qué es el `5` de `+0x44` del descriptor.
