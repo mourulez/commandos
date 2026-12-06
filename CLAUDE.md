@@ -1,6 +1,12 @@
 # CLAUDE.md
 
-Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es el mapa de la misión 1 (`MAPA0000`) con capas de depuración, y el boina verde se mueve por él al tocar la pantalla, con la velocidad y las reglas de paso del original.
+Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es el mapa de la misión 1 (`MAPA0000`) con capas de depuración:
+- el boina verde se mueve por él al tocar la pantalla, con la velocidad y las reglas de paso del original;
+- el agua se ondula;
+- los soldados hacen su vida en calma: fumar, recorrer rutas y patrullar en formación;
+- todos los que llevan `AcPisar` dejan pisadas en la nieve.
+
+Aún no hay detección, alarma ni disparos.
 
 ## Stack
 
@@ -29,7 +35,7 @@ src/
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
   engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/, game/)
-  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC)
+  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), soldados, patrullas, pisadas, agua
   formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM) y entidades
 ```
 

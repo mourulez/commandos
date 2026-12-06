@@ -1,6 +1,6 @@
 # Commandos
 
-Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es un visor estático del mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento y capas de depuración.
+Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es el mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento y capas de depuración. El agua se ondula, los soldados fuman, recorren sus rutas y patrullan en formación, todos dejan pisadas en la nieve, y el boina verde se mueve al tocar la pantalla. Todo con las reglas del original, sacadas de su ejecutable ([docs/](docs/)). Todavía no hay detección, alarma ni disparos.
 
 ## Requisitos
 
@@ -59,10 +59,12 @@ Cada push a `main` ejecuta [.github/workflows/deploy.yml](.github/workflows/depl
 ```
 assets/        assets generados (en git)
 docs/formatos/ formatos de ficheros del juego: confirmado y abierto
+docs/motor/    gameplay del ejecutable: simulación, navegación, agua, soldados, patrullas, pisadas
 source-data/   datos de origen sin procesar (fuera de git)
 tools/         scripts offline
 src/
   formats/     parsers puros (MIS, MAC, VOL, SEC, WAD, ANM), compartidos por el visor y tools/
+  sim/         simulación en TypeScript puro: tick fijo, personajes, soldados, patrullas, pisadas, agua
   engine/      todo lo de Pixi, sin dependencias de Vue
   bridge/      bus de eventos tipado entre el canvas y la interfaz
   components/  PixiCanvas, DebugPanel, FullscreenButton, RotateDeviceOverlay
@@ -71,6 +73,18 @@ src/
 
 ## Visor
 
-Arrastra para moverte (con uno o varios dedos). No hay zoom, como en el juego. Cada píxel del mapa se pinta como un bloque nítido (filtrado `nearest`) de un número entero de píxeles de pantalla: el más cercano a mostrar las 721 filas de mapa que muestra el juego a 1024×768 (768 menos la barra superior), subido si hace falta para que el mapa no deje bandas a los lados y para que un píxel del mapa no sea más pequeño que un píxel CSS. En una pantalla táctil, donde el píxel CSS es físicamente más pequeño, mide al menos 4/3 de píxel CSS, aunque no sea un número entero de píxeles de pantalla (3,5 en un Android con densidad 2,625). Entonces el mapa se pinta con `nearest` a la escala entera siguiente en un canvas más grande que la pantalla y el navegador lo reduce con filtrado lineal (*sharp bilinear*): bloques iguales y nítidos, con el borde suavizado como mucho un píxel. El botón de capas (arriba a la izquierda) activa los contornos VOL, el navmesh SEC, los obstáculos CHOQ, los tiles ocultos y la información del tile que toques.
+Arrastra para moverte (con uno o varios dedos). No hay zoom, como en el juego. Cada píxel del mapa se pinta como un bloque nítido (filtrado `nearest`) de un número entero de píxeles de pantalla: el más cercano a mostrar las 721 filas de mapa que muestra el juego a 1024×768 (768 menos la barra superior), subido si hace falta para que el mapa no deje bandas a los lados y para que un píxel del mapa no sea más pequeño que un píxel CSS. En una pantalla táctil, donde el píxel CSS es físicamente más pequeño, mide al menos 4/3 de píxel CSS, aunque no sea un número entero de píxeles de pantalla (3,5 en un Android con densidad 2,625). Entonces el mapa se pinta con `nearest` a la escala entera siguiente en un canvas más grande que la pantalla y el navegador lo reduce con filtrado lineal (*sharp bilinear*): bloques iguales y nítidos, con el borde suavizado como mucho un píxel. Toca el mapa para mandar al boina verde andando, y toca dos veces para que corra. El botón de la esquina inferior derecha lo tumba para arrastrarse y lo vuelve a poner de pie.
+
+En el mapa se mueve lo mismo que en el juego, a 20 ticks por segundo:
+
+- **El agua** ondula su textura en cada tick ([agua.md](docs/motor/agua.md)).
+- **Los soldados quietos** (`BANPE2`) fuman de vez en cuando ([soldados.md](docs/motor/soldados.md)).
+- **Los soldados con ruta** (`BAP2`) la recorren a su velocidad, con sus esperas y sus giros, y **las patrullas** (`.PATRULLAS`) siguen al cabo en formación ([patrullas.md](docs/motor/patrullas.md)).
+- **Las pisadas**: quien lleva `AcPisar` deja marcas en la nieve, que se desvanecen ([pisadas.md](docs/motor/pisadas.md)).
+
+El botón de capas (arriba a la izquierda) abre el panel de depuración:
+- capas: contornos VOL, navmesh SEC, obstáculos CHOQ, tiles ocultos, información del tile que toques, entidades, marcadores de entidad, ruta del comando, pisadas y agua animada;
+- la simulación: pausa, un tick cada vez y velocidad;
+- el estado del comando.
 
 Las reglas de arquitectura están en [CLAUDE.md](CLAUDE.md).
