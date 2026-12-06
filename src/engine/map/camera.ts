@@ -173,9 +173,23 @@ export class Camera {
   }
 
   centerOn(worldX: number, worldY: number): void {
-    this.x = worldX - this.viewWidth / 2 / this.zoom
-    this.y = worldY - this.viewHeight / 2 / this.zoom
-    this.clamp()
+    ;[this.x, this.y] = this.centeredPosition(worldX, worldY)
+  }
+
+  /**
+   * Where the viewport's corner goes to centre the map point (worldX, worldY) at the current zoom,
+   * or as near as the map edges allow (no bands).
+   */
+  centeredPosition(worldX: number, worldY: number): [number, number] {
+    return this.clamped(
+      worldX - this.viewWidth / 2 / this.zoom,
+      worldY - this.viewHeight / 2 / this.zoom,
+    )
+  }
+
+  /** Puts the viewport's corner at the map pixel (x, y), within the map edges. */
+  moveTo(x: number, y: number): void {
+    ;[this.x, this.y] = this.clamped(x, y)
   }
 
   /** Moves the map with the finger: a drag of (dx, dy) screen pixels. */
@@ -195,9 +209,15 @@ export class Camera {
 
   /** Keeps the map edges inside the viewport. The zoom always covers it, so no bands can show. */
   private clamp(): void {
+    ;[this.x, this.y] = this.clamped(this.x, this.y)
+  }
+
+  private clamped(x: number, y: number): [number, number] {
     const visibleW = this.viewWidth / this.zoom
     const visibleH = this.viewHeight / this.zoom
-    this.x = Math.min(Math.max(this.x, 0), Math.max(0, this.mapWidth - visibleW))
-    this.y = Math.min(Math.max(this.y, 0), Math.max(0, this.mapHeight - visibleH))
+    return [
+      Math.min(Math.max(x, 0), Math.max(0, this.mapWidth - visibleW)),
+      Math.min(Math.max(y, 0), Math.max(0, this.mapHeight - visibleH)),
+    ]
   }
 }

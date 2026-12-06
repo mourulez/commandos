@@ -1,6 +1,6 @@
 # Commandos
 
-Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es el mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento y capas de depuración. El agua se ondula, los soldados fuman, recorren sus rutas y patrullan en formación, todos dejan pisadas en la nieve, al tocar a un soldado se ve su cono de visión, y el boina verde se mueve al tocar la pantalla. Todo con las reglas del original, sacadas de su ejecutable ([docs/](docs/)). Todavía no hay detección, alarma ni disparos.
+Web con **PixiJS v8** para el canvas y **Vue 3** para la interfaz superpuesta. Por ahora es el mapa de la misión 1 de Commandos: Behind Enemy Lines (`MAPA0000`), con desplazamiento y capas de depuración. El agua se ondula, los soldados fuman, recorren sus rutas y patrullan en formación, todos dejan pisadas en la nieve, al tocar a un soldado se ve su cono de visión, y los comandos (boina verde, marine y conductor) se seleccionan con sus retratos y se mueven al tocar la pantalla. Todo con las reglas del original, sacadas de su ejecutable ([docs/](docs/)). Todavía no hay detección, alarma ni disparos.
 
 ## Requisitos
 
@@ -53,13 +53,14 @@ Cada push a `main` ejecuta [.github/workflows/deploy.yml](.github/workflows/depl
 | `pnpm type-check` | `vue-tsc --build` |
 | `pnpm format` | Prettier sobre `src/` |
 | `pnpm convert:mission 0000` | Regenera `assets/missions/0000/` desde `source-data/original` (ver [tools/README.md](tools/README.md)) |
+| `pnpm convert:ui` | Regenera `assets/ui/` (retratos, marco y barra de energía) desde `source-data/original` |
 
 ## Estructura
 
 ```
 assets/        assets generados (en git)
 docs/formatos/ formatos de ficheros del juego: confirmado y abierto
-docs/motor/    gameplay del ejecutable: simulación, navegación, agua, soldados, patrullas, pisadas, vista
+docs/motor/    gameplay del ejecutable: simulación, navegación, agua, soldados, patrullas, pisadas, vista, comandos
 source-data/   datos de origen sin procesar (fuera de git)
 tools/         scripts offline
 src/
@@ -73,7 +74,9 @@ src/
 
 ## Visor
 
-Arrastra para moverte (con uno o varios dedos). Cada píxel del mapa se pinta como un bloque nítido (filtrado `nearest`) de un número entero de píxeles de pantalla: el más cercano a mostrar las 721 filas de mapa que muestra el juego a 1024×768 (768 menos la barra superior), subido si hace falta para que el mapa no deje bandas a los lados y para que un píxel del mapa no sea más pequeño que un píxel CSS. En una pantalla táctil, donde el píxel CSS es físicamente más pequeño, mide al menos 4/3 de píxel CSS, aunque no sea un número entero de píxeles de pantalla (3,5 en un Android con densidad 2,625). Entonces el mapa se pinta con `nearest` a la escala entera siguiente en un canvas más grande que la pantalla y el navegador lo reduce con filtrado lineal (*sharp bilinear*): bloques iguales y nítidos, con el borde suavizado como mucho un píxel. El juego no tiene zoom, pero aquí se puede pellizcar con dos dedos: alejar hasta que el mapa cubre justo la pantalla (sin bandas) y acercar hasta 1,5 veces esa escala inicial. Mientras se pellizca algunos bloques pueden salir desiguales; al levantar los dedos el canvas se repinta a la resolución que los deja iguales. Toca el mapa para mandar al boina verde andando, y toca dos veces para que corra. El botón de la esquina inferior derecha lo tumba para arrastrarse y lo vuelve a poner de pie.
+Arrastra para moverte (con uno o varios dedos). Cada píxel del mapa se pinta como un bloque nítido (filtrado `nearest`) de un número entero de píxeles de pantalla: el más cercano a mostrar las 721 filas de mapa que muestra el juego a 1024×768 (768 menos la barra superior), subido si hace falta para que el mapa no deje bandas a los lados y para que un píxel del mapa no sea más pequeño que un píxel CSS. En una pantalla táctil, donde el píxel CSS es físicamente más pequeño, mide al menos 4/3 de píxel CSS, aunque no sea un número entero de píxeles de pantalla (3,5 en un Android con densidad 2,625). Entonces el mapa se pinta con `nearest` a la escala entera siguiente en un canvas más grande que la pantalla y el navegador lo reduce con filtrado lineal (*sharp bilinear*): bloques iguales y nítidos, con el borde suavizado como mucho un píxel. El juego no tiene zoom, pero aquí se puede pellizcar con dos dedos: alejar hasta que el mapa cubre justo la pantalla (sin bandas) y acercar hasta 1,5 veces esa escala inicial. Mientras se pellizca algunos bloques pueden salir desiguales; al levantar los dedos el canvas se repinta a la resolución que los deja iguales. Toca el mapa para mandar andando a los comandos seleccionados, y toca dos veces para que corran; si hay varios, van todos al mismo punto, como en el original. El botón de la esquina inferior derecha los tumba para arrastrarse y los vuelve a poner de pie.
+
+**Los comandos** ([comandos.md](docs/motor/comandos.md)): abajo a la izquierda hay una pila con un retrato por comando de la misión, en su marco y con su barra roja de energía (llena: aún no hay daño). El seleccionado pasa del blanco y negro al color con la animación del original. Una pulsación corta en el retrato o en el cuerpo del comando lo selecciona solo a él; una larga lo añade a la selección. Al seleccionarlo, la cámara viaja hasta él sin cambiar el zoom ni enseñar bandas.
 
 En el mapa se mueve lo mismo que en el juego, a 20 ticks por segundo:
 

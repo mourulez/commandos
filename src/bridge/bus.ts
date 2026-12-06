@@ -65,6 +65,25 @@ export type MoveMode = 'walk' | 'run' | 'crawl'
 /** Simulation speeds the debug panel offers. */
 export const SIM_SPEEDS = [1, 2, 4] as const
 
+/**
+ * How long a press must last to be a long press (ms): on a portrait or on a commando's body, it
+ * adds the commando to the selection instead of selecting only that one.
+ */
+export const LONG_PRESS_MS = 500
+
+/** A commando the player controls, as the engine reports it to the portraits. Plain data. */
+export interface SquadMember {
+  /** Entity token: what `ui:select` names. */
+  token: string
+  /** The game's name (`COMANDO`, `LANCHERO`, `CONDUC`…): picks the portrait. */
+  name: string
+  /** Energy and its most, whole numbers (the game's `bicho+0x1f0`, `+0x1f4`). */
+  energy: number
+  maxEnergy: number
+  selected: boolean
+  crouched: boolean
+}
+
 /** State of the selected character, as the engine reports it. Plain data. */
 export interface UnitStatus {
   token: string
@@ -97,8 +116,13 @@ export type BridgeEvents = {
   'ui:debug-layer': { layer: DebugLayer; visible: boolean }
   /** Forces every entity to one of 8 directions (0 east, clockwise); `null` uses its angle. */
   'ui:entity-direction': { dir: number | null }
-  /** Crawl (true) or stand up (false). */
+  /** The selected commandos crawl (true) or stand up (false). */
   'ui:crouch': { crouched: boolean }
+  /**
+   * Select a commando: only that one (a short press on its portrait), or add it to the selection
+   * (a long press). The camera travels to it.
+   */
+  'ui:select': { token: string; add: boolean }
   /** Debug: simulation speed multiplier (one of SIM_SPEEDS). */
   'ui:sim-speed': { multiplier: number }
   /** Debug: run exactly one tick (meant for while paused). */
@@ -110,8 +134,10 @@ export type BridgeEvents = {
   'engine:tile-picked': PickedTile | null
   /** `null` when the tap hit no entity marker or the markers were switched off. */
   'engine:entity-picked': PickedEntity | null
-  /** A few times per second, and at once when something changes. */
+  /** A few times per second, and at once when something changes. Of the last one selected. */
   'engine:unit-status': UnitStatus
+  /** The commandos, in the order of their portraits; again whenever one of them changes. */
+  'engine:squad': SquadMember[]
 }
 
 export function createBus() {

@@ -1,21 +1,16 @@
-// Gameplay on top of the map viewer: the simulation of the selected character, driven by the
-// Pixi ticker, the bus and taps on the map. The simulation never sees Pixi or the clock: this
-// module feeds it real time and orders, and draws what it says.
+// Gameplay on top of the map viewer: the simulation, driven by the Pixi ticker, the bus and taps on
+// the map; the commandos the player selects and gives orders to. The simulation never sees Pixi or
+// the clock: this module feeds it real time and orders, and draws what it says.
 
 import { Container, type Application, type Spritesheet, type Ticker } from 'pixi.js'
 
-import { SIM_SPEEDS, type Bus, type UnitStatus } from '@/bridge/bus'
+import { SIM_SPEEDS, type Bus, type SquadMember, type UnitStatus } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
-import {
-  carriesAcPisar,
-  entityVision,
-  entityWatch,
-  type MissionEntity,
-} from '@/formats/entities'
+import { carriesAcPisar, entityVision, entityWatch, type MissionEntity } from '@/formats/entities'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { sequenceTable } from '@/sim/animation'
-import { TICKS_PER_SECOND } from '@/sim/constants'
+import { COMMANDOS, TICKS_PER_SECOND } from '@/sim/constants'
 import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
@@ -32,6 +27,7 @@ import { screenToWorld, worldToScreen } from '../map/projection'
 import { FootprintLayer } from './footprintLayer'
 import { LiveUnitView, type OccluderSource } from './liveUnitView'
 import { RouteOverlay } from './routeOverlay'
+import { nextSelection, squadOrder } from './selection'
 import { unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 
@@ -40,6 +36,8 @@ const DOUBLE_TAP_MS = 350
 const DOUBLE_TAP_PX = 40
 /** How often the UI gets the unit's status when nothing important changed. */
 const STATUS_INTERVAL_MS = 100
+/** How far above the feet the camera centres a commando (map pixels): about the middle of it. */
+const FOCUS_HEIGHT = 20
 
 /**
  * The green beret: the character whose ANM can camouflage and carry a barrel (COMANDO). The
@@ -63,6 +61,26 @@ export function isCharacter(entity: MissionEntity, anims: Readonly<Record<string
     const walk = anims[anim]?.sequences.find((s) => s.name === 'ANDAR')
     return walk !== undefined && walk.frames.length > 1 && walk.frames[0]?.length === 8
   })
+}
+
+/**
+ * A commando the player controls: a character of the `BICHOALIADO` class (the allies; in MAPA0000
+ * the green beret, the marine and the driver).
+ */
+export function isCommando(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
+  return entity.class.toUpperCase() === 'BICHOALIADO' && isCharacter(entity, anims)
+}
+
+/** The commandos in the order of their portraits: the game's table first (COMMANDOS). */
+export function commandosOf(
+  entities: readonly MissionEntity[],
+  anims: Readonly<Record<string, AnmFile>>,
+): MissionEntity[] {
+  return squadOrder(
+    entities.filter((e) => isCommando(e, anims)),
+    (e) => e.name.toUpperCase(),
+    Object.keys(COMMANDOS),
+  )
 }
 
 /** What drives a character on its own, from the actions the MIS gives it. */
@@ -119,9 +137,11 @@ export interface GameSessionContext {
   obstacles: readonly VolPoly[]
   anims: Readonly<Record<string, AnmFile>>
   elemSheet: Spritesheet
-  /** The selected character: the one the taps give orders to. */
-  entity: MissionEntity
-  /** Every character, the selected one too: simulated and drawn live (left out of the baked map). */
+  /** The commandos, in the order of their portraits: the ones the player selects. */
+  commandos: readonly MissionEntity[]
+  /** The commando selected at the start. */
+  initial: MissionEntity
+  /** Every character, the commandos too: simulated and drawn live (left out of the baked map). */
   characters: readonly MissionEntity[]
   /** The mission's `.WATER`, and what redraws its texture after a tick. Null if it has none. */
   water: {
@@ -133,21 +153,26 @@ export interface GameSessionContext {
   addToMap(layer: Container): void
   /** Where the snow marks go: over the ground, under the objects. */
   addToGround(layer: Container): void
+  /** Takes the camera to centre this map pixel, keeping the zoom. */
+  focus(x: number, y: number): void
 }
 
 export interface GameSession {
   /** Starts the simulation once the map is built. */
   attach(context: GameSessionContext): void
   /**
-   * A tap on the map (CSS px relative to the canvas): on a soldier that sees, shows or hides its
-   * vision cone (the game's eye); anywhere else, an order for the selected character.
+   * A tap on the map (CSS px relative to the canvas): on a commando, selects only that one; on a
+   * soldier that sees, shows or hides its vision cone (the game's eye); anywhere else, an order for
+   * the selected commandos.
    */
   tap(x: number, y: number): void
+  /** A long press on the map: on a commando, adds it to the selection. */
+  longPress(x: number, y: number): void
   /** The baked map changed: the occluders must be cloned again. */
   invalidateOccluders(): void
   setRouteVisible(visible: boolean): void
   setFootprintsVisible(visible: boolean): void
-  /** Shows or hides the characters other than the selected one (the "Entities" layer). */
+  /** Shows or hides the characters other than the commandos (the "Entities" layer). */
   setOthersVisible(visible: boolean): void
   destroy(): void
 }
@@ -157,7 +182,6 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
   const settings = {
     paused: false,
     speed: 1,
-    crouched: false,
     routeVisible: false,
     footprintsVisible: true,
     othersVisible: true,
@@ -167,11 +191,12 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     mesh: NavMesh
     sim: World
     loop: FixedStepLoop
-    /** The selected character. */
-    unit: Unit
-    /** Every character's view, in the order of `sim.units`; the selected one's is `view`. */
+    /** The commandos, in the order of their portraits. */
+    commandos: Unit[]
+    /** The selected commandos' ids; the last one is the one the status and the camera follow. */
+    selected: string[]
+    /** Every character's view, in the order of `sim.units`. */
     views: LiveUnitView[]
-    view: LiveUnitView
     /** The characters' views, in draw order. */
     live: Container
     route: RouteOverlay
@@ -186,6 +211,15 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
   let lastTap: { time: number; x: number; y: number } | null = null
   let lastStatus = 0
   let lastStatusKey = ''
+  let lastSquadKey = ''
+
+  /** The one the status and the route overlay follow: the last selected. */
+  const primary = (): Unit | null => {
+    if (!state) return null
+    return state.sim.unit(state.selected[state.selected.length - 1] ?? '') ?? null
+  }
+  const selectedUnits = (): Unit[] =>
+    state ? state.selected.flatMap((id) => state!.sim.unit(id) ?? []) : []
 
   const onPause = () => {
     settings.paused = true
@@ -208,14 +242,34 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     sendStatus(true)
   }
   const onCrouch = ({ crouched }: { crouched: boolean }) => {
-    settings.crouched = crouched
-    state?.sim.command({ type: 'crouch', unit: state.unit.id, crouched })
+    for (const unit of selectedUnits()) {
+      state!.sim.command({ type: 'crouch', unit: unit.id, crouched })
+    }
   }
+  const onSelect = ({ token, add }: { token: string; add: boolean }) => select(token, add)
   bus.on('ui:pause', onPause)
   bus.on('ui:resume', onResume)
   bus.on('ui:sim-speed', onSpeed)
   bus.on('ui:sim-step', onStep)
   bus.on('ui:crouch', onCrouch)
+  bus.on('ui:select', onSelect)
+
+  /**
+   * A press on a commando, on its portrait or its body: only it (short) or it added (long). The
+   * camera travels to it.
+   */
+  function select(token: string, add: boolean) {
+    if (!state) return
+    const unit = state.commandos.find((u) => u.id === token)
+    if (!unit) return
+    const selected = nextSelection(state.selected, token, add)
+    state.selected = selected
+    state.sim.units.forEach((u, i) => state!.views[i]!.setSelected(selected.includes(u.id)))
+    const [x, y] = worldToScreen(unit.x, unit.y, unit.z)
+    state.context.focus(x, y - FOCUS_HEIGHT)
+    sendSquad(true)
+    sendStatus(true)
+  }
 
   const onTick = (ticker: Ticker) => {
     if (!state) return
@@ -229,10 +283,30 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     const { sim, views, live, loop } = state
     sim.units.forEach((unit, i) => views[i]!.update(unit, loop.alpha))
     sortLive(views, live)
-    state.route.update(state.unit)
+    const unit = primary()
+    if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
     state.vision.update(state.watched)
     sendStatus(false)
+    sendSquad(false)
+  }
+
+  /** The commandos' portraits: sent when one of them changes (selection, energy, posture). */
+  function sendSquad(force: boolean) {
+    if (!state) return
+    const { selected } = state
+    const squad: SquadMember[] = state.commandos.map((u) => ({
+      token: u.id,
+      name: u.name.toUpperCase(),
+      energy: u.energy?.current ?? 0,
+      maxEnergy: u.energy?.max ?? 0,
+      selected: selected.includes(u.id),
+      crouched: u.crouched,
+    }))
+    const key = JSON.stringify(squad)
+    if (!force && key === lastSquadKey) return
+    lastSquadKey = key
+    bus.emit('engine:squad', squad)
   }
 
   /** Puts the characters' views in draw order (only touches the container if it changed). */
@@ -247,12 +321,13 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
   }
 
   function sendStatus(force: boolean) {
-    if (!state) return
-    const { unit, loop, mesh } = state
+    const unit = primary()
+    if (!state || !unit) return
+    const { loop, mesh } = state
     const now = performance.now()
     const mode = World.mode(unit)
     const moving = unit.path.length > 0 || unit.transition !== null
-    const key = `${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}`
+    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}`
     if (!force && key === lastStatusKey && now - lastStatus < STATUS_INTERVAL_MS) return
     lastStatus = now
     lastStatusKey = key
@@ -277,10 +352,11 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
   return {
     attach(context) {
       if (state) return
-      const { entity, anims } = context
-      const characters = context.characters.includes(entity)
-        ? context.characters
-        : [entity, ...context.characters]
+      const { anims } = context
+      const characters = [
+        ...context.characters,
+        ...context.commandos.filter((c) => !context.characters.includes(c)),
+      ]
       const mesh = buildNavMesh(context.sec)
       // MAPA0000 has no `.GESTORMAPDRAW` block: the game's default capacity.
       const ground = footprintGround(
@@ -318,13 +394,8 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
           water: context.water?.params,
         },
       )
-      const selected = characters.indexOf(entity)
-      const unit = sim.units[selected]!
-      if (settings.crouched) {
-        // Already crouched in the UI (remount, HMR): no getting-down animation.
-        unit.crouched = true
-        unit.sequence = 'ARRASTRARSE'
-      }
+      const commandos = context.commandos.map((c) => sim.units[characters.indexOf(c)]!)
+      const selected = [context.initial.token]
       const loop = new FixedStepLoop(() => sim.step())
       loop.paused = settings.paused
       loop.speed = settings.speed
@@ -336,12 +407,11 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
           context.elemSheet,
           context.occluders,
           character.collisionRadius,
-          i === selected,
+          selected.includes(character.token),
         )
-        if (i !== selected) view.root.visible = settings.othersVisible
+        if (!commandos.includes(sim.units[i]!)) view.root.visible = settings.othersVisible
         return view
       })
-      const view = views[selected]!
       const live = new Container({ label: 'characters' })
       live.addChild(...views.map((v) => v.root))
       const route = new RouteOverlay(mesh)
@@ -361,9 +431,9 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
         mesh,
         sim,
         loop,
-        unit,
+        commandos,
+        selected,
         views,
-        view,
         live,
         route,
         footprints,
@@ -373,6 +443,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       sim.units.forEach((u, i) => views[i]!.update(u, 1))
       sortLive(views, live)
       app.ticker.add(onTick)
+      sendSquad(true)
       sendStatus(true)
     },
 
@@ -380,11 +451,20 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       if (!state) return
       const { camera } = state.context
       const [mx, my] = camera.screenToWorld(x, y)
+      const { commandos } = state
+
+      // A commando: selects only that one. Not an order, nor half a double tap.
+      const commando = unitAt(commandos, mx, my)
+      if (commando) {
+        lastTap = null
+        select(commando.id, false)
+        return
+      }
 
       // The eye: a soldier that sees, shown on the map. The same one again hides its cone,
       // another one takes its place (the game keeps one). Not an order, nor half a double tap.
       const seer = settings.othersVisible
-        ? unitAt(state.sim.units, mx, my, (u) => u !== state!.unit && u.vision !== null)
+        ? unitAt(state.sim.units, mx, my, (u) => u.vision !== null && !commandos.includes(u))
         : null
       if (seer) {
         state.watched = state.watched === seer ? null : seer
@@ -407,7 +487,20 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
         const z = sectorZ(state.mesh.sectors[sector]!, wx, wy)
         if (z !== 0) [wx, wy] = screenToWorld(mx, my, z)
       }
-      state.sim.command({ type: 'moveTo', unit: state.unit.id, x: wx, y: wy, run })
+      // Every selected commando to the same point, as the game's multiple selection does
+      // (ClassSubInterfaceMultiple sends each one the same MSGA_MULTIPLEACTUASOBREPUNTO).
+      for (const unit of selectedUnits()) {
+        state.sim.command({ type: 'moveTo', unit: unit.id, x: wx, y: wy, run })
+      }
+    },
+
+    longPress(x, y) {
+      if (!state) return
+      const [mx, my] = state.context.camera.screenToWorld(x, y)
+      const commando = unitAt(state.commandos, mx, my)
+      if (!commando) return
+      lastTap = null
+      select(commando.id, true)
     },
 
     invalidateOccluders() {
@@ -417,9 +510,9 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
 
     setOthersVisible(visible) {
       settings.othersVisible = visible
-      for (const view of state?.views ?? []) {
-        if (view !== state!.view) view.root.visible = visible
-      }
+      state?.views.forEach((view, i) => {
+        if (!state!.commandos.includes(state!.sim.units[i]!)) view.root.visible = visible
+      })
       state?.vision.setVisible(visible)
     },
 
@@ -439,6 +532,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       bus.off('ui:sim-speed', onSpeed)
       bus.off('ui:sim-step', onStep)
       bus.off('ui:crouch', onCrouch)
+      bus.off('ui:select', onSelect)
       if (!state) return
       app.ticker.remove(onTick)
       for (const view of state.views) view.destroy()

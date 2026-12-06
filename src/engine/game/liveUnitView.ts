@@ -46,8 +46,8 @@ export class LiveUnitView {
     private readonly sheet: Spritesheet,
     private readonly source: OccluderSource,
     private readonly radius: number,
-    /** The selected character: selection ring and destination marker. */
-    private readonly selected = true,
+    /** A selected character: selection ring and destination marker. */
+    private selected = true,
   ) {
     for (const [ring, alpha] of [
       [this.ring, 0.9],
@@ -79,6 +79,16 @@ export class LiveUnitView {
       this.clip,
       this.ringOver,
     )
+  }
+
+  /** Selects or deselects it: the ring and the destination marker show only on the selected. */
+  setSelected(selected: boolean): void {
+    this.selected = selected
+    this.ring.visible = selected
+    if (!selected) {
+      this.ringOver.visible = false
+      this.destination.visible = false
+    }
   }
 
   /** The baked map changed (layers, hidden tiles): rebuild the occluder data and clones. */

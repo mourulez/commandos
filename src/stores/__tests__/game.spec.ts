@@ -37,14 +37,22 @@ describe('game store', () => {
   it('re-sends its state, and the pause, when a new engine is ready', () => {
     const game = useGameStore()
     const ui = useUiStore()
-    game.setCrouched(true)
+    game.setSimSpeed(2)
     ui.pause()
     sent.length = 0
 
     bus.emit('engine:ready')
-    expect(sent).toContain('ui:crouch {"crouched":true}')
-    expect(sent).toContain('ui:sim-speed {"multiplier":1}')
+    expect(sent).toContain('ui:sim-speed {"multiplier":2}')
     expect(sent).toContain('ui:pause null')
+  })
+
+  it("takes the posture from the engine: a new engine's commandos stand", () => {
+    const game = useGameStore()
+    game.setCrouched(true)
+    sent.length = 0
+    bus.emit('engine:ready')
+    expect(game.crouched).toBe(false)
+    expect(sent.some((e) => e.startsWith('ui:crouch'))).toBe(false)
   })
 
   it('keeps the last status the engine reports', () => {
@@ -65,5 +73,7 @@ describe('game store', () => {
     }
     bus.emit('engine:unit-status', status)
     expect(game.unit).toEqual(status)
+    bus.emit('engine:unit-status', { ...status, crouched: true })
+    expect(game.crouched).toBe(true)
   })
 })

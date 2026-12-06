@@ -4,6 +4,7 @@ import CrouchButton from '@/components/CrouchButton.vue'
 import DebugPanel from '@/components/DebugPanel.vue'
 import FullscreenButton from '@/components/FullscreenButton.vue'
 import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
+import SquadPortraits from '@/components/SquadPortraits.vue'
 </script>
 
 <template>
@@ -12,6 +13,7 @@ import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
     <DebugPanel />
     <FullscreenButton />
     <CrouchButton />
+    <SquadPortraits />
   </div>
   <RotateDeviceOverlay />
 </template>

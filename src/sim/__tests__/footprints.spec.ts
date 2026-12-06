@@ -153,7 +153,8 @@ describe('World footprints', () => {
   })
 
   it('leaves one mark per tick at most, even running', () => {
-    const { w, pool } = make()
+    // The green beret runs at 6, more than the 5 between marks.
+    const { w, pool } = make({ name: 'COMANDO' })
     w.unit('C')!.x = 150
     w.command({ type: 'moveTo', unit: 'C', x: 390, y: 50, run: true })
     let moved = 0

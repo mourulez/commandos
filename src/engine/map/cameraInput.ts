@@ -4,6 +4,7 @@
 // Native DOM events on the canvas: they cover the empty areas too, and the coordinates are CSS
 // pixels, the same units as `app.screen`.
 
+import { LONG_PRESS_MS } from '@/bridge/bus'
 import type { Camera } from './camera'
 
 export interface CameraInputOptions {
@@ -13,6 +14,13 @@ export interface CameraInputOptions {
   onZoomEnd?: () => void
   /** A short press without movement, in CSS pixels relative to the canvas. */
   onTap?: (x: number, y: number) => void
+  /**
+   * A press held LONG_PRESS_MS without movement, while the finger is still down. It is not a tap
+   * as well when the finger lifts.
+   */
+  onLongPress?: (x: number, y: number) => void
+  /** The player moved the camera (a drag or a pinch). */
+  onUserMove?: () => void
 }
 
 /**
@@ -27,12 +35,18 @@ const TAP_MAX_MS = 500
 export function attachCameraInput(
   element: HTMLElement,
   camera: Camera,
-  { onChange, onZoomEnd, onTap }: CameraInputOptions,
+  { onChange, onZoomEnd, onTap, onLongPress, onUserMove }: CameraInputOptions,
 ): () => void {
   const pointers = new Map<number, { x: number; y: number }>()
   let zooming = false
   // Tap tracking: only a gesture that never had a second pointer and never moved is a tap.
   let tap: { id: number; x: number; y: number; time: number; slop: number } | null = null
+  let longPress: ReturnType<typeof setTimeout> | null = null
+
+  const stopLongPress = () => {
+    if (longPress !== null) clearTimeout(longPress)
+    longPress = null
+  }
 
   const local = (e: PointerEvent) => {
     const rect = element.getBoundingClientRect()
@@ -64,6 +78,16 @@ export function attachCameraInput(
     pointers.set(e.pointerId, p)
     const slop = e.pointerType === 'mouse' ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH
     tap = pointers.size === 1 ? { id: e.pointerId, ...p, time: performance.now(), slop } : null
+    stopLongPress()
+    if (tap && onLongPress) {
+      const pressed = tap
+      longPress = setTimeout(() => {
+        longPress = null
+        if (tap !== pressed) return
+        tap = null
+        onLongPress(pressed.x, pressed.y)
+      }, LONG_PRESS_MS)
+    }
   }
 
   const onPointerMove = (e: PointerEvent) => {
@@ -73,7 +97,10 @@ export function attachCameraInput(
     pointers.set(e.pointerId, p)
     const after = gesture()
 
-    if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > tap.slop) tap = null
+    if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > tap.slop) {
+      tap = null
+      stopLongPress()
+    }
     if (tap) return // still within the tap slop: do not nudge the map
 
     // Zoom around the fingers, then follow them: the map point under them stays under them.
@@ -82,11 +109,13 @@ export function attachCameraInput(
       zooming = true
     }
     camera.panBy(after.x - before.x, after.y - before.y)
+    onUserMove?.()
     onChange()
   }
 
   const onPointerUp = (e: PointerEvent) => {
     if (!pointers.delete(e.pointerId)) return
+    stopLongPress()
     if (zooming && pointers.size < 2) {
       zooming = false
       onZoomEnd?.()
@@ -107,6 +136,7 @@ export function attachCameraInput(
   element.addEventListener('wheel', onWheel, { passive: false })
 
   return () => {
+    stopLongPress()
     element.removeEventListener('pointerdown', onPointerDown)
     element.removeEventListener('pointermove', onPointerMove)
     element.removeEventListener('pointerup', onPointerUp)

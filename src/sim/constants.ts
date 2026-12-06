@@ -20,16 +20,29 @@ export const CRAWL_SPEED = WALK_SPEED
 /** Running speed of a character not in the table below (0x6de5f0). */
 export const DEFAULT_RUN_SPEED = 5
 
-/** Running speed per character (table at 0x76bd70, keyed by the ANM name), units per tick. */
-export const RUN_SPEEDS: Readonly<Record<string, number>> = {
-  COMANDO: 6,
-  FRANCOT: 5,
-  LANCHERO: 5,
-  ARTIFIC: 5,
-  CONDUC: 6,
-  ESPIA: 5,
-  PILOTO: 5,
-  PRESO: 5,
+/** A commando's entry in the game's table of characters. */
+export interface CommandoStats {
+  /** Energy it starts with, which is also its most (`bicho+0x1f0` and `+0x1f4`). */
+  energy: number
+  /** Running speed, units per tick (`bicho+0x324`). */
+  runSpeed: number
+}
+
+/**
+ * The commandos (table at 0x76bd70, records of 16 bytes `{name, energy, run speed, …}`). FUN_005ab7e0
+ * looks the character up by its name (`bicho+0x14`, the `.TOKEN` of the MIS element), not by its
+ * ANM: the driver is `CONDUC` and is drawn with `MECANIC`. Found, it sets its energy and its
+ * most to the table's, and its running speed. In this order: the game's own (the portraits' too).
+ */
+export const COMMANDOS: Readonly<Record<string, CommandoStats>> = {
+  COMANDO: { energy: 200, runSpeed: 6 },
+  FRANCOT: { energy: 100, runSpeed: 5 },
+  LANCHERO: { energy: 160, runSpeed: 5 },
+  ARTIFIC: { energy: 130, runSpeed: 5 },
+  CONDUC: { energy: 130, runSpeed: 6 },
+  ESPIA: { energy: 160, runSpeed: 5 },
+  PILOTO: { energy: 100, runSpeed: 5 },
+  PRESO: { energy: 100, runSpeed: 5 },
 }
 
 /** Speed factor in shallow and deep water, sector types 1 and 3 (FUN_00442a60). */

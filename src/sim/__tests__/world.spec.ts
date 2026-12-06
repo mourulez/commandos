@@ -67,7 +67,16 @@ function deadEnd(): SecFile {
 
 function world(mesh = strip(), init: Partial<UnitInit> = {}) {
   return new World(mesh, [
-    { id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 135, sequences: COMANDO_SEQUENCES, ...init },
+    {
+      id: 'C',
+      name: 'COMANDO',
+      anim: 'COMANDO',
+      x: 50,
+      y: 50,
+      angle: 135,
+      sequences: COMANDO_SEQUENCES,
+      ...init,
+    },
   ])
 }
 
@@ -93,6 +102,19 @@ describe('World movement', () => {
     run(w, 4)
     expect(w.unit('C')!.x).toBeCloseTo(74)
     expect(World.mode(w.unit('C')!)).toBe('run')
+  })
+
+  it('looks the commando up by its name, not its ANM: the driver runs at 6', () => {
+    const w = world(strip(), { id: 'D', name: 'CONDUC', anim: 'MECANIC' })
+    expect(w.unit('D')!.runSpeed).toBe(6)
+    expect(world(strip(), { name: 'LANCHERO', anim: 'LANCHIST' }).unit('C')!.runSpeed).toBe(5)
+    expect(world(strip(), { name: 'SOLDADO', anim: 'COMANDO' }).unit('C')!.runSpeed).toBe(5)
+  })
+
+  it('starts a commando with the energy of the game table, full', () => {
+    expect(world().unit('C')!.energy).toEqual({ current: 200, max: 200 })
+    expect(world(strip(), { name: 'CONDUC' }).unit('C')!.energy).toEqual({ current: 130, max: 130 })
+    expect(world(strip(), { name: 'PATR_NORTE_0001' }).unit('C')!.energy).toBeNull()
   })
 
   it('crosses into each sector at full speed and stands still there for a tick', () => {

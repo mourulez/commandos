@@ -12,6 +12,7 @@ import {
   Texture,
   type Application,
   type SpritesheetData,
+  type Ticker,
 } from 'pixi.js'
 
 import {
@@ -26,9 +27,10 @@ import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
-import { createGameSession, isCharacter, isGreenBeret } from '../game/gameSession'
+import { commandosOf, createGameSession, isCharacter, isGreenBeret } from '../game/gameSession'
 import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
+import { CameraGlide } from '../map/cameraGlide'
 import { attachCameraInput } from '../map/cameraInput'
 import {
   createChoqOutlines,
@@ -289,13 +291,12 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       sprite.scale.x = placement.mirror ? -1 : 1
       sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
     }
-    // The characters move: they are drawn live over the baked map, not baked into it. The green
-    // beret is the one the taps give orders to.
-    const liveEntity = entities.find((e) => isDrawable(e) && isGreenBeret(e, anims)) ?? null
+    // The characters move: they are drawn live over the baked map, not baked into it. The
+    // commandos are the ones the player selects; the green beret starts selected.
     const characters = entities.filter((e) => isDrawable(e) && isCharacter(e, anims))
-    const staticEntities = entities.filter(
-      (e) => isDrawable(e) && e !== liveEntity && !characters.includes(e),
-    )
+    const commandos = commandosOf(characters, anims)
+    const initial = commandos.find((e) => isGreenBeret(e, anims)) ?? commandos[0] ?? null
+    const staticEntities = entities.filter((e) => isDrawable(e) && !characters.includes(e))
     const entityRecords: EntityRecord[] = staticEntities.map((entity) => {
       const poses = entityPoses(entity, anims, frameSize)
       const sprites = poses.map((pose) => {
@@ -454,6 +455,14 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       drawPick()
     }
 
+    // The camera travelling to a commando just selected; the player's drag or pinch stops it.
+    const glide = new CameraGlide()
+    const onGlide = (ticker: Ticker) => {
+      if (glide.update(camera, ticker.deltaMS)) applyCamera()
+    }
+    app.ticker.add(onGlide)
+    cleanups.push(() => app.ticker.remove(onGlide))
+
     const pick = (sx: number, sy: number) => {
       const [wx, wy] = camera.screenToWorld(sx, sy)
       // Topmost first. Rectangle test only: transparent parts of a sprite still count.
@@ -560,6 +569,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const detachInput = attachCameraInput(app.canvas, camera, {
       onChange: applyCamera,
       onZoomEnd: applyResolution,
+      onUserMove: () => glide.cancel(),
+      onLongPress: (x, y) => {
+        if (!layerVisible.entityMarkers && !layerVisible.tilePicker) game.longPress(x, y)
+      },
       onTap: (x, y) => {
         // An entity marker wins over the tile under it.
         if (layerVisible.entityMarkers && pickEntity(x, y)) {
@@ -575,7 +588,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     })
     cleanups.push(detachInput)
 
-    if (liveEntity) {
+    if (initial) {
       game.attach({
         camera,
         sec,
@@ -583,7 +596,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         obstacles: choq.polys,
         anims,
         elemSheet,
-        entity: liveEntity,
+        commandos,
+        initial,
         characters,
         water: water && waterLayer ? { params: water, layer: waterLayer } : null,
         occluders: {
@@ -596,6 +610,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         // Just above the baked map, under the debug overlays.
         addToMap: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view) + 1),
         addToGround: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view)),
+        focus: (x, y) => glide.start(camera, x, y),
       })
       cleanups.push(() => game.destroy())
     }

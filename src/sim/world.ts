@@ -12,10 +12,10 @@ import {
 import {
   ARRIVAL_TICKS,
   ARRIVED_DISTANCE,
+  COMMANDOS,
   CRAWL_SPEED,
   DEFAULT_RUN_SPEED,
   GOTO_REACH,
-  RUN_SPEEDS,
   UNIT_HEIGHT,
   UNIT_RADIUS,
   WALK_SPEED,
@@ -54,7 +54,7 @@ export const SEQ = {
 
 export interface UnitInit {
   id: string
-  /** ANM name: picks the running speed (RUN_SPEEDS). */
+  /** ANM name: the graphic it is drawn with. */
   anim: string
   x: number
   y: number
@@ -72,7 +72,10 @@ export interface UnitInit {
    * FUN_00436130). Only a character above 1 is gone round (FUN_0048f250). Default 1.
    */
   priority?: number
-  /** The game's name (`bicho+0x14`): it seeds AcPisar's random numbers. The id if not given. */
+  /**
+   * The game's name (`bicho+0x14`): it seeds AcPisar's random numbers, and a commando's picks its
+   * energy and running speed (COMMANDOS). The id if not given.
+   */
   name?: string
   /** It carries AcPisar and leaves marks in the snow. Default true. */
   leavesFootprints?: boolean
@@ -91,10 +94,23 @@ export interface Behaviour {
   tick(unit: Unit, world: World): void
 }
 
+/** A character's energy (`bicho+0x1f0`) and its most (`bicho+0x1f4`), whole numbers. */
+export interface Energy {
+  current: number
+  readonly max: number
+}
+
 export interface Unit {
   readonly id: string
   readonly anim: string
+  /** The game's name (`bicho+0x14`). */
+  readonly name: string
   readonly runSpeed: number
+  /**
+   * A commando's energy, full at the start (FUN_005ab7e0). Null for the others: the game gives
+   * them energy too, but nothing here uses it yet. Nothing takes it away yet either.
+   */
+  readonly energy: Energy | null
   /**
    * Speed of the current order (u/tick) when it gives one (a patrol leg, a soldier catching up
    * with its place in the formation); null: WALK_SPEED, or the running speed on a run order.
@@ -341,10 +357,14 @@ export class World {
       }
     }
     const z = sector >= 0 ? sectorZ(this.mesh.sectors[sector]!, x, y) : 0
+    const name = init.name ?? init.id
+    const stats = COMMANDOS[name]
     return {
       id: init.id,
       anim: init.anim,
-      runSpeed: RUN_SPEEDS[init.anim] ?? DEFAULT_RUN_SPEED,
+      name,
+      runSpeed: stats?.runSpeed ?? DEFAULT_RUN_SPEED,
+      energy: stats ? { current: stats.energy, max: stats.energy } : null,
       orderSpeed: null,
       held: false,
       sequences: init.sequences,
@@ -381,10 +401,9 @@ export class World {
       ambient: null,
       turnTo: null,
       // The game seeds it with the character's name (FUN_00520230 → FUN_005c08f0).
-      footprints:
-        (init.leavesFootprints ?? true) ? createFootprintWalker(init.name ?? init.id) : null,
+      footprints: (init.leavesFootprints ?? true) ? createFootprintWalker(name) : null,
       vision: init.vision ? createVision(init.vision) : null,
-      watch: init.watch ? createWatch(init.watch, init.name ?? init.id) : null,
+      watch: init.watch ? createWatch(init.watch, name) : null,
     }
   }
 

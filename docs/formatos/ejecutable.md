@@ -48,7 +48,7 @@ Detalle y fragmentos en [ejecutable-gameplay.md](../motor/ejecutable-gameplay.md
 | Limitador de frame | `FUN_00647540` | `ClassWinDisplayDev` método 32; mínimo 0,05 s (`0x6e1a40`) con `QueryPerformanceCounter` + `Sleep` |
 | Ir a (acciones de usuario) | `FUN_0041e7d0` | elige `ANDAR` / `CORRE` / `ARRASTRARSE` |
 | Fijar velocidad al empezar a andar | `FUN_0041cf70` | 2,5 andando (`0x6dc054`), `bicho+0x324` corriendo |
-| Tabla de personajes | `0x76bd70` | `{nombre, energía, velocidad de correr, …}`; la lee `FUN_005ab7e0` |
+| Tabla de personajes | `0x76bd70` | `{nombre, energía, velocidad de correr, …}`; la lee `FUN_005ab7e0`, que busca por el **nombre** del bicho (`+0x14`) y pone `+0x1f0`/`+0x1f4` (energía) y `+0x324` (correr) |
 | Paso del `MotorAliado` | `FUN_00442a60` | `v` u/tick, × 0,5 en agua, frena en los 4 últimos ticks |
 | Avance de animación | `FUN_005546b0` | `(dDistancia, dTiempo)` |
 | Frame a partir de la posición | `FUN_00553570` | `trunc(pos / a · nFrames)` |
@@ -171,6 +171,18 @@ Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
 | Rodear (motor) | `MotorAliado` método 33 (`FUN_00446060`) → `FUN_00444790` / `FUN_00444200` | modo `motor+0xdc = 2`, radio `+0xf0`, lado `+0xf8`, desvío `+0xf4` |
 | ¿Línea recta de A a B? | `FUN_005b2f30` | SEC + CHOQ; la usan `SeekToPoint` (`FUN_004880d0`), `SeekBackToPath` y el seguidor de ruta `FUN_0048daa0` |
 | Forma del bicho | `CILINDRO` → tipo 2 (`0x56c0ea`) | el comando: `.R 10 .H 40` |
+
+### Comandos: retratos, energía y selección
+
+Detalle en [comandos.md](../motor/comandos.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Ventana de las caras | `ClassVentanaCaras`, vtable `0x6fb93c`, constructor `FUN_0060e8d0` | `SANGRE.BMP` en `+0x98`, `MARC0000.RLE` en `+0x94` |
+| Dibujo de marcos y barras | `FUN_0060c670` (método 15) | marcos cada 65 px; barra de `trunc(trunc(e·100/máx)·37/100)` filas, las de abajo |
+| Descriptores de retrato | `0x6d5ba0` → `FUN_005e6fe0`, registros de `0x4c` desde `0x7b32b8` | nombre, WAD, tabla de animación, retrato de muerto; getter por índice `FUN_005e5fa0`, por nombre `FUN_005e5f20` |
+| Animación de selección | tablas desde `0x7714a0`, `0x50` bytes por comando | 18 retratos: `1…8`, `7 6 7 8 …`, acaba en `6` |
+| Orden a varios seleccionados | `ClassSubInterfaceMultiple` (vtable `0x6f9054`), método 9 `FUN_005e40f0` | el mismo punto a cada uno (`MSGA_MULTIPLEACTUASOBREPUNTO`); lo recibe `ClassSubInterfaceAliado` método 9 `FUN_005e0570` |
 
 ### Registro de secuencia (`0x7c` bytes)
 

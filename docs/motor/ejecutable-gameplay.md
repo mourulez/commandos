@@ -89,7 +89,7 @@ La spec llama `b` al 33 de `ANDAR`. En el ANM es el **tercer** número: `SEQUENC
    motor->setVel(vel)                            // MotorAliado método 17
    ```
    Al terminar la acción (`FUN_0041e1c0`), el motor se para y vuelve a 2,5.
-2. **`bicho+0x324`, velocidad de correr**, sale de una tabla por personaje en `0x76bd70` (`FUN_005ab7e0`; registros de 16 bytes `{nombre, energía, velocidad, …}`). Por defecto 5,0 (`0x6de5f0`, `FUN_005603d0`).
+2. **`bicho+0x324`, velocidad de correr**, sale de una tabla por personaje en `0x76bd70` (`FUN_005ab7e0`; registros de 16 bytes `{nombre, energía, velocidad, …}`), que se busca por el **nombre del bicho** (`bicho+0x14`, el `.TOKEN`), no por su ANM: el conductor es `CONDUC` y se dibuja con `MECANIC`. Por defecto 5,0 (`0x6de5f0`, `FUN_005603d0`). La energía va a `+0x1f0` y `+0x1f4` ([comandos.md](comandos.md)).
 
    | Personaje | Energía | Correr (u/tick) |
    | --- | --- | --- |
