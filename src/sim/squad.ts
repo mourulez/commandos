@@ -20,6 +20,13 @@ const GATHERED = 2
 const GATHER_TICKS = 80
 /** AcpAndar turns a soldier standing in place at most this much per tick (MSGO_MOTOR_SETDIR). */
 const TURN_STEP = 5
+/** A turn of the corporal beyond this swaps the soldiers of each row (FUN_0054cd70). */
+const TURN_ROUND = 135
+/**
+ * OURS: two facings this close count as the same. The game compares the floats exactly; here the
+ * heading is recomputed in doubles every tick and can wobble in the last digits on a straight leg.
+ */
+const SAME_FACING = 1e-6
 
 const radians = (deg: number) => (deg * Math.PI) / 180
 /** Into [−180, 180). */
@@ -67,6 +74,20 @@ export function placePoint(ref: Unit, place: Place): [number, number] {
 }
 
 /**
+ * FUN_00549430: reverses the soldiers of every row (`columns` of them, the last row maybe fewer),
+ * so that the one on the left goes to the right. Nothing with a single column. The rows keep their
+ * order. The game also flags them all for a new MSGA_ORDEN_MUEVETE.
+ */
+export function swapRows(order: string[], columns: number): void {
+  const cols = Math.min(columns, order.length)
+  if (cols <= 1) return
+  for (let start = 0; start < order.length; start += cols) {
+    const row = order.slice(start, start + cols).reverse()
+    order.splice(start, row.length, ...row)
+  }
+}
+
+/**
  * The behaviours of a patrol: `members[0]` is the corporal, the rest its soldiers in order.
  *
  * - **Corporal** (AcpSargento, FUN_00552740): in state 0 (FUN_00550f60) it stands until every
@@ -79,22 +100,28 @@ export function placePoint(ref: Unit, place: Place): [number, number] {
  *   more than that it walks to the place (MSGO_MOTOR_GOTO), running if the speed is above 2.8 and
  *   `d` at least 10. Otherwise, after 5 ticks there, it stops and turns towards where its
  *   reference faces, 5° a tick.
+ * - **Turning round** (FUN_0054cd70): the corporal remembers its facing of the last tick
+ *   (`+0x80`). When it starts to change it keeps the facing it had (`+0x7c`, flag `+0x84`); when two
+ *   ticks in a row agree again, the turn is over, and if it was beyond 135° the soldiers of each row
+ *   swap places (FUN_00549430): left and right of the corporal swap when it faces the other way, so
+ *   this keeps every soldier on its side of the march instead of crossing over.
  *
- * ASSUMPTIONS: the counter of the corporal (`+0x18`) starts again when it sets off; the formation
- * is not rearranged when the corporal turns round (FUN_00549430, past 135°); NONSTOP and LOOKBACK
- * are not used.
+ * ASSUMPTIONS: the counter of the corporal (`+0x18`) starts again when it sets off, and so does
+ * its remembered facing; NONSTOP and LOOKBACK are not used.
  */
 export function squadBehaviours(
   members: readonly string[],
   route: EntityRoute | undefined,
   formation: Formation,
 ): Behaviour[] {
-  const state = { marching: false, ticks: 0 }
+  const state = { marching: false, ticks: 0, facing: 0, turning: false, turnFrom: 0 }
   const walk = route ? patrolRoute(route) : null
   const soldiers = members.slice(1)
+  /** The soldiers in formation order: FUN_00549430 swaps them within each row. */
+  const order = [...soldiers]
 
   const placeOf = (world: World, i: number, initial: boolean) => {
-    const place = formationPlace(i, members, formation, initial)
+    const place = formationPlace(i, [members[0]!, ...order], formation, initial)
     const ref = world.unit(place.ref)
     return ref ? { ref, point: placePoint(ref, place) } : null
   }
@@ -104,7 +131,7 @@ export function squadBehaviours(
       state.ticks++
       if (!state.marching) {
         u.held = true
-        const gathered = soldiers.every((id, i) => {
+        const gathered = order.every((id, i) => {
           const s = world.unit(id)
           const p = placeOf(world, i, true)
           return !s || !p || Math.hypot(s.x - p.point[0], s.y - p.point[1]) < GATHERED
@@ -112,11 +139,25 @@ export function squadBehaviours(
         if (gathered || state.ticks > GATHER_TICKS) {
           state.marching = true
           state.ticks = 0
+          state.facing = u.angle
         }
         return
       }
-      const front = Math.max(1, Math.min(formation.columns, soldiers.length))
-      const lagging = soldiers.slice(0, front).some((id, i) => {
+      // The facing of the corporal against the last tick's: the end of a turn round swaps rows.
+      const same = Math.abs(wrap180(u.angle - state.facing)) < SAME_FACING
+      if (!state.turning) {
+        if (!same) {
+          state.turning = true
+          state.turnFrom = state.facing
+        }
+      } else if (same) {
+        if (Math.abs(wrap180(u.angle - state.turnFrom)) > TURN_ROUND)
+          swapRows(order, formation.columns)
+        state.turning = false
+      }
+      state.facing = u.angle
+      const front = Math.max(1, Math.min(formation.columns, order.length))
+      const lagging = order.slice(0, front).some((id, i) => {
         const s = world.unit(id)
         const p = placeOf(world, i, false)
         if (!s || !p) return false
@@ -129,11 +170,11 @@ export function squadBehaviours(
     },
   }
 
-  const soldier = (i: number): Behaviour => {
+  const soldier = (id: string): Behaviour => {
     let inPlace = 0
     return {
       tick(u, world) {
-        const p = placeOf(world, i, !state.marching)
+        const p = placeOf(world, order.indexOf(id), !state.marching)
         if (!p) return
         const [px, py] = p.point
         const d = Math.hypot(px - u.x, py - u.y)
@@ -158,5 +199,5 @@ export function squadBehaviours(
     }
   }
 
-  return [corporal, ...soldiers.map((_, i) => soldier(i))]
+  return [corporal, ...soldiers.map(soldier)]
 }

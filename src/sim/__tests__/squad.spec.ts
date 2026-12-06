@@ -5,7 +5,7 @@ import type { EntityRoute } from '@/formats/entities'
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
-import { formationPlace, placePoint, squadBehaviours } from '../squad'
+import { formationPlace, placePoint, squadBehaviours, swapRows } from '../squad'
 import { World, type Unit } from '../world'
 
 const SEQUENCES: Record<string, SequenceInfo> = {
@@ -151,5 +151,43 @@ describe('A patrol', () => {
     expect(s.sequence).toBe('CORRE')
     expect(s.stepDistance).toBeGreaterThan(2.8)
     expect(s.stepDistance).toBeLessThanOrEqual(5 + 1e-9)
+  })
+})
+
+describe('swapRows', () => {
+  it('reverses the soldiers of every row, the last one maybe shorter', () => {
+    const order = ['A', 'B', 'C', 'D', 'E']
+    swapRows(order, 2)
+    expect(order).toEqual(['B', 'A', 'D', 'C', 'E'])
+  })
+
+  it('does nothing with a single column', () => {
+    const order = ['A', 'B']
+    swapRows(order, 1)
+    expect(order).toEqual(['A', 'B'])
+  })
+})
+
+describe('A patrol turning round', () => {
+  it('keeps each soldier on its side of the march: the rows swap (FUN_00549430)', () => {
+    // Facing east, S1 goes on the left (north, y < 550) and S2 on the right (south).
+    const { w } = squad([
+      [220, 530],
+      [220, 570],
+    ])
+    const c = w.unit('C')!
+    const sides = { S1: new Set<number>(), S2: new Set<number>() }
+    let turnedBack = false
+    for (let t = 1; t <= 900; t++) {
+      w.step()
+      if (t > 100 && Math.abs(c.angle - 180) < 1) turnedBack = true
+      for (const id of ['S1', 'S2'] as const) {
+        const dy = w.unit(id)!.y - 550
+        if (t > 90 && Math.abs(dy) > 5) sides[id].add(Math.sign(dy))
+      }
+    }
+    expect(turnedBack).toBe(true)
+    expect([...sides.S1]).toEqual([-1])
+    expect([...sides.S2]).toEqual([1])
   })
 })
