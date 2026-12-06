@@ -37,7 +37,7 @@ Los comportamientos (`Behaviour`, las acciones del juego que mueven a un persona
    - **Agacharse / levantarse:** `AGACHARSE` hacia delante o hacia atrás, un tick por unidad de tiempo (`b` = 6 → 2 ticks por frame). No se mueve mientras tanto.
    - **Andando:** `v` = 2,5 andando o arrastrándose, la velocidad de correr del personaje corriendo (6 el comando); × 0,5 en agua; en los últimos 4 ticks, la distancia que queda en pasos iguales. Avanza `v` por la ruta, mira hacia donde ha andado, actualiza sector y Z (plano del sector) y suma lo andado al reloj de distancia.
    - **Parado:** `REPOSO` por tiempo. Agachado y parado conserva el último frame de `ARRASTRARSE` (suposición).
-4. **Contactos entre personajes:** con todos ya movidos, cada uno que sigue una ruta mira si toca a otro que tenga delante (fase `0x10`, ver [obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)). Si es así, lo rodea con una búsqueda local, como un tronco. Al moverse no se miran entre sí: pueden solaparse un poco, como en el juego.
+4. **Contactos entre personajes:** con todos ya movidos, cada uno que sigue una ruta mira si toca a otro que tenga delante (fase `0x10`, ver [obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)). Solo lo rodea, con una búsqueda local como un tronco, si la prioridad del simulador del otro es mayor que 1. La de un peatón es 1, así que **los personajes se atraviesan**, como en el juego.
 5. El frame es `trunc(pos / longitud · nFrames)`, con la longitud `a` (distancia) o `b` (ticks) de la secuencia, como el original ([animation.ts](../../src/sim/animation.ts)).
 
 Como en el original, una orden de correr se ignora mientras está agachado, y una orden a menos de 2 unidades no hace nada.

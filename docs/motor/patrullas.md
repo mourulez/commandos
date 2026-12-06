@@ -83,7 +83,7 @@ Así que **el cabo recorre la ruta con el mismo `acPatrulla`** de los soldados s
 **El cabo** (`AcpSargento`, tick `FUN_00552740`, estado en `+0x28`):
 
 - **Estado 0, reunirse** (`FUN_00550f60`): para su motor (`MSGO_MOTOR_PARAR`) y manda a cada soldado a su sitio de salida (`MSGA_ORDEN_MUEVETE`). Cuando todos están a menos de **2** de su sitio, o han pasado **80** ticks (contador `+0x18`), pasa al estado 2. Como la creación los pone por delante del cabo (la fórmula reflejada de `FUN_0046aac0`), lo primero que se ve es a los soldados rodearlo para ponerse detrás.
-- **Andando** (estados 1, 2, 3, 5, 6, 15 y 16, `FUN_0054cd70`): cada tick manda a cada soldado su sitio. Para su motor ese tick si uno de los de la primera fila está a más de `FORMX + FORMY` de su sitio (`FUN_00549380`), pero solo durante los 30 primeros ticks de cada 120: no espera para siempre. Si su rumbo cambia más de 135° llama a `FUN_00549430` (sin leer; probablemente reordena la formación).
+- **Andando** (estados 1, 2, 3, 5, 6, 15 y 16, `FUN_0054cd70`): cada tick manda a cada soldado su sitio. Para su motor ese tick si uno de los de la primera fila está a más de `FORMX + FORMY` de su sitio (`FUN_00549380`), pero solo durante los 30 primeros ticks de cada 120: no espera para siempre. Además vigila su rumbo para detectar la media vuelta (abajo).
 
 **El sitio de cada soldado** (`FUN_0054c570`, con `+0x68` columnas, `+0x6c` `FORMX` y `+0x70` `FORMY`; columnas = `min(NCOLUMNS, soldados)`):
 
@@ -103,11 +103,17 @@ Andando van **en fila**: cada soldado sigue al de delante de su columna. El punt
 - si no, tras 5 ticks así se para y gira hacia el rumbo de su referencia, como mucho 5° por tick (`MSGO_MOTOR_SETDIR`).
 - **Fumar en reposo** (`FUN_0053fcd0`): tras 200 ticks parado, `FUMAR` mirando a 135° o 45°, solo si su ANM tiene `FUMAR` (`+0x38`, en `FUN_0053f4b0`). `ALEGABAR` no lo tiene.
 
+**La media vuelta** (observado):
+
+- **Detectarla** (`FUN_0054cd70`): el cabo guarda su rumbo del tick anterior (`+0x80`). Cuando empieza a cambiar, apunta el rumbo de partida (`+0x7c`) y marca que está girando (`+0x84`). Cuando dos ticks seguidos coinciden, el giro ha terminado: si en total pasa de **135°**, llama a `FUN_00549430`.
+- **Reordenar** (`FUN_00549430`): con más de una columna, **invierte el orden de los soldados dentro de cada fila** (la última puede tener menos) y los marca para mandarles su sitio nuevo. Las filas no cambian de orden. Al dar media vuelta, la derecha y la izquierda del cabo se cambian; con la reordenación, cada soldado se queda en su lado de la marcha en vez de cruzarse con el otro. Con una sola columna (`pat_cond0`) no hace nada: el soldado rodea al cabo para volver a quedar detrás.
+- Como los peatones se atraviesan ([obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)), el cabo pasa entre sus soldados al darse la vuelta sin desviarse.
+
 ### En el port
 
 [squad.ts](../../src/sim/squad.ts), `squadBehaviours`: el cabo con su `patrolRoute` y los estados de reunión y marcha; cada soldado con el seguimiento de `AcpAndar`. Las entidades llevan la formación en `formation` (ver [entidades.md](../formatos/entidades.md)). "Parar el motor un tick" es `Unit.held`: el personaje no se mueve ese tick y conserva su orden.
 
-Supuestos: el contador del cabo vuelve a 0 al echar a andar; no se reordena la formación al darse la vuelta (`FUN_00549430`); `NONSTOP` y `LOOKBACK` no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5).
+Supuestos: el contador del cabo vuelve a 0 al echar a andar, y también el rumbo que recuerda; `NONSTOP` y `LOOKBACK` no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5); dos rumbos cuentan como iguales a menos de 10⁻⁶° (el juego compara los `float` exactamente, y aquí el rumbo se recalcula en doubles en cada tick).
 
 ### El motor de los alemanes (`MotorAndante`, observado)
 
@@ -117,7 +123,7 @@ Al doblar una esquina, el cabo tarda uno o dos ticks en girar y los sitios de lo
 
 ## Abierto
 
-- `FUN_00549430` (giro de más de 135°), `NONSTOP`, `LOOKBACK` y el resto de estados de `AcpSargento`.
+- `NONSTOP`, `LOOKBACK` y el resto de estados de `AcpSargento`.
 - `MotorAndante` (vtable `0x6de47c`): velocidad (`+0x8c`), giro y frenada.
 - `FUN_005163f0` (lo que hace el estado 5 tras volver de un punto) y `FUN_00515a90` (preparar el tramo).
 - El tipo de ruta por defecto sin `.TIPORUTA`.
@@ -132,6 +138,6 @@ Al doblar una esquina, el cabo tarda uno o dos ticks en girar y los sitios de lo
 | En el punto (subestados) / siguiente punto | `FUN_005177e0` / `FUN_00517560` |
 | Cambio de ruta por evento | `FUN_00518650` |
 | Crear cabo / soldado | `FUN_004684d0` / `FUN_00468da0` |
-| `AcpSargento`: tick / reunirse / andando / sitio / su punto / ¿se queda atrás? | `FUN_00552740` / `FUN_00550f60` / `FUN_0054cd70` / `FUN_0054c570` / `FUN_00550140` / `FUN_00549380` |
+| `AcpSargento`: tick / reunirse / andando / sitio / su punto / ¿se queda atrás? / media vuelta | `FUN_00552740` / `FUN_00550f60` / `FUN_0054cd70` / `FUN_0054c570` / `FUN_00550140` / `FUN_00549380` / `FUN_00549430` |
 | `AcpPatrullero`: tick / cambio de estado | `FUN_00545450` / `FUN_00542a80` |
 | `AcpAndar`: init / seguir / animación de reposo | `FUN_0053f4b0` / `FUN_00540150` / `FUN_0053fcd0` |

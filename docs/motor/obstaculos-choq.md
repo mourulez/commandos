@@ -188,7 +188,7 @@ Es lo que resuelve un punto que el cuerpo no puede alcanzar: el destino corregid
 
 - tiene ruta: `[0x18] ≠ 0`, que pone a 1 `FUN_0048d1c0` al encontrarla;
 - el otro bicho no es `FL_NOSOLIDO`;
-- la prioridad del otro es mayor que 1: la de la acción que controla su motor (`+4` del objeto que devuelve su método 6), o **5** si no hay ninguna;
+- la prioridad del otro es mayor que 1. Es `+4` del objeto que devuelve el método 6 de **su simulador** (`0x435070`, el subobjeto `sim+8`), o sea `sim+0xc`; 5 si no tiene simulador. El constructor base (`FUN_00436130`) pone en `sim+0xc` un parámetro y deja a 0 el grupo (`+0x10`) y el rango (`+0x14`); `SimPeaton` le pasa **1** (`FUN_00436310`). **Así que un peatón nunca rodea a otro peatón: lo atraviesa.** Solo los bichos con otro simulador y prioridad mayor pueden provocar el rodeo;
 - el otro está delante: con `d` = punto del seguidor − posición del bicho y `n` la normal del contacto, `d·n < 0` y `(d·n)² > 0,75·|d|²`, es decir, a menos de 30°.
 
 Entonces lo trata **como un CHOQ** (`FUN_0048e940`): salta el punto o termina la orden si el otro está encima del punto al que va, y si no lanza la búsqueda local. La rejilla ya cuenta con los bichos de la zona como obstáculos (`FUN_0043f300`).
@@ -297,8 +297,8 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
 | Contador de mensajes | todos los mensajes del seguidor | contactos y puntos alcanzados |
 | Bicho justo en el centro de un tronco | desempate aleatorio | siempre hacia el este |
 | Fase `0x10` (otros bichos) | segunda pasada; corrige el paso guardado (`FUN_00460840` → `FUN_0043e9d0`) | segunda pasada con el aviso al seguidor; la corrección del paso no se hace |
-| Prioridad del otro bicho en `MSGA_COLISION_DINAMICA` | la de la acción que controla su motor, 5 sin ninguna | siempre mayor que 1 (los carismas de los datos valen 100 o más) |
-| Bichos que no chocan (`FUN_004365c0`, `FL_NOSOLIDO`) | vehículo y ocupante, inferido | todos chocan |
+| Prioridad del otro bicho en `MSGA_COLISION_DINAMICA` | `sim+0xc`: 1 en los peatones (`SimPeaton`) | `Unit.priority`, 1 en todos: los personajes se atraviesan |
+| Bichos que no chocan (`FUN_004365c0`, `FL_NOSOLIDO`) | mismo grupo (`sim+0x10`) y rango (`sim+0x14`) menor; en los peatones los dos valen 0 | no se usa |
 | Cintas transportadoras en la fase 4 | excepciones del parachoques y empuje de 8 (`FUN_00460de0`, `FUN_00461790`) | no hay cintas |
 | Lista de sectores tocados del motor | `FUN_00440ff0`, sin uso conocido | no se guarda |
 | Bordeo de una pared por el motor | `FUN_00445f20` → `FUN_00444200`, solo sin ruta (`+0xa4 = 0`) | no hay: el comando solo se mueve por ruta |
