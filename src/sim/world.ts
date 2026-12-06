@@ -35,7 +35,9 @@ import {
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
+import { createVision, type VisionParams, type VisionState } from './vision'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
+import { createWatch, stepWatch, turnHead, type WatchParams, type WatchState } from './watch'
 
 export type MoveMode = 'walk' | 'run' | 'crawl'
 
@@ -73,6 +75,10 @@ export interface UnitInit {
   name?: string
   /** It carries AcPisar and leaves marks in the snow. Default true. */
   leavesFootprints?: boolean
+  /** Its `.VISTA` organ (Vista01). None: it sees nothing (the allies, the objects). */
+  vision?: VisionParams | null
+  /** Its `AcVigilar`: sweeps the head of its vision. None: the head stays where it is. */
+  watch?: WatchParams | null
 }
 
 /**
@@ -172,6 +178,10 @@ export interface Unit {
   ambient: string | null
   /** AcPisar: where it last left a mark in the snow. Null without AcPisar. */
   footprints: FootprintWalker | null
+  /** Its vision organ, null without one. Its cone: `visionCone(unit, unit.vision)`. */
+  vision: VisionState | null
+  /** AcVigilar, null without one. */
+  watch: WatchState | null
 }
 
 /**
@@ -285,6 +295,13 @@ export class World {
     this.queue = []
     for (const command of queue) this.apply(command)
     for (const u of this.units) u.behaviour?.tick(u, this)
+    // AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION:
+    // the organs' tick comes after the actions').
+    for (const u of this.units) {
+      if (!u.vision) continue
+      if (u.watch) stepWatch(u.watch, u.vision)
+      turnHead(u.vision)
+    }
     // The physics moves each character without looking at the others (FUN_00440430 with every
     // phase but 0x10), then checks the characters against each other where they ended up.
     for (const u of this.units) this.update(u)
@@ -365,6 +382,8 @@ export class World {
       // The game seeds it with the character's name (FUN_00520230 → FUN_005c08f0).
       footprints:
         (init.leavesFootprints ?? true) ? createFootprintWalker(init.name ?? init.id) : null,
+      vision: init.vision ? createVision(init.vision) : null,
+      watch: init.watch ? createWatch(init.watch, init.name ?? init.id) : null,
     }
   }
 
