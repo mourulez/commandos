@@ -22,6 +22,7 @@ import {
   type PickedEntity,
   type PickedTile,
 } from '@/bridge/bus'
+import { createSpeech } from '@/audio/speech'
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { MissionWater } from '@/formats/mis'
@@ -128,7 +129,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
   cleanups.push(() => bus.off('ui:entity-direction', onEntityDirection))
   // Listens to the bus from now on (the UI sends its state when the engine starts); starts
   // simulating once the map is built.
-  const game = createGameSession(app, bus)
+  // The commandos' voices: the game session says when, the speech plays them.
+  const speech = createSpeech()
+  cleanups.push(() => speech.destroy())
+  const game = createGameSession(app, bus, speech)
   cleanups.push(() => game.destroy())
 
   async function load() {

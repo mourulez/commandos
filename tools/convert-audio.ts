@@ -1,0 +1,61 @@
+// Copies the commandos' voices into assets/audio/voices/.
+// Usage: pnpm convert:audio
+//
+// Input:
+//   source-data/original/DATOS/RECURSOS/SONIDO/WAVE/ESA/<VOICE><TYPE><NN>.WAV
+//     VOICE: GB SN MA SA DR SP PI PR, one per commando, in the order of the game's table (0x76a7a8)
+//     TYPE:  SE MV NM IM SD DI, the six kinds of line (docs/motor/voces.md)
+//   Only the lines of the game's table (src/audio/voices.ts): SNMV04 is in the folder but not in
+//   the table, so the sniper never says it; TENS*.WAV are not voices of the commandos.
+//
+// Output:
+//   <VOICE><TYPE><NN>.wav   the same WAV, untouched (PCM mono at 11 025 Hz, 8 or 16 bits): the
+//                           browser decodes it as it is
+
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { linesOf, VOICES } from '../src/audio/voices.ts'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const ESA = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS', 'SONIDO', 'WAVE', 'ESA')
+const OUT = join(ROOT, 'assets', 'audio', 'voices')
+
+/** A line of a commando: its voice, its kind and its number. */
+export const VOICE_FILE = /^(GB|SN|MA|SA|DR|SP|PI|PR)(SE|MV|NM|IM|SD|DI)(\d\d)\.WAV$/i
+
+/** Throws unless `bytes` is a RIFF WAVE of uncompressed PCM. */
+export function checkPcmWave(bytes: Uint8Array, name: string) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4))
+  if (bytes.length < 36 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || tag(12) !== 'fmt ')
+    throw new Error(`${name}: not a RIFF WAVE`)
+  const format = view.getUint16(20, true)
+  if (format !== 1) throw new Error(`${name}: format ${format}, expected PCM (1)`)
+}
+
+function main() {
+  const onDisk = new Map(
+    readdirSync(ESA)
+      .filter((f) => VOICE_FILE.test(f))
+      .map((f) => [f.slice(0, -4).toUpperCase(), f]),
+  )
+  const lines = Object.keys(VOICES).flatMap(linesOf)
+  const missing = lines.filter((line) => !onDisk.has(line))
+  if (missing.length > 0) throw new Error(`missing in ${relative(ROOT, ESA)}: ${missing.join(' ')}`)
+  const unused = [...onDisk.keys()].filter((name) => !lines.includes(name))
+
+  rmSync(OUT, { recursive: true, force: true })
+  mkdirSync(OUT, { recursive: true })
+  for (const line of lines) {
+    const file = onDisk.get(line)!
+    const source = join(ESA, file)
+    checkPcmWave(readFileSync(source), file)
+    copyFileSync(source, join(OUT, `${line}.wav`))
+  }
+  console.log(`Voices → ${relative(ROOT, OUT)}: ${lines.length} WAV`)
+  if (unused.length > 0) console.log(`Not in the game's table, left out: ${unused.join(' ')}`)
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

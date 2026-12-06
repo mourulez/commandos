@@ -4,6 +4,7 @@
 
 import { Container, type Application, type Spritesheet, type Ticker } from 'pixi.js'
 
+import type { Speech } from '@/audio/speech'
 import { SIM_SPEEDS, type Bus, type SquadMember, type UnitStatus } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
 import { carriesAcPisar, entityVision, entityWatch, type MissionEntity } from '@/formats/entities'
@@ -177,7 +178,15 @@ export interface GameSession {
   destroy(): void
 }
 
-export function createGameSession(app: Application, bus: Bus): GameSession {
+/**
+ * `speech`: the commandos' voices (null: silent). A commando says its SE line when it is selected
+ * alone and its MV line when it is sent walking, as in the game (docs/motor/voces.md).
+ */
+export function createGameSession(
+  app: Application,
+  bus: Bus,
+  speech: Speech | null = null,
+): GameSession {
   // Settings can arrive before the map: kept here, applied on attach.
   const settings = {
     paused: false,
@@ -269,6 +278,9 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
     state.context.focus(x, y - FOCUS_HEIGHT)
     sendSquad(true)
     sendStatus(true)
+    // The game activates the interface of a lone commando (FUN_005e70a0), whose method 6 says
+    // the SE line; with several, the multiple interface's says nothing.
+    if (selected.length === 1) speech?.say(unit.id, unit.name, 'SE')
   }
 
   const onTick = (ticker: Ticker) => {
@@ -396,6 +408,7 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       )
       const commandos = context.commandos.map((c) => sim.units[characters.indexOf(c)]!)
       const selected = [context.initial.token]
+      speech?.prepare(commandos.map((u) => u.name))
       const loop = new FixedStepLoop(() => sim.step())
       loop.paused = settings.paused
       loop.speed = settings.speed
@@ -489,7 +502,10 @@ export function createGameSession(app: Application, bus: Bus): GameSession {
       }
       // Every selected commando to the same point, as the game's multiple selection does
       // (ClassSubInterfaceMultiple sends each one the same MSGA_MULTIPLEACTUASOBREPUNTO).
+      // Each one starting to walk says its MV line (FUN_0041e7d0), not when running; as only one
+      // voice sounds at a time, the first one talks for all.
       for (const unit of selectedUnits()) {
+        if (!run) speech?.say(unit.id, unit.name, 'MV')
         state.sim.command({ type: 'moveTo', unit: unit.id, x: wx, y: wy, run })
       }
     },

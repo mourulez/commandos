@@ -16,7 +16,8 @@
     "lint:eslint": "eslint . --fix --cache",
     "format": "prettier --write --experimental-cli src/",
     "convert:mission": "node tools/convert-mission.ts",
-    "convert:ui": "node tools/convert-ui.ts"
+    "convert:ui": "node tools/convert-ui.ts",
+    "convert:audio": "node tools/convert-audio.ts"
   },
   "dependencies": {
     "mitt": "^3.0.1",

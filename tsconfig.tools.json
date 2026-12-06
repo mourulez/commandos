@@ -1,8 +1,8 @@
 // Offline Node scripts in tools/ (run with Node's type stripping: `node tools/x.ts`).
-// They also pull in the pure parsers from src/formats.
+// They also pull in the pure parsers from src/formats and the voice table (src/audio/voices.ts).
 {
   "extends": "@tsconfig/node24/tsconfig.json",
-  "include": ["tools/**/*.ts", "src/formats/**/*.ts"],
+  "include": ["tools/**/*.ts", "src/formats/**/*.ts", "src/audio/voices.ts"],
   "exclude": ["src/formats/**/__tests__/*"],
   "compilerOptions": {
     "module": "nodenext",
