@@ -5,7 +5,7 @@ import type { EntityRoute } from '@/formats/entities'
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
-import { formationPlace, placePoint, squadBehaviours, swapRows } from '../squad'
+import { chaseFacing, formationPlace, placePoint, squadBehaviours, swapRows } from '../squad'
 import { World, type Unit } from '../world'
 
 const SEQUENCES: Record<string, SequenceInfo> = {
@@ -34,9 +34,13 @@ const route: EntityRoute = {
   ],
 }
 
-function squad(soldiers: [number, number][], at: [number, number] = [250, 550]) {
+function squad(
+  soldiers: [number, number][],
+  at: [number, number] = [250, 550],
+  path: EntityRoute = route,
+) {
   const members = MEMBERS.slice(0, soldiers.length + 1)
-  const behaviours = squadBehaviours(members, route, FORMATION)
+  const behaviours = squadBehaviours(members, path, FORMATION)
   const w = new World(field(), [
     {
       id: 'C',
@@ -143,14 +147,62 @@ describe('A patrol', () => {
     expect(worst).toBeLessThan(15)
   })
 
-  it('catches up running when its place is far', () => {
+  it('catches up running when its place is far, at twice its follow speed at most', () => {
     const { w } = squad([[100, 550]], [400, 550])
     w.step()
     w.step()
     const s = w.unit('S1')!
     expect(s.sequence).toBe('CORRE')
     expect(s.stepDistance).toBeGreaterThan(2.8)
-    expect(s.stepDistance).toBeLessThanOrEqual(5 + 1e-9)
+    // The follow speed is the corporal's (1.5, the speed of its leg) plus 0.5.
+    expect(s.stepDistance).toBeCloseTo(4)
+  })
+
+  it('turns a corner without running: the places swing round 2° a tick (FUN_0053efe0)', () => {
+    const corner: EntityRoute = {
+      name: 'R',
+      type: 'STOPPED',
+      speed: 1.5,
+      points: [
+        { position: [250, 350, 0], wait: 0, angle: 0, speed: 1.5 },
+        { position: [550, 350, 0], wait: 0, angle: 0, speed: 1.5 },
+        { position: [550, 750, 0], wait: 0, angle: 0, speed: 1.5 },
+      ],
+    }
+    const { w } = squad(
+      [
+        [220, 330],
+        [220, 370],
+      ],
+      [250, 350],
+      corner,
+    )
+    const c = w.unit('C')!
+    const runs: string[] = []
+    let turned = -1
+    for (let t = 1; t <= 500; t++) {
+      w.step()
+      if (turned < 0 && Math.abs(c.angle - 90) < 1) turned = t
+      for (const id of ['S1', 'S2'])
+        if (t > 90 && w.unit(id)!.sequence === 'CORRE') runs.push(`${id}@${t}`)
+    }
+    expect(turned).toBeGreaterThan(0)
+    expect(c.y).toBeGreaterThan(550)
+    expect(runs).toEqual([])
+  })
+})
+
+describe('chaseFacing', () => {
+  it('turns 2° towards the facing, the short way round', () => {
+    expect(chaseFacing(0, 90)).toBe(2)
+    expect(chaseFacing(90, 0)).toBe(88)
+    expect(chaseFacing(10, 350)).toBe(8)
+    expect(chaseFacing(1, 270)).toBe(359)
+  })
+
+  it('takes the facing once it is nearer than 2°', () => {
+    expect(chaseFacing(0, 1.5)).toBe(1.5)
+    expect(chaseFacing(359, 0.5)).toBe(0.5)
   })
 })
 

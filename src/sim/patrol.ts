@@ -21,7 +21,11 @@ import type { Behaviour, Unit, World } from './world'
  * is at a point once its order is over, also if it ended short of it (the game waits for
  * MSGA_MOTOR_PUNTOALCANZADO).
  */
-export function patrolRoute(route: EntityRoute): Behaviour {
+export function patrolRoute(
+  route: EntityRoute,
+  /** MSGA_ROUTE_CHANGED to the owner's other actions, with the leg's speed. */
+  onLeg?: (speed: number) => void,
+): Behaviour {
   const points = route.points
   let state: 'start' | 'walking' | 'arrived' | 'done' = points.length > 0 ? 'start' : 'done'
   let sub = 9
@@ -33,7 +37,9 @@ export function patrolRoute(route: EntityRoute): Behaviour {
   const send = (u: Unit, world: World) => {
     const leg = route.type === 'PINGPONG' && step < 0 ? previous : index
     const [x, y] = points[index]!.position
-    world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed: points[leg]!.speed })
+    const speed = points[leg]!.speed
+    world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed })
+    onLeg?.(speed)
     state = 'walking'
   }
 
