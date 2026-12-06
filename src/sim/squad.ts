@@ -141,7 +141,7 @@ export function squadBehaviours(
         if (d > 2) v = Math.min(2 * FOLLOW_SPEED, FOLLOW_SPEED + (d - 2) / 5)
         if (v < d) {
           const run = v > (d >= 10 ? 2.8 : 14)
-          world.order({ type: 'moveTo', unit: u.id, x: px, y: py, run, speed: v })
+          world.order({ type: 'moveTo', unit: u.id, x: px, y: py, run, speed: v, direct: true })
           inPlace = 0
           return
         }

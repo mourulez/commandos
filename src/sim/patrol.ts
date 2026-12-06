@@ -19,7 +19,7 @@ import type { Behaviour, Unit, World } from './world'
  *
  * ASSUMPTIONS: the route starts at its first point (where the data puts the soldier), the soldier
  * is at a point once its order is over, also if it ended short of it (the game waits for
- * MSGA_MOTOR_PUNTOALCANZADO), and turning is instant, as for every character here.
+ * MSGA_MOTOR_PUNTOALCANZADO).
  */
 export function patrolRoute(route: EntityRoute): Behaviour {
   const points = route.points
@@ -77,9 +77,8 @@ export function patrolRoute(route: EntityRoute): Behaviour {
         case 2:
           sub = 4
           if (point.angle !== 0) {
-            world.order({ type: 'stop', unit: u.id })
-            u.angle = ((point.angle % 360) + 360) % 360
-            u.heading = u.angle
+            // MSGO_MOTOR_PARAR + MSGO_MOTOR_SETANG: the motor turns it, 45° a tick at most.
+            world.order({ type: 'face', unit: u.id, angle: point.angle })
             return
           }
           break

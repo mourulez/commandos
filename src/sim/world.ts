@@ -18,6 +18,7 @@ import {
   UNIT_HEIGHT,
   UNIT_RADIUS,
   WALK_SPEED,
+  MAX_TURN_PER_TICK,
   WATER_SPEED_FACTOR,
 } from './constants'
 import { backToPathSectors, seekBackToPath, seekToPoint } from './nav/gridSeek'
@@ -147,6 +148,8 @@ export interface Unit {
   /** Animation clocks: distance walked and ticks, within the current sequence. */
   distancePos: number
   timePos: number
+  /** Where a `face` order turns the unit to while it stands (MotorAndante state 2); null: none. */
+  turnTo: number | null
   /** Getting down (AGACHARSE forwards) or up (backwards, ASSUMPTION): the unit does not move. */
   transition: { reverse: boolean } | null
   /**
@@ -202,9 +205,16 @@ export type Command =
       run: boolean
       /** Walking speed for this order (u/tick), instead of WALK_SPEED: a patrol's leg speed. */
       speed?: number
+      /**
+       * Straight to the point, with no A* and no route follower (MSGO_MOTOR_GOTO, as AcpAndar
+       * sends it): only the motor and the physics.
+       */
+      direct?: boolean
     }
   | { type: 'crouch'; unit: string; crouched: boolean }
   | { type: 'stop'; unit: string }
+  /** Stand and turn to `angle` (MSGO_MOTOR_SETANG): at most MAX_TURN_PER_TICK a tick. */
+  | { type: 'face'; unit: string; angle: number }
 
 export interface WorldOptions {
   /** Snow marks: where they go. Without it nobody leaves any. */
@@ -338,6 +348,7 @@ export class World {
       timePos: 0,
       transition: null,
       ambient: null,
+      turnTo: null,
       // The game seeds it with the character's name (ASSUMPTION: the MIS token).
       footprints: createFootprintWalker(init.id),
     }
@@ -346,8 +357,12 @@ export class World {
   private apply(command: Command): void {
     const u = this.unit(command.unit)
     if (!u) return
+    u.turnTo = null
     if (command.type === 'stop') {
       this.endOrder(u)
+    } else if (command.type === 'face') {
+      this.endOrder(u)
+      u.turnTo = ((command.angle % 360) + 360) % 360
     } else if (command.type === 'crouch') {
       if (u.crouched === command.crouched) return
       u.crouched = command.crouched
@@ -356,6 +371,19 @@ export class World {
         u.transition = { reverse: !command.crouched }
         this.setSequence(u, SEQ.crouch)
       }
+    } else if (command.direct) {
+      if (Math.hypot(command.x - u.x, command.y - u.y) < ARRIVED_DISTANCE) {
+        this.endOrder(u)
+        return
+      }
+      u.route = null
+      u.destination = [command.x, command.y]
+      u.path = [[command.x, command.y]]
+      u.leg = -1
+      u.grid = null
+      u.follower = freshFollower()
+      u.running = command.run && !u.crouched
+      u.orderSpeed = command.speed ?? null
     } else {
       if (u.sector < 0) return
       const found = findPath(this.mesh, [u.x, u.y], u.sector, [command.x, command.y])
@@ -515,8 +543,9 @@ export class World {
    * the next point comes on the next tick. Within four steps of the point it walks in equal steps
    * that end on it; in water (sector types 1 and 3) at half that.
    *
-   * The step always goes straight to the point. The facing is apart: it turns all the way to
-   * `heading` in one tick (half of the way in water). The follower gives the point again every
+   * The step always goes straight to the point. The facing is apart: the motor asks for the whole
+   * turn to `heading` (half of it in water) and the simulator clamps it to 45° a tick (`stepBy`,
+   * SimPeaton method 16). The follower gives the point again every
    * tick (method 21 → method 20, FUN_00443b30), which sets `heading` to the direction to it; the
    * motor's own rule (keep `heading` once within √1.5 radii, FUN_00442a60) changes nothing then.
    */
@@ -578,7 +607,9 @@ export class World {
     const dx = u.x - x0
     const dy = u.y - y0
     u.stepDistance = Math.hypot(dx, dy)
-    u.angle = (((u.angle + turn) % 360) + 360) % 360
+    // The simulator turns at most 45° a tick, whatever the motor asks (SimPeaton method 16).
+    const clamped = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, turn))
+    u.angle = (((u.angle + clamped) % 360) + 360) % 360
 
     const name = u.crouched ? SEQ.crawl : u.running ? SEQ.run : SEQ.walk
     if (u.sequence !== name) this.setSequence(u, name)
@@ -875,6 +906,16 @@ export class World {
   }
 
   private idle(u: Unit): void {
+    if (u.turnTo !== null) {
+      // A step of nothing but the turn, clamped by the simulator, until it is done (< 0.001°).
+      const turn = wrap180(u.turnTo - u.angle)
+      if (Math.abs(turn) < 0.001) u.turnTo = null
+      else {
+        const step = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, turn))
+        u.angle = (((u.angle + step) % 360) + 360) % 360
+        u.heading = u.angle
+      }
+    }
     // Crouched and still: keep the crawling pose where it stopped (ASSUMPTION).
     if (u.crouched) {
       if (u.sequence !== SEQ.crawl) this.setSequence(u, SEQ.crawl)

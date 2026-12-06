@@ -36,6 +36,12 @@ export const RUN_SPEEDS: Readonly<Record<string, number>> = {
 export const WATER_SPEED_FACTOR = 0.5
 
 /**
+ * Most a character turns in one tick, degrees: SimPeaton method 16 (0x460b70) clamps the step's
+ * turn to ±`sim+0xc4`, which its constructor (FUN_00461070) sets to the float 45 at 0x6dd658.
+ */
+export const MAX_TURN_PER_TICK = 45
+
+/**
  * Over the last ticks the motor splits what is left into equal steps instead of overshooting:
  * when `d² < (ARRIVAL_TICKS·v)²` it moves `d / ⌈d / v⌉` (FUN_00442a60, `d² < 16·v²`).
  */

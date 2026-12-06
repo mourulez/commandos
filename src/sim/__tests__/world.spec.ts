@@ -144,23 +144,29 @@ describe('World movement', () => {
     expect(w.unit('C')!.sequence).toBe('REPOSO')
   })
 
-  it('turns to the point at once, also to a near one', () => {
+  it('turns towards the point at most 45° a tick (SimPeaton method 16)', () => {
+    // From 135° (south-west) to 0° (east): the motor asks for the whole turn, the simulator
+    // clamps it.
     const far = world()
     far.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
-    far.step()
-    expect(far.unit('C')!.angle).toBeCloseTo(0)
-    // The follower gives the destination again every tick, and with it the heading: the motor's
-    // rule of keeping it within √1.5 radii of the point does not get to act.
+    const angles: number[] = []
+    for (let i = 0; i < 4; i++) {
+      far.step()
+      angles.push(far.unit('C')!.angle)
+    }
+    expect(angles.map((a) => Math.round(a))).toEqual([90, 45, 0, 0])
+    // The step goes straight to the point all the same; the walking clock counts it along the
+    // facing, which still looks south on the first tick.
     const near = world()
     near.command({ type: 'moveTo', unit: 'C', x: 59, y: 50, run: false })
     near.step()
     const c = near.unit('C')!
     expect(c.x).toBeCloseTo(52.25)
-    expect(c.angle).toBeCloseTo(0)
-    expect(c.distancePos).toBeCloseTo(2.25)
+    expect(c.angle).toBeCloseTo(90)
+    expect(c.distancePos).toBeCloseTo(0)
   })
 
-  it('turns half of the way each tick in water', () => {
+  it('asks for half of the turn in water, still clamped to 45° a tick', () => {
     const w = world(strip(true), { x: 520 })
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
     const angles: number[] = []
@@ -168,9 +174,10 @@ describe('World movement', () => {
       w.step()
       angles.push(w.unit('C')!.angle)
     }
-    expect(angles[0]).toBeCloseTo(67.5)
-    expect(angles[1]).toBeCloseTo(33.75)
-    expect(angles[2]).toBeCloseTo(16.875)
+    // −135 · 0.5 → −45 (clamped); −90 · 0.5 = −45; −45 · 0.5 = −22.5.
+    expect(angles[0]).toBeCloseTo(90)
+    expect(angles[1]).toBeCloseTo(45)
+    expect(angles[2]).toBeCloseTo(22.5)
   })
 
   it('ignores an order closer than 2 units', () => {
@@ -226,7 +233,8 @@ describe('World movement', () => {
 
 describe('World animation', () => {
   it('advances the walking frames with the distance walked (33 units per 8 frames)', () => {
-    const w = world()
+    // Facing the way it walks, so that all the distance counts from the first tick.
+    const w = world(strip(), { angle: 0 })
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
     const frames: number[] = []
     for (let i = 0; i < 14; i++) {
