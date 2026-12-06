@@ -72,13 +72,26 @@ Un recorrido en anchura por los sectores, desde el de los ojos (`bicho+0xe4`). P
 
 Los **flags del sector** que mira son los internos (`sector+0x50`, cargador del SEC `FUN_006143c0`): `1` si el plano tiene pendiente (`kx` o `ky` distintos de 0), más los del fichero `& 0x3dc`, y `0x100` solo si el sector tampoco es transitable (4). En MAPA0000, los 92 sectores con flags 276 (256 + 16 + 4) tapan y no se pintan. Los árboles no están en el SEC (son círculos del CHOQ), así que no tapan el cono.
 
-El perfil guarda, para cada `v`, lo más cercano (`FUN_005fada0`, inserción `FUN_005fa800`). Antes, una arista se recorta a `u` ≥ 1 (`FUN_005fa2b0`) y se descarta si ocupa menos de 0,001 de `v`. `FUN_005fa6a0` fusiona tramos seguidos de la misma recta.
+El perfil guarda, para cada `v`, lo más cercano (`FUN_005fada0`, inserción `FUN_005fa800`). Antes, una arista se recorta a `u` ≥ 1 (`FUN_005fa2b0`) y se descarta si ocupa menos de 0,001 de `v`. La profundidad de un tramo en una `v` dada la da `FUN_005fa1c0`.
+
+**Nada más tapa el cono.** El perfil solo lo rellena `FUN_005fd100` (es el único llamador de `FUN_005fada0`), y ese recorrido solo mira sectores del SEC: ni el CHOQ (árboles, `mapa+0x154`) ni los bichos (camión, barriles). Las otras dos funciones que construyen quesitos, `FUN_005f8740` (quesitos de 10° con rango elíptico, para otra vista) y `FUN_005fde00`, pasan por el mismo `FUN_005fdb30`. Las formas complicadas del cono salen de los sectores oclusores (flag `0x10`) y de las alturas del SEC.
+
+**Fusión** (`FUN_005fa6a0`, después del recorrido): cada tramo se une al anterior si los dos tienen la misma marca `+0x2c` (abajo) y son casi una recta: en la junta, las profundidades difieren menos de 0,75, los laterales (`u·v`) también, y la recta del principio del anterior al final del tramo pasa a menos de 0,75 de la junta. El anterior se queda con el final del tramo, y se sigue comparando con él.
+
+### Tramos enteros (`+0x2c`)
+
+Cada tramo lleva una marca: **entero**, su triángulo ojos–tramo cae solo en el plano de los ojos.
+
+- El primer tramo es entero si el sector de los ojos es plano y se pinta (`flags & 0x101 == 0`, `FUN_005fdb30`).
+- Al encolar un vecino en el recorrido (`FUN_005fd100`), si está inclinado o no se pinta (`flags & 0x101`) o su z en el centroide (`+0x10`) no es la del sector de los ojos, `FUN_005fb030` desmarca los tramos de ese momento que lo tocan: todos si los ojos están dentro de él; si no, el tramo con un extremo dentro, con un vértice del sector estrictamente dentro del triángulo, o con una arista del sector que corta uno de sus dos lados.
+- Al insertar algo más cercano (`FUN_005fa800`), los trozos nuevos copian la marca del tramo que tapan: la marca va con el intervalo de `v`. Un tramo desmarcado puede acabar siendo más corto de lo que era al desmarcarlo.
 
 ### Trozos por sector y zona (`FUN_005fda30` → `FUN_005fd550`, `FUN_005fc310`)
 
-- El área visible (los triángulos ojos–tramo) se recorta con cada sector pintado (`FUN_005fb890`, `FUN_005fcd40`): un polígono por sector, en su plano.
-- `FUN_005fc310` calcula la profundidad `u` de sus vértices. Si todos quedan por debajo de `rango / 2`, el trozo es `'C'` (cerca); si todos quedan por encima, `'L'` (lejos). Si no, **se corta por la recta `u = rango / 2`** (`FUN_005fa5b0`) y salen los dos.
-- Con todo en el mismo plano que el sector de los ojos, el juego se salta el recorte por sector y dibuja los triángulos enteros sobre ese plano (tramos con `+0x2c ≠ 0`; `FUN_005fb030` los desmarca). El área es la misma.
+- **Tramos enteros**: cada uno es un trozo, el triángulo ojos–tramo, sobre el primer sector pintado (el de los ojos). No se recorta.
+- Si todos son enteros, ya está. Si no, **los demás tramos se recortan con cada sector pintado** (`FUN_005fb890`): por sector, los tramos seguidos (sin uno entero ni uno que no lo toque entre medias) se juntan en un polígono (`FUN_005fcd40`) en el plano de ese sector.
+- `FUN_005fc310` calcula la profundidad `u` de los vértices de cada trozo. Si todos quedan por debajo de `rango / 2`, el trozo es `'C'` (cerca); si todos quedan por encima, `'L'` (lejos). Si no, **se corta por la recta `u = rango / 2`** (`FUN_005fa5b0`) y salen los dos.
+- El área es la misma que recortando todo sector a sector: un tramo entero solo cubre sectores a la altura de los ojos. Lo que cambia es cuántos trozos hay y, por tanto, contra qué se ordenan.
 
 ### Cómo se pinta (observado)
 
@@ -137,14 +150,18 @@ Código:
 - [entities.ts](../../src/formats/entities.ts): `entityVision` lee el `Vista01` de una entidad (o los valores por defecto para una patrulla), con `VISION_DEFAULTS`.
 - [vision.ts](../../src/sim/vision.ts): el estado de la vista de cada unidad (`Unit.vision`: rango y apertura actuales y base, cabeza, altura de los ojos), el cono de un tick (`visionCone`), sus quesitos (`coneWedges`), en qué zona cae un punto del suelo sin nada en medio (`coneZone`) y los colores (`VISION_COLORS`).
 - [watch.ts](../../src/sim/watch.ts): `AcVigilar` en calma (`Unit.watch`: barrido, periodo, elíptica y reloj, que empieza según el nombre). Cada tick apunta la cabeza (`stepWatch`), con el rango elíptico (`sweepRange`), y la vista la gira `.PASO` grados como mucho (`turnHead`). `entityWatch` ([entities.ts](../../src/formats/entities.ts)) lee las claves de la acción o el `.VIGILARDEF` de la patrulla.
-- [visionCone.ts](../../src/sim/visionCone.ts): la forma del cono sobre el mapa. Por quesito: el recorrido por el SEC y el perfil, y el triángulo de cada tramo recortado con cada sector pintado y partido en cerca y lejos (`conePieces`). Los flags internos de un sector están en `sectorVisionFlags`.
+- [visionCone.ts](../../src/sim/visionCone.ts): la forma del cono sobre el mapa. Por quesito: el recorrido por el SEC y el perfil con la marca de tramo entero, la fusión de tramos, y los trozos (`conePieces`): los tramos enteros como triángulos sobre el sector de los ojos, los demás recortados con cada sector pintado y juntados por tramos seguidos, todos partidos en cerca y lejos. Los flags internos de un sector están en `sectorVisionFlags`.
 - [visionLayer.ts](../../src/engine/game/visionLayer.ts): pinta los trozos, con los vértices truncados a píxeles del mapa, en una textura a 1:1, con los colores pasados por RGB565 y al 50 % sobre el mapa. Encima vuelve a pintar, recortados a la forma del cono, los objetos del mapa que el orden de dibujado pone delante de algún trozo.
+
+Coste (MAPA0000, los 13 alemanes mirando en 120 direcciones): de media entre 8 y 33 trozos por cono, como mucho 85, y menos de 1 ms por cono. Recortando cada triángulo con cada sector salían hasta 242.
 - [unitPick.ts](../../src/engine/game/unitPick.ts): qué personaje hay bajo un toque (su cuerpo en pantalla, no solo los pies).
 
 Supuestos y diferencias:
 
 - El perfil se calcula como la envolvente exacta de las aristas en `(v, 1/u)`, donde una arista es una recta, y no con la inserción tramo a tramo del juego. El resultado es el mismo salvo redondeos.
-- Para el orden de dibujado, cada (sector, zona) es la envolvente convexa de sus trozos.
+- Para el orden de dibujado, cada trozo es la envolvente convexa de sus puntos.
+- Los tramos que se juntan en un sector se recortan como un solo polígono (ojos y extremos de los tramos), que cubre lo mismo que la unión de sus triángulos recortados. Cómo los une `FUN_005fcd40` no se ha leído.
+- "Dentro del sector" (`FUN_00610870`, en `FUN_005fb030`) incluye el borde.
 - La mezcla al 50 % se hace en 8 bits (`alpha 0,5`) sobre el color pasado por RGB565: difiere del juego en el bit bajo de cada canal.
 - Los vértices se truncan como en el juego, pero el relleno lo hace la GPU por centro de píxel. Con vértices enteros cubre los mismos píxeles que los tramos `[x0, x1)` del juego, salvo en los bordes inclinados.
 - `bicho+0x58` es la `.H` del `.VOLCOLISION` (29 sin ella).
@@ -172,7 +189,9 @@ No se hace: los sectores superpuestos (flag 2, puentes), la vista vertical (`.AL
 | `MSG_VISIONDINAMICA` en el motor / guardar el bicho | `FUN_00594d10` / `FUN_005f94d0` |
 | `ClassVisionVista`: constructor / mensajes / redibujar cada frame / quesitos | `FUN_005f9a00` / `FUN_005f8ea0` (vtable `0x6fadc0`) / `FUN_005f9a70` / `FUN_005f9600` |
 | Un quesito: construir / espacio del quesito / recorrido por el SEC / ¿tapa? | `FUN_005fdf80` → `FUN_005fdb30` / `FUN_005fa0a0` / `FUN_005fd100` / `FUN_005fc090` |
-| Perfil: insertar / fusionar | `FUN_005fada0` → `FUN_005fa800` / `FUN_005fa6a0` |
+| Perfil: insertar / fusionar / profundidad en una `v` | `FUN_005fada0` → `FUN_005fa800` / `FUN_005fa6a0` / `FUN_005fa1c0` |
+| Desmarcar tramos enteros | `FUN_005fb030` (desde `FUN_005fd100`) |
+| Otros constructores de quesitos | `FUN_005f8740` (de 10°, elíptico), `FUN_005fde00` |
 | Trozos por sector / cerca y lejos | `FUN_005fda30` → `FUN_005fd550` (`FUN_005fb890`, `FUN_005fcd40`) / `FUN_005fc310` (corte `FUN_005fa5b0`) |
 | Trozo como volumen / su dibujo / relleno / tramo al 50 % | `FUN_005fed50` → `FUN_005fe380` / `FUN_005fe920` / `FUN_00636460` / `FUN_006346d0` |
 | Colores: fijar / por `TIPOTERRENO` / guardar | `FUN_00594380` / `FUN_005945d0` / `FUN_0059a1d0` |
