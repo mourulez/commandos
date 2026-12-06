@@ -149,6 +149,99 @@ export function carriesAcPisar(entity: MissionEntity): boolean {
   return entity.origin === 'patrol' || entity.actions.some((a) => sameKey(a.name, 'AcPisar'))
 }
 
+/**
+ * The `.VISTA` organ of a character, as `Vista01` keeps it (reader FUN_005b6150). See
+ * docs/motor/vision.md.
+ */
+export interface EntityVision {
+  organ: 'Vista01'
+  /** World units: twice `.MOD` (the reader doubles it, `+0x64` and `+0x70`). */
+  range: number
+  /** `.ANG`, degrees: the whole opening, centred on where the head looks (`+0x68`, `+0x74`). */
+  aperture: number
+  /** `.CABEZA`, degrees: where the head looks, from the body's facing (`+0x6c`). */
+  head: number
+  /** `.ALT` (`+0x60`): the vertical opening, half above and half below the eyes. */
+  height: number
+  /** `.PASO` (`+0x84`). Not used by the cone; kept as read. */
+  step: number
+}
+
+/** What Vista01's constructor (FUN_005b6820) leaves when a key is missing: `.MOD` 400. */
+export const VISION_DEFAULTS: Readonly<Omit<EntityVision, 'organ'>> = {
+  range: 800,
+  aperture: 70,
+  head: 0,
+  height: 150,
+  step: 90,
+}
+
+/**
+ * The character's vision, or null if it has none the port draws. A patrol member gets a
+ * `Vista01` with no keys (FUN_004672f0 → FUN_00466e20); an element, the one in its `.ORGANOS`.
+ * Only `Vista01` is read: `Vista02` (the truck) and `Vista03` are other classes, not modelled.
+ * ASSUMPTION: a key left as an unfilled `$Name` counts as missing.
+ */
+export function entityVision(entity: MissionEntity): EntityVision | null {
+  if (entity.origin === 'patrol') return { organ: 'Vista01', ...VISION_DEFAULTS }
+  const organ = entity.organs && misGet(entity.organs, 'VISTA')
+  const name = Array.isArray(organ) && typeof organ[0] === 'string' ? organ[0] : ''
+  if (!Array.isArray(organ) || !sameKey(name, 'Vista01')) return null
+  const params = Array.isArray(organ[1]) ? organ[1] : []
+  const key = (name: string) => asNumber(misGet(params, name))
+  const mod = key('MOD')
+  return {
+    organ: 'Vista01',
+    range: mod === null ? VISION_DEFAULTS.range : mod * 2,
+    aperture: key('ANG') ?? VISION_DEFAULTS.aperture,
+    head: key('CABEZA') ?? VISION_DEFAULTS.head,
+    height: key('ALT') ?? VISION_DEFAULTS.height,
+    step: key('PASO') ?? VISION_DEFAULTS.step,
+  }
+}
+
+/** What `AcVigilar` reads (FUN_0053ca20): the head's sweep. See docs/motor/vision.md. */
+export interface EntityWatch {
+  /** `.ANGBARRIDO`, degrees: how far the head turns to each side. 0: it does not sweep. */
+  sweep: number
+  /** `.DEMORA`, ticks: one whole sweep, there and back. 0: it does not sweep. */
+  period: number
+  /** `.VISTAELIPTICA`: the range shrinks as the head turns (an ellipse). */
+  elliptic: boolean
+}
+
+/** What AcVigilar's constructor (FUN_0053cb90) leaves when a key is missing. */
+export const WATCH_DEFAULTS: Readonly<EntityWatch> = { sweep: 50, period: 100, elliptic: true }
+
+/**
+ * The character's `AcVigilar`, or null if it has none. An element, its action's keys; a patrol
+ * member, the patrol's `.VIGILARDEF` (read by FUN_005bec90, handed to every member's AcVigilar
+ * by FUN_004684d0 and FUN_00468da0). The keys are read as integers (truncated). A `$Name` with no
+ * value is emptied by the macro reader (FUN_005af720 → FUN_005aeb10) but still counts as present,
+ * so it reads as 0: BAP2 and BANPE2 in MAPA0000 do not sweep.
+ */
+export function entityWatch(entity: MissionEntity): EntityWatch | null {
+  let params: MisList
+  if (entity.origin === 'patrol') {
+    const def = misGet(entity.tree, 'VIGILARDEF')
+    params = Array.isArray(def) ? def : []
+  } else {
+    const action = entity.actions.find((a) => sameKey(a.name, 'AcVigilar'))
+    if (!action) return null
+    params = action.params
+  }
+  const key = (name: string, fallback: number) => {
+    const v = misGet(params, name)
+    if (v === undefined || v === null) return fallback
+    return typeof v === 'number' ? Math.trunc(v) : 0
+  }
+  return {
+    sweep: key('ANGBARRIDO', WATCH_DEFAULTS.sweep),
+    period: key('DEMORA', WATCH_DEFAULTS.period),
+    elliptic: key('VISTAELIPTICA', WATCH_DEFAULTS.elliptic ? 1 : 0) !== 0,
+  }
+}
+
 /** Name of an ANM sprite in the ELEM atlas: the same sprite name can differ between WADs. */
 export const elemFrameName = (anim: string, sprite: string): string => `${anim}/${sprite}`
 

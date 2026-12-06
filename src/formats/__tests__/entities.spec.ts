@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest'
 
 import {
   carriesAcPisar,
+  entityVision,
+  entityWatch,
   missionPhase,
   parseRoute,
   patrolSoldierPosition,
@@ -160,6 +162,56 @@ describe('resolveEntities', () => {
       ['P#0', true],
       ['P#1', true],
     ])
+  })
+
+  it("reads Vista01: twice .MOD as range, the game's defaults for missing keys", () => {
+    const { entities } = resolveEntities(
+      missionPhase(
+        parseMis(
+          '.FASE0000 [ .ELEMENTOS [' +
+            ' [ .CLASS BICHO .TOKEN D .ORGANOS [ .VISTA [ Vista01 [ ] ] .OIDO [ Oido01 [ ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN A .ORGANOS [ .VISTA [ Vista01 [ .MOD 320 .ANG 40 .CABEZA 15 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN M .ORGANOS [ .VISTA [ Vista01 [ .MOD $Vision .ANG 40 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN T .ORGANOS [ .VISTA [ Vista02 [ ] ] ] ]' +
+            ' [ .CLASS BICHOALIADO .TOKEN C .ORGANOS [ .MOTOR [ MotorAliado [ ] ] ] ] ]' +
+            ' .PATRULLAS [ [ .TOKEN P .NSOLDIERS 1 ] ] ]',
+        ),
+      )!,
+      () => undefined,
+    )
+    const vision = Object.fromEntries(entities.map((e) => [e.token, entityVision(e)]))
+    const defaults = { organ: 'Vista01', range: 800, aperture: 70, head: 0, height: 150, step: 90 }
+    expect(vision.D).toEqual(defaults)
+    expect(vision.A).toEqual({ ...defaults, range: 640, aperture: 40, head: 15 })
+    expect(vision.M).toEqual({ ...defaults, aperture: 40 })
+    expect(vision.T).toBeNull()
+    expect(vision.C).toBeNull()
+    // FUN_004672f0 gives every patrol member a Vista01 with no keys.
+    expect(vision['P#0']).toEqual(defaults)
+    expect(vision['P#1']).toEqual(defaults)
+  })
+
+  it('reads AcVigilar: defaults for missing keys, 0 for an unfilled $Name, the patrol VIGILARDEF', () => {
+    const { entities } = resolveEntities(
+      missionPhase(
+        parseMis(
+          '.FASE0000 [ .ELEMENTOS [' +
+            ' [ .CLASS BICHO .TOKEN S .ACCIONES [ [ AcVigilar [ .CARISMA 400 .ANGBARRIDO $AngBarrido ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN G .ACCIONES [ [ AcVigilar [ .ANGBARRIDO 60 .VISTAELIPTICA 0 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN N .ACCIONES [ [ AcBap2 [ ] ] ] ] ]' +
+            ' .PATRULLAS [ [ .TOKEN P .NSOLDIERS 1 .VIGILARDEF [ .ANGBARRIDO 50 .DEMORA 50 ] ]' +
+            ' [ .TOKEN Q .NSOLDIERS 0 ] ] ]',
+        ),
+      )!,
+      () => undefined,
+    )
+    const watch = Object.fromEntries(entities.map((e) => [e.token, entityWatch(e)]))
+    expect(watch.S).toEqual({ sweep: 0, period: 100, elliptic: true })
+    expect(watch.G).toEqual({ sweep: 60, period: 100, elliptic: false })
+    expect(watch.N).toBeNull()
+    expect(watch['P#0']).toEqual({ sweep: 50, period: 50, elliptic: true })
+    expect(watch['P#1']).toEqual({ sweep: 50, period: 50, elliptic: true })
+    expect(watch['Q#0']).toEqual({ sweep: 50, period: 100, elliptic: true })
   })
 
   it('turns the formation with the angle as the code does', () => {
