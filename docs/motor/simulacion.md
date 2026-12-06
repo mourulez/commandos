@@ -57,4 +57,4 @@ El render dibuja `prev + (actual − prev) · alpha`. Va un tick por detrás de 
 - Arrastrarse va a la velocidad de andar (inferido, pendiente de medir).
 - Levantarse reproduce `AGACHARSE` al revés; el original no tiene secuencia propia para ello.
 - Agachado y parado conserva el último frame de `ARRASTRARSE`.
-- El giro es instantáneo: el original limita la velocidad de giro, pero no se ha leído el límite.
+- (Ya no es un supuesto) El giro está limitado a **45° por tick** por el simulador (`SimPeaton` método 16, `sim+0xc4`): el motor pide el giro entero hacia el rumbo y el simulador lo recorta. Parado, la orden `face` gira lo mismo. Ver [patrullas.md](patrullas.md#el-motor-de-los-alemanes-motorandante-observado).

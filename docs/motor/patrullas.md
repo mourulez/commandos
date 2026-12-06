@@ -65,7 +65,7 @@ Las rutas se convierten en `entities.json` (`routes`, ver [entidades.md](../form
 Supuestos:
 
 - **Llegar al punto es acabar la orden**, también si acaba antes (el juego espera `MSGA_MOTOR_PUNTOALCANZADO` con el motor en el punto). Así un tramo imposible no deja al soldado parado para siempre.
-- El giro al `.ANGULO` es instantáneo, como el de todos los personajes del port.
+- El giro al `.ANGULO` es una orden `face`: el personaje se queda quieto y gira 45° por tick como mucho (lo que hace el simulador con el paso de solo giro de `MSGO_MOTOR_SETANG`).
 - El motor del soldado (`MotorAndante`) se comporta como el del comando: frenada en los últimos 4 ticks, mitad en agua y parada de un tick al cambiar de sector. No se ha leído.
 - No se hacen el enlace por nombre, los eventos ni los mensajes de la IA.
 
@@ -97,6 +97,7 @@ Andando van **en fila**: cada soldado sigue al de delante de su columna. El punt
 
 **El soldado** (`AcpPatrullero` → `MSGA_ANDAR_FOLLOW` → `AcpAndar`, `FUN_00540150`), con `d` la distancia a su sitio:
 
+- va **en línea recta** (`MSGO_MOTOR_GOTO`, sin A* ni seguidor de ruta). En el port es un `moveTo` con `direct`: el motor y la física, sin la parada de un tick al cruzar de sector que tiene el seguidor;
 - velocidad `v = s`, y si `d > 2`, `v = s + (d − 2)/5`, como mucho `2s`. **`s` = 2,5** (`FUN_0053f4b0` copia el float de andar, `0x6dc054`; solo lo cambia `MSGA_ANDAR_SETVEL`). El cabo va a 1,5 (el `.VEL` por defecto), así que los soldados lo alcanzan;
 - si `d > v`, va hacia el sitio (`MSGO_MOTOR_GOTO` + `MSGO_MOTOR_SETVEL`) con `CORRE` si `v` supera 2,8 y `d ≥ 10` (14 si `d < 10`, es decir, nunca), o con `ANDAR`;
 - si no, tras 5 ticks así se para y gira hacia el rumbo de su referencia, como mucho 5° por tick (`MSGO_MOTOR_SETDIR`).
@@ -107,6 +108,12 @@ Andando van **en fila**: cada soldado sigue al de delante de su columna. El punt
 [squad.ts](../../src/sim/squad.ts), `squadBehaviours`: el cabo con su `patrolRoute` y los estados de reunión y marcha; cada soldado con el seguimiento de `AcpAndar`. Las entidades llevan la formación en `formation` (ver [entidades.md](../formatos/entidades.md)). "Parar el motor un tick" es `Unit.held`: el personaje no se mueve ese tick y conserva su orden.
 
 Supuestos: el contador del cabo vuelve a 0 al echar a andar; no se reordena la formación al darse la vuelta (`FUN_00549430`); `NONSTOP` y `LOOKBACK` no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5).
+
+### El motor de los alemanes (`MotorAndante`, observado)
+
+`MotorAndante` (vtable `0x6de47c`) anda hacia un punto como el del comando: en su método 16 (`FUN_00449ed0`, estado 3), `FUN_00447cf0(velocidad)` mantiene el rumbo hacia el punto (lo renueva a más de √1,5 radios), reparte los últimos 4 ticks en pasos iguales, va a la mitad en agua (y pide la mitad del giro) y manda al simulador **el paso recto hacia el punto y el giro entero** hasta el rumbo. Da el punto por alcanzado a menos de **2** (`d² < 4`). Quien limita el giro es el simulador: `SimPeaton` método 16 (`0x460b70`) lo recorta a **±45° por tick** (`sim+0xc4`, el float 45 de `0x6dd658` que pone su constructor `FUN_00461070`). Así que el personaje puede avanzar un par de ticks de lado mientras se termina de girar, y una media vuelta dura 4 ticks.
+
+Al doblar una esquina, el cabo tarda uno o dos ticks en girar y los sitios de los soldados, que cuelgan de su rumbo, giran con él: el soldado del lado de fuera puede quedar a 30 o 40 unidades de su sitio nuevo y corre (`CORRE`, a 5 u/tick) a recolocarse. Es lo que dan las fórmulas del juego.
 
 ## Abierto
 
