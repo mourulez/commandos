@@ -1,0 +1,59 @@
+{
+  "frame": {
+    "file": "marco.png",
+    "width": 62,
+    "height": 48,
+    "window": {
+      "x": 6,
+      "y": 5,
+      "width": 38,
+      "height": 38
+    },
+    "bar": {
+      "x": 47,
+      "y": 6,
+      "width": 9,
+      "height": 37
+    }
+  },
+  "bar": {
+    "file": "sangre.png",
+    "width": 9,
+    "height": 37
+  },
+  "portraits": {
+    "size": 38,
+    "frames": 10,
+    "activation": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      6,
+      5,
+      6,
+      7,
+      6,
+      5,
+      6,
+      7,
+      6,
+      5
+    ],
+    "dead": 9,
+    "files": {
+      "COMANDO": "portraits/COMANDO.png",
+      "FRANCOT": "portraits/FRANCOT.png",
+      "LANCHERO": "portraits/LANCHERO.png",
+      "ARTIFIC": "portraits/ARTIFIC.png",
+      "CONDUC": "portraits/CONDUC.png",
+      "ESPIA": "portraits/ESPIA.png",
+      "PILOTO": "portraits/PILOTO.png",
+      "PRESO": "portraits/PRESO.png"
+    }
+  }
+}

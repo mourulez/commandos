@@ -29,6 +29,17 @@ Falla antes de escribir nada si un tile visible usa un sprite que no está en el
 
 Los parsers están en [src/formats/](../src/formats/), sin dependencias, para que el visor use los mismos tipos. Los formatos están documentados en [docs/formatos/](../docs/formatos/).
 
+## `pnpm convert:ui`
+
+Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas las misiones ([comandos.md](../docs/motor/comandos.md)):
+
+| Fichero | Contenido |
+| --- | --- |
+| `portraits/<NOMBRE>.png` | tira de los 10 retratos de 38×38 de cada comando (`SYSTEM/CARAS/*.WAD`): 9 de la animación de selección y el de muerto |
+| `sangre.png` | `SANGRE.BMP` de `SYSTEM/GLOBAL/GLOBAL.WAD`: la barra de energía (9×37) |
+| `marco.png` | `MARC0000.RLE` de `GLOBAL.WAD`, el marco de un retrato, con su franja de abajo en espejo en lugar de su fila de arriba (62×48, simétrico) |
+| `ui.json` | geometría del marco (ventana del retrato, comprobada en los datos, y hueco de la barra, el del ejecutable), tamaño de la barra, secuencia de la animación y tira de cada comando |
+
 ## Ficheros
 
 - `convert-mission.ts`: el comando.
@@ -36,3 +47,4 @@ Los parsers están en [src/formats/](../src/formats/), sin dependencias, para qu
 - `atlas.ts`: empaquetado en una página de 2048 px de ancho con 2 px de borde por imagen. El borde repite la textura en las BMP, para que el suelo en mosaico no tenga costuras, y repite el píxel de borde en las RLE.
 - `spriteIndex.ts`: cruce de los nombres de los VOL con los del WAD.
 - `elements.ts`: entidades (MIS + MAC) y sus gráficos (ANM + WAD de `ELEM`).
+- `convert-ui.ts`: el comando `convert:ui`; `frame.ts`: la franja de arriba del marco.
