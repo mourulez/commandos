@@ -5,7 +5,8 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 ## Dónde estamos
 
 - La pila de verbos funciona: catálogo, estado de cada comando (munición, dosis, objetos), contadores, árbitro de acciones por `CARISMA`, verbo armado y toque en el mapa como orden.
-- **Solo la postura hace algo.** Los demás verbos son *stubs* (`VerbAction` con `stub: true`): terminan en el mismo tick sin efecto y el panel de depuración los apunta como «pendiente».
+- **Hacen algo la postura, camuflarse y el traje de buzo** (grupo 1, hecho: [verbos.md §1.8 y §2.1](docs/motor/verbos.md)). Los demás verbos son *stubs* (`VerbAction` con `stub: true`): terminan en el mismo tick sin efecto y el panel de depuración los apunta como «pendiente».
+- Las acciones que duran (camuflado, buceando) tienen la fase `hold`; una orden nueva las cancela antes, como el cambio de acción del original (`FUN_00560100`). La simulación apunta las frases que piden las acciones (`World.takeSaid`).
 - Ya existen y tienen tests, pero nadie los llama todavía: `spend`, `refill`, `pickWeapon` y `applyDose` ([src/sim/verbs.ts](src/sim/verbs.ts)).
 - Aún no hay detección, alarma, daño, muerte, objetos que se cojan ni vehículos.
 
@@ -22,7 +23,7 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 
 ## Orden propuesto
 
-1. **Grupo 1:** traje de buzo y camuflarse.
+1. ~~**Grupo 1:** traje de buzo y camuflarse.~~ Hecho.
 2. **Señuelo** (grupo 2): dejarlo a los pies, encenderlo y apagarlo, con el cambio de hueco.
 3. **Grupo 3:** la máquina de ir hasta el objetivo y actuar.
 4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000.
