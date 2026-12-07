@@ -104,10 +104,11 @@ export interface VerbEntry {
 }
 
 /**
- * How the last verb went: under way, done, done as a stub that does nothing yet (`pending`), or
- * failed (`NM`: it cannot get there; `IM`: it cannot do it).
+ * How the last verb went: under way, lasting until something cancels it (`held`: camouflaged,
+ * diving), done, done as a stub that does nothing yet (`pending`), or failed (`NM`: it cannot get
+ * there; `IM`: it cannot do it).
  */
-export type VerbOutcome = 'running' | 'done' | 'pending' | 'NM' | 'IM'
+export type VerbOutcome = 'running' | 'held' | 'done' | 'pending' | 'NM' | 'IM'
 
 /** The last verb of the selected character, for the debug panel. Plain data. */
 export interface VerbReport {

@@ -27,8 +27,10 @@ import {
   containsPoint,
   fitBody,
   locate,
+  navMeshFor,
   nearestWalkablePoint,
   sectorZ,
+  sectorsUnder,
   traceSegment,
   wallContact,
   type NavMesh,
@@ -37,13 +39,22 @@ import {
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
-import { startVerbAction, stepVerbAction, type VerbAction, type VerbTarget } from './verbAction'
+import {
+  endVerbAction,
+  startVerbAction,
+  stepVerbAction,
+  type VerbAction,
+  type VerbResult,
+  type VerbTarget,
+} from './verbAction'
 import {
   createKit,
+  setAllowed,
   setPosture,
+  slotOf,
   verbDef,
   verbPriority,
-  verbVisible,
+  verbShown,
   type Kit,
   type KitInput,
   type VerbId,
@@ -62,7 +73,33 @@ export const SEQ = {
   crawl: 'ARRASTRARSE',
   /** CHAINSEQUENCE from ANDAR to ARRASTRARSE. */
   crouch: 'AGACHARSE',
+  /** ClassAUCamuflarse's animation (COMANDO.ANM): burying itself. */
+  camouflage: 'CAMUFLARSE',
+  /** ClassAuBucear's animation (LANCHIST.ANM), moving or not. */
+  dive: 'BUCEAR',
 } as const
+
+/** Sector types (SEC) the verbs look at: shallow water (diving), snow or sand (camouflage). */
+const SHALLOW_WATER = 1
+const SNOW_OR_SAND = 2
+
+/** A line the world asks a commando to say (the game's FUN_0055f9a0), for the engine's voices. */
+export interface Said {
+  unit: string
+  /** `MV` when a walk starts; `NM` and `IM` for the actions' starts, ends and failures. */
+  line: 'MV' | Exclude<VerbResult, 'done'>
+}
+
+/** ClassAuBucear's sound, which loops on the diver (BUZO.WAV, `BUCE` in the table at 0x770c00). */
+export const DIVE_SOUND = 'BUCE'
+
+/**
+ * Whether the character is drawn half see-through: the parameter FUN_0055c370 gives its graphic
+ * every tick (`bicho+0x21c` while camouflaged, 1), which the blitter turns into a 50 % blend with
+ * what is behind from that row of the figure down (FUN_00636990 → FUN_0064a220), so the whole
+ * figure. The water's value (the part of a figure under the surface) is not modelled.
+ */
+export const seeThrough = (u: Unit): boolean => u.camouflaged
 
 export interface UnitInit {
   id: string
@@ -221,6 +258,28 @@ export interface Unit {
   claims: Map<string, MotorClaim>
   /** The verb under way, or the last one (`phase` 'end'); null before the first. */
   verb: VerbAction | null
+  /**
+   * Seen by an enemy in the last tick (`bicho+0x230`, the FL_VISTOAUX flag of the tick before,
+   * FUN_0055c0a0). Nothing sets it yet: there is no detection.
+   */
+  seen: boolean
+  /** Camouflaged (`bicho+0x21c`): buried in snow or sand, the end of ClassAUCamuflarse. */
+  camouflaged: boolean
+  /**
+   * Diving (the motor's `+0x98`, MSGO_MOTOR_SETBUCEAR): it walks the water's sectors only
+   * (`World.meshOf`), and the water does not slow it down.
+   */
+  diving: boolean
+  /**
+   * An animation an action asks for (the bicho's request at `+0x3ac`, FUN_0055fde0): it is played
+   * instead of the moving and standing ones, at `speed` ticks per tick (0 holds the frame).
+   */
+  pose: { name: string; speed: number } | null
+  /**
+   * A sound an action keeps on it while it lasts, by its code in the game's table (0x770c00): the
+   * engine plays it in a loop at the unit's place. Null: none.
+   */
+  sound: string | null
 }
 
 /**
@@ -297,6 +356,10 @@ export class World {
   /** Ticks run so far. */
   tick = 0
   private queue: Command[] = []
+  /** What the diving commandos walk on: the same map with a diver's rules (built when needed). */
+  private diveMesh: NavMesh | null = null
+  /** Lines to say since the engine last took them. */
+  private said: Said[] = []
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
 
@@ -309,12 +372,27 @@ export class World {
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
+    for (const u of this.units) this.askActions(u)
     this.footprints = options.footprints ?? null
     this.water = options.water ? createWater(options.water) : null
   }
 
   unit(id: string): Unit | undefined {
     return this.units.find((u) => u.id === id)
+  }
+
+  /** The lines the commandos have to say since the last call, in order; it empties them. */
+  takeSaid(): Said[] {
+    const said = this.said
+    this.said = []
+    return said
+  }
+
+  /** The graph the unit walks on: a diver's while it dives, the walkers' otherwise. */
+  meshOf(u: Unit): NavMesh {
+    if (!u.diving) return this.mesh
+    this.diveMesh ??= navMeshFor(this.mesh, true)
+    return this.diveMesh
   }
 
   /** Queues an order for the next tick. */
@@ -438,6 +516,11 @@ export class World {
       arbiter: init.kit ? new MotorArbiter() : null,
       claims: new Map(),
       verb: null,
+      seen: false,
+      camouflaged: false,
+      diving: false,
+      pose: null,
+      sound: null,
     }
   }
 
@@ -456,23 +539,47 @@ export class World {
     return this.claim(u, 'auGoto', u.kit?.charisma.AUGOTO ?? CHARISMA.player)
   }
 
+  /** The claim a verb's action makes on the motor: its action's `.CARISMA`. */
+  private verbClaim(u: Unit, verb: VerbId): MotorClaim {
+    return this.claim(u, verbDef(verb).action ?? verb, verbPriority(u.kit!, verb, CHARISMA.player))
+  }
+
+  /** The commando says a line (FUN_0055f9a0): the engine takes it with `takeSaid`. */
+  private say(u: Unit, line: Said['line']): void {
+    this.said.push({ unit: u.id, line })
+  }
+
   /**
-   * A commando's verb (one that shows), as one of its actions: it asks for the motor with its
-   * `.CARISMA` and starts. The posture gets down or up; any other verb is a stub, which ends in
-   * this same tick (`settle`). ASSUMPTION: an order that cannot have the motor (a higher action
-   * has it) is dropped, not kept for later.
+   * A commando's verb, as the interface runs it: only one the stack shows (`verbShown`: while an
+   * exclusive verb runs, only that one), then its action asks for the motor with its `.CARISMA`
+   * and starts (FUN_005de2b0), and it is the running verb (`Kit.running`) until it ends. The
+   * running verb touched again is cancelled (the game's methods 10 and 13): the commando gets up
+   * from its hiding place or out of the water.
+   *
+   * The posture gets down or up; camouflage and the diving suit run their own state, and stop a
+   * walk, as a new action of the game cancels the walking one; any other verb is a stub, which
+   * ends in this same tick (`settle`). ASSUMPTION: an order that cannot have the motor (a higher
+   * action has it) is dropped, not kept for later.
    */
   private startVerb(u: Unit, verb: VerbId, target: VerbTarget | null): void {
     const { kit, arbiter } = u
-    if (!kit || !arbiter || !verbVisible(kit, verb)) return
-    const def = verbDef(verb)
-    const claim = this.claim(u, def.action ?? verb, verbPriority(kit, verb, CHARISMA.player))
+    if (!kit || !arbiter || !verbShown(kit, verb)) return
+    if (kit.running === verb && u.verb && u.verb.phase !== 'end') {
+      this.cancelVerb(u)
+      return
+    }
+    const claim = this.verbClaim(u, verb)
     if (!arbiter.claim(claim)) {
       arbiter.release(claim)
       return
     }
-    u.verb = startVerbAction(verb, target, this.tick)
-    if (def.slotGroup === 'posture') this.setCrouched(u, verb === 'AGACHARSE')
+    const action = startVerbAction(verb, target, this.tick)
+    u.verb = action
+    if (verbDef(verb).slotGroup === 'posture') this.setCrouched(u, verb === 'AGACHARSE')
+    else if (verb === 'CAMUFLARSE') this.startCamouflage(u, action)
+    else if (verb === 'TRAJEBUZO') this.startDive(u, action)
+    if (action.phase === 'end') arbiter.release(claim)
+    else kit.running = verb
   }
 
   /**
@@ -485,11 +592,151 @@ export class World {
     if (!u.arbiter) return
     if (u.path.length === 0) u.arbiter.release(this.gotoClaim(u))
     const action = u.verb
+    if (action && action.phase !== 'end') {
+      let over = false
+      if (action.verb === 'CAMUFLARSE') over = this.stepCamouflage(u, action)
+      else if (action.verb !== 'TRAJEBUZO') over = stepVerbAction(action, u.transition !== null)
+      if (over) u.arbiter.release(this.verbClaim(u, action.verb))
+    }
+    // The interface's tick (FUN_005e14b0): the running verb's action is over, so is its turn.
+    if (u.kit && (!u.verb || u.verb.phase === 'end')) u.kit.running = null
+    this.askActions(u)
+  }
+
+  /**
+   * The interface asks each live verb's action whether it can run now (method 17, FUN_005def30).
+   * The diving suit's (FUN_00422880) answers whether it could dive here (`canDive`); the others'
+   * are not modelled and stay allowed.
+   */
+  private askActions(u: Unit): void {
+    if (u.kit && slotOf(u.kit, 'TRAJEBUZO')) setAllowed(u.kit, 'TRAJEBUZO', this.canDive(u))
+  }
+
+  /**
+   * FUN_004226f0: every sector the body stands on (MSGO_MOTOR_GETSECTORESPISADOS) is shallow
+   * water. It is the condition to dive and, while diving, to come out.
+   */
+  private canDive(u: Unit): boolean {
+    const under = sectorsUnder(this.mesh, u.x, u.y, u.radius)
+    return under.length > 0 && under.every((i) => this.mesh.sectors[i]!.typeId === SHALLOW_WATER)
+  }
+
+  /**
+   * The running verb's action is cancelled (methods 10 and 13). Camouflage stops, and the commando
+   * is back on its feet at once; diving ends. The posture and the stubs are left alone.
+   */
+  private cancelVerb(u: Unit): void {
+    const action = u.verb
     if (!action || action.phase === 'end') return
-    if (!stepVerbAction(action, u.transition !== null)) return
-    const def = verbDef(action.verb)
-    const claim = u.claims.get(def.action ?? action.verb)
-    if (claim) u.arbiter.release(claim)
+    if (action.verb === 'CAMUFLARSE') {
+      // Method 10 (FUN_00423090) says NM; method 13 (FUN_00423010) says it again if it was
+      // hidden, but only one line sounds at a time.
+      this.say(u, 'NM')
+      u.camouflaged = false
+      u.pose = null
+      action.state = 0
+    } else if (action.verb === 'TRAJEBUZO') this.surface(u)
+    else return
+    endVerbAction(action)
+    u.arbiter?.release(this.verbClaim(u, action.verb))
+  }
+
+  /**
+   * ClassAUCamuflarse's start (method 12, FUN_004231d0): only on snow or sand (the sector under
+   * it, `bicho+0xe4`, of type 2) and while nobody sees it (`seen`); otherwise it says IM and does
+   * nothing. It says NM and goes to state 1. The walk it was on stops (the new action of the game
+   * cancels the walking one).
+   */
+  private startCamouflage(u: Unit, action: VerbAction): void {
+    const sector = this.mesh.sectors[u.sector]
+    if (sector?.typeId !== SNOW_OR_SAND || u.seen) {
+      this.say(u, 'IM')
+      endVerbAction(action, 'IM')
+      return
+    }
+    this.say(u, 'NM')
+    this.endOrder(u)
+    u.arbiter?.release(this.gotoClaim(u))
+    action.state = 1
+  }
+
+  /**
+   * One tick of ClassAUCamuflarse (method 3, FUN_004234c0), by its state:
+   * - 1: asks for the CAMUFLARSE animation at speed 1 (FUN_0055fde0), which lasts
+   *   `trunc(b / speed)` ticks, 60 in COMANDO.ANM (FUN_0055a700); then 7.
+   * - 7: one tick more; once they are as many as the animation's, 4. Seen meanwhile, it says IM
+   *   and gives up (states 6 and 0; here in the same tick).
+   * - 4: hidden: the animation stops on its frame (speed 0, `+0x3dc`), the bicho leaves two of
+   *   the world's lists (FUN_006199d0, FUN_00619940) and `bicho+0x21c` = 1; then 5.
+   * - 5: it stays so until another action cancels it (`cancelVerb`).
+   *
+   * Returns whether it gave up.
+   */
+  private stepCamouflage(u: Unit, action: VerbAction): boolean {
+    const seq = u.sequences[SEQ.camouflage]
+    switch (action.state) {
+      case 1:
+        u.pose = seq ? { name: SEQ.camouflage, speed: 1 } : null
+        action.ticks = 0
+        action.state = 7
+        break
+      case 7:
+        if (u.seen) {
+          this.say(u, 'IM')
+          u.pose = null
+          action.state = 0
+          endVerbAction(action, 'IM')
+          return true
+        }
+        action.ticks++
+        if (action.ticks >= Math.trunc(Math.abs(seq?.duration ?? 0))) action.state = 4
+        break
+      case 4:
+        if (u.pose) u.pose.speed = 0
+        u.camouflaged = true
+        action.state = 5
+        action.phase = 'hold'
+        break
+    }
+    return false
+  }
+
+  /**
+   * ClassAuBucear's start (method 12, FUN_00422b10): only where every sector the body stands on is
+   * shallow water (FUN_004226f0, MSGO_MOTOR_GETSECTORESPISADOS); otherwise nothing happens, and it
+   * says nothing. Then MSGO_MOTOR_SETBUCEAR: the motor and its simulator dive (`motor+0x98`,
+   * `sim+0xd8`). It asks for BUCEAR (looping, speed 1), says NM and stays diving. It is an "ir a"
+   * action of its own: the taps on the map while it dives walk with it (its method 4 takes
+   * MSGA_ACTUASOBREPUNTO), so they do not end it.
+   */
+  private startDive(u: Unit, action: VerbAction): void {
+    if (!this.canDive(u)) {
+      endVerbAction(action, 'IM')
+      return
+    }
+    this.endOrder(u)
+    u.arbiter?.release(this.gotoClaim(u))
+    u.diving = true
+    u.running = false
+    u.pose = u.sequences[SEQ.dive] ? { name: SEQ.dive, speed: 1 } : null
+    // Its sound at +0x17c starts on the diver (FUN_005d7300, FUN_005d8570(1)).
+    u.sound = DIVE_SOUND
+    this.say(u, 'NM')
+    action.phase = 'hold'
+  }
+
+  /**
+   * Out of the water (ClassAuBucear method 10, MSGO_MOTOR_SETBUCEAR 0, and method 13,
+   * FUN_00422d50): the walk under way stops, the animation and the sound go and it says NM. Only
+   * reached where the suit shows, in shallow water (`canDive`). The game's simulator would refuse
+   * while the body overlaps an obstacle (FUN_00461440): not modelled.
+   */
+  private surface(u: Unit): void {
+    this.endOrder(u)
+    u.diving = false
+    u.pose = null
+    u.sound = null
+    this.say(u, 'NM')
   }
 
   /** Gets down or up, with the AGACHARSE transition when its ANM has one. */
@@ -530,15 +777,22 @@ export class World {
       u.orderSpeed = command.speed ?? null
     } else {
       if (u.sector < 0) return
+      // While a verb runs, the interface gives the tap to its action (FUN_005e0570: the running
+      // verb's action takes MSGA_ACTUASOBREPUNTO). Only the dive walks with it (FUN_004222a0, its
+      // "ir a"); the others ignore it: a camouflaged commando stays where it is.
+      const running = u.kit?.running ?? null
+      if (running !== null && running !== 'TRAJEBUZO') return
       // A commando walks with its auGoto (ASSUMPTION: dropped if a higher action has the motor).
-      if (u.arbiter && !u.arbiter.claim(this.gotoClaim(u))) {
+      if (u.arbiter && running === null && !u.arbiter.claim(this.gotoClaim(u))) {
         u.arbiter.release(this.gotoClaim(u))
         return
       }
-      const found = findPath(this.mesh, [u.x, u.y], u.sector, [command.x, command.y])
+      // FUN_0041e7d0 (method 24 of the walking actions, the dive's too) says MV, not when running.
+      if (u.kit && !command.run) this.say(u, 'MV')
+      const found = findPath(this.meshOf(u), [u.x, u.y], u.sector, [command.x, command.y])
       // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
       // order is gone too.
-      const route = found && this.fitRoute(found, u.radius)
+      const route = found && this.fitRoute(u, found)
       if (!route) {
         this.endOrder(u)
         return
@@ -657,7 +911,7 @@ export class World {
     // The motor already has this point: method 22 leaves it as it is.
     if (u.leg === r) return true
     const next = route.sectors[r + 1]!
-    if (u.sector >= 0 && this.mesh.sectors[u.sector]!.neighbours.includes(next)) {
+    if (u.sector >= 0 && this.meshOf(u).sectors[u.sector]!.neighbours.includes(next)) {
       const [px, py] = route.points[r]!
       u.leg = r
       u.path = route.points.slice(r)
@@ -672,9 +926,9 @@ export class World {
         break
       }
       if (u.routeIndex === 0 && u.sector >= 0) {
-        const again = findPath(this.mesh, [u.x, u.y], u.sector, route.goal)
+        const again = findPath(this.meshOf(u), [u.x, u.y], u.sector, route.goal)
         if (again) {
-          u.route = this.fitRoute(again, u.radius)
+          u.route = this.fitRoute(u, again)
           u.routeIndex = 0
           u.leg = -1
           u.follower.onTarget = 0
@@ -712,7 +966,7 @@ export class World {
     let turn = wrap180(u.heading - u.angle)
     let v = World.baseSpeed(u)
     if (d2 < ARRIVAL_TICKS * ARRIVAL_TICKS * v * v) v = d / Math.ceil(d / v)
-    if (u.sector >= 0 && this.mesh.sectors[u.sector]!.water) {
+    if (this.slowedByWater(u)) {
       v *= WATER_SPEED_FACTOR
       turn *= WATER_SPEED_FACTOR
     }
@@ -735,7 +989,7 @@ export class World {
     const [px, py] = u.path[0]!
     let turn = wrap180(u.heading - u.angle)
     let v = World.baseSpeed(u)
-    if (u.sector >= 0 && this.mesh.sectors[u.sector]!.water) {
+    if (this.slowedByWater(u)) {
       v *= WATER_SPEED_FACTOR
       turn *= WATER_SPEED_FACTOR
     }
@@ -761,13 +1015,16 @@ export class World {
     const clamped = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, turn))
     u.angle = (((u.angle + clamped) % 360) + 360) % 360
 
-    const name = u.crouched ? SEQ.crawl : u.running ? SEQ.run : SEQ.walk
-    if (u.sequence !== name) this.setSequence(u, name)
-    // The game advances the clock by the displacement projected on the facing (FUN_00582d50).
-    const facing = radians(u.angle)
-    u.distancePos += dx * Math.cos(facing) + dy * Math.sin(facing)
-    const seq = u.sequences[name]
-    u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
+    if (u.pose) this.playPose(u)
+    else {
+      const name = u.crouched ? SEQ.crawl : u.running ? SEQ.run : SEQ.walk
+      if (u.sequence !== name) this.setSequence(u, name)
+      // The game advances the clock by the displacement projected on the facing (FUN_00582d50).
+      const facing = radians(u.angle)
+      u.distancePos += dx * Math.cos(facing) + dy * Math.sin(facing)
+      const seq = u.sequences[name]
+      u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
+    }
     if (u.path.length === 0) u.running = false
     return u.blocked || (dx * dx + dy * dy < 0.0001 && Math.abs(turn) < 0.01)
   }
@@ -785,6 +1042,7 @@ export class World {
    */
   private move(u: Unit, dx: number, dy: number): { contacts: number[] } {
     const contacts: number[] = []
+    const mesh = this.meshOf(u)
     let vx = dx
     let vy = dy
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -795,14 +1053,14 @@ export class World {
       }
       const cx = u.x + vx
       const cy = u.y + vy
-      const wall = traceSegment(this.mesh, [u.x, u.y], [cx, cy], u.z)
+      const wall = traceSegment(mesh, [u.x, u.y], [cx, cy], u.z)
       if (wall) {
         vx = vx * wall.t + wall.nx * 0.01
         vy = vy * wall.t + wall.ny * 0.01
         continue
       }
-      const start = locate(this.mesh, cx, cy, u.z)
-      const touched = wallContact(this.mesh, cx, cy, u.z, u.radius, start, u.sector)
+      const start = locate(mesh, cx, cy, u.z)
+      const touched = wallContact(mesh, cx, cy, u.z, u.radius, start, u.sector)
       if (touched) {
         const bent =
           touched.kind === 'edge'
@@ -974,6 +1232,7 @@ export class World {
     const field = this.searchField(u)
     const obstacle = field.indexOf(obstacleId)
     const route = u.route!
+    const mesh = this.meshOf(u)
     const memory = u.follower
     const here: Point = [u.x, u.y]
     const near = Math.hypot(u.x - memory.failX, u.y - memory.failY) < 8
@@ -984,13 +1243,13 @@ export class World {
     const n = route.sectors.length
     let cells: Point[] | null = null
     if (u.sector === route.sectors[n - 1]) {
-      cells = seekToPoint(this.mesh, field, here, route.goal, true)
+      cells = seekToPoint(mesh, field, here, route.goal, true)
     } else {
       // The route point being walked to: point k, the crossing between sectors k − 1 and k.
       const k = u.routeIndex + 1
       if (obstacle >= 0) {
-        const aims = backToPathSectors(this.mesh, route.sectors, k + 1, field.obstacles[obstacle]!)
-        cells = seekBackToPath(this.mesh, field, here, obstacle, aims)
+        const aims = backToPathSectors(mesh, route.sectors, k + 1, field.obstacles[obstacle]!)
+        cells = seekBackToPath(mesh, field, here, obstacle, aims)
       }
       for (let idx = k + 1; !cells && idx <= n; idx++) {
         let w: Point = route.points[idx - 1]!
@@ -1001,14 +1260,14 @@ export class World {
           d2 = 15625
         }
         if (d2 >= 62500) continue
-        cells = seekToPoint(this.mesh, field, here, w, idx === n)
+        cells = seekToPoint(mesh, field, here, w, idx === n)
         if (!cells) {
-          cells = seekToPoint(this.mesh, field, here, [(w[0] + u.x) / 2, (w[1] + u.y) / 2])
+          cells = seekToPoint(mesh, field, here, [(w[0] + u.x) / 2, (w[1] + u.y) / 2])
         }
       }
     }
     if (cells) {
-      u.path = cells.map(([x, y]) => fitBody(this.mesh, x, y, u.radius))
+      u.path = cells.map(([x, y]) => fitBody(mesh, x, y, u.radius))
       u.grid = { obstacle: obstacleId }
       u.leg = -1
       u.follower = { ...memory, failAt: -100, failObstacle: null }
@@ -1029,11 +1288,13 @@ export class World {
    * sectors only moves along its edge, so that crossing it still takes the unit into the next
    * sector; the destination moves straight away from the wall.
    */
-  private fitRoute(route: Route, radius: number): Route {
+  private fitRoute(u: Unit, route: Route): Route {
+    const mesh = this.meshOf(u)
+    const radius = u.radius
     const n = route.sectors.length
     const points = route.points.map(([x, y], i): Point => {
-      if (i >= n - 1) return fitBody(this.mesh, x, y, radius)
-      const from = this.mesh.sectors[route.sectors[i]!]!
+      if (i >= n - 1) return fitBody(mesh, x, y, radius)
+      const from = mesh.sectors[route.sectors[i]!]!
       const list = from.portals.filter((p) => p.to === route.sectors[i + 1])
       const portal = list.find((p) => p.route) ?? list[0]
       if (!portal) return [x, y]
@@ -1041,7 +1302,7 @@ export class World {
       if (len < 1e-9) return [x, y]
       const ux = (portal.q[0] - portal.p[0]) / len
       const uy = (portal.q[1] - portal.p[1]) / len
-      return fitBody(this.mesh, x, y, radius, { ux, uy, limit: len / 2 })
+      return fitBody(mesh, x, y, radius, { ux, uy, limit: len / 2 })
     })
     return { ...route, points, goal: points[points.length - 1]! }
   }
@@ -1066,6 +1327,11 @@ export class World {
         u.heading = u.angle
       }
     }
+    // An action's animation (camouflaged, diving) wins over the standing ones.
+    if (u.pose) {
+      this.playPose(u)
+      return
+    }
     // Crouched and still: keep the crawling pose where it stopped (ASSUMPTION).
     if (u.crouched) {
       if (u.sequence !== SEQ.crawl) this.setSequence(u, SEQ.crawl)
@@ -1088,15 +1354,31 @@ export class World {
   }
 
   private updateSector(u: Unit): void {
-    const current = this.mesh.sectors[u.sector]
+    const mesh = this.meshOf(u)
+    const current = mesh.sectors[u.sector]
     if (!current || !containsPoint(current.points, u.x, u.y)) {
       // Neighbours first: a step never crosses more than one edge.
-      const next = current?.portals.find((p) =>
-        containsPoint(this.mesh.sectors[p.to]!.points, u.x, u.y),
-      )
-      const found = next ? next.to : locate(this.mesh, u.x, u.y, u.z)
+      const next = current?.portals.find((p) => containsPoint(mesh.sectors[p.to]!.points, u.x, u.y))
+      const found = next ? next.to : locate(mesh, u.x, u.y, u.z)
       if (found >= 0) u.sector = found
     }
-    if (u.sector >= 0) u.z = sectorZ(this.mesh.sectors[u.sector]!, u.x, u.y)
+    if (u.sector >= 0) u.z = sectorZ(mesh.sectors[u.sector]!, u.x, u.y)
+  }
+
+  /**
+   * Water halves the step and the turn (sector types 1 and 3), but not while diving: the motor
+   * skips it when its `+0x98` is set (FUN_00442a60, FUN_00442780).
+   */
+  private slowedByWater(u: Unit): boolean {
+    return !u.diving && u.sector >= 0 && this.mesh.sectors[u.sector]!.water
+  }
+
+  /** One tick of the animation an action asked for (`pose`), moving or not. */
+  private playPose(u: Unit): void {
+    const { name, speed } = u.pose!
+    if (u.sequence !== name) this.setSequence(u, name)
+    u.timePos += speed
+    const seq = u.sequences[name]
+    u.frame = seq ? frameAt(u.timePos, seq.duration, seq.frames, seq.loop) : 0
   }
 }

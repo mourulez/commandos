@@ -66,7 +66,39 @@ export interface VerbDef {
   slotGroup: SlotGroup | null
   /** The MIS action that runs it: its `.CARISMA` is the verb's priority. Null: not known. */
   action: string | null
+  /**
+   * While its action runs, the stack shows only it (`+0x38` = 0 in the game's table): camouflage,
+   * the diving suit, the decoy, the bombs, the trap, the raft. Its action is the bicho's current
+   * one until it ends, and the taps on the map go to it.
+   */
+  exclusive: boolean
+  /**
+   * Its action says every frame whether it can run (`+0x44` of its record: the interface asks the
+   * action's method 17, FUN_005def30): the diving suit only where it can dive. `VerbSlot.allowed`.
+   */
+  live: boolean
 }
+
+/** The verbs with `+0x38` = 0 in the game's table (FUN_006d36f0). */
+const EXCLUSIVE: ReadonlySet<string> = new Set([
+  'BALSA',
+  'TRAJEBUZO',
+  'BOMBATIEMPO',
+  'CARTUCHO',
+  'ACTIVADOR',
+  'SEGNUELO',
+  'CAMUFLARSE',
+  'CEPO',
+])
+/** The verbs with `+0x44` = 1 in the game's table. */
+const LIVE: ReadonlySet<string> = new Set([
+  'TRAJEBUZO',
+  'BOMBATIEMPO',
+  'CARTUCHO',
+  'ACTIVADOR',
+  'UNIFORME',
+  'CEPO',
+])
 
 const NONE: VerbResource = { kind: 'none' }
 const ammo = (weapon: Weapon): VerbResource => ({ kind: 'ammo', weapon })
@@ -79,7 +111,17 @@ const verb = (
   action: string | null,
   resource: VerbResource = NONE,
   slotGroup: SlotGroup | null = null,
-): VerbDef => ({ id, gameId, rank, use, resource, slotGroup, action })
+): VerbDef => ({
+  id,
+  gameId,
+  rank,
+  use,
+  resource,
+  slotGroup,
+  action,
+  exclusive: EXCLUSIVE.has(id),
+  live: LIVE.has(id),
+})
 
 /**
  * The catalog, in the order of the stack (OURS). The ranks keep the three every commando has at
@@ -172,6 +214,11 @@ export interface KitInput {
 export interface VerbSlot {
   id: VerbId
   available: boolean
+  /**
+   * What its action says now, for a `live` verb (method 17, which the interface asks every frame):
+   * the world keeps it. True for the others, and for the live ones it does not model yet.
+   */
+  allowed: boolean
   slotGroup: SlotGroup | null
 }
 
@@ -189,6 +236,12 @@ export interface Kit {
   carried: { token: string; macro: string | null }[]
   /** The `.CARISMA` of each of its actions, by name in upper case. */
   charisma: Record<string, number>
+  /**
+   * The verb whose action is under way (the subinterface's `+0xdbc`, state 4): set when the action
+   * starts (FUN_005de2b0), cleared once it says it is over (method 11, FUN_005e14b0). The world
+   * keeps it. Null: none.
+   */
+  running: VerbId | null
 }
 
 /**
@@ -212,6 +265,7 @@ export function createKit(input: KitInput): Kit {
     verbs: VERBS.filter((v) => listed.has(v.id)).map((v) => ({
       id: v.id,
       available: listed.get(v.id)!,
+      allowed: true,
       slotGroup: v.slotGroup,
     })),
     weapons: WEAPON_NAMES.filter((w) => input.weapons?.some((x) => x.toUpperCase() === w)),
@@ -220,6 +274,7 @@ export function createKit(input: KitInput): Kit {
     uses: input.uses ?? null,
     carried: (input.carried ?? []).map((c) => ({ ...c })),
     charisma,
+    running: null,
   }
 }
 
@@ -232,6 +287,12 @@ export function slotOf(kit: Kit, id: VerbId): VerbSlot | undefined {
 export function setAvailable(kit: Kit, id: VerbId, available: boolean): void {
   const slot = slotOf(kit, id)
   if (slot) slot.available = available
+}
+
+/** What a live verb's action says now (method 17). Nothing if it does not have it. */
+export function setAllowed(kit: Kit, id: VerbId, allowed: boolean): void {
+  const slot = slotOf(kit, id)
+  if (slot) slot.allowed = allowed
 }
 
 /** The posture's slot after a change: agacharse while standing, levantarse while crouched. */
@@ -268,6 +329,16 @@ export function verbVisible(kit: Kit, id: VerbId): boolean {
   if (!slot?.available) return false
   const count = verbCount(kit, id)
   return count === null || count > 0
+}
+
+/**
+ * Whether the verb is in the stack now, as FUN_005def30 draws it: visible, allowed by its action,
+ * and, while an exclusive verb runs, only that one.
+ */
+export function verbShown(kit: Kit, id: VerbId): boolean {
+  if (!verbVisible(kit, id) || !slotOf(kit, id)!.allowed) return false
+  const running = kit.running
+  return running === null || !verbDef(running).exclusive || running === id
 }
 
 /** The priority of the verb's action: its `.CARISMA` in the MIS, or `fallback`. */
@@ -339,8 +410,8 @@ export const GROUP_VERBS: readonly VerbId[] = ['PISTOLA', 'MANO']
 
 /**
  * The stack for the selected commandos' kits (the last one is the primary), from the bottom up.
- * One: its visible verbs by rank, a shared slot showing its first visible verb. Several: the
- * posture of the last one, and the GROUP_VERBS that every one of them has visible.
+ * One: its shown verbs (`verbShown`) by rank, a shared slot showing its first one. Several: the
+ * posture of the last one, and the GROUP_VERBS that every one of them shows.
  */
 export function verbStack(kits: readonly Kit[]): StackEntry[] {
   const primary = kits[kits.length - 1]
@@ -353,14 +424,14 @@ export function verbStack(kits: readonly Kit[]): StackEntry[] {
     return da.def.rank - db.def.rank || da.index - db.index
   })
   for (const slot of ordered) {
-    if (!verbVisible(primary, slot.id)) continue
+    if (!verbShown(primary, slot.id)) continue
     if (slot.slotGroup) {
       if (groups.has(slot.slotGroup)) continue
       groups.add(slot.slotGroup)
     }
     if (kits.length > 1 && slot.slotGroup !== 'posture') {
       if (!GROUP_VERBS.includes(slot.id)) continue
-      if (!kits.every((k) => verbVisible(k, slot.id))) continue
+      if (!kits.every((k) => verbShown(k, slot.id))) continue
     }
     out.push({ id: slot.id, count: verbCount(primary, slot.id), use: verbDef(slot.id).use })
   }

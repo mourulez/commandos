@@ -32,6 +32,7 @@ const MODES: Record<MoveMode, string> = { walk: 'andar', run: 'correr', crawl: '
 
 const OUTCOMES: Record<VerbOutcome, string> = {
   running: 'en curso',
+  held: 'activo hasta otra orden',
   done: 'hecho',
   pending: 'pendiente (sin efecto aún)',
   NM: 'fallo NM',

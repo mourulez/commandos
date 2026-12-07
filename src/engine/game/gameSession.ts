@@ -125,7 +125,13 @@ function verbReport(action: VerbAction | null): VerbReport | null {
     targetUnit: action.target?.unit ?? null,
     tick: action.tick,
     outcome:
-      action.phase !== 'end' ? 'running' : action.stub ? 'pending' : (action.result ?? 'done'),
+      action.phase === 'hold'
+        ? 'held'
+        : action.phase !== 'end'
+          ? 'running'
+          : action.stub
+            ? 'pending'
+            : (action.result ?? 'done'),
   }
 }
 
@@ -363,6 +369,23 @@ export function createGameSession(
   const onTick = (ticker: Ticker) => {
     if (!state) return
     state.loop.advance(ticker.deltaMS)
+    // The lines the commandos said in those ticks (walking, camouflage, the diving suit…).
+    for (const { unit, line } of state.sim.takeSaid()) {
+      const said = state.sim.unit(unit)
+      if (said) speech?.say(said.id, said.name, line)
+    }
+    // The attached sounds (the diver's), heard from the middle of the screen.
+    if (speech) {
+      const { camera } = state.context
+      const [lx, ly] = screenToWorld(
+        ...camera.screenToWorld(camera.viewWidth / 2, camera.viewHeight / 2),
+      )
+      speech.attach(
+        state.sim.units.flatMap((u) =>
+          u.sound ? [{ id: u.id, effect: u.sound, dx: u.x - lx, dy: u.y - ly }] : [],
+        ),
+      )
+    }
     const water = state.sim.water
     // The game shows the texture as it is in the WAD until the first tick redraws it.
     if (water && state.context.water && state.loop.tick > 0) {
@@ -628,12 +651,10 @@ export function createGameSession(
       const [wx, wy] = groundPoint(mx, my)
       // Every selected commando to the same point, as the game's multiple selection does
       // (ClassSubInterfaceMultiple sends each one the same MSGA_MULTIPLEACTUASOBREPUNTO).
-      // Each one starting to walk says its MV line (FUN_0041e7d0), not when running; as only one
-      // voice sounds at a time, the first one talks for all.
-      for (const unit of selectedUnits()) {
-        if (!run) speech?.say(unit.id, unit.name, 'MV')
+      // Each one that starts to walk says its MV line (the world asks for it); as only one voice
+      // sounds at a time, the first one talks for all.
+      for (const unit of selectedUnits())
         state.sim.command({ type: 'moveTo', unit: unit.id, x: wx, y: wy, run })
-      }
     },
 
     longPress(x, y) {

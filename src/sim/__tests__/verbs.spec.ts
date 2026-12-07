@@ -10,10 +10,12 @@ import {
   createKit,
   pickWeapon,
   refill,
+  setAllowed,
   setPosture,
   spend,
   VERBS,
   verbCount,
+  verbShown,
   verbStack,
   verbVisible,
   type Kit,
@@ -205,5 +207,51 @@ describe('counters', () => {
     expect(k.doses).toBe(0)
     expect(verbVisible(k, 'BOTIQUIN')).toBe(false)
     expect(applyDose(k, { current: 0, max: 200 })).toBe(false)
+  })
+})
+
+describe('the running verb and the live ones', () => {
+  const kit = () =>
+    createKit({
+      items: ['PISTOLA', 'MANO', 'CAMUFLARSE', 'TRAJEBUZO'].map((v) => ({
+        token: `IT_${v}`,
+        available: true,
+      })),
+    })
+  const ids = (k: Kit) => verbStack([k]).map((e) => e.id)
+
+  it("flags the game's exclusive (+0x38 = 0) and live (+0x44) verbs", () => {
+    const exclusive = VERBS.filter((v) => v.exclusive).map((v) => v.id)
+    expect(exclusive).toEqual([
+      'SEGNUELO',
+      'BALSA',
+      'BOMBATIEMPO',
+      'CARTUCHO',
+      'ACTIVADOR',
+      'CEPO',
+      'CAMUFLARSE',
+      'TRAJEBUZO',
+    ])
+    const live = VERBS.filter((v) => v.live).map((v) => v.id)
+    expect(live).toEqual(['BOMBATIEMPO', 'CARTUCHO', 'UNIFORME', 'ACTIVADOR', 'CEPO', 'TRAJEBUZO'])
+  })
+
+  it('while an exclusive verb runs, the stack is that verb alone', () => {
+    const k = kit()
+    k.running = 'CAMUFLARSE'
+    expect(ids(k)).toEqual(['CAMUFLARSE'])
+    expect(verbShown(k, 'PISTOLA')).toBe(false)
+    // The posture is not exclusive: the others stay while it runs.
+    k.running = 'AGACHARSE'
+    expect(ids(k)).toEqual(['AGACHARSE', 'PISTOLA', 'MANO', 'CAMUFLARSE', 'TRAJEBUZO'])
+  })
+
+  it('a live verb shows only while its action allows it', () => {
+    const k = kit()
+    setAllowed(k, 'TRAJEBUZO', false)
+    expect(ids(k)).not.toContain('TRAJEBUZO')
+    expect(verbVisible(k, 'TRAJEBUZO')).toBe(true)
+    k.running = 'TRAJEBUZO'
+    expect(ids(k)).toEqual([])
   })
 })

@@ -5,7 +5,7 @@
 import { Container, Graphics, Sprite, type Spritesheet } from 'pixi.js'
 
 import type { AnmFile } from '@/formats/anm'
-import type { Unit } from '@/sim/world'
+import { seeThrough, type Unit } from '@/sim/world'
 import { framePlacement, screenAnchor } from '../map/entityPose'
 import { itemsInFront, prepareOccluders, type OccluderItem } from '../map/occlusion'
 import { PROJECTION_Y_SCALE } from '../map/projection'
@@ -134,6 +134,8 @@ export class LiveUnitView {
     }
     this.sprite.visible = true
     this.sprite.texture = this.sheet.textures[placement.frame]!
+    // The game's 50 % blend with what is behind (camouflaged).
+    this.sprite.alpha = seeThrough(unit) ? 0.5 : 1
     // A mirrored sprite is flipped in place, inside the same rectangle (docs/formatos/anm.md).
     this.sprite.scale.x = placement.mirror ? -1 : 1
     this.sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
