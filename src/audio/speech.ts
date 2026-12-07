@@ -1,13 +1,21 @@
-// The commandos' voices for the engine: the game's rules (voices.ts) over Web Audio.
+// The commandos' voices and the attached sounds for the engine: the game's rules (voices.ts,
+// effects.ts) over Web Audio.
 
+import { attachedLevel, EFFECTS } from './effects'
 import { linesOf, Voices, type VoiceType } from './voices'
-import { WebVoicePlayer } from './webVoicePlayer'
+import { WebVoicePlayer, type Loop } from './webVoicePlayer'
 
 export interface Speech {
   /** `unit` (a commando called `name`) says its next line of `type`, if nobody is talking. */
   say(unit: string, name: string, type: VoiceType): void
-  /** Loads the lines of these commandos (by name), so they can be said at once. */
+  /** Loads the lines of these commandos (by name), and the effects, so they can be played at once. */
   prepare(names: readonly string[]): void
+  /**
+   * The attached sounds this frame: each one `effect` (a code of EFFECTS) on something `id`, at
+   * (dx, dy) world units from the listener. Each plays in a loop while it is in the list, and its
+   * level follows the distance (FUN_005d7dd0 → FUN_005d7ca0); the ones not in it stop.
+   */
+  attach(sounds: readonly { id: string; effect: string; dx: number; dy: number }[]): void
   /** Stops and frees everything. Idempotent. */
   destroy(): void
 }
@@ -16,15 +24,42 @@ export function createSpeech(): Speech {
   const player = new WebVoicePlayer()
   // Real time, as the game's timeGetTime: a line lasts the same paused or at any speed.
   const voices = new Voices(player, () => performance.now())
+  /** The attached sounds playing, by what they are on. */
+  const loops = new Map<string, { effect: string; loop: Loop | null }>()
   return {
     say(unit, name, type) {
       voices.say(unit, name, type)
     },
     prepare(names) {
-      player.preload(names.flatMap(linesOf))
+      player.preload([...names.flatMap(linesOf), ...Object.values(EFFECTS).map((e) => e.file)])
+    },
+    attach(sounds) {
+      const heard = new Set<string>()
+      for (const { id, effect, dx, dy } of sounds) {
+        const def = EFFECTS[effect]
+        if (!def) continue
+        heard.add(id)
+        let entry = loops.get(id)
+        if (entry && entry.effect !== effect) {
+          entry.loop?.stop()
+          entry = undefined
+        }
+        const { volume, pan } = attachedLevel(def.volume, dx, dy)
+        // Not loaded yet: it is tried again on the next frame.
+        const loop = entry?.loop ?? player.loop(def.file, volume, pan)
+        loop?.setLevel(volume, pan)
+        loops.set(id, { effect, loop })
+      }
+      for (const [id, entry] of loops) {
+        if (heard.has(id)) continue
+        entry.loop?.stop()
+        loops.delete(id)
+      }
     },
     destroy() {
       voices.silence()
+      for (const entry of loops.values()) entry.loop?.stop()
+      loops.clear()
       player.destroy()
     },
   }

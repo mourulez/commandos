@@ -1,18 +1,30 @@
-// Plays the voices with Web Audio. The browser keeps the AudioContext suspended until the user
-// does something (autoplay policy): the first press or key resumes it.
+// Plays the voices and the effects with Web Audio. The browser keeps the AudioContext suspended
+// until the user does something (autoplay policy): the first press or key resumes it.
 
 import type { VoicePlayer } from './voices'
 
-/** The WAV of every line (`pnpm convert:audio`), by its name (`GBMV01`…). */
-const VOICE_URLS: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(
-    import.meta.glob<string>('@assets/audio/voices/*.wav', {
+/** The WAV of every line and effect (`pnpm convert:audio`), by its name (`GBMV01`, `BUZO`…). */
+const SOUND_URLS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries({
+    ...import.meta.glob<string>('@assets/audio/voices/*.wav', {
       query: '?url',
       import: 'default',
       eager: true,
     }),
-  ).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.wav'.length), url]),
+    ...import.meta.glob<string>('@assets/audio/effects/*.wav', {
+      query: '?url',
+      import: 'default',
+      eager: true,
+    }),
+  }).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.wav'.length), url]),
 )
+
+/** A sound playing in a loop: its level can change while it plays. */
+export interface Loop {
+  /** Volume (0–1) and pan (−1 left, 1 right). */
+  setLevel(volume: number, pan: number): void
+  stop(): void
+}
 
 /** The events that count as the user doing something, for the autoplay policy. */
 const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const
@@ -29,7 +41,7 @@ export class WebVoicePlayer implements VoicePlayer {
     for (const type of GESTURES) window.addEventListener(type, this.unlock, true)
   }
 
-  /** Loads these lines in the background, so that they can be said at once. */
+  /** Loads these sounds in the background, so that they can be played at once. */
   preload(lines: readonly string[]) {
     for (const line of lines) void this.load(line)
   }
@@ -50,6 +62,36 @@ export class WebVoicePlayer implements VoicePlayer {
     source.start()
     return {
       duration: buffer.duration * 1000,
+      stop: () => {
+        if (this.sources.delete(source)) source.stop()
+      },
+    }
+  }
+
+  /**
+   * Starts a sound in a loop (an attached sound of the game, FUN_005d8570), at this level. Null if
+   * it could not start (not loaded yet, no audio): it is loading, so try again later.
+   */
+  loop(name: string, volume: number, pan: number): Loop | null {
+    const context = this.context
+    const buffer = this.buffers.get(name)
+    if (!context || this.destroyed) return null
+    if (!buffer) {
+      void this.load(name)
+      return null
+    }
+    if (context.state === 'suspended') void context.resume()
+    const source = new AudioBufferSourceNode(context, { buffer, loop: true })
+    const gain = new GainNode(context, { gain: volume })
+    const panner = new StereoPannerNode(context, { pan })
+    source.connect(gain).connect(panner).connect(context.destination)
+    this.sources.add(source)
+    source.start()
+    return {
+      setLevel: (v, p) => {
+        gain.gain.value = v
+        panner.pan.value = Math.max(-1, Math.min(1, p))
+      },
       stop: () => {
         if (this.sources.delete(source)) source.stop()
       },
@@ -77,7 +119,7 @@ export class WebVoicePlayer implements VoicePlayer {
 
   private load(line: string): Promise<void> {
     const context = this.context
-    const url = VOICE_URLS[line]
+    const url = SOUND_URLS[line]
     if (!context || !url) return Promise.resolve()
     let loading = this.loading.get(line)
     if (!loading) {
@@ -93,7 +135,7 @@ export class WebVoicePlayer implements VoicePlayer {
         .catch((error: unknown) => {
           // Not cached: the next time it is needed it is tried again.
           this.loading.delete(line)
-          console.warn(`Voice ${line} could not be loaded`, error)
+          console.warn(`Sound ${line} could not be loaded`, error)
         })
       this.loading.set(line, loading)
     }

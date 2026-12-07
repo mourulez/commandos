@@ -46,6 +46,8 @@ Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas l
 
 Regenera `assets/audio/voices/` con las voces de los comandos ([voces.md](../docs/motor/voces.md)): copia tal cual, como `<NOMBRE>.wav`, los WAV de `DATOS/RECURSOS/SONIDO/WAVE/ESA/` que están en la tabla de frases del juego (136, de la tabla de [src/audio/voices.ts](../src/audio/voices.ts)). Comprueba que son PCM sin comprimir y falla si falta alguno. Los que hay en la carpeta y no están en la tabla (`SNMV04`) se avisan y se dejan fuera.
 
+También regenera `assets/audio/effects/` con los efectos que usa el port ([src/audio/effects.ts](../src/audio/effects.ts)): de momento `BUZO.wav`, el sonido del buzo, copiado de `DATOS/RECURSOS/SONIDO/WAVE/`.
+
 ## Ficheros
 
 - `convert-mission.ts`: el comando.

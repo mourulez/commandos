@@ -1,4 +1,4 @@
-// Copies the commandos' voices into assets/audio/voices/.
+// Copies the commandos' voices into assets/audio/voices/ and the effects into assets/audio/effects/.
 // Usage: pnpm convert:audio
 //
 // Input:
@@ -7,20 +7,26 @@
 //     TYPE:  SE MV NM IM SD DI, the six kinds of line (docs/motor/voces.md)
 //   Only the lines of the game's table (src/audio/voices.ts): SNMV04 is in the folder but not in
 //   the table, so the sniper never says it; TENS*.WAV are not voices of the commandos.
+//   source-data/original/DATOS/RECURSOS/SONIDO/WAVE/<FILE>.WAV
+//     the effects the port plays (src/audio/effects.ts): BUZO
 //
 // Output:
-//   <VOICE><TYPE><NN>.wav   the same WAV, untouched (PCM mono at 11 025 Hz, 8 or 16 bits): the
-//                           browser decodes it as it is
+//   voices/<VOICE><TYPE><NN>.wav   the same WAV, untouched (PCM mono at 11 025 Hz, 8 or 16 bits):
+//                                  the browser decodes it as it is
+//   effects/<FILE>.wav             likewise
 
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { EFFECTS } from '../src/audio/effects.ts'
 import { linesOf, VOICES } from '../src/audio/voices.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const ESA = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS', 'SONIDO', 'WAVE', 'ESA')
+const WAVE = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS', 'SONIDO', 'WAVE')
+const ESA = join(WAVE, 'ESA')
 const OUT = join(ROOT, 'assets', 'audio', 'voices')
+const EFFECTS_OUT = join(ROOT, 'assets', 'audio', 'effects')
 
 /** A line of a commando: its voice, its kind and its number. */
 export const VOICE_FILE = /^(GB|SN|MA|SA|DR|SP|PI|PR)(SE|MV|NM|IM|SD|DI)(\d\d)\.WAV$/i
@@ -56,6 +62,20 @@ function main() {
   }
   console.log(`Voices → ${relative(ROOT, OUT)}: ${lines.length} WAV`)
   if (unused.length > 0) console.log(`Not in the game's table, left out: ${unused.join(' ')}`)
+
+  // The effects: WAVE/<FILE>.WAV, whatever the case on disk.
+  const waves = new Map(readdirSync(WAVE).map((f) => [f.toUpperCase(), f]))
+  rmSync(EFFECTS_OUT, { recursive: true, force: true })
+  mkdirSync(EFFECTS_OUT, { recursive: true })
+  const files = [...new Set(Object.values(EFFECTS).map((e) => e.file))]
+  for (const file of files) {
+    const found = waves.get(`${file}.WAV`)
+    if (!found) throw new Error(`missing in ${relative(ROOT, WAVE)}: ${file}.WAV`)
+    const source = join(WAVE, found)
+    checkPcmWave(readFileSync(source), found)
+    copyFileSync(source, join(EFFECTS_OUT, `${file}.wav`))
+  }
+  console.log(`Effects → ${relative(ROOT, EFFECTS_OUT)}: ${files.join(' ')}`)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()
