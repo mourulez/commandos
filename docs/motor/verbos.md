@@ -80,7 +80,7 @@ Tabla de armas en `0x7501e0`, registros de `0xa8`: `PISTOLA` 1, `MIRILLA` 2, `ME
 - **Balsa:** se puede recoger después de desplegarla. `ClassAUManejaItem` (`OTOK`, `ITTOK`, `BICHOSOLTAR`) manda `MSGA_OBJETO_RECOGER` (`FUN_0042dd90`) y `ClassAcZodiac` lo atiende (**obs.**). En MAPA0000 la balsa está en el mapa, en (968, 1339), y `IT_BALSA` empieza no disponible: aparece cuando el marine la coge (**inf.**).
 - **Cepo y bombas:** al tocar uno ya colocado, el zapador va hacia él (`FUN_00430200`, `FUN_0042ee40`; **obs.**). Que lo recoja al llegar es **inf.** (los objetos atienden `MSGA_ENTRADAENCONTENEDOR`). `MSGA_RECOGE_BOMBAS` le añade bombas (**obs.**). Hay dos tipos de bomba: de tiempo (`IT_BOMBATIEMPO`, macro `BOMBARET`, `.Retardo`) y por control remoto (`IT_CARTUCHO` + `IT_ACTIVADOR`, macro `BOMBAACT`, `.ACTIVABLE`).
 - **Señuelo:** `IT_SEGNUELO` lo deja en el suelo (`DEJASEGNUELO`, inmediato). Después, `IT_ACTSENUELOOFF` / `ON` lo encienden y lo apagan (`MSG_SEGNUELO_ONOFF`). No es una radio.
-- **Bucear:** `IT_TRAJEBUZO` es inmediato; `AuBucear` manda `MSGO_MOTOR_SETBUCEAR`. Buceando solo se pisan los sectores de agua 1 y 3. La condición para ponérselo no está vista.
+- **Bucear y camuflarse:** §1.8.
 
 ### 1.6 Comandos
 
@@ -96,6 +96,46 @@ Tabla de armas en `0x7501e0`, registros de `0xa8`: `PISTOLA` 1, `MIRILLA` 2, `ME
 ### 1.7 Prioridades de las acciones (obs.)
 
 Cada acción tiene una prioridad, su `.CARISMA`, y solo toma el motor si es mayor o igual que la de la acción que lo tiene (`FUN_0041cf70`, `FUN_0041e1c0`). En los comandos: `acMuerte` 999, `acUsaHab` (vehículos) 300, los verbos del jugador `au*` 200, `AcDetenido` 100, `acPisar` y `acDejarRastro` 1.
+
+### 1.8 Camuflarse y bucear (obs.)
+
+Las dos son acciones de usuario del comando (`ClassAU*`). La acción en curso del bicho está en `bicho+0x33c`; al cambiarla (`FUN_00560100`), la anterior recibe el método 10 y el 13 (cancelar) y la nueva el 12 (empezar, con el subcomando). Esto se ha visto en los mensajes del propio bicho (`MSG_PON_A_BUCEAR` → `AuBucear` con `URGENTE`); que las órdenes del jugador pasen por el mismo cambio es **inf.**
+
+**Camuflarse** (`ClassAUCamuflarse`, vtable `0x6dc90c`; estado en `+0x28`):
+
+- **Empezar** (método 12, `FUN_004231d0`): solo si el sector actual (`bicho+0xe4`) es de **tipo 2** (nieve o arena) y nadie le ha visto en el tick anterior (`bicho+0x230`, el bit `FL_VISTOAUX` de `bicho+0x228`, `FUN_0055c0a0`). Si puede, dice `NM` y pasa al estado 1; si no, dice `IM` y no hace nada.
+- **Tick** (método 3, `FUN_004234c0`):
+  - 1: pide la animación `CAMUFLARSE` a velocidad 1 (`FUN_0055fde0`), que dura `trunc(|b / velocidad|)` ticks (`FUN_0055a700`): **60** en `COMANDO.ANM`. Contador `+0x34` a 0; estado 7;
+  - 7: suma uno al contador y, cuando llega a la duración, pasa al 4. Si en el 7 le ven, dice `IM` y lo deja (estados 6 y 0);
+  - 4: la animación se para en su fotograma (velocidad `+0x3dc` = 0), el bicho sale de dos listas del mundo (`FUN_006199d0` y `FUN_00619940`: listas `+0x260` y `+0x218` de `[0x7b72f0]`, bits `0x10` y `2` de `entidad+0x38`) y `bicho+0x21c` = 1 (**camuflado**); estado 5;
+  - 5: se queda así.
+- **Cancelar** (método 10, `FUN_00423090`: dice `NM`; método 13, `FUN_00423010`): si estaba camuflado, vuelve a las listas y dice `NM` otra vez; suelta la animación, `bicho+0x21c` = 0, estado 0. No hay animación de salida.
+
+Que esas listas sean las que miran los ojos de los soldados es **inf.**
+
+**Se dibuja a media transparencia (obs.).** Cada tick, el bicho (`FUN_0055c370`) pasa a su gráfico (`FUN_00582d50` → `FUN_00582110`, `sprite+0x4c`) un parámetro de dibujo: `bicho+0x21c` si está camuflado (1); si no, en el agua y por debajo de su superficie, `sector+0x24 >> 1` en agua poco profunda y 1 en la profunda (`bicho+0x220` > 0; no se ha visto qué es). El blitter (`ClassDC2D` método 7 → `FUN_00636990`, global `0x7d2b80`) pinta las filas de la figura desde ese número hacia abajo mezclándolas al 50 % con lo que hay detrás (`FUN_0064a220`: `(fondo & 0xF7DE) >> 1 + (sprite & 0xF7DE) >> 1`, RGB565) y las demás opacas (`FUN_0064a150`). Con 1, **la figura entera**.
+
+**Bucear** (`ClassAuBucear`, vtable `0x6dc834`, hija de `ClassAcUsuarioGoto`; buceando en `+0x160`):
+
+- **Empezar** (método 12, `FUN_00422b10`): pide al motor los sectores que pisa (`MSGO_MOTOR_GETSECTORESPISADOS`, `FUN_004226f0`) y exige que **todos sean de tipo 1** (agua poco profunda). Si es así, manda `MSGO_MOTOR_SETBUCEAR 1`: el motor (`FUN_004413a0`) se lo pasa al simulador (`FUN_00461440`), que lo acepta si el sitio pasa una comprobación de choque, y quedan a 1 el `+0x98` del motor y el `+0xd8` del simulador. Con el subcomando `URGENTE` no comprueba nada. Aceptado:
+  - si nadie le ve y está en la lista `+0x260`, sale de ella (`FUN_006199d0`) y lo apunta en `+0x168`; mientras bucea, lo vuelve a intentar cada tick (`FUN_00422840`);
+  - pide `BUCEAR` (bucle por tiempo, `b` = 40, 6 fotogramas) a velocidad 1; pone los bits `0x20000` y `0x800000` en `bicho+0x228`; dobla un número del gráfico (`bicho+0x140 → +0x4c → +8`, guardado en `+0x174`); dice `NM`.
+  - Si no se cumple la condición, **no pasa nada y no dice nada**.
+- **Mientras bucea:** solo pisa los sectores de agua, tipos 1 y 3 ([navegacion.md](navegacion.md)), y el agua no le frena. Como es una acción "ir a", los toques en el mapa (`MSGA_ACTUASOBREPUNTO`) los atiende ella misma (`FUN_004222a0`, método 24): **anda buceando** y no deja de bucear. Un toque sobre un elemento con el bit `0x2000` en `+0x23c` lo lleva hasta él y, al tocarlo, sale del agua a la fuerza y le manda `MSG_ACTUASOBRE`.
+- **Cancelar** (método 10, `FUN_004221a0(0)`: `MSGO_MOTOR_SETBUCEAR 0`; el simulador solo lo rechaza si el cuerpo choca con un obstáculo. Método 13, `FUN_00422d50`): para la marcha, suelta la animación, apaga el sonido, quita los bits, vuelve a la lista y dice `NM`.
+- **Sonido:** el constructor (`FUN_004228d0`) crea en `+0x17c` un sonido unido con el código `BUCE` (`BUZO.WAV`, «intfaz: buzo buceando», tabla `0x770c00`) y volumen 0,75 (`0x6dc8b8`). Empezar lo pone en la posición del buzo y lo enciende (`FUN_005d7300`, `FUN_005d8570(1)`); cada tick lo lleva a su posición; cancelar lo apaga (`FUN_005d8570(0)`). Los sonidos unidos ([voces.md](voces.md#efectos)) suenan en bucle (**inf.**) con el volumen según la distancia.
+- **Método 17** (`FUN_00422880`, el que pregunta la interfaz, §1.9): devuelve la misma condición de `FUN_004226f0` (todos los sectores pisados de agua poco profunda) y la guarda en `+0x178`. El de camuflarse (`0x41cc20`) devuelve siempre 1.
+
+### 1.9 La interfaz de un comando y la acción en marcha (obs.)
+
+`ClassSubInterfaceAliado` lleva un estado en `+0xdb4`: 0 sin bicho, 1 fuera de juego, **2** libre, **3** verbo pedido, **4** acción de un verbo en marcha, **5** cambio pedido.
+
+- **Tocar un verbo** (`FUN_005dfeb0`): en 2 pasa a 3; en 4, a 5. El verbo pedido va a `+0xdc0`.
+- **Arrancarlo** (`FUN_005de2b0`): en 3, busca la acción del verbo (`+0x48`, `FUN_00560090`) y la empieza con su subcomando (`+0x50`, método 12); en 5, antes pregunta a la que corre (método 10) y, si acepta, la cancela (método 13). Pasa a **4** y el verbo queda como **verbo en marcha** (`+0xdbc`).
+- **Cada fotograma** (`FUN_005e14b0`): si la acción dice que ha terminado (método 11), de 4 vuelve a 2 (y de 5 a 3) y el verbo en marcha se borra. Camuflarse y bucear no terminan nunca solos: la interfaz se queda en 4.
+- **Qué verbos se ven** (`FUN_005def30`): cada verbo con `+0x44` pregunta a su acción (método 17) y guarda la respuesta en `+0x2c`. Se ve si está disponible y, además, si no hay verbo en marcha, o si el que corre tiene `+0x38` ≠ 0, o si **es el que corre**. En la tabla estática, `+0x38` = 0 en `BALSA`, `TRAJEBUZO`, `BOMBATIEMPO`, `CARTUCHO`, `ACTIVADOR`, `SEGNUELO`, `CAMUFLARSE` y `CEPO`: **mientras corren, la pila es solo ese verbo**. `+0x44` = 1 en `TRAJEBUZO`, `BOMBATIEMPO`, `CARTUCHO`, `ACTIVADOR`, `UNIFORME` y `CEPO`.
+- **Un toque en el mapa** (`FUN_005e0570`): con un verbo en marcha (salvo si su acción es la 35, que no lleva ningún verbo de la tabla), se le pasa a la acción que corre (su método 4). El buceo lo atiende (anda buceando); camuflarse y la postura lo ignoran (su método 4 solo responde a la depuración).
+- **Tocar el verbo en marcha:** lo deshace (lo que se ve en el juego). En el código, `FUN_005dfeb0` compara con `+0xf84` antes de pedir el cambio; ese camino no se ha seguido entero.
 
 ## 2. Lo que hace el port
 
@@ -137,7 +177,17 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - Cada comando lleva un árbitro. Andar es su `auGoto` y cada verbo pide el motor con el `CARISMA` de su acción en el MIS (200 si no la trae). Una orden que no consigue el motor se descarta (**supuesto**); hoy no pasa, porque no hay acciones de más de 200.
 - La orden es `{ type: 'verb', unit, verb, target? }`, encolada como las demás (determinista). Cada verbo es una `VerbAction` con su fase (`approach`, `draw`, `aim`, `act`, `end`, como el `+0x28` de `ClassAUDisparar`) y su resultado (`done`, `NM`, `IM`; las voces `NM` / `IM` ya están en [voces.md](voces.md)). En esta fase:
   - **postura:** la transición `AGACHARSE` de siempre; al acabar, el hueco cambia (`AGACHARSE` ↔ `LEVANTARSE`);
+  - **camuflarse** y **traje de buzo:** §2.1;
   - **los demás:** un *stub* que termina en el mismo tick sin efecto. El panel de depuración lo enseña como «pendiente». Un *stub* no para una marcha: el `auGoto` recupera el motor.
+
+### 2.1 Camuflarse y bucear
+
+- **La interfaz (§1.9):** `Kit.running` es el verbo en marcha (`+0xdbc`): se pone al arrancar la acción y se borra en el tick en que termina. Cada verbo lleva `exclusive` (`+0x38` = 0) y `live` (`+0x44`); `VerbSlot.allowed` es la respuesta del método 17 de su acción, que el mundo pregunta en cada tick (solo el traje de buzo; los demás vivos no están modelados y quedan permitidos). `verbShown` es la regla de `FUN_005def30` y la usan la pila y `startVerb`: un verbo que no se ve no se ejecuta.
+- La fase `hold` de una `VerbAction` es un efecto que dura hasta que algo lo cancela (camuflado, buceando); la acción guarda el motor. `state` y `ticks` son el estado propio de la acción y su contador (`+0x28` y `+0x34` de `ClassAUCamuflarse`). El panel enseña `hold` como «activo hasta otra orden».
+- **Camuflarse:** los estados 1, 7, 4 y 5 del original, en el mismo orden y con los mismos ticks: la animación `CAMUFLARSE` empieza en el tick siguiente a la orden y el comando queda camuflado (`Unit.camouflaged`) 61 ticks después, en el último fotograma. Visto (`Unit.seen`) no puede o lo deja; hoy nadie le ve, porque no hay detección. Si estaba andando, para. Desde que empieza, la pila es solo `CAMUFLARSE`, los toques en el mapa no hacen nada y tocar el verbo lo deshace. Camuflado se dibuja con `alpha` 0,5 (`seeThrough`, la mezcla al 50 % del original).
+- **Traje de buzo:** la condición de `FUN_004226f0` (`World.canDive`) con los sectores que toca el círculo del cuerpo (`sectorsUnder`; cómo llena el motor su lista no se ha leído). El verbo solo se ve donde se cumple: no en tierra ni, buceando, en agua profunda (ahí la pila queda vacía y no se puede salir). Buceando (`Unit.diving`) anda por el grafo del buceador (`World.meshOf`), sin la mitad del agua, con la animación `BUCEAR` (`Unit.pose`, la petición de animación del bicho, que manda sobre las de andar y estar quieto) y el sonido `BUCE` (`Unit.sound`). La pila es solo el traje; un toque en el mapa lo lleva buceando, sin el `auGoto`. Al bucear y al salir no se comprueba el choque del simulador.
+- **Voces:** la simulación apunta las frases (`MV` al empezar a andar, también buceando, salvo corriendo; `NM`, `IM`; `World.takeSaid`) y el motor las dice con las reglas de [voces.md](voces.md). Un toque que la acción en marcha ignora no dice nada.
+- Que el comando camuflado o buceando salga de las listas del mundo no tiene efecto todavía: es para cuando haya detección.
 
 ### Interfaz (nuestro)
 
@@ -152,7 +202,10 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - Qué es exactamente el campo `+0x74` de un verbo (inmediato o no) y los dos cursores `+0x78` / `+0x7c`.
 - Dónde y cómo pintaba el original el contador (`ClassVentanaBalas`, vtable `0x6fb574`).
 - Si el zapador recoge el cepo o la bomba al llegar, y si el señuelo se recoge.
-- La condición para ponerse el traje de buzo.
+- El camino exacto del interfaz cuando se toca el verbo en marcha (`+0xf84` en `FUN_005dfeb0`), y qué acción es la 35, a la que no se le pasan los toques.
+- La transparencia en el agua (el parámetro `sector+0x24 >> 1` y qué es `bicho+0x220`): no se aplica.
+- Qué listas son `+0x260` y `+0x218` (camuflarse y bucear sacan de ellas al comando) y qué número del gráfico dobla el buceo (`bicho+0x140 → +0x4c → +8`).
+- Qué son los bits `0x20000` y `0x800000` de `bicho+0x228` que pone el buceo, y las llamadas `FUN_005d7300` (cada tick, en la posición del bicho) y `FUN_005d8570(1 / 0)`.
 - Cómo se asigna el grupo de hueco `+0x70`: en la tabla estática está a 0 en todos los verbos.
 - El significado de `+0x24` (¿alcance?), `+0x28` (¿daño?) y `+0x2c` (¿recarga?) de la tabla de armas: hará falta para los disparos.
 - De qué arma es la munición `PETARDOS`.

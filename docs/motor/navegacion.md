@@ -6,6 +6,8 @@ Código: [src/sim/nav/](../../src/sim/nav/). Clona la búsqueda de ruta del orig
 
 Un personaje que no bucea **pisa** un sector si no tiene el flag 4 y su tipo no es 3 (agua profunda) (`FUN_00460d30`). Tierra (0), agua poco profunda (1), nieve o arena (2) y cinta (4) se pisan; en agua (tipos 1 y 3) se va a la mitad de velocidad.
 
+**Buceando** (el traje de buzo, [verbos.md](verbos.md)) solo se pisan los sectores de agua, tipos 1 y 3, y nunca uno con el flag 4 (la misma `FUN_00460d30`, con su primer argumento). El agua no frena a quien bucea: el motor solo aplica la mitad cuando su `+0x98` está a 0 (`FUN_00442a60`, `FUN_00442780`). Aquí, `buildNavMesh(sec, true)` o `navMeshFor(malla, true)` dan el grafo del buceador: los mismos sectores, vecinos y rejilla, con otros `walkable`, `target` y portales. El mundo lo construye la primera vez que alguien bucea (`World.meshOf`). **Supuesto:** que el comprobador de ruta (`FUN_005b3610`) y el destino válido (`FUN_00570d60`) sigan para el buceador la misma regla del agua; no tienen un caso propio a la vista.
+
 Una arista común se puede **cruzar** hacia el sector vecino (`FUN_005b3610`, el comprobador de ruta del peatón) si el vecino:
 
 - no es agua profunda ni tiene el flag 4 ni el flag 8;

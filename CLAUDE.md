@@ -3,13 +3,13 @@
 Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es el mapa de la misión 1 (`MAPA0000`) con capas de depuración:
 - los comandos de la misión (boina verde, marine y conductor) se seleccionan con su retrato o tocando su cuerpo (corta: solo ese; larga: se añade) y se mueven al tocar la pantalla, con la velocidad y las reglas de paso del original;
 - una pila de retratos abajo a la izquierda, con la animación de selección y la barra de energía del original (energía modelada, siempre llena);
-- una pila de verbos abajo a la derecha, en espejo: los que da el MIS a cada comando (`.INTERFACE`), con los iconos del original y su contador. Solo funciona la postura (agacharse ↔ levantarse); los demás se arman y se mandan, pero son *stubs* que terminan sin efecto ([docs/motor/verbos.md](docs/motor/verbos.md));
+- una pila de verbos abajo a la derecha, en espejo: los que da el MIS a cada comando (`.INTERFACE`), con los iconos del original y su contador. Funcionan la postura (agacharse ↔ levantarse), camuflarse (el boina verde se entierra en la nieve, se ve a media transparencia y su único verbo es deshacerlo) y el traje de buzo (el marine bucea por el agua, con su sonido); mientras dura uno de ellos, la pila es solo ese verbo, como en el original; los demás se arman y se mandan, pero son *stubs* que terminan sin efecto ([docs/motor/verbos.md](docs/motor/verbos.md));
 - se mueve arrastrando y se hace zoom pellizcando con dos dedos (el zoom no es del original);
 - el agua se ondula;
 - los soldados hacen su vida en calma: fumar, recorrer rutas y patrullar en formación;
 - todos los que llevan `AcPisar` dejan pisadas en la nieve;
 - al tocar a un soldado se ve su cono de visión (el ojo del original), sin detección;
-- los comandos hablan como en el original al seleccionarlos solos y al mandarlos andar (las únicas frases de momento; aún no hay más audio).
+- los comandos hablan como en el original al seleccionarlos solos, al mandarlos andar y al camuflarse o bucear; el único efecto de sonido es el del buzo.
 
 Aún no hay detección, alarma ni disparos.
 
@@ -40,12 +40,12 @@ src/
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
   engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/, game/)
-  audio/         voces de los comandos: voices.ts (tabla y reglas del juego, puro), webVoicePlayer.ts (Web Audio), speech.ts (lo que usa el motor)
+  audio/         voces y efectos: voices.ts (tabla y reglas del juego, puro), effects.ts (efectos y atenuación, puro), webVoicePlayer.ts (Web Audio), speech.ts (lo que usa el motor)
   sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), verbos (catálogo, kit, árbitro de acciones), soldados, patrullas, pisadas, agua, vista
   formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM), entidades e interfaz (verbos de cada comando)
 ```
 
-`src/formats` (y `src/audio/voices.ts`) lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
+`src/formats` (y `src/audio/voices.ts` y `effects.ts`) lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
 
 `src/sim` no conoce el render ni la interfaz: no lee el reloj ni el DOM, recibe órdenes y avanza ticks. ESLint (`app/sim-is-pure`) le prohíbe importar `pixi.js`, `vue`, `pinia`, `@/engine`, `@/bridge`, `@/components` y `@/stores`. El motor la conduce desde `src/engine/game/`.
 

@@ -219,6 +219,20 @@ Detalle en [verbos.md](../motor/verbos.md).
 | Balsa | `ClassAUManejaItem` → `FUN_0042dd90` (`MSGA_OBJETO_RECOGER`) | la atiende `ClassAcZodiac` |
 | Cepo y bombas colocados | `FUN_00430200`, `FUN_0042ee40` | el zapador va hacia ellos |
 | Prioridad de las acciones | `FUN_0041cf70`, `FUN_0041e1c0` | toma el motor la de `CARISMA` mayor o igual |
+| Acción de usuario en curso | `bicho+0x33c`; cambiarla, `FUN_00560100` (thunk `0x40deea`) | a la anterior, métodos 10 y 13 (cancelar); a la nueva, método 12 (`(subcomando)`, empezar) |
+| Camuflarse | `ClassAUCamuflarse`, vtable `0x6dc90c` | estado `+0x28`, contador `+0x34`; empezar `FUN_004231d0`, tick `FUN_004234c0`, cancelar `FUN_00423010`, método 10 `FUN_00423090`; camuflado `bicho+0x21c` |
+| Bucear | `ClassAuBucear` (de `ClassAcUsuarioGoto`), vtable `0x6dc834` | buceando `+0x160`; empezar `FUN_00422b10`, tick `FUN_00422e30`, cancelar `FUN_00422d50`, mensajes `FUN_004222a0`; condición `FUN_004226f0`; `MSGO_MOTOR_SETBUCEAR` `FUN_004221a0` |
+| `MSGO_MOTOR_SETBUCEAR` en el motor y el simulador | `FUN_004413a0` → `FUN_00461440` | motor `+0x98`, `SimPeaton+0xd8` (y su parachoques `+0x18`) |
+| Sectores que pisa el cuerpo | `MSGO_MOTOR_GETSECTORESPISADOS` (`FUN_00446650`) | lista del motor en `+0x6c` (cuántos) y `+0x70` |
+| Visto en el tick anterior | `bicho+0x230`, de `FUN_0055c0a0` | el bit `0x2000` (`FL_VISTOAUX`) de `bicho+0x228` |
+| Pedir / soltar una animación | `FUN_0055fde0(nombre, velocidad, modo, ?)` / `FUN_0055fd30` | nombre `bicho+0x3ac`, velocidad `+0x3dc`, modo `+0x3a8`; duración `trunc(|b / velocidad|)` en `+0x3d0` (`FUN_0055a700`) |
+| Quitar / volver a poner en dos listas del mundo | `FUN_006199d0`, `FUN_00619940` / `FUN_00619980`, `FUN_00619830` | sobre `[0x7b72f0]`, listas `+0x260` y `+0x218`; bits `0x10` y `2` de `entidad+0x38` |
+| Estado del interfaz de un comando | `ClassSubInterfaceAliado+0xdb4` | 2 libre, 3 pedido, 4 en marcha (`+0xdbc` verbo en marcha), 5 cambio; tocar `FUN_005dfeb0`, arrancar `FUN_005de2b0`, cada fotograma `FUN_005e14b0`, toques en el mapa `FUN_005e0570` |
+| Qué verbos se ven | `FUN_005def30` | `+0x44` del verbo → método 17 de su acción en `+0x2c`; con un verbo en marcha de `+0x38` = 0, solo él |
+| Parámetro de dibujo del bicho | `FUN_0055c370` → `FUN_00582d50` → `FUN_00582110` (`sprite+0x4c`) | camuflado 1; agua: `sector+0x24 >> 1` o 1 |
+| Blit con mezcla al 50 % | `ClassDC2D` (vtable `0x6fc7e8`) método 7 → `FUN_00636990`; filas `FUN_0064a220` / opacas `FUN_0064a150` | filas desde `[0x7d2b80] − 1` |
+| Tabla de efectos | `0x770c00`, registros de 12 bytes | `{código, WAV, descripción}`; `BUCE` → `BUZO.WAV` |
+| Sonido unido | objeto `FUN_005d8b20`; posición `FUN_005d7300`; encender/apagar `FUN_005d8570`; tabla `0x7b11d0`; cada fotograma `FUN_005d7dd0` → `FUN_005d7ca0` | volumen × (1 − d/800), panorama dx/800 |
 | Contador en pantalla | `ClassVentanaBalas`, vtable `0x6fb574` | sin analizar |
 
 ### Registro de secuencia (`0x7c` bytes)

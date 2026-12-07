@@ -29,8 +29,8 @@ Qué es cada tipo, por quién lo pide:
 | --- | --- | --- |
 | 0 | `SE` | `ClassSubInterfaceAliado`, método 6 (`FUN_005de9f0`): al activar el interfaz de un comando |
 | 1 | `MV` | métodos 23–25 de las acciones de usuario (`FUN_0041e960`, `FUN_0041e7d0`, `FUN_0041eab0`: ir a un punto, a un elemento, a un bicho), al empezar |
-| 2 | `NM` | muchas acciones al terminar sin conseguirlo (p. ej. `AcUsuarioGoto`, método 3, `FUN_0041e4e0`, con el bit `0x20`) |
-| 3 | `IM` | otras salidas con fallo de las acciones (el mismo método 3, con el bit 2) |
+| 2 | `NM` | muchas acciones al terminar sin conseguirlo (p. ej. `AcUsuarioGoto`, método 3, `FUN_0041e4e0`, con el bit `0x20`); también al empezar y al cancelar camuflarse y bucear |
+| 3 | `IM` | otras salidas con fallo de las acciones (el mismo método 3, con el bit 2); camuflarse donde no se puede o si le ven |
 | 4 | `SD` | `FUN_00513210` (daño) |
 | 5 | `DI` | `FUN_00513210` (inferido: la muerte, porque es la única que corta la frase anterior) |
 
@@ -68,9 +68,19 @@ El reloj es el real (`timeGetTime`), no el de la simulación.
 
 Aquí: cuando una pulsación deja seleccionado a **un solo** comando (corta, o larga si ya era el único), dice su `SE`. Si la selección queda con varios, nada. La selección del principio de la misión no habla.
 
+**Al camuflarse y al bucear (observado).** Las dos acciones dicen `NM` al empezar y al cancelarse, y camuflarse dice `IM` si no puede (fuera de la nieve o la arena, o visto). Bucear donde no se puede no dice nada. Aquí la simulación apunta la frase (`World.takeSaid`) y el motor la dice en el siguiente fotograma ([verbos.md](verbos.md)).
+
 **Al mandarlo andar (observado).** `FUN_0041e7d0` (ir a, con sus hermanas `FUN_0041e960` y `FUN_0041eab0`) dice `MV` si su argumento de correr es 0: **andar habla, correr no**. El doble clic manda primero andar (frase) y luego correr (sin frase). Con varios seleccionados, `FUN_005e40f0` manda la orden a cada uno y cada uno intenta su `MV`; como solo suena una voz, habla el primero y a los demás se les pierde.
 
-Aquí: en cada orden de andar, se intenta la `MV` de cada seleccionado en el orden de la selección; con el doble toque, la del primer toque. Qué comando va primero en la lista del juego (`this+0xd80`) no se ha comprobado (supuesto: el orden en que se seleccionaron).
+Aquí: la simulación la pide al aceptar cada orden de andar (`World.takeSaid`), en el orden de la selección, y no si la orden es correr; con el doble toque, la del primer toque. Una orden que va a una acción en marcha que la ignora (camuflado) no dice nada; el buceo, que anda con su propio «ir a», sí. Qué comando va primero en la lista del juego (`this+0xd80`) no se ha comprobado (supuesto: el orden en que se seleccionaron).
+
+## Efectos
+
+Además de las voces, el juego tiene una tabla de efectos en `0x770c00`: registros de 12 bytes `{código de 4 letras, WAV de DATOS/RECURSOS/SONIDO/WAVE, descripción}` (`BUCE` → `BUZO.WAV`, «intfaz: buzo buceando»; `MUER`, `DIS1`, `ALTO`…). Un objeto de sonido (`FUN_005d8b20`) guarda el volumen (`+0`), la posición (`+8`), si es posicional (`+4`, lo pone `FUN_005d7300`), el código (`+0x18`) y si suena (`+0x1c`).
+
+**Sonidos unidos (obs.).** `FUN_005d8570(1)` apunta el sonido en una tabla de 16 (`0x7b11d0`, `FUN_005d67a0`) y `FUN_005d8570(0)` lo quita (`FUN_005d6800`). Cada fotograma, `FUN_005d7dd0` les pone volumen y panorama: si son posicionales, `FUN_005d7ca0`: con `d` la distancia al oyente (`0x7b168c`) y `dx` el desplazamiento horizontal, volumen = base × (1 − d/800) hasta 800 y 0 más allá; panorama = dx/800. Que suenen en bucle es **inf.** (al cargar una partida se vuelven a arrancar con el método `+4(1)`).
+
+Aquí: [src/audio/effects.ts](../../src/audio/effects.ts) (tabla y atenuación, puro). Solo `BUCE`, el del buzo. La simulación dice qué sonido lleva cada personaje (`Unit.sound`); el motor lo toca en bucle con un `GainNode` y un `StereoPannerNode` y le pone el nivel cada fotograma, con el oyente en el centro de la pantalla (**supuesto**: no se ha visto quién rellena `0x7b168c`). `pnpm convert:audio` copia el WAV a `assets/audio/effects/`.
 
 ## Navegador (nuestro)
 
