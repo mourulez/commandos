@@ -89,12 +89,12 @@ Así que **no se conservan las distancias entre ellos**: todos van al mismo punt
 
 ## Interfaz (nuestro)
 
-El original pinta las caras en la banda de arriba, fuera del mapa, con más botones. Aquí es una pila abajo a la izquierda, flotando sobre el mapa y dentro de los márgenes seguros (`env(safe-area-inset-*)`):
+El original pinta las caras en la banda de arriba, fuera del mapa, con más botones. Aquí es una pila abajo a la izquierda, flotando sobre el mapa, en espejo de la de verbos ([verbos.md](verbos.md)) y dentro de los márgenes seguros (`env(safe-area-inset-*)`):
 
 - una tarjeta por comando, en el orden de `.INFOCARAS` del MIS (MAPA0000: `COMANDO`, `LANCHERO`, `CONDUC`) y, si falta alguno, en el de la tabla del juego (`COMANDO`, `FRANCOT`, `LANCHERO`, `ARTIFIC`, `CONDUC`…). Que `.INFOCARAS` sea el orden en pantalla es inferido ([verbos.md](verbos.md));
 - el marco es el del juego, `MARC0000.RLE` (62 × 44), con un cambio. El juego lo pegaba al borde de arriba de la pantalla: arriba solo tiene una fila y abajo una franja biselada de 5 (la 39 y el bisel de las 40–43). Flotando sobre el mapa se veía cortado, así que `pnpm convert:ui` (`mirrorBottomStrip`, [tools/frame.ts](../../tools/frame.ts)) cambia la fila de arriba por esa franja en espejo: queda de 62 × 48 y simétrico. El retrato llena exactamente su ventana de 38 × 38, en (6, 5), y la barra va en (47, 6) con 9 × 37: el mismo sitio que la pinta `FUN_0060c670` (6, 2 en el original), bajado con la ventana;
 - las tarjetas van pegadas, sin hueco: el marco ya hace de borde. El original las separaba 3 px en horizontal (65 − 62);
-- el tamaño (`portraitScale`): un número entero de píxeles de dispositivo por píxel del marco y del retrato, el más cercano al tamaño del píxel del mapa (1:1 a 1080p; ~4/3 de píxel CSS en táctil). Se reduce si la pila no cabe en el alto.
+- el tamaño (`stackScale`, [src/components/stackLayout.ts](../../src/components/stackLayout.ts)): un número entero de píxeles de dispositivo por píxel del marco, el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), un píxel de dispositivo menos cada vez: en un Android de 360 px de alto, 1 px CSS (48 px). No depende de cuántos verbos tenga el seleccionado. Los márgenes son de 12 px, o los seguros si son mayores.
 
 ## Voces
 

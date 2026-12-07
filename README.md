@@ -33,7 +33,7 @@ pnpm build
 pnpm preview --host
 ```
 
-En el móvil, en vertical aparece un aviso de girar el dispositivo. El botón de la esquina pone la app a pantalla completa e intenta fijar la orientación horizontal (en iPhone Safari no existe la Fullscreen API, así que el botón no aparece).
+En el móvil, en vertical aparece un aviso de girar el dispositivo. El botón de arriba a la izquierda, junto al de depuración, pone la app a pantalla completa e intenta fijar la orientación horizontal (en iPhone Safari no existe la Fullscreen API, así que el botón no aparece).
 
 `dist/` usa rutas relativas (`base: './'`), así que se puede servir desde cualquier ruta de cualquier servidor estático.
 

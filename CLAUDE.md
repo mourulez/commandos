@@ -71,7 +71,8 @@ Los tests van junto al código, en carpetas `__tests__/` (convención de `create
 ## Móvil
 
 - Viewport con `viewport-fit=cover` y sin zoom del usuario. `touch-action: none` y `overscroll-behavior: none` en el canvas; márgenes de la interfaz con `env(safe-area-inset-*)`.
-- `FullscreenButton` solo aparece si `document.fullscreenEnabled`. Al entrar intenta `screen.orientation.lock('landscape')` dentro de `try/catch`. Va arriba a la derecha, en la misma columna que la pila de verbos.
+- `FullscreenButton` solo aparece si `document.fullscreenEnabled`. Al entrar intenta `screen.orientation.lock('landscape')` dentro de `try/catch`. Va arriba a la izquierda, a la derecha del botón de depuración.
+- Las pilas de retratos y de verbos tienen el mismo tamaño (`stackScale` en `src/components/squad.ts`): como mucho 4/3 de px CSS por píxel en táctil y 2 en escritorio, en píxeles de dispositivo enteros, y menos si no caben 7 verbos. Márgenes de 12 px o los seguros.
 - `RotateDeviceOverlay` tapa la app en `(orientation: portrait) and (pointer: coarse)`: es el respaldo para donde no funciona el bloqueo de orientación.
 - Sin PWA, sin manifest, sin service worker.
 

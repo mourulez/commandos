@@ -141,7 +141,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 
 ### Interfaz (nuestro)
 
-- Una pila abajo a la derecha, en espejo de la de retratos y dentro de los márgenes seguros: tarjetas pegadas, del tamaño de píxel de los retratos (`portraitScale`), reducidas si no caben en alto. El botón de pantalla completa va arriba, centrado en la misma columna.
+- Una pila abajo a la derecha, en espejo de la de retratos, a 12 px de los bordes o a los márgenes seguros si son mayores: tarjetas pegadas, del mismo tamaño que los retratos (`stackScale`): un número entero de píxeles de dispositivo por píxel del marco, el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), un píxel de dispositivo menos cada vez: en un Android de 360 px de alto, 1 px CSS (48 px). No depende de cuántos verbos tenga el seleccionado. El botón de pantalla completa va arriba a la izquierda, a la derecha del de depuración.
 - **Inmediato:** un toque y lo ejecutan todos los seleccionados (con varios, solo la postura: la del último vale para todos).
 - **Objetivo y suelta:** un toque lo arma y otro lo desarma. Con un verbo armado, el siguiente toque en el mapa es la orden, caiga donde caiga (también sobre un comando: el botiquín apunta a él), y el verbo se desarma. Arrastrar o pellizcar no lo consume. Un cambio de selección lo desarma.
 - El verbo armado (`ACTUALILUMINADO`) es del motor, por interfaz: el de cada comando o el de varios. Se ve como una línea fina de color sobre la ventana. El contador va arriba a la derecha de la ventana, con sombra.
