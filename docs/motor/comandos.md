@@ -79,7 +79,7 @@ En el original, el clic selecciona a un comando y Ctrl + clic lo añade. Aquí, 
 - **Pulsación larga** (500 ms, `LONG_PRESS_MS`): lo añade a la selección. Si ya estaba, pasa a ser el último.
 - El **último seleccionado** es al que siguen la cámara, el estado del panel de depuración y la ruta dibujada.
 - Cada vez que se selecciona a uno, la cámara **viaja** hasta él en 350 ms (`CameraGlide`), con el zoom que haya y sin pasar de los bordes del mapa (sin bandas). Un arrastre o un pellizco del jugador la paran. El original salta.
-- El botón de agacharse vale para todos los seleccionados. Cada comando tiene su postura, y el botón enseña la del último.
+- Los verbos (la postura entre ellos) están en la pila de la derecha: [verbos.md](verbos.md). Cada comando tiene su postura; con varios, la pila enseña la del último y vale para todos.
 
 ## Orden a varios comandos (observado)
 
@@ -91,7 +91,7 @@ Así que **no se conservan las distancias entre ellos**: todos van al mismo punt
 
 El original pinta las caras en la banda de arriba, fuera del mapa, con más botones. Aquí es una pila abajo a la izquierda, flotando sobre el mapa y dentro de los márgenes seguros (`env(safe-area-inset-*)`):
 
-- una tarjeta por comando, en el orden de la tabla del juego (`COMANDO`, `FRANCOT`, `LANCHERO`, `ARTIFIC`, `CONDUC`…). Orden supuesto: el de los descriptores; no se ha comprobado en qué orden pone el juego las caras;
+- una tarjeta por comando, en el orden de `.INFOCARAS` del MIS (MAPA0000: `COMANDO`, `LANCHERO`, `CONDUC`) y, si falta alguno, en el de la tabla del juego (`COMANDO`, `FRANCOT`, `LANCHERO`, `ARTIFIC`, `CONDUC`…). Que `.INFOCARAS` sea el orden en pantalla es inferido ([verbos.md](verbos.md));
 - el marco es el del juego, `MARC0000.RLE` (62 × 44), con un cambio. El juego lo pegaba al borde de arriba de la pantalla: arriba solo tiene una fila y abajo una franja biselada de 5 (la 39 y el bisel de las 40–43). Flotando sobre el mapa se veía cortado, así que `pnpm convert:ui` (`mirrorBottomStrip`, [tools/frame.ts](../../tools/frame.ts)) cambia la fila de arriba por esa franja en espejo: queda de 62 × 48 y simétrico. El retrato llena exactamente su ventana de 38 × 38, en (6, 5), y la barra va en (47, 6) con 9 × 37: el mismo sitio que la pinta `FUN_0060c670` (6, 2 en el original), bajado con la ventana;
 - las tarjetas van pegadas, sin hueco: el marco ya hace de borde. El original las separaba 3 px en horizontal (65 − 62);
 - el tamaño (`portraitScale`): un número entero de píxeles de dispositivo por píxel del marco y del retrato, el más cercano al tamaño del píxel del mapa (1:1 a 1080p; ~4/3 de píxel CSS en táctil). Se reduce si la pila no cabe en el alto.
@@ -103,5 +103,5 @@ Al seleccionar a uno solo y al mandarlo andar, el comando habla: [voces.md](voce
 ## Abierto
 
 - Dónde cronometra el juego la animación de los retratos, y qué es el `5` de `+0x44` del descriptor.
-- En qué orden pone el juego las caras.
+- Si `.INFOCARAS` es de verdad el orden en que el juego pone las caras (inferido).
 - Si algo separa a los comandos que llegan al mismo punto.

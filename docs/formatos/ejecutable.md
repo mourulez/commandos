@@ -201,6 +201,26 @@ Detalle en [voces.md](../motor/voces.md).
 | `SE` al activar | `ClassSubInterfaceAliado` método 6, `FUN_005de9f0` | si el estado `+0xdb4` no es 0 ni 1; el de varios (`FUN_005e1880`) no habla |
 | `MV` al empezar a ir | `FUN_0041e960`, `FUN_0041e7d0`, `FUN_0041eab0` (métodos 23–25 de las acciones de usuario) | solo si el argumento de correr es 0 |
 
+### Verbos de los comandos
+
+Detalle en [verbos.md](../motor/verbos.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| Tabla de verbos | `0x7b1808`, llenada por `FUN_006d36f0` | registros de `0x94`: nombre `+0x00`, id `+0x20`, código `+0x24`, disponible `+0x2c`, activo `+0x30`, acción `+0x48`, subcomando `+0x50`, grupo de hueco `+0x70` |
+| Lectura del subinterfaz | `FUN_005df700`; cada verbo, `FUN_005dcf70` | `ESTADO`, `ACTUALILUMINADO`, `MOCHILA`, `TSINTAXACTIVA`; verbos en `+0xd80` (`.TOKEN`, `.DISPONIBLE`, `.ACCION`, `.CURSOR`) |
+| Verbo no disponible | `FUN_0055ef40(id)` → `FUN_005e0270` | pone `+0x2c` a 0 |
+| Hueco compartido | `FUN_005dccd0`, `FUN_005dcd20` | pasa el hueco al siguiente disponible del mismo grupo (`+0x70`) |
+| Tabla de iconos | `0x771c40`, registros de `0x28` | WAD de `OPCIONES`, imagen normal y marcada (`M_*`) |
+| Tabla de armas | `0x7501e0`, registros de `0xa8` | `+0x24` ¿alcance?, `+0x74` munición por defecto, `+0x78` gasto y divisor, `+0x7c` id del verbo |
+| Lectura de `auDisparar` | `FUN_00426560` | `.ARMAS` → `+0x98[i]`; `MUN*`, `FLECHAS`, `GRANADAS`, `PETARDOS` → `+0x48[i]` |
+| Gasto / contador / recarga | `FUN_004273e0` / `FUN_004264b0` / `FUN_00427800` | tipo de disparo `FUN_004272f0`; ráfaga de metralleta `0x427e46`; truco `[0x781a38]` |
+| Botiquín | `ClassAUBotiquin`, vtable `0x6dc72c` | dosis `+0x178` (6, `0x421f09`; `USOS` × 2 en `FUN_004218d0`); dosis `FUN_004215f0` (+34); aplicación `FUN_00421d90` |
+| Balsa | `ClassAUManejaItem` → `FUN_0042dd90` (`MSGA_OBJETO_RECOGER`) | la atiende `ClassAcZodiac` |
+| Cepo y bombas colocados | `FUN_00430200`, `FUN_0042ee40` | el zapador va hacia ellos |
+| Prioridad de las acciones | `FUN_0041cf70`, `FUN_0041e1c0` | toma el motor la de `CARISMA` mayor o igual |
+| Contador en pantalla | `ClassVentanaBalas`, vtable `0x6fb574` | sin analizar |
+
 ### Registro de secuencia (`0x7c` bytes)
 
 | Offset | Campo |

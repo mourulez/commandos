@@ -38,7 +38,9 @@ Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas l
 | `portraits/<NOMBRE>.png` | tira de los 10 retratos de 38×38 de cada comando (`SYSTEM/CARAS/*.WAD`): 9 de la animación de selección y el de muerto |
 | `sangre.png` | `SANGRE.BMP` de `SYSTEM/GLOBAL/GLOBAL.WAD`: la barra de energía (9×37) |
 | `marco.png` | `MARC0000.RLE` de `GLOBAL.WAD`, el marco de un retrato, con su franja de abajo en espejo en lugar de su fila de arriba (62×48, simétrico) |
-| `ui.json` | geometría del marco (ventana del retrato, comprobada en los datos, y hueco de la barra, el del ejecutable), tamaño de la barra, secuencia de la animación y tira de cada comando |
+| `marco-verbo.png` | el marco de un verbo (50×48): las columnas 0–43 de `marco.png` y su borde izquierdo en espejo a la derecha; ventana de 38×38 en (6, 5) |
+| `verbs/<IT>-<ancho>.png` | el icono de cada verbo, cuadrado y sobre negro, a 38, 76 y 114 px como mucho, sacado de su imagen de `SYSTEM/OPCIONES/*.WAD` (la postura, de `GLOBAL.WAD`) con su receta de [verb-icons.json](verb-icons.json); copias por bloques ×2 y ×3 si el mayor no llega a 60 px ([verbos.md](../docs/motor/verbos.md)) |
+| `ui.json` | geometría del marco (ventana del retrato, comprobada en los datos, y hueco de la barra, el del ejecutable), tamaño de la barra, secuencia de la animación y tira de cada comando; marco de los verbos y ficheros de cada icono por ancho |
 
 ## `pnpm convert:audio`
 
@@ -51,5 +53,5 @@ Regenera `assets/audio/voices/` con las voces de los comandos ([voces.md](../doc
 - `atlas.ts`: empaquetado en una página de 2048 px de ancho con 2 px de borde por imagen. El borde repite la textura en las BMP, para que el suelo en mosaico no tenga costuras, y repite el píxel de borde en las RLE.
 - `spriteIndex.ts`: cruce de los nombres de los VOL con los del WAD.
 - `elements.ts`: entidades (MIS + MAC) y sus gráficos (ANM + WAD de `ELEM`).
-- `convert-ui.ts`: el comando `convert:ui`; `frame.ts`: la franja de arriba del marco.
+- `convert-ui.ts`: el comando `convert:ui`; `frame.ts`: la franja de arriba del marco y el marco de los verbos; `verbIcons.ts`: recorte, giro, supermuestreo y prolongaciones de los iconos, con sus recetas en `verb-icons.json`.
 - `convert-audio.ts`: el comando `convert:audio`.

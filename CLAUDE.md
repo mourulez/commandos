@@ -3,6 +3,7 @@
 Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es el mapa de la misión 1 (`MAPA0000`) con capas de depuración:
 - los comandos de la misión (boina verde, marine y conductor) se seleccionan con su retrato o tocando su cuerpo (corta: solo ese; larga: se añade) y se mueven al tocar la pantalla, con la velocidad y las reglas de paso del original;
 - una pila de retratos abajo a la izquierda, con la animación de selección y la barra de energía del original (energía modelada, siempre llena);
+- una pila de verbos abajo a la derecha, en espejo: los que da el MIS a cada comando (`.INTERFACE`), con los iconos del original y su contador. Solo funciona la postura (agacharse ↔ levantarse); los demás se arman y se mandan, pero son *stubs* que terminan sin efecto ([docs/motor/verbos.md](docs/motor/verbos.md));
 - se mueve arrastrando y se hace zoom pellizcando con dos dedos (el zoom no es del original);
 - el agua se ondula;
 - los soldados hacen su vida en calma: fumar, recorrer rutas y patrullar en formación;
@@ -35,13 +36,13 @@ src/
   main.ts        createApp + createPinia
   App.vue        capas: PixiCanvas, capa de interfaz, RotateDeviceOverlay
   style.css      estilos globales
-  components/    PixiCanvas.vue, DebugPanel.vue, FullscreenButton.vue, RotateDeviceOverlay.vue, CrouchButton.vue, SquadPortraits.vue + PortraitCard.vue (squad.ts: sus reglas)
+  components/    PixiCanvas.vue, DebugPanel.vue, FullscreenButton.vue, RotateDeviceOverlay.vue, SquadPortraits.vue + PortraitCard.vue (squad.ts: sus reglas), VerbStack.vue + VerbCard.vue (verbs.ts)
   stores/        stores Pinia de la interfaz (sintaxis setup)
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
   engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/, game/)
   audio/         voces de los comandos: voices.ts (tabla y reglas del juego, puro), webVoicePlayer.ts (Web Audio), speech.ts (lo que usa el motor)
-  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), soldados, patrullas, pisadas, agua, vista
-  formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM) y entidades
+  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), verbos (catálogo, kit, árbitro de acciones), soldados, patrullas, pisadas, agua, vista
+  formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM), entidades e interfaz (verbos de cada comando)
 ```
 
 `src/formats` (y `src/audio/voices.ts`) lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
@@ -64,13 +65,13 @@ Los tests van junto al código, en carpetas `__tests__/` (convención de `create
 5. **Comunicación por el bus tipado** de `src/bridge/bus.ts` (`mitt` + `BridgeEvents`). La interfaz y el motor no se importan entre sí: ESLint prohíbe importar `@/engine` fuera del motor, salvo en `PixiCanvas.vue` y en los tests. Eventos nuevos: añádelos a `BridgeEvents` (`ui:*` los emite Vue, `engine:*` el motor).
 6. **Capas:** el canvas ocupa la pantalla y la interfaz va encima con `position: absolute`. La capa de interfaz tiene `pointer-events: none` y solo los controles reactivan `pointer-events: auto`.
 7. **Tamaño:** `init({ resizeTo: host, autoDensity: true, resolution: devicePixelRatio, roundPixels: true })`: un píxel del canvas por píxel de pantalla. Las texturas usan filtrado `nearest` y la cámara pone un número entero de píxeles del canvas por píxel del mapa (`src/engine/map/camera.ts`), así que cada píxel del mapa es un bloque nítido del mismo tamaño. En pantalla táctil, o con el zoom del jugador, la escala puede ser fraccionaria: la cámara calcula una `resolution` mayor que `devicePixelRatio`, el visor se la pone al renderer (en un pellizco, solo al levantar los dedos, porque cambiarla reasigna el canvas) y el navegador reduce el canvas con filtrado lineal (*sharp bilinear*). La relación real del dispositivo se lee de `window.devicePixelRatio`, no de `renderer.resolution`. `resizeTo` con un elemento solo escucha el `resize` de `window`, así que el motor añade un `ResizeObserver` que llama a `app.queueResize()`. Recoloca el contenido en `app.renderer.on('resize', (w, h) => …)` (píxeles CSS), nunca en un listener propio de `window`.
-8. **Pausa:** la interfaz no toca el ticker ni la simulación. El store `ui` emite `ui:pause` / `ui:resume` por el bus y el motor para la simulación; el ticker sigue, para que la cámara y "+1 tick" se vean. Al recibir `engine:ready`, los stores vuelven a mandar su estado (capas, pausa, velocidad). La selección y la postura de cada comando son del motor: las informa con `engine:squad` y `engine:unit-status`.
+8. **Pausa:** la interfaz no toca el ticker ni la simulación. El store `ui` emite `ui:pause` / `ui:resume` por el bus y el motor para la simulación; el ticker sigue, para que la cámara y "+1 tick" se vean. Al recibir `engine:ready`, los stores vuelven a mandar su estado (capas, pausa, velocidad). La selección, la postura, los verbos y el verbo armado de cada comando son del motor: los informa con `engine:squad`, `engine:verbs` y `engine:unit-status`; la interfaz solo manda `ui:select` y `ui:verb`.
 9. **Stores de Pinia en sintaxis setup** (`defineStore('id', () => { … return { … } })`), devolviendo todo el estado.
 
 ## Móvil
 
 - Viewport con `viewport-fit=cover` y sin zoom del usuario. `touch-action: none` y `overscroll-behavior: none` en el canvas; márgenes de la interfaz con `env(safe-area-inset-*)`.
-- `FullscreenButton` solo aparece si `document.fullscreenEnabled`. Al entrar intenta `screen.orientation.lock('landscape')` dentro de `try/catch`.
+- `FullscreenButton` solo aparece si `document.fullscreenEnabled`. Al entrar intenta `screen.orientation.lock('landscape')` dentro de `try/catch`. Va arriba a la derecha, en la misma columna que la pila de verbos.
 - `RotateDeviceOverlay` tapa la app en `(orientation: portrait) and (pointer: coarse)`: es el respaldo para donde no funciona el bloqueo de orientación.
 - Sin PWA, sin manifest, sin service worker.
 

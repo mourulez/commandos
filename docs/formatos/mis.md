@@ -52,9 +52,13 @@ La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9
 
 `.WATER [ .BMP MAR01.BMP .BMPSRC MAR0SRC.BMP .BMPDST MAR0DST.BMP .VELINC 0 .ANGINC 220 .SININC 1 ]` es el mar animado. El juego redibuja en cada tick, en su sitio, la textura `.BMPDST` del WAD (la que pintan los tiles de agua) con una ondulación de fase `SININC` y una deriva de `VELINC` píxeles hacia `ANGINC` grados. `.BMP` y `.BMPSRC` solo los lee el editor y no existen en los datos. `VELINC` y `ANGINC` son decimales y `SININC` entero (el juego reescribe el bloque con `.VELINC %g .ANGINC %g .SININC %ld`). `resolveWater` lo lee y la conversión lo guarda en `mission.json`. Detalle en [agua.md](../motor/agua.md).
 
+## `.INTERFACE` — confirmado (ejecutable)
+
+Los verbos de cada comando y el orden de sus caras. `.SUBINTERFACES` es una lista de `[ CLASE [ … ] ]`: un `SUBINTERFACEALIADO` por comando (`.TOKEN`, `.CARETO`, `.ITEMS [ [ .TOKEN IT_… .DISPONIBLE NO .ACCION … .CURSOR … ] … ]`) y un `SUBINTERFACEMULTIPLE` para varios seleccionados (`.ITEMS`, solo en 5 misiones, y `.ELEMUSABLES`). `.INFOCARAS [ [ CARA [ .TOKEN … ] ] … ]` da el orden de las caras. `resolveInterface` lo lee y la conversión lo guarda en `interface.json`. Detalle en [verbos.md](../motor/verbos.md).
+
 ## Abierto
 
 - `.MAP [ .SCALE .XY .BITMAP ]`: parece el minimapa.
 - `.GESTORMAPDRAW [ .SNOW n .NPISADAS n ]`: **confirmado en el ejecutable** (`FUN_0057c6a0`). Configura el gestor de pisadas: `.SNOW` (1 si falta) elige la paleta de las rodadas de vehículos, y `.NPISADAS` (5000 si falta) es la capacidad de marcas. Solo seis MIS traen el bloque, todos con `.SNOW 0`. Ver [pisadas.md](../motor/pisadas.md).
 - `.XY [ 1396 1839 ]` en el bloque de la fase: quizá la posición inicial de la cámara.
-- El significado del resto de claves (interfaz, objetivos…). `.ELEMENTOS` y `.PATRULLAS` están en [entidades.md](entidades.md).
+- El significado del resto de claves (objetivos…). `.ELEMENTOS` y `.PATRULLAS` están en [entidades.md](entidades.md).
