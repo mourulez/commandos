@@ -55,5 +55,330 @@
       "PILOTO": "portraits/PILOTO.png",
       "PRESO": "portraits/PRESO.png"
     }
+  },
+  "verbs": {
+    "frame": {
+      "file": "marco-verbo.png",
+      "width": 50,
+      "height": 48,
+      "window": {
+        "x": 6,
+        "y": 5,
+        "width": 38,
+        "height": 38
+      }
+    },
+    "icons": {
+      "IT_AGACHARSE": [
+        {
+          "width": 38,
+          "file": "verbs/IT_AGACHARSE-38.png"
+        },
+        {
+          "width": 49,
+          "file": "verbs/IT_AGACHARSE-49.png"
+        },
+        {
+          "width": 98,
+          "file": "verbs/IT_AGACHARSE-98.png"
+        },
+        {
+          "width": 147,
+          "file": "verbs/IT_AGACHARSE-147.png"
+        }
+      ],
+      "IT_LEVANTARSE": [
+        {
+          "width": 38,
+          "file": "verbs/IT_LEVANTARSE-38.png"
+        },
+        {
+          "width": 49,
+          "file": "verbs/IT_LEVANTARSE-49.png"
+        },
+        {
+          "width": 98,
+          "file": "verbs/IT_LEVANTARSE-98.png"
+        },
+        {
+          "width": 147,
+          "file": "verbs/IT_LEVANTARSE-147.png"
+        }
+      ],
+      "IT_PISTOLA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_PISTOLA-38.png"
+        },
+        {
+          "width": 68,
+          "file": "verbs/IT_PISTOLA-68.png"
+        }
+      ],
+      "IT_MANO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_MANO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_MANO-76.png"
+        }
+      ],
+      "IT_CUCHILLO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_CUCHILLO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_CUCHILLO-76.png"
+        }
+      ],
+      "IT_ARPON": [
+        {
+          "width": 38,
+          "file": "verbs/IT_ARPON-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_ARPON-76.png"
+        },
+        {
+          "width": 86,
+          "file": "verbs/IT_ARPON-86.png"
+        }
+      ],
+      "IT_METRALLETA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_METRALLETA-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_METRALLETA-76.png"
+        },
+        {
+          "width": 114,
+          "file": "verbs/IT_METRALLETA-114.png"
+        }
+      ],
+      "IT_MIRILLA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_MIRILLA-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_MIRILLA-76.png"
+        },
+        {
+          "width": 114,
+          "file": "verbs/IT_MIRILLA-114.png"
+        }
+      ],
+      "IT_GRANADA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_GRANADA-38.png"
+        },
+        {
+          "width": 49,
+          "file": "verbs/IT_GRANADA-49.png"
+        },
+        {
+          "width": 98,
+          "file": "verbs/IT_GRANADA-98.png"
+        },
+        {
+          "width": 147,
+          "file": "verbs/IT_GRANADA-147.png"
+        }
+      ],
+      "IT_BOTIQUIN": [
+        {
+          "width": 38,
+          "file": "verbs/IT_BOTIQUIN-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_BOTIQUIN-76.png"
+        }
+      ],
+      "IT_SEGNUELO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_SEGNUELO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_SEGNUELO-76.png"
+        }
+      ],
+      "IT_ACTSENUELOOFF": [
+        {
+          "width": 38,
+          "file": "verbs/IT_ACTSENUELOOFF-38.png"
+        },
+        {
+          "width": 64,
+          "file": "verbs/IT_ACTSENUELOOFF-64.png"
+        }
+      ],
+      "IT_ACTSENUELOON": [
+        {
+          "width": 38,
+          "file": "verbs/IT_ACTSENUELOON-38.png"
+        },
+        {
+          "width": 64,
+          "file": "verbs/IT_ACTSENUELOON-64.png"
+        }
+      ],
+      "IT_CAMUFLARSE": [
+        {
+          "width": 38,
+          "file": "verbs/IT_CAMUFLARSE-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_CAMUFLARSE-76.png"
+        },
+        {
+          "width": 98,
+          "file": "verbs/IT_CAMUFLARSE-98.png"
+        }
+      ],
+      "IT_PIOLET": [
+        {
+          "width": 38,
+          "file": "verbs/IT_PIOLET-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_PIOLET-76.png"
+        }
+      ],
+      "IT_BALSA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_BALSA-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_BALSA-76.png"
+        },
+        {
+          "width": 102,
+          "file": "verbs/IT_BALSA-102.png"
+        }
+      ],
+      "IT_TRAJEBUZO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_TRAJEBUZO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_TRAJEBUZO-76.png"
+        }
+      ],
+      "IT_CEPO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_CEPO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_CEPO-76.png"
+        },
+        {
+          "width": 106,
+          "file": "verbs/IT_CEPO-106.png"
+        }
+      ],
+      "IT_BOMBATIEMPO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_BOMBATIEMPO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_BOMBATIEMPO-76.png"
+        }
+      ],
+      "IT_CARTUCHO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_CARTUCHO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_CARTUCHO-76.png"
+        },
+        {
+          "width": 102,
+          "file": "verbs/IT_CARTUCHO-102.png"
+        }
+      ],
+      "IT_ACTIVADOR": [
+        {
+          "width": 38,
+          "file": "verbs/IT_ACTIVADOR-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_ACTIVADOR-76.png"
+        }
+      ],
+      "IT_ALICATE": [
+        {
+          "width": 38,
+          "file": "verbs/IT_ALICATE-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_ALICATE-76.png"
+        }
+      ],
+      "IT_JERINGUILLALETAL": [
+        {
+          "width": 38,
+          "file": "verbs/IT_JERINGUILLALETAL-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_JERINGUILLALETAL-76.png"
+        },
+        {
+          "width": 98,
+          "file": "verbs/IT_JERINGUILLALETAL-98.png"
+        }
+      ],
+      "IT_INSIGNIA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_INSIGNIA-38.png"
+        },
+        {
+          "width": 69,
+          "file": "verbs/IT_INSIGNIA-69.png"
+        }
+      ],
+      "IT_UNIFORME": [
+        {
+          "width": 38,
+          "file": "verbs/IT_UNIFORME-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_UNIFORME-76.png"
+        },
+        {
+          "width": 114,
+          "file": "verbs/IT_UNIFORME-114.png"
+        }
+      ]
+    }
   }
 }

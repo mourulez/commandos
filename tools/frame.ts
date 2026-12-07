@@ -45,3 +45,23 @@ export function mirrorBottomStrip(frame: Frame): Frame {
     bar: { ...bar, y: bar.y + shift },
   }
 }
+
+/**
+ * The verb frame, from the portrait frame (after `mirrorBottomStrip`): its left border and its
+ * window, and on the right the left border mirrored, so it is symmetric. The window stays where it
+ * is, the same size as the portrait's, so both stacks are as tall. The energy bar's slot is gone.
+ */
+export function verbFrame(portrait: Frame): Omit<Frame, 'bar'> {
+  const { window, rgba } = portrait
+  const right = window.x + window.width
+  const width = right + window.x
+  const out = new Uint8Array(width * portrait.height * 4)
+  for (let y = 0; y < portrait.height; y++) {
+    for (let x = 0; x < width; x++) {
+      const sx = x < right ? x : width - 1 - x
+      const from = (y * portrait.width + sx) * 4
+      out.set(rgba.subarray(from, from + 4), (y * width + x) * 4)
+    }
+  }
+  return { width, height: portrait.height, rgba: out, window: { ...window } }
+}

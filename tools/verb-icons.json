@@ -1,0 +1,231 @@
+[
+  {
+    "item": "IT_AGACHARSE",
+    "wad": "GLOBAL",
+    "file": "AGACHAR.RLE"
+  },
+  {
+    "item": "IT_LEVANTARSE",
+    "wad": "GLOBAL",
+    "file": "DEPIE.RLE"
+  },
+  {
+    "item": "IT_PISTOLA",
+    "file": "PISTOLA.RLE",
+    "fit": 40
+  },
+  {
+    "item": "IT_MANO",
+    "file": "MANO.RLE",
+    "crop": [
+      0,
+      0,
+      63,
+      78
+    ],
+    "fit": 36
+  },
+  {
+    "item": "IT_CUCHILLO",
+    "file": "MACHETE.RLE",
+    "crop": [
+      0,
+      0,
+      90,
+      22
+    ],
+    "rot": -45,
+    "fit": 39
+  },
+  {
+    "item": "IT_ARPON",
+    "file": "ARPON.RLE",
+    "crop": [
+      0,
+      0,
+      52,
+      100
+    ],
+    "rot": -29,
+    "fit": 50
+  },
+  {
+    "item": "IT_METRALLETA",
+    "file": "METRALLE.RLE",
+    "rot": 45,
+    "fit": 48
+  },
+  {
+    "item": "IT_MIRILLA",
+    "file": "MIRATELE.RLE",
+    "fit": 33
+  },
+  {
+    "item": "IT_GRANADA",
+    "file": "GRANADA.RLE",
+    "fit": 31
+  },
+  {
+    "item": "IT_BOTIQUIN",
+    "file": "BOTIQUIN.RLE",
+    "fit": 35,
+    "dy": 2
+  },
+  {
+    "item": "IT_SEGNUELO",
+    "file": "SENUEL.RLE",
+    "crop": [
+      0,
+      20,
+      73,
+      81
+    ],
+    "fit": 40
+  },
+  {
+    "item": "IT_ACTSENUELOOFF",
+    "file": "INTERRUP.RLE",
+    "crop": [
+      0,
+      16,
+      46,
+      64
+    ],
+    "fit": 38
+  },
+  {
+    "item": "IT_ACTSENUELOON",
+    "file": "P_IN0000.RLE",
+    "crop": [
+      0,
+      16,
+      46,
+      64
+    ],
+    "fit": 38
+  },
+  {
+    "item": "IT_CAMUFLARSE",
+    "file": "PALA.RLE",
+    "fit": 31,
+    "dy": 4
+  },
+  {
+    "item": "IT_PIOLET",
+    "file": "PIOLET1.RLE",
+    "extendDown": {
+      "pad": 24,
+      "rows": [
+        30,
+        50
+      ],
+      "x": [
+        10,
+        26
+      ],
+      "slope": -0.13
+    },
+    "crop": [
+      0,
+      0,
+      68,
+      77
+    ],
+    "scale": 0.4559,
+    "dx": 0,
+    "dy": 5.47
+  },
+  {
+    "item": "IT_BALSA",
+    "file": "BOTE.RLE"
+  },
+  {
+    "item": "IT_TRAJEBUZO",
+    "file": "BOMBONA.RLE",
+    "fit": 31,
+    "dy": 3
+  },
+  {
+    "item": "IT_CEPO",
+    "file": "CEPO.RLE"
+  },
+  {
+    "item": "IT_BOMBATIEMPO",
+    "file": "CARTUCH.RLE",
+    "fit": 31
+  },
+  {
+    "item": "IT_CARTUCHO",
+    "file": "CARTUCH2.RLE",
+    "rot": 45,
+    "extendDown": {
+      "pad": 40,
+      "rows": [
+        72,
+        98
+      ]
+    },
+    "crop": [
+      1,
+      3,
+      40,
+      140
+    ],
+    "scale": 0.3738,
+    "dx": -5.29,
+    "dy": 5.29
+  },
+  {
+    "item": "IT_ACTIVADOR",
+    "file": "DETONADO.RLE",
+    "fit": 33,
+    "dy": 3.5
+  },
+  {
+    "item": "IT_ALICATE",
+    "file": "ALICATE.RLE",
+    "crop": [
+      0,
+      0,
+      96,
+      137
+    ],
+    "rot": 30,
+    "scale": 0.4988,
+    "dx": 1.95,
+    "dy": 21.57,
+    "stamp": {
+      "pad": 50,
+      "path": {
+        "y0": 46,
+        "y1": 136,
+        "x0": 41.5,
+        "slope": 0.625
+      },
+      "texture": {
+        "rows": [
+          80,
+          99
+        ],
+        "x": [
+          22,
+          40
+        ]
+      }
+    }
+  },
+  {
+    "item": "IT_JERINGUILLALETAL",
+    "file": "JERINGA.RLE",
+    "rot": 45,
+    "fit": 37
+  },
+  {
+    "item": "IT_INSIGNIA",
+    "file": "INSIGNIA.RLE"
+  },
+  {
+    "item": "IT_UNIFORME",
+    "file": "UNIFORME.RLE"
+  }
+]

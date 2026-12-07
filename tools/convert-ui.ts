@@ -4,24 +4,31 @@
 // Input:
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/CARAS/*.WAD    the commandos' portraits
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/GLOBAL/GLOBAL.WAD   MARC0000.RLE, the portrait
-//     frame, and SANGRE.BMP, the energy bar
+//     frame, SANGRE.BMP, the energy bar, and AGACHAR.RLE / DEPIE.RLE, the posture's icons
+//   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/OPCIONES/*.WAD   the other verbs' pictures
+//   tools/verb-icons.json   how each verb's icon is made from its picture
 //
 // Output:
-//   ui.json                 geometry of the frame and the bar, the portraits and their animation
+//   ui.json                 geometry of the frames and the bar, the portraits and their animation,
+//                           the verbs' icons
 //   marco.png               the frame (62×48): MARC0000.RLE with a top like its bottom
 //   sangre.png              the energy bar (9×37)
 //   portraits/<NAME>.png    one strip of 10 portraits of 38×38 per commando
+//   marco-verbo.png         the verb frame (50×48): the portrait frame's left half and its mirror
+//   verbs/<IT>-<w>.png      each verb's icon, w × w on black, one per density
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { decodeWadImage, parseWad, type WadFile } from '../src/formats/wad.ts'
-import { mirrorBottomStrip, type Rect } from './frame.ts'
+import { mirrorBottomStrip, verbFrame, type Rect } from './frame.ts'
 import { encodePng } from './png.ts'
+import { iconLayers, type IconRecipe, type Img } from './verbIcons.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SYSTEM = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS', 'BMPS', 'SYSTEM')
+const RECIPES = join(ROOT, 'tools', 'verb-icons.json')
 const OUT = join(ROOT, 'assets', 'ui')
 
 /** Side of a portrait (the BMPs of CARAS/*.WAD), pixels. */
@@ -71,6 +78,12 @@ export interface UiManifest {
     dead: number
     /** Strip of each commando, by its name in the MIS. */
     files: Record<string, string>
+  }
+  verbs: {
+    /** The verb frame and its window, where the icon goes (the portrait's). */
+    frame: { file: string; width: number; height: number; window: Rect }
+    /** Each verb's icon, by its `IT_…` name: one file per width, for a `srcset`. */
+    icons: Record<string, { width: number; file: string }[]>
   }
 }
 
@@ -128,6 +141,46 @@ function checkWindow(rgba: Uint8Array, width: number, window: Rect) {
   }
 }
 
+/** Every image of the WADs in OPCIONES, by name: where the verbs' pictures are. */
+function optionImages(): Map<string, Img> {
+  const dir = join(SYSTEM, 'OPCIONES')
+  const out = new Map<string, Img>()
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.toUpperCase().endsWith('.WAD')) continue
+    const wad = parseWad(readFileSync(join(dir, file)))
+    for (const i of wad.images) {
+      const name = i.name.toUpperCase()
+      if (out.has(name)) continue
+      const rgba = decodeWadImage(i, wad.palettes[i.paletteId]!)
+      out.set(name, { width: i.width, height: i.height, rgba })
+    }
+  }
+  return out
+}
+
+/** The verb icons, written to `verbs/`; their files by `IT_…`. */
+function verbIcons(global: WadFile): Record<string, { width: number; file: string }[]> {
+  const recipes = JSON.parse(readFileSync(RECIPES, 'utf8')) as IconRecipe[]
+  const options = optionImages()
+  mkdirSync(join(OUT, 'verbs'), { recursive: true })
+  const icons: Record<string, { width: number; file: string }[]> = {}
+  for (const recipe of recipes) {
+    const name = recipe.file.toUpperCase()
+    let original: Img | undefined
+    if (recipe.wad === 'GLOBAL') {
+      const { image: i, rgba } = image(global, name, 'GLOBAL.WAD')
+      original = { width: i.width, height: i.height, rgba }
+    } else original = options.get(name)
+    if (!original) throw new Error(`${recipe.file} (${recipe.item}) not in OPCIONES`)
+    icons[recipe.item] = [...iconLayers(original, recipe)].map(([width, layer]) => {
+      const file = `verbs/${recipe.item}-${width}.png`
+      writeFileSync(join(OUT, file), encodePng(layer.rgba, layer.width, layer.height))
+      return { width, file }
+    })
+  }
+  return icons
+}
+
 function main() {
   rmSync(OUT, { recursive: true, force: true })
   mkdirSync(join(OUT, 'portraits'), { recursive: true })
@@ -165,6 +218,10 @@ function main() {
     bar: mirrored.bar,
   }
 
+  const verb = verbFrame(mirrored)
+  writeFileSync(join(OUT, 'marco-verbo.png'), encodePng(verb.rgba, verb.width, verb.height))
+  const icons = verbIcons(global)
+
   const manifest: UiManifest = {
     frame,
     bar: { file: 'sangre.png', width: sangre.image.width, height: sangre.image.height },
@@ -175,9 +232,21 @@ function main() {
       dead: 9,
       files,
     },
+    verbs: {
+      frame: {
+        file: 'marco-verbo.png',
+        width: verb.width,
+        height: verb.height,
+        window: verb.window,
+      },
+      icons,
+    },
   }
   writeFileSync(join(OUT, 'ui.json'), JSON.stringify(manifest, null, 2) + '\n')
-  console.log(`UI → ${relative(ROOT, OUT)}: ${COMMANDOS.length} portrait strips, frame and bar`)
+  console.log(
+    `UI → ${relative(ROOT, OUT)}: ${COMMANDOS.length} portrait strips, frame and bar, ` +
+      `verb frame and ${Object.keys(icons).length} verb icons`,
+  )
 }
 
 main()
