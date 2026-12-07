@@ -36,6 +36,18 @@ import {
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
+import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
+import { startVerbAction, stepVerbAction, type VerbAction, type VerbTarget } from './verbAction'
+import {
+  createKit,
+  setPosture,
+  verbDef,
+  verbPriority,
+  verbVisible,
+  type Kit,
+  type KitInput,
+  type VerbId,
+} from './verbs'
 import { createVision, type VisionParams, type VisionState } from './vision'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import { createWatch, stepWatch, turnHead, type WatchParams, type WatchState } from './watch'
@@ -83,6 +95,8 @@ export interface UnitInit {
   vision?: VisionParams | null
   /** Its `AcVigilar`: sweeps the head of its vision. None: the head stays where it is. */
   watch?: WatchParams | null
+  /** A commando's verbs (the mission's interface and its loadout). None: it takes no verbs. */
+  kit?: KitInput | null
 }
 
 /**
@@ -199,6 +213,14 @@ export interface Unit {
   vision: VisionState | null
   /** AcVigilar, null without one. */
   watch: WatchState | null
+  /** A commando's verbs, ammunition and objects; null for the others. */
+  kit: Kit | null
+  /** Which of its actions drives the motor (a commando's); null for the others. */
+  arbiter: MotorArbiter | null
+  /** Its actions' claims on the motor, by action name: the same object every time. */
+  claims: Map<string, MotorClaim>
+  /** The verb under way, or the last one (`phase` 'end'); null before the first. */
+  verb: VerbAction | null
 }
 
 /**
@@ -254,6 +276,8 @@ export type Command =
   | { type: 'stop'; unit: string }
   /** Stand and turn to `angle` (MSGO_MOTOR_SETANG): at most MAX_TURN_PER_TICK a tick. */
   | { type: 'face'; unit: string; angle: number }
+  /** A commando's verb: an immediate one, or one armed and aimed at `target`. */
+  | { type: 'verb'; unit: string; verb: VerbId; target?: VerbTarget | null }
 
 export interface WorldOptions {
   /** Snow marks: where they go. Without it nobody leaves any. */
@@ -270,6 +294,8 @@ export class World {
   readonly obstacles: ObstacleField | null
   /** The sea's ripple clock, or null if the mission has no `.WATER`. */
   readonly water: WaterState | null
+  /** Ticks run so far. */
+  tick = 0
   private queue: Command[] = []
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
@@ -321,7 +347,10 @@ export class World {
     }
     // The physics moves each character without looking at the others (FUN_00440430 with every
     // phase but 0x10), then checks the characters against each other where they ended up.
-    for (const u of this.units) this.update(u)
+    for (const u of this.units) {
+      this.update(u)
+      this.settle(u)
+    }
     this.touchOthers()
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
@@ -333,6 +362,7 @@ export class World {
     }
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
     if (this.water) stepWater(this.water)
+    this.tick++
   }
 
   /** How the unit moves now. */
@@ -404,12 +434,82 @@ export class World {
       footprints: (init.leavesFootprints ?? true) ? createFootprintWalker(name) : null,
       vision: init.vision ? createVision(init.vision) : null,
       watch: init.watch ? createWatch(init.watch, name) : null,
+      kit: init.kit ? createKit(init.kit) : null,
+      arbiter: init.kit ? new MotorArbiter() : null,
+      claims: new Map(),
+      verb: null,
+    }
+  }
+
+  /** The unit's claim on the motor for its action `name` (always the same object). */
+  private claim(u: Unit, name: string, priority: number): MotorClaim {
+    let claim = u.claims.get(name)
+    if (!claim) {
+      claim = { name, priority }
+      u.claims.set(name, claim)
+    }
+    return claim
+  }
+
+  /** The commando's `auGoto`: what a player's walking order runs with. */
+  private gotoClaim(u: Unit): MotorClaim {
+    return this.claim(u, 'auGoto', u.kit?.charisma.AUGOTO ?? CHARISMA.player)
+  }
+
+  /**
+   * A commando's verb (one that shows), as one of its actions: it asks for the motor with its
+   * `.CARISMA` and starts. The posture gets down or up; any other verb is a stub, which ends in
+   * this same tick (`settle`). ASSUMPTION: an order that cannot have the motor (a higher action
+   * has it) is dropped, not kept for later.
+   */
+  private startVerb(u: Unit, verb: VerbId, target: VerbTarget | null): void {
+    const { kit, arbiter } = u
+    if (!kit || !arbiter || !verbVisible(kit, verb)) return
+    const def = verbDef(verb)
+    const claim = this.claim(u, def.action ?? verb, verbPriority(kit, verb, CHARISMA.player))
+    if (!arbiter.claim(claim)) {
+      arbiter.release(claim)
+      return
+    }
+    u.verb = startVerbAction(verb, target, this.tick)
+    if (def.slotGroup === 'posture') this.setCrouched(u, verb === 'AGACHARSE')
+  }
+
+  /**
+   * After the unit's tick: the posture's slot follows the posture once the transition is over
+   * (AGACHARSE ↔ LEVANTARSE); the walking order lets go of the motor when it ends; the verb under
+   * way takes its step and, once over, lets go too.
+   */
+  private settle(u: Unit): void {
+    if (u.kit && !u.transition) setPosture(u.kit, u.crouched)
+    if (!u.arbiter) return
+    if (u.path.length === 0) u.arbiter.release(this.gotoClaim(u))
+    const action = u.verb
+    if (!action || action.phase === 'end') return
+    if (!stepVerbAction(action, u.transition !== null)) return
+    const def = verbDef(action.verb)
+    const claim = u.claims.get(def.action ?? action.verb)
+    if (claim) u.arbiter.release(claim)
+  }
+
+  /** Gets down or up, with the AGACHARSE transition when its ANM has one. */
+  private setCrouched(u: Unit, crouched: boolean): void {
+    if (u.crouched === crouched) return
+    u.crouched = crouched
+    u.running = false
+    if (u.sequences[SEQ.crouch]) {
+      u.transition = { reverse: !crouched }
+      this.setSequence(u, SEQ.crouch)
     }
   }
 
   private apply(command: Command): void {
     const u = this.unit(command.unit)
     if (!u) return
+    if (command.type === 'verb') {
+      this.startVerb(u, command.verb, command.target ?? null)
+      return
+    }
     u.turnTo = null
     if (command.type === 'stop') {
       this.endOrder(u)
@@ -417,13 +517,7 @@ export class World {
       this.endOrder(u)
       u.turnTo = ((command.angle % 360) + 360) % 360
     } else if (command.type === 'crouch') {
-      if (u.crouched === command.crouched) return
-      u.crouched = command.crouched
-      u.running = false
-      if (u.sequences[SEQ.crouch]) {
-        u.transition = { reverse: !command.crouched }
-        this.setSequence(u, SEQ.crouch)
-      }
+      this.setCrouched(u, command.crouched)
     } else if (command.direct) {
       // The motor itself sees whether it is already there (seekPoint).
       u.route = null
@@ -436,6 +530,11 @@ export class World {
       u.orderSpeed = command.speed ?? null
     } else {
       if (u.sector < 0) return
+      // A commando walks with its auGoto (ASSUMPTION: dropped if a higher action has the motor).
+      if (u.arbiter && !u.arbiter.claim(this.gotoClaim(u))) {
+        u.arbiter.release(this.gotoClaim(u))
+        return
+      }
       const found = findPath(this.mesh, [u.x, u.y], u.sector, [command.x, command.y])
       // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
       // order is gone too.
