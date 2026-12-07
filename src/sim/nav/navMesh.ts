@@ -55,8 +55,11 @@ export interface NavSector {
   bz: number
   typeId: number
   flags: number
+  /** It can be stepped on (`isWalkableSector`, for the mesh's walker). */
   walkable: boolean
-  /** Water slows a character down (sector types 1 and 3). */
+  /** An order may end in it (`isTargetSector`, for the mesh's walker). */
+  target: boolean
+  /** Water slows a character down (sector types 1 and 3), unless it is diving. */
   water: boolean
   /** Mean of the vertices (the game's `sector+8`, `+0xc`, FUN_006143c0). */
   centroid: Point
@@ -70,25 +73,39 @@ export interface NavSector {
 }
 
 export interface NavMesh {
+  /** Whose rules the sectors and portals follow: a diver's, or (false) a walker's. */
+  diving: boolean
   sectors: NavSector[]
   /** Uniform grid over the map for `locate`: sector indices per cell. */
   grid: { x0: number; y0: number; size: number; cols: number; rows: number; cells: number[][] }
 }
 
+/** Water a diver moves in: shallow and deep (sector types 1 and 3). */
+export const isWaterType = (typeId: number) => typeId === SHALLOW_WATER || typeId === DEEP_WATER
+
 /**
- * Whether a character that is not diving can step on a sector: not flagged 4 and not deep water
- * (FUN_00460d30). Land, shallow water, snow or sand and conveyor belts are walkable.
+ * Whether a character can step on a sector (FUN_00460d30, `diving` its first argument): never one
+ * flagged 4; not diving, anything but deep water (land, shallow water, snow or sand and conveyor
+ * belts); diving, only water, shallow or deep.
  */
-export function isWalkableSector(sector: Pick<SecSector, 'flags' | 'typeId'>): boolean {
-  return (sector.flags & NOT_WALKABLE) === 0 && sector.typeId !== DEEP_WATER
+export function isWalkableSector(
+  sector: Pick<SecSector, 'flags' | 'typeId'>,
+  diving = false,
+): boolean {
+  if ((sector.flags & NOT_WALKABLE) !== 0) return false
+  return diving ? isWaterType(sector.typeId) : sector.typeId !== DEEP_WATER
 }
 
 /**
- * Whether a walker's order may end in a sector (FUN_00570d60, not diving): neither flag 4 nor
- * flag 8, and not deep water.
+ * Whether an order may end in a sector (FUN_00570d60): neither flag 4 nor flag 8, and walkable.
+ * The game's check is a walker's (not deep water); for a diver it is ASSUMED to be its own rule
+ * (only water).
  */
-export function isTargetSector(sector: Pick<SecSector, 'flags' | 'typeId'>): boolean {
-  return (sector.flags & (NOT_WALKABLE | FLAG_8)) === 0 && sector.typeId !== DEEP_WATER
+export function isTargetSector(
+  sector: Pick<SecSector, 'flags' | 'typeId'>,
+  diving = false,
+): boolean {
+  return (sector.flags & FLAG_8) === 0 && isWalkableSector(sector, diving)
 }
 
 /** Height of a sector's plane at a point: `z = kx·x + ky·y + bz` (docs/formatos/sec.md). */
@@ -104,10 +121,17 @@ export function cross(a: Point, b: Point, c: Point): number {
 /**
  * Whether a walker can cross the edge p–q from sector `from` into `to` (FUN_005b3610): `to` is
  * not deep water and has neither flag 4 nor flag 8, and the step is within STEP_UP / STEP_DOWN
- * (FUN_005b3250): between the centres for flat sectors, at both edge ends if one is a ramp.
+ * (FUN_005b3250): between the centres for flat sectors, at both edge ends if one is a ramp. For a
+ * diver (ASSUMPTION: the route checker has no diving case of its own), `to` has to be water.
  */
-export function canCross(from: NavSector, to: NavSector, p: Point, q: Point): boolean {
-  if (to.typeId === DEEP_WATER || (to.flags & (NOT_WALKABLE | FLAG_8)) !== 0) return false
+export function canCross(
+  from: NavSector,
+  to: NavSector,
+  p: Point,
+  q: Point,
+  diving = false,
+): boolean {
+  if (!isTargetSector(to, diving)) return false
   const within = (a: number, b: number) => b <= a + STEP_UP && b >= a - STEP_DOWN
   if ((from.flags & RAMP) === 0 && (to.flags & RAMP) === 0) return within(from.centreZ, to.centreZ)
   return (
@@ -118,8 +142,13 @@ export function canCross(from: NavSector, to: NavSector, p: Point, q: Point): bo
 
 const GRID_SIZE = 64
 
+/**
+ * The graph of the SEC for a walker, or for a diver (`diving`): the same sectors, neighbours and
+ * grid, with what each one can step on and cross.
+ */
 export function buildNavMesh(
   sec: Pick<SecFile, 'vertices' | 'sectors' | 'bridgeSectors'>,
+  diving = false,
 ): NavMesh {
   const source = [...sec.sectors, ...sec.bridgeSectors]
   const sectors: NavSector[] = source.map((s, index) => {
@@ -138,8 +167,9 @@ export function buildNavMesh(
       bz: s.bz,
       typeId: s.typeId,
       flags: s.flags,
-      walkable: isWalkableSector(s),
-      water: s.typeId === SHALLOW_WATER || s.typeId === DEEP_WATER,
+      walkable: isWalkableSector(s, diving),
+      target: isTargetSector(s, diving),
+      water: isWaterType(s.typeId),
       centroid,
       centreZ: s.kx * centroid[0] + s.ky * centroid[1] + s.bz,
       bounds: {
@@ -173,11 +203,34 @@ export function buildNavMesh(
       for (const to of list) if (from !== to) neighbour[from.sector]![from.edge] = to.sector
     }
   }
+  linkPortals(sectors, diving)
+  return { diving, sectors, grid: buildGrid(sectors) }
+}
+
+/**
+ * The same map for the other walker: a diver's graph from a walker's, or the other way round.
+ * The sectors are copies with their own portals; the grid is shared.
+ */
+export function navMeshFor(mesh: NavMesh, diving: boolean): NavMesh {
+  if (mesh.diving === diving) return mesh
+  const sectors = mesh.sectors.map((s) => ({
+    ...s,
+    walkable: isWalkableSector(s, diving),
+    target: isTargetSector(s, diving),
+    portals: [],
+  }))
+  linkPortals(sectors, diving)
+  return { diving, sectors, grid: mesh.grid }
+}
+
+/** Each walkable sector's portals: its edges into a neighbour it can cross into (`canCross`). */
+function linkPortals(sectors: NavSector[], diving: boolean): void {
+  const neighbour = sectors.map((s) => s.neighbours)
   const crossable = (s: number, e: number) => {
     const to = neighbour[s]![e]!
     if (to < 0) return false
     const A = sectors[s]!
-    return canCross(A, sectors[to]!, A.points[e]!, A.points[(e + 1) % A.points.length]!)
+    return canCross(A, sectors[to]!, A.points[e]!, A.points[(e + 1) % A.points.length]!, diving)
   }
 
   for (const A of sectors) {
@@ -205,8 +258,6 @@ export function buildNavMesh(
       })
     }
   }
-
-  return { sectors, grid: buildGrid(sectors) }
 }
 
 /**
@@ -305,6 +356,36 @@ export function locate(mesh: NavMesh, x: number, y: number, zHint = 0): number {
     }
   }
   return best
+}
+
+/**
+ * The sectors a body of radius `r` at (x, y) stands on: the motor's answer to
+ * MSGO_MOTOR_GETSECTORESPISADOS (its list at `motor+0x6c` / `+0x70`). ASSUMED: the sectors the
+ * body's circle overlaps; how the motor fills its list has not been read. In index order.
+ */
+export function sectorsUnder(mesh: NavMesh, x: number, y: number, r: number): number[] {
+  const { grid } = mesh
+  const c0 = Math.max(0, Math.floor((x - r - grid.x0) / grid.size))
+  const c1 = Math.min(grid.cols - 1, Math.floor((x + r - grid.x0) / grid.size))
+  const r0 = Math.max(0, Math.floor((y - r - grid.y0) / grid.size))
+  const r1 = Math.min(grid.rows - 1, Math.floor((y + r - grid.y0) / grid.size))
+  const found = new Set<number>()
+  for (let row = r0; row <= r1; row++) {
+    for (let col = c0; col <= c1; col++) {
+      for (const index of grid.cells[row * grid.cols + col]!) {
+        if (found.has(index)) continue
+        const s = mesh.sectors[index]!
+        const b = s.bounds
+        if (x + r < b.x0 || x - r > b.x1 || y + r < b.y0 || y - r > b.y1) continue
+        const n = s.points.length
+        const touches =
+          containsPoint(s.points, x, y) ||
+          s.points.some((p, i) => distanceToSegment([x, y], p, s.points[(i + 1) % n]!) < r)
+        if (touches) found.add(index)
+      }
+    }
+  }
+  return [...found].sort((a, b) => a - b)
 }
 
 /** Where a straight segment leaves the walkable sectors: through a wall. */

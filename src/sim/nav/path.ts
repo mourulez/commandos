@@ -8,7 +8,6 @@ import {
   closestOnSegment,
   containsPoint,
   inwardNormal,
-  isTargetSector,
   locate,
   sectorZ,
   type NavMesh,
@@ -52,7 +51,7 @@ export function findPath(
   let goalSector = locate(mesh, target[0], target[1], sectorZ(from, start[0], start[1]))
   if (goalSector < 0) return null
   let exact = true
-  if (!isTargetSector(mesh.sectors[goalSector]!)) {
+  if (!mesh.sectors[goalSector]!.target) {
     const moved = correctDestination(mesh, goalSector, target, start)
     if (!moved) return null
     goal = moved.point
@@ -73,8 +72,8 @@ const PUSH_MIN = 0.125
 const EDGE_END_MARGIN = 4
 
 /**
- * FUN_00570ea0, for a walker: moves a destination in `sectorIndex`, a sector where an order
- * cannot end (`isTargetSector`), to a point where it can. Null if there is none.
+ * FUN_00570ea0, for the mesh's walker: moves a destination in `sectorIndex`, a sector where an order
+ * cannot end (`NavSector.target`), to a point where it can. Null if there is none.
  *
  * 1. The nearest point to the target on an edge of its sector whose neighbour is a target
  *    sector (FUN_00570db0, closest point of the segment); the first edge wins a tie.
@@ -101,7 +100,7 @@ export function correctDestination(
   let best = 1e8
   const start = sector
   start.neighbours.forEach((to, e) => {
-    if (to < 0 || !isTargetSector(mesh.sectors[to]!)) return
+    if (to < 0 || !mesh.sectors[to]!.target) return
     const a = start.points[e]!
     const b = start.points[(e + 1) % start.points.length]!
     if (a[0] === b[0] && a[1] === b[1]) return
@@ -147,7 +146,7 @@ export function correctDestination(
       }
       if (hit < 0) return null
       const next = mesh.sectors[sector.neighbours[hit]!]!
-      if (isTargetSector(next)) found = next.index
+      if (next.target) found = next.index
       else sector = next
     }
     if (found < 0) return null

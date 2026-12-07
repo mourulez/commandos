@@ -8,8 +8,10 @@ import {
   isTargetSector,
   isWalkableSector,
   locate,
+  navMeshFor,
   nearestWalkablePoint,
   sectorZ,
+  sectorsUnder,
   wallContact,
 } from '../navMesh'
 import { gridSec, ringSec } from './fixtures'
@@ -22,6 +24,57 @@ describe('isWalkableSector', () => {
     expect(isWalkableSector({ flags: 384, typeId: 4 })).toBe(true)
     expect(isWalkableSector({ flags: 384, typeId: 3 })).toBe(false)
     expect(isWalkableSector({ flags: 388, typeId: 0 })).toBe(false)
+  })
+
+  it('diving, only water, shallow or deep, and still never flag 4', () => {
+    expect(isWalkableSector({ flags: 384, typeId: 1 }, true)).toBe(true)
+    expect(isWalkableSector({ flags: 384, typeId: 3 }, true)).toBe(true)
+    expect(isWalkableSector({ flags: 384, typeId: 0 }, true)).toBe(false)
+    expect(isWalkableSector({ flags: 384, typeId: 2 }, true)).toBe(false)
+    expect(isWalkableSector({ flags: 388, typeId: 3 }, true)).toBe(false)
+    expect(isTargetSector({ flags: 384, typeId: 3 }, true)).toBe(true)
+    expect(isTargetSector({ flags: 392, typeId: 3 }, true)).toBe(false)
+  })
+})
+
+describe('navMeshFor', () => {
+  /** Ground, shallow water, deep water, ground. */
+  const strip = () =>
+    buildNavMesh(
+      gridSec(
+        [0, 1, 3, 0].map((typeId, c) => ({ c, r: 0, typeId })),
+        4,
+        1,
+      ),
+    )
+
+  it("a diver's graph links the water and leaves the land out", () => {
+    const walker = strip()
+    expect(walker.sectors.map((s) => s.portals.map((p) => p.to))).toEqual([[1], [0], [], []])
+    const diver = navMeshFor(walker, true)
+    expect(diver.diving).toBe(true)
+    expect(diver.sectors.map((s) => s.walkable)).toEqual([false, true, true, false])
+    expect(diver.sectors.map((s) => s.portals.map((p) => p.to))).toEqual([[], [2], [1], []])
+    expect(diver.grid).toBe(walker.grid)
+    // The walker's own graph is left as it was, and asking for it again gives it back.
+    expect(walker.sectors[2]!.walkable).toBe(false)
+    expect(navMeshFor(walker, false)).toBe(walker)
+  })
+})
+
+describe('sectorsUnder', () => {
+  it('the sectors a body overlaps', () => {
+    const mesh = buildNavMesh(
+      gridSec(
+        [0, 1, 3].map((typeId, c) => ({ c, r: 0, typeId })),
+        3,
+        1,
+      ),
+    )
+    expect(sectorsUnder(mesh, 150, 50, 10)).toEqual([1])
+    expect(sectorsUnder(mesh, 195, 50, 10)).toEqual([1, 2])
+    expect(sectorsUnder(mesh, 105, 50, 10)).toEqual([0, 1])
+    expect(sectorsUnder(mesh, 500, 50, 10)).toEqual([])
   })
 })
 
