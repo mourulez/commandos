@@ -1,40 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-
-import ui from '@assets/ui/ui.json'
 import { useVerbsStore } from '@/stores/verbs'
-import { portraitScale, type ViewportInfo } from './squad'
+import { useStackScale } from './stackLayout'
 import VerbCard from './VerbCard.vue'
 
 const verbs = useVerbsStore()
 
-/**
- * CSS px of the screen the stack leaves free: its bottom margin and, at the top, the fullscreen
- * button and its gap, as the portraits leave theirs. The safe-area insets are on top of these.
- */
-const RESERVED = 16 + 72
-
-const readViewport = (): ViewportInfo => ({
-  width: window.innerWidth,
-  height: window.innerHeight,
-  pixelRatio: window.devicePixelRatio || 1,
-  coarse: matchMedia('(pointer: coarse)').matches,
-})
-const viewport = ref(readViewport())
-const onResize = () => (viewport.value = readViewport())
-onMounted(() => window.addEventListener('resize', onResize))
-onUnmounted(() => window.removeEventListener('resize', onResize))
-
-/** CSS px per pixel of the frames: the portraits' size, smaller if the stack does not fit. */
-const scale = computed(() =>
-  portraitScale(
-    viewport.value,
-    verbs.entries.length,
-    ui.verbs.frame.height,
-    viewport.value.height - RESERVED,
-    0,
-  ),
-)
+/** CSS px per pixel of the frames: the portraits' too, with room for the most verbs. */
+const scale = useStackScale()
 </script>
 
 <template>
@@ -51,10 +23,11 @@ const scale = computed(() =>
 </template>
 
 <style scoped>
-/* A stack in the bottom-right corner, the mirror of the portraits'; only the cards take input.
-   It sinks to the bottom of the column, under the fullscreen button. */
+/* A stack in the bottom-right corner, the mirror of the portraits'; only the cards take input. */
 .verbs {
-  margin-top: auto;
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column-reverse;
   align-items: center;

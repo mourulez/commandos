@@ -60,30 +60,33 @@ export interface ViewportInfo {
   coarse: boolean
 }
 
-/** Map rows the game shows (camera.ts, GAME_VISIBLE_ROWS): sizes the portraits like the map. */
-const GAME_ROWS = 721
-/** Smallest portrait pixel on a touch screen, CSS px (camera.ts, TOUCH_MIN_PIXEL_SIZE). */
-const TOUCH_PIXEL = 4 / 3
+/** Largest pixel of the portraits and the verbs on a touch screen, CSS px (as camera.ts's TOUCH_MIN_PIXEL_SIZE). */
+export const TOUCH_PIXEL = 4 / 3
+/** Largest pixel of the portraits and the verbs on a desktop, CSS px. */
+export const DESKTOP_PIXEL = 2
+/** The verbs the stack has room for: the most a commando has (the green beret of mission 4, the spy). */
+export const MOST_VERBS = 7
+
+/** A stack that must fit: `count` cards of `cardHeight` pixels in `available` CSS px of height. */
+export interface StackRoom {
+  count: number
+  cardHeight: number
+  available: number
+}
 
 /**
- * CSS pixels per portrait pixel for `count` cards of `cardHeight` portrait pixels stacked in
- * `available` CSS pixels with `gap` between them: as big as the map's pixels (the game drew the
- * portraits at 1:1), a whole number of device pixels so they stay sharp, smaller if the stack would
- * not fit, never under one device pixel.
+ * CSS pixels per pixel of the portraits, the verbs and their frames: one size for both stacks.
+ * At most TOUCH_PIXEL on a touch screen (the portraits' size on an iPad) and DESKTOP_PIXEL on a
+ * desktop, rounded to a whole number of device pixels so the pixel art stays sharp; then a device
+ * pixel less at a time until every stack fits (on a phone, the room for MOST_VERBS); never under
+ * one device pixel. It does not depend on how many verbs the selection has.
  */
-export function portraitScale(
-  viewport: ViewportInfo,
-  count: number,
-  cardHeight: number,
-  available: number,
-  gap: number,
-): number {
-  const { pixelRatio, height, coarse } = viewport
-  const target = coarse
-    ? TOUCH_PIXEL * pixelRatio
-    : Math.max(Math.round(pixelRatio), Math.round((height * pixelRatio) / GAME_ROWS))
-  let devicePixels = Math.max(1, Math.round(target))
-  const fits = (k: number) => count * cardHeight * (k / pixelRatio) + (count - 1) * gap <= available
+export function stackScale(viewport: ViewportInfo, stacks: readonly StackRoom[]): number {
+  const { pixelRatio, coarse } = viewport
+  const most = (coarse ? TOUCH_PIXEL : DESKTOP_PIXEL) * pixelRatio
+  let devicePixels = Math.max(1, Math.round(most))
+  const fits = (k: number) =>
+    stacks.every((s) => s.count * s.cardHeight * (k / pixelRatio) <= s.available)
   while (devicePixels > 1 && !fits(devicePixels)) devicePixels--
   return devicePixels / pixelRatio
 }

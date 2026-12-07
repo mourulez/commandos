@@ -1,40 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-
-import ui from '@assets/ui/ui.json'
 import { useSquadStore } from '@/stores/squad'
 import PortraitCard from './PortraitCard.vue'
-import { portraitScale, type ViewportInfo } from './squad'
+import { useStackScale } from './stackLayout'
 
 const squad = useSquadStore()
 
-/**
- * CSS px of the screen the stack leaves free: its bottom margin and, at the top, the debug panel's
- * button. The safe-area insets are on top of these where there are any.
- */
-const RESERVED = 16 + 72
-
-const readViewport = (): ViewportInfo => ({
-  width: window.innerWidth,
-  height: window.innerHeight,
-  pixelRatio: window.devicePixelRatio || 1,
-  coarse: matchMedia('(pointer: coarse)').matches,
-})
-const viewport = ref(readViewport())
-const onResize = () => (viewport.value = readViewport())
-onMounted(() => window.addEventListener('resize', onResize))
-onUnmounted(() => window.removeEventListener('resize', onResize))
-
-/** CSS px per pixel of the portraits and their frames. */
-const scale = computed(() =>
-  portraitScale(
-    viewport.value,
-    squad.members.length,
-    ui.frame.height,
-    viewport.value.height - RESERVED,
-    0,
-  ),
-)
+/** CSS px per pixel of the portraits and their frames: the verbs' too. */
+const scale = useStackScale()
 </script>
 
 <template>
@@ -54,8 +26,8 @@ const scale = computed(() =>
    touch: the frame is enough of a border. */
 .squad {
   position: absolute;
-  left: max(16px, env(safe-area-inset-left));
-  bottom: max(16px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: flex-start;

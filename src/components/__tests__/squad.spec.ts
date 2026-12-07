@@ -4,7 +4,8 @@ import {
   activationMs,
   energyBarRows,
   portraitFrame,
-  portraitScale,
+  MOST_VERBS,
+  stackScale,
   PORTRAIT_FRAME_MS,
 } from '../squad'
 
@@ -52,25 +53,54 @@ describe('portraitFrame', () => {
   })
 })
 
-describe('portraitScale', () => {
-  const desktop = { width: 1920, height: 1080, pixelRatio: 1, coarse: false }
-  const phone = { width: 915, height: 412, pixelRatio: 2.625, coarse: true }
+describe('stackScale', () => {
+  /** The verbs' column of a screen `height` CSS px tall, margins of 12 (and the safe area's). */
+  const verbs = (height: number, bottomInset = 0) => ({
+    count: MOST_VERBS,
+    cardHeight: 48,
+    available: height - 12 - Math.max(12, bottomInset),
+  })
+  const screen = (width: number, height: number, pixelRatio: number, coarse: boolean) => ({
+    width,
+    height,
+    pixelRatio,
+    coarse,
+  })
+  /** The card's height in CSS px. */
+  const card = (s: ReturnType<typeof screen>, bottomInset = 0) =>
+    48 * stackScale(s, [verbs(s.height, bottomInset)])
 
-  it("is the map's scale on a desktop: 1:1 at 1080p, 2 at 1440p", () => {
-    expect(portraitScale(desktop, 3, 44, 900, 0)).toBe(1)
-    expect(portraitScale({ ...desktop, width: 2560, height: 1440 }, 3, 44, 1300, 0)).toBe(2)
+  it('on a desktop, 2 CSS px a pixel wherever 7 verbs fit', () => {
+    expect(card(screen(1920, 1080, 1, false))).toBe(96)
+    expect(card(screen(1280, 800, 1, false))).toBe(96)
+    expect(card(screen(1280, 720, 1, false))).toBe(96)
+    expect(card(screen(2560, 1440, 1, false))).toBe(96)
   })
 
-  it('is a whole number of device pixels on a phone, about 4/3 of a CSS pixel', () => {
-    const u = portraitScale(phone, 3, 44, 320, 0)
-    expect(Number.isInteger(u * phone.pixelRatio)).toBe(true)
-    expect(u).toBeCloseTo(4 / 2.625)
+  it("on an iPad, the portraits' size of a touch screen: 4/3 in whole device pixels", () => {
+    expect(card(screen(1024, 768, 2, true))).toBe(72)
   })
 
-  it('shrinks so that the whole stack fits, never under a device pixel', () => {
-    const u = portraitScale(phone, 5, 44, 300, 0)
-    expect(5 * 44 * u).toBeLessThanOrEqual(300)
-    expect(Number.isInteger(u * phone.pixelRatio)).toBe(true)
-    expect(portraitScale(phone, 20, 44, 100, 0)).toBe(1 / phone.pixelRatio)
+  it('on a phone, a device pixel less at a time until 7 verbs fit', () => {
+    // Android 20:9, 360 tall: exactly 7 × 48 = 336 between the margins.
+    expect(card(screen(800, 360, 3, true))).toBe(48)
+    // iPhone, 393 tall with the home indicator's 21 at the bottom.
+    expect(card(screen(852, 393, 3, true), 21)).toBe(48)
+    // Pixel, 412 tall: 3 device pixels of 2.625.
+    expect(card(screen(915, 412, 2.625, true))).toBeCloseTo((48 * 3) / 2.625)
+  })
+
+  it('stays a whole number of device pixels, and never under one', () => {
+    const s = screen(915, 412, 2.625, true)
+    expect(Number.isInteger(stackScale(s, [verbs(412)]) * s.pixelRatio)).toBe(true)
+    expect(stackScale(s, [{ count: 20, cardHeight: 48, available: 100 }])).toBe(1 / 2.625)
+  })
+
+  it('makes every stack fit: the portraits under the toolbar too', () => {
+    const s = screen(800, 360, 3, true)
+    const portraits = { count: 6, cardHeight: 48, available: 336 - 56 }
+    // Six portraits do not fit in 280 at 48: both stacks go down a step.
+    expect(48 * stackScale(s, [verbs(360), portraits])).toBe(32)
+    expect(48 * stackScale(s, [verbs(360), { ...portraits, count: 5 }])).toBe(48)
   })
 })

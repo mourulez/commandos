@@ -10,13 +10,13 @@ import VerbStack from '@/components/VerbStack.vue'
 <template>
   <PixiCanvas />
   <div class="ui-layer">
-    <DebugPanel />
-    <SquadPortraits />
-    <!-- The fullscreen button at the top, the verbs at the bottom: one column, centred. -->
-    <div class="right-column">
+    <!-- Top left: the debug panel's button and, to its right, the fullscreen one. -->
+    <div class="toolbar">
+      <DebugPanel />
       <FullscreenButton />
-      <VerbStack />
     </div>
+    <SquadPortraits />
+    <VerbStack />
   </div>
   <RotateDeviceOverlay />
 </template>
@@ -35,15 +35,13 @@ import VerbStack from '@/components/VerbStack.vue'
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 
-/* The right-hand column, inside the safe area like the portraits' stack on the left. */
-.right-column {
-  position: absolute;
-  top: max(16px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
+/* The debug panel opens under its button; the fullscreen button stays beside it. */
+.toolbar {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
+  gap: 8px;
+  max-height: 100%;
+  min-height: 0;
   pointer-events: none;
 }
 </style>

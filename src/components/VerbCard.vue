@@ -8,7 +8,7 @@ import { iconSrcset, VERB_LABELS } from './verbs'
 
 const props = defineProps<{
   verb: VerbEntry
-  /** CSS pixels per pixel of the frame: the portraits' (`portraitScale`). */
+  /** CSS pixels per pixel of the frame: the portraits' too (`stackScale`). */
   scale: number
 }>()
 const emit = defineEmits<{ press: [] }>()
