@@ -1,0 +1,42 @@
+# Plan: implementar los verbos uno a uno
+
+Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el original: [docs/motor/verbos.md](docs/motor/verbos.md).
+
+## Dónde estamos
+
+- La pila de verbos funciona: catálogo, estado de cada comando (munición, dosis, objetos), contadores, árbitro de acciones por `CARISMA`, verbo armado y toque en el mapa como orden.
+- **Solo la postura hace algo.** Los demás verbos son *stubs* (`VerbAction` con `stub: true`): terminan en el mismo tick sin efecto y el panel de depuración los apunta como «pendiente».
+- Ya existen y tienen tests, pero nadie los llama todavía: `spend`, `refill`, `pickWeapon` y `applyDose` ([src/sim/verbs.ts](src/sim/verbs.ts)).
+- Aún no hay detección, alarma, daño, muerte, objetos que se cojan ni vehículos.
+
+## Verbos por lo que necesitan
+
+| Grupo | Verbos | Qué necesita antes |
+| --- | --- | --- |
+| **1. Solo del comando** | traje de buzo, camuflarse | Casi nada. El buceo cambia por dónde se puede andar (solo sectores de agua 1 y 3, ya en la navegación; `AuBucear` → `MSGO_MOTOR_SETBUCEAR`). Camuflarse tiene su animación en el ANM y deja un estado para cuando haya detección |
+| **2. Objetos en el mundo** | señuelo (dejarlo, encenderlo y apagarlo), mano (coger) | Objetos que se dejan y se recogen, y el inventario. El señuelo es la primera vez que un par de verbos (encender / apagar) cambia de hueco en el juego real. La mano sirve para coger la balsa, y entonces el marine gana su verbo `BALSA` |
+| **3. Ir hasta el objetivo y actuar** | todos los de objetivo | La máquina común de `ClassAUDisparar` (`+0x28`): andar hasta el sitio, desenfundar, apuntar, actuar. Se hace una vez y la usan todos. Aquí entran los fallos `NM` / `IM` y sus voces (ya en `voices.ts`) |
+| **4. Combate** | cuchillo, pistola, metralleta, arpón, granada, mirilla | Daño, muerte y la reacción de los soldados (alarma, detección). Es un bloque grande |
+| **5. Curar** | botiquín | Que haya heridas: va después del combate. Las reglas de la dosis ya están (`applyDose`) |
+| **6. Vehículos y otras misiones** | balsa desplegada, bombas, detonador, cepo, alicates, piolet, espía (jeringuilla, insignia, uniforme) | El sistema de vehículos, y misiones distintas de la 1 |
+
+## Orden propuesto
+
+1. **Grupo 1:** traje de buzo y camuflarse.
+2. **Señuelo** (grupo 2): dejarlo a los pies, encenderlo y apagarlo, con el cambio de hueco.
+3. **Grupo 3:** la máquina de ir hasta el objetivo y actuar.
+4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000.
+5. **Grupo 4**, con el daño y la muerte, y luego el **grupo 5**.
+6. **Grupo 6**, cuando haya vehículos o se carguen otras misiones.
+
+## Método para cada grupo
+
+1. Mirar en `Commandos.exe` cómo lo hace el original (REA + Ghidra; método en [docs/formatos/ejecutable.md](docs/formatos/ejecutable.md)), separando lo observado de lo deducido.
+2. Escribirlo en una spec (`prompt-*.md`) y revisarla antes de programar.
+3. Implementar sustituyendo el *stub* de ese verbo en `startVerb` / `VerbAction` ([src/sim/world.ts](src/sim/world.ts), [src/sim/verbAction.ts](src/sim/verbAction.ts)), con tests de simulación deterministas.
+4. Documentar en [docs/motor/verbos.md](docs/motor/verbos.md) y las direcciones en `ejecutable.md`.
+
+## Pendientes pequeños
+
+- Un test que obligue a que el marco del retrato y el del verbo midan lo mismo de alto (`ui.frame.height` y `ui.verbs.frame.height`, hoy 48 los dos), para que las dos pilas no dejen de coincidir sin que nada avise.
+- Los puntos abiertos de [docs/motor/verbos.md](docs/motor/verbos.md#3-abierto): el campo `+0x74` (¿inmediato?) y los cursores, el contador en pantalla del original (`ClassVentanaBalas`), si se recogen el cepo, la bomba y el señuelo, la condición del traje de buzo, el grupo de hueco `+0x70`, los campos de la tabla de armas, de qué arma es `PETARDOS`, y qué icono llevan los interruptores del señuelo (estado o acción).
