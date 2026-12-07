@@ -77,16 +77,14 @@ export interface StackRoom {
 /**
  * CSS pixels per pixel of the portraits, the verbs and their frames: one size for both stacks.
  * At most TOUCH_PIXEL on a touch screen (the portraits' size on an iPad) and DESKTOP_PIXEL on a
- * desktop, rounded to a whole number of device pixels so the pixel art stays sharp; then a device
- * pixel less at a time until every stack fits (on a phone, the room for MOST_VERBS); never under
- * one device pixel. It does not depend on how many verbs the selection has.
+ * desktop, rounded to a whole number of device pixels. If a stack does not fit (on a phone, the
+ * room for MOST_VERBS), exactly the scale that fills its room, however fractional: the components
+ * draw the pixel art with sharp bilinear (`sharp.ts`), so it stays sharp. Never under one device
+ * pixel. It does not depend on how many verbs the selection has.
  */
 export function stackScale(viewport: ViewportInfo, stacks: readonly StackRoom[]): number {
   const { pixelRatio, coarse } = viewport
-  const most = (coarse ? TOUCH_PIXEL : DESKTOP_PIXEL) * pixelRatio
-  let devicePixels = Math.max(1, Math.round(most))
-  const fits = (k: number) =>
-    stacks.every((s) => s.count * s.cardHeight * (k / pixelRatio) <= s.available)
-  while (devicePixels > 1 && !fits(devicePixels)) devicePixels--
-  return devicePixels / pixelRatio
+  const most = Math.max(1, Math.round((coarse ? TOUCH_PIXEL : DESKTOP_PIXEL) * pixelRatio))
+  const fit = Math.min(...stacks.map((s) => s.available / (s.count * s.cardHeight)))
+  return Math.max(1, Math.min(most, fit * pixelRatio)) / pixelRatio
 }

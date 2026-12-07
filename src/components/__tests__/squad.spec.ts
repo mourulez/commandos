@@ -81,26 +81,29 @@ describe('stackScale', () => {
     expect(card(screen(1024, 768, 2, true))).toBe(72)
   })
 
-  it('on a phone, a device pixel less at a time until 7 verbs fit', () => {
+  it('on a phone, exactly the size that fits 7 verbs, fractional if need be', () => {
     // Android 20:9, 360 tall: exactly 7 × 48 = 336 between the margins.
     expect(card(screen(800, 360, 3, true))).toBe(48)
-    // iPhone, 393 tall with the home indicator's 21 at the bottom.
-    expect(card(screen(852, 393, 3, true), 21)).toBe(48)
-    // Pixel, 412 tall: 3 device pixels of 2.625.
-    expect(card(screen(915, 412, 2.625, true))).toBeCloseTo((48 * 3) / 2.625)
+    // An Android 423 tall: 399 between the margins, 57 px a card.
+    expect(card(screen(919, 423, 3, true))).toBeCloseTo(57)
+    // iPhone, 393 tall with the home indicator's 21 at the bottom: 360 for 7.
+    expect(card(screen(852, 393, 3, true), 21)).toBeCloseTo(360 / 7)
+    // Pixel, 412 tall.
+    expect(card(screen(915, 412, 2.625, true))).toBeCloseTo(388 / 7)
   })
 
-  it('stays a whole number of device pixels, and never under one', () => {
-    const s = screen(915, 412, 2.625, true)
-    expect(Number.isInteger(stackScale(s, [verbs(412)]) * s.pixelRatio)).toBe(true)
-    expect(stackScale(s, [{ count: 20, cardHeight: 48, available: 100 }])).toBe(1 / 2.625)
+  it('takes its most in whole device pixels, and never goes under one', () => {
+    // 4/3 × 2.625 = 3.5 device pixels: 4 of them.
+    const tall = screen(2000, 2000, 2.625, true)
+    expect(stackScale(tall, [verbs(2000)]) * tall.pixelRatio).toBe(4)
+    expect(stackScale(tall, [{ count: 20, cardHeight: 48, available: 100 }])).toBe(1 / 2.625)
   })
 
   it('makes every stack fit: the portraits under the toolbar too', () => {
     const s = screen(800, 360, 3, true)
     const portraits = { count: 6, cardHeight: 48, available: 336 - 56 }
-    // Six portraits do not fit in 280 at 48: both stacks go down a step.
-    expect(48 * stackScale(s, [verbs(360), portraits])).toBe(32)
+    // Six portraits do not fit in 280 at 48: both stacks take their size.
+    expect(48 * stackScale(s, [verbs(360), portraits])).toBeCloseTo(280 / 6)
     expect(48 * stackScale(s, [verbs(360), { ...portraits, count: 5 }])).toBe(48)
   })
 })

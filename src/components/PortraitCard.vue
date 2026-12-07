@@ -5,6 +5,7 @@ import { LONG_PRESS_MS, type SquadMember } from '@/bridge/bus'
 import ui from '@assets/ui/ui.json'
 import frameUrl from '@assets/ui/marco.png'
 import barUrl from '@assets/ui/sangre.png'
+import { useSharpImage } from './sharp'
 import { activationMs, COMMANDO_LABELS, energyBarRows, portraitFrame } from './squad'
 
 const props = defineProps<{
@@ -26,6 +27,20 @@ const portraitUrl = computed(() => {
 })
 
 const label = computed(() => COMMANDO_LABELS[props.member.name] ?? props.member.name)
+
+// The pixel art at any scale, fractional too: sharp bilinear (sharp.ts).
+const { src: frameSrc, sharp: frameSharp } = useSharpImage(
+  () => frameUrl,
+  () => props.scale,
+)
+const { src: portraitSrc, sharp: portraitSharp } = useSharpImage(
+  () => portraitUrl.value,
+  () => props.scale,
+)
+const { src: barSrc, sharp: barSharp } = useSharpImage(
+  () => barUrl,
+  () => props.scale,
+)
 const dead = computed(() => props.member.maxEnergy > 0 && props.member.energy <= 0)
 
 // The animation when it is selected: the time since then, ticking until the animation is over.
@@ -70,7 +85,7 @@ const portraitStyle = computed(() => {
     top: px(window.y),
     width: px(window.width),
     height: px(window.height),
-    backgroundImage: portraitUrl.value ? `url(${portraitUrl.value})` : 'none',
+    backgroundImage: portraitSrc.value ? `url(${portraitSrc.value})` : 'none',
     backgroundSize: `${px(ui.portraits.frames * size)} ${px(size)}`,
     backgroundPosition: `${px(-frame.value * size)} 0`,
   }
@@ -85,7 +100,7 @@ const barStyle = computed(() => {
     top: px(slot.y + slot.height * (1 - barRows.value / ui.bar.height)),
     width: px(slot.width),
     height: px((slot.height * barRows.value) / ui.bar.height),
-    backgroundImage: `url(${barUrl})`,
+    backgroundImage: `url(${barSrc.value ?? barUrl})`,
     // The bitmap fills the slot; only its bottom rows show (FUN_0060c670).
     backgroundSize: `100% ${px(slot.height)}`,
   }
@@ -141,9 +156,15 @@ onUnmounted(stopPress)
     @keydown.enter.prevent="emit('select', $event.shiftKey)"
     @keydown.space.prevent="emit('select', $event.shiftKey)"
   >
-    <span class="portrait" :style="portraitStyle" />
-    <img class="frame" :src="frameUrl" alt="" draggable="false" />
-    <span v-if="barRows > 0" class="bar" :style="barStyle" />
+    <span class="portrait" :class="{ sharp: portraitSharp }" :style="portraitStyle" />
+    <img
+      class="frame"
+      :class="{ sharp: frameSharp }"
+      :src="frameSrc ?? frameUrl"
+      alt=""
+      draggable="false"
+    />
+    <span v-if="barRows > 0" class="bar" :class="{ sharp: barSharp }" :style="barStyle" />
   </button>
 </template>
 
@@ -192,5 +213,12 @@ onUnmounted(stopPress)
   background-repeat: no-repeat;
   background-position: bottom;
   image-rendering: pixelated;
+}
+
+/* A sharp copy (sharp.ts): the browser shrinks it the rest of the way, smoothed. */
+.portrait.sharp,
+.frame.sharp,
+.bar.sharp {
+  image-rendering: auto;
 }
 </style>

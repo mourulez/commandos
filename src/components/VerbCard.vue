@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import type { VerbEntry } from '@/bridge/bus'
 import ui from '@assets/ui/ui.json'
 import frameUrl from '@assets/ui/marco-verbo.png'
+import { useSharpImage } from './sharp'
 import { iconSrcset, VERB_LABELS } from './verbs'
 
 const props = defineProps<{
@@ -28,6 +29,11 @@ const files = computed(
 )
 const srcset = computed(() => iconSrcset(files.value, urlOf))
 const label = computed(() => VERB_LABELS[props.verb.id] ?? props.verb.id)
+// The frame at any scale, fractional too: sharp bilinear (sharp.ts).
+const { src: frameSrc, sharp: frameSharp } = useSharpImage(
+  () => frameUrl,
+  () => props.scale,
+)
 
 // Geometry, in CSS pixels.
 const px = (pixels: number) => `${pixels * props.scale}px`
@@ -58,7 +64,13 @@ const sizes = computed(() => px(frame.window.width))
       <img v-if="srcset" class="icon" :srcset="srcset" :sizes="sizes" alt="" draggable="false" />
       <span v-if="verb.count !== null" class="count">{{ verb.count }}</span>
     </span>
-    <img class="frame" :src="frameUrl" alt="" draggable="false" />
+    <img
+      class="frame"
+      :class="{ sharp: frameSharp }"
+      :src="frameSrc ?? frameUrl"
+      alt=""
+      draggable="false"
+    />
   </button>
 </template>
 
@@ -108,6 +120,11 @@ const sizes = computed(() => px(frame.window.width))
   height: 100%;
   pointer-events: none;
   image-rendering: pixelated;
+}
+
+/* A sharp copy (sharp.ts): the browser shrinks it the rest of the way, smoothed. */
+.frame.sharp {
+  image-rendering: auto;
 }
 
 /* The counter, in the top-right corner of the window. */
