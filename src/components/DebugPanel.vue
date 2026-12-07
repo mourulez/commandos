@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { SIM_SPEEDS, type DebugLayer, type MoveMode } from '@/bridge/bus'
+import { SIM_SPEEDS, type DebugLayer, type MoveMode, type VerbOutcome } from '@/bridge/bus'
 import { useDebugStore } from '@/stores/debug'
 import { useGameStore } from '@/stores/game'
 import { useUiStore } from '@/stores/ui'
@@ -29,6 +29,14 @@ const layers = Object.keys(LABELS) as DebugLayer[]
 const DIRECTIONS = ['E', 'SE', 'S (cámara)', 'SO', 'O', 'NO', 'N (espaldas)', 'NE']
 
 const MODES: Record<MoveMode, string> = { walk: 'andar', run: 'correr', crawl: 'arrastrarse' }
+
+const OUTCOMES: Record<VerbOutcome, string> = {
+  running: 'en curso',
+  done: 'hecho',
+  pending: 'pendiente (sin efecto aún)',
+  NM: 'fallo NM',
+  IM: 'fallo IM',
+}
 
 const SECTOR_TYPES: Record<string, string> = {
   ground: 'tierra',
@@ -109,6 +117,17 @@ function onDirection(event: Event) {
           <dd>{{ game.unit.routeSectors }} sectores</dd>
           <dt>XYZ</dt>
           <dd>{{ game.unit.position.map((v) => Math.round(v)).join(' ') }}</dd>
+          <template v-if="game.unit.verb">
+            <dt>Verbo</dt>
+            <dd>
+              {{ game.unit.verb.verb }}
+              <template v-if="game.unit.verb.target">
+                → {{ game.unit.verb.target.map((v) => Math.round(v)).join(' ')
+                }}{{ game.unit.verb.targetUnit ? ` (${game.unit.verb.targetUnit})` : '' }}
+              </template>
+              · {{ OUTCOMES[game.unit.verb.outcome] }} · tick {{ game.unit.verb.tick }}
+            </dd>
+          </template>
         </dl>
       </li>
       <li>

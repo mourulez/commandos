@@ -6,22 +6,13 @@ import { bus, type UnitStatus } from '@/bridge/bus'
 export const useGameStore = defineStore('game', () => {
   /**
    * The last selected commando crawls, as the engine reports it (each commando has its own
-   * posture). The crouch button sets it for every selected one.
+   * posture; the verb stack changes it).
    */
   const crouched = ref(false)
   /** Debug: simulation speed multiplier. */
   const simSpeed = ref(1)
   /** Last status of the last selected commando, as the engine reports it. */
   const unit = ref<UnitStatus | null>(null)
-
-  function setCrouched(value: boolean) {
-    crouched.value = value
-    bus.emit('ui:crouch', { crouched: value })
-  }
-
-  function toggleCrouched() {
-    setCrouched(!crouched.value)
-  }
 
   function setSimSpeed(multiplier: number) {
     simSpeed.value = multiplier
@@ -44,5 +35,5 @@ export const useGameStore = defineStore('game', () => {
     crouched.value = status.crouched
   })
 
-  return { crouched, simSpeed, unit, setCrouched, toggleCrouched, setSimSpeed, step }
+  return { crouched, simSpeed, unit, setSimSpeed, step }
 })

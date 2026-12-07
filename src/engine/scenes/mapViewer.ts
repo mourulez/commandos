@@ -25,10 +25,17 @@ import {
 import { createSpeech } from '@/audio/speech'
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
+import type { MissionInterface } from '@/formats/interface'
 import type { MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
-import { commandosOf, createGameSession, isCharacter, isGreenBeret } from '../game/gameSession'
+import {
+  commandoKit,
+  commandosOf,
+  createGameSession,
+  isCharacter,
+  isGreenBeret,
+} from '../game/gameSession'
 import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { CameraGlide } from '../map/cameraGlide'
@@ -143,6 +150,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       choq,
       sec,
       entitiesFile,
+      missionInterface,
       anims,
       elemData,
       atlasTexture,
@@ -154,6 +162,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       fetchJson<VolFile>(urls.choq),
       fetchJson<SecFile>(urls.sec),
       fetchJson<EntitiesFile>(urls.entities),
+      fetchJson<MissionInterface>(urls.interface),
       fetchJson<Record<string, AnmFile>>(urls.anims),
       fetchJson<SpritesheetData>(urls.elemAtlasJson),
       Assets.load<Texture>(urls.atlasPng),
@@ -172,7 +181,17 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     // Destroyed while loading (unmount, HMR): nothing was built, just free the atlases.
     if (destroyed) return release()
     cleanups.push(release)
-    build(vol, choq, sec, sheet, entitiesFile.entities, anims, elemSheet, manifest.water ?? null)
+    build(
+      vol,
+      choq,
+      sec,
+      sheet,
+      entitiesFile.entities,
+      missionInterface,
+      anims,
+      elemSheet,
+      manifest.water ?? null,
+    )
   }
 
   function build(
@@ -181,6 +200,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     sec: SecFile,
     sheet: Spritesheet,
     entities: MissionEntity[],
+    missionInterface: MissionInterface,
     anims: Record<string, AnmFile>,
     elemSheet: Spritesheet,
     water: MissionWater | null,
@@ -298,7 +318,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     // The characters move: they are drawn live over the baked map, not baked into it. The
     // commandos are the ones the player selects; the green beret starts selected.
     const characters = entities.filter((e) => isDrawable(e) && isCharacter(e, anims))
-    const commandos = commandosOf(characters, anims)
+    const commandos = commandosOf(characters, anims, missionInterface.faces)
     const initial = commandos.find((e) => isGreenBeret(e, anims)) ?? commandos[0] ?? null
     const staticEntities = entities.filter((e) => isDrawable(e) && !characters.includes(e))
     const entityRecords: EntityRecord[] = staticEntities.map((entity) => {
@@ -601,6 +621,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         anims,
         elemSheet,
         commandos,
+        kits: new Map(commandos.map((c) => [c.token, commandoKit(c, entities, missionInterface)])),
         initial,
         characters,
         water: water && waterLayer ? { params: water, layer: waterLayer } : null,

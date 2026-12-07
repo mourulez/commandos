@@ -5,9 +5,17 @@
 import { Container, type Application, type Spritesheet, type Ticker } from 'pixi.js'
 
 import type { Speech } from '@/audio/speech'
-import { SIM_SPEEDS, type Bus, type SquadMember, type UnitStatus } from '@/bridge/bus'
+import {
+  SIM_SPEEDS,
+  type Bus,
+  type SquadMember,
+  type UnitStatus,
+  type VerbEntry,
+  type VerbReport,
+} from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
 import { carriesAcPisar, entityVision, entityWatch, type MissionEntity } from '@/formats/entities'
+import { commandoLoadout, type MissionInterface } from '@/formats/interface'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { sequenceTable } from '@/sim/animation'
@@ -19,6 +27,8 @@ import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { patrolRoute } from '@/sim/patrol'
 import { squadBehaviours } from '@/sim/squad'
 import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
+import type { VerbAction } from '@/sim/verbAction'
+import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import { SOLDIER_EYES, type VisionParams } from '@/sim/vision'
 import { waterDrift, type WaterParams } from '@/sim/water'
 import { World, type Behaviour, type Unit } from '@/sim/world'
@@ -72,16 +82,51 @@ export function isCommando(entity: MissionEntity, anims: Readonly<Record<string,
   return entity.class.toUpperCase() === 'BICHOALIADO' && isCharacter(entity, anims)
 }
 
-/** The commandos in the order of their portraits: the game's table first (COMMANDOS). */
+/**
+ * The commandos in the order of their portraits: the mission's `.INFOCARAS` (`faces`, their tokens),
+ * then the game's table (COMMANDOS). That the faces' order is the one on screen is INFERRED.
+ */
 export function commandosOf(
   entities: readonly MissionEntity[],
   anims: Readonly<Record<string, AnmFile>>,
+  faces: readonly string[] = [],
 ): MissionEntity[] {
   return squadOrder(
     entities.filter((e) => isCommando(e, anims)),
     (e) => e.name.toUpperCase(),
-    Object.keys(COMMANDOS),
+    [...faces.map((f) => f.toUpperCase()), ...Object.keys(COMMANDOS)],
   )
+}
+
+/**
+ * What the mission gives a commando for its verbs: the `.ITEMS` of its subinterface (none if it
+ * has no subinterface) and its loadout (actions, weapons, ammunition, objects).
+ */
+export function commandoKit(
+  commando: MissionEntity,
+  entities: readonly MissionEntity[],
+  missionInterface: MissionInterface | null,
+): KitInput {
+  const ally = missionInterface?.allies.find(
+    (a) => a.token.toUpperCase() === commando.token.toUpperCase(),
+  )
+  return { items: ally?.items ?? [], ...commandoLoadout(commando, entities) }
+}
+
+/** The key of the interface a verb is armed in when several are selected. */
+const MULTIPLE = 'MULTIPLE'
+
+/** The last verb, as the debug panel shows it. */
+function verbReport(action: VerbAction | null): VerbReport | null {
+  if (!action) return null
+  return {
+    verb: action.verb,
+    target: action.target && [action.target.x, action.target.y],
+    targetUnit: action.target?.unit ?? null,
+    tick: action.tick,
+    outcome:
+      action.phase !== 'end' ? 'running' : action.stub ? 'pending' : (action.result ?? 'done'),
+  }
 }
 
 /** What drives a character on its own, from the actions the MIS gives it. */
@@ -140,6 +185,8 @@ export interface GameSessionContext {
   elemSheet: Spritesheet
   /** The commandos, in the order of their portraits: the ones the player selects. */
   commandos: readonly MissionEntity[]
+  /** What the mission gives each commando for its verbs, by token (`commandoKit`). */
+  kits: ReadonlyMap<string, KitInput>
   /** The commando selected at the start. */
   initial: MissionEntity
   /** Every character, the commandos too: simulated and drawn live (left out of the baked map). */
@@ -162,9 +209,10 @@ export interface GameSession {
   /** Starts the simulation once the map is built. */
   attach(context: GameSessionContext): void
   /**
-   * A tap on the map (CSS px relative to the canvas): on a commando, selects only that one; on a
-   * soldier that sees, shows or hides its vision cone (the game's eye); anywhere else, an order for
-   * the selected commandos.
+   * A tap on the map (CSS px relative to the canvas). With a verb armed, it is the verb's order,
+   * wherever it lands. Otherwise: on a commando, selects only that one; on a soldier that sees,
+   * shows or hides its vision cone (the game's eye); anywhere else, a walking order for the
+   * selected commandos.
    */
   tap(x: number, y: number): void
   /** A long press on the map: on a commando, adds it to the selection. */
@@ -221,6 +269,12 @@ export function createGameSession(
   let lastStatus = 0
   let lastStatusKey = ''
   let lastSquadKey = ''
+  let lastVerbsKey = ''
+  /**
+   * The verb armed in each interface (the game's `ACTUALILUMINADO`): a commando's, by its token,
+   * or the multiple one's (MULTIPLE). Changing the selection disarms it.
+   */
+  const armed = new Map<string, VerbId>()
 
   /** The one the status and the route overlay follow: the last selected. */
   const primary = (): Unit | null => {
@@ -250,18 +304,38 @@ export function createGameSession(
     state.loop.stepOnce()
     sendStatus(true)
   }
-  const onCrouch = ({ crouched }: { crouched: boolean }) => {
-    for (const unit of selectedUnits()) {
-      state!.sim.command({ type: 'crouch', unit: unit.id, crouched })
-    }
-  }
   const onSelect = ({ token, add }: { token: string; add: boolean }) => select(token, add)
   bus.on('ui:pause', onPause)
   bus.on('ui:resume', onResume)
   bus.on('ui:sim-speed', onSpeed)
   bus.on('ui:sim-step', onStep)
-  bus.on('ui:crouch', onCrouch)
+  bus.on('ui:verb', onVerb)
   bus.on('ui:select', onSelect)
+
+  /** The interface the selection is in: the commando's, or the multiple one. */
+  const interfaceKey = () => (state?.selected.length === 1 ? state.selected[0]! : MULTIPLE)
+
+  /** The selection's stack, from the bottom up. */
+  const stack = () => verbStack(selectedUnits().flatMap((u) => u.kit ?? []))
+
+  /**
+   * A touch on a verb of the stack. An immediate one goes to every selected commando, which runs
+   * it if it has it showing: with several, the posture of the last one is for all of them. One with
+   * a target is armed, or disarmed if it was.
+   */
+  function onVerb({ id }: { id: string }) {
+    if (!state || !isVerbId(id)) return
+    const entry = stack().find((e) => e.id === id)
+    if (!entry) return
+    const key = interfaceKey()
+    if (entry.use === 'immediate') {
+      armed.delete(key)
+      for (const unit of selectedUnits())
+        state.sim.command({ type: 'verb', unit: unit.id, verb: id })
+    } else if (armed.get(key) === id) armed.delete(key)
+    else armed.set(key, id)
+    sendVerbs(true)
+  }
 
   /**
    * A press on a commando, on its portrait or its body: only it (short) or it added (long). The
@@ -272,11 +346,14 @@ export function createGameSession(
     const unit = state.commandos.find((u) => u.id === token)
     if (!unit) return
     const selected = nextSelection(state.selected, token, add)
+    // A new selection starts with nothing armed.
+    armed.clear()
     state.selected = selected
     state.sim.units.forEach((u, i) => state!.views[i]!.setSelected(selected.includes(u.id)))
     const [x, y] = worldToScreen(unit.x, unit.y, unit.z)
     state.context.focus(x, y - FOCUS_HEIGHT)
     sendSquad(true)
+    sendVerbs(true)
     sendStatus(true)
     // The game activates the interface of a lone commando (FUN_005e70a0), whose method 6 says
     // the SE line; with several, the multiple interface's says nothing.
@@ -301,6 +378,24 @@ export function createGameSession(
     state.vision.update(state.watched)
     sendStatus(false)
     sendSquad(false)
+    sendVerbs(false)
+  }
+
+  /** The selection's verb stack: sent when it changes (selection, posture, counters, armed). */
+  function sendVerbs(force: boolean) {
+    if (!state) return
+    const current = armed.get(interfaceKey())
+    const verbs: VerbEntry[] = stack().map((e) => ({
+      id: e.id,
+      icon: `IT_${e.id}`,
+      count: e.count,
+      armed: e.id === current,
+      kind: e.use,
+    }))
+    const key = JSON.stringify(verbs)
+    if (!force && key === lastVerbsKey) return
+    lastVerbsKey = key
+    bus.emit('engine:verbs', verbs)
   }
 
   /** The commandos' portraits: sent when one of them changes (selection, energy, posture). */
@@ -321,6 +416,20 @@ export function createGameSession(
     bus.emit('engine:squad', squad)
   }
 
+  /**
+   * Map pixel → world: first on the ground (z = 0), then once more at the height of the sector
+   * found there.
+   */
+  function groundPoint(mx: number, my: number): [number, number] {
+    let [wx, wy] = screenToWorld(mx, my)
+    const sector = state ? locate(state.mesh, wx, wy) : -1
+    if (state && sector >= 0) {
+      const z = sectorZ(state.mesh.sectors[sector]!, wx, wy)
+      if (z !== 0) [wx, wy] = screenToWorld(mx, my, z)
+    }
+    return [wx, wy]
+  }
+
   /** Puts the characters' views in draw order (only touches the container if it changed). */
   function sortLive(views: readonly LiveUnitView[], live: Container) {
     const volumes = views.map((v) => v.sortable)
@@ -339,7 +448,8 @@ export function createGameSession(
     const now = performance.now()
     const mode = World.mode(unit)
     const moving = unit.path.length > 0 || unit.transition !== null
-    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}`
+    const verb = verbReport(unit.verb)
+    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}`
     if (!force && key === lastStatusKey && now - lastStatus < STATUS_INTERVAL_MS) return
     lastStatus = now
     lastStatusKey = key
@@ -357,6 +467,7 @@ export function createGameSession(
       sector: unit.sector,
       sectorType: sector ? (SECTOR_TYPES[sector.typeId] ?? 'unknown') : null,
       routeSectors: moving && unit.route ? unit.route.sectors.length : 0,
+      verb,
     }
     bus.emit('engine:unit-status', status)
   }
@@ -398,6 +509,7 @@ export function createGameSession(
             leavesFootprints: carriesAcPisar(character),
             vision: visionOf(character),
             watch: entityWatch(character),
+            kit: context.kits.get(character.token) ?? null,
           }
         }),
         {
@@ -457,6 +569,7 @@ export function createGameSession(
       sortLive(views, live)
       app.ticker.add(onTick)
       sendSquad(true)
+      sendVerbs(true)
       sendStatus(true)
     },
 
@@ -465,6 +578,26 @@ export function createGameSession(
       const { camera } = state.context
       const [mx, my] = camera.screenToWorld(x, y)
       const { commandos } = state
+
+      // A verb armed: this tap is its order, for every selected commando, and it is disarmed. It
+      // aims at the point, and at the character there if any (the first-aid kit on a commando).
+      const verb = armed.get(interfaceKey())
+      if (verb) {
+        lastTap = null
+        armed.delete(interfaceKey())
+        const [wx, wy] = groundPoint(mx, my)
+        const hit = unitAt(
+          state.sim.units,
+          mx,
+          my,
+          (u) => commandos.includes(u) || settings.othersVisible,
+        )
+        const target = { x: wx, y: wy, unit: hit?.id ?? null }
+        for (const unit of selectedUnits())
+          state.sim.command({ type: 'verb', unit: unit.id, verb, target })
+        sendVerbs(true)
+        return
+      }
 
       // A commando: selects only that one. Not an order, nor half a double tap.
       const commando = unitAt(commandos, mx, my)
@@ -492,14 +625,7 @@ export function createGameSession(
         Math.hypot(x - lastTap.x, y - lastTap.y) <= DOUBLE_TAP_PX
       lastTap = run ? null : { time: now, x, y }
 
-      // Map pixel → world: first on the ground (z = 0), then once more at the height of the
-      // sector found there.
-      let [wx, wy] = screenToWorld(mx, my)
-      const sector = locate(state.mesh, wx, wy)
-      if (sector >= 0) {
-        const z = sectorZ(state.mesh.sectors[sector]!, wx, wy)
-        if (z !== 0) [wx, wy] = screenToWorld(mx, my, z)
-      }
+      const [wx, wy] = groundPoint(mx, my)
       // Every selected commando to the same point, as the game's multiple selection does
       // (ClassSubInterfaceMultiple sends each one the same MSGA_MULTIPLEACTUASOBREPUNTO).
       // Each one starting to walk says its MV line (FUN_0041e7d0), not when running; as only one
@@ -547,7 +673,7 @@ export function createGameSession(
       bus.off('ui:resume', onResume)
       bus.off('ui:sim-speed', onSpeed)
       bus.off('ui:sim-step', onStep)
-      bus.off('ui:crouch', onCrouch)
+      bus.off('ui:verb', onVerb)
       bus.off('ui:select', onSelect)
       if (!state) return
       app.ticker.remove(onTick)

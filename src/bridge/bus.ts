@@ -84,6 +84,42 @@ export interface SquadMember {
   crouched: boolean
 }
 
+/**
+ * How a verb is used: `immediate` acts when touched; `target` and `drop` are armed by a touch and
+ * the next tap on the map is their order.
+ */
+export type VerbKind = 'immediate' | 'target' | 'drop'
+
+/** One slot of the verb stack, as the engine reports it for the selection. Plain data. */
+export interface VerbEntry {
+  /** The verb a touch runs (`PISTOLA`, `AGACHARSE`…): what `ui:verb` names. */
+  id: string
+  /** Its icon: the game's item name (`IT_PISTOLA`), a key of `ui.json`'s `verbs.icons`. */
+  icon: string
+  /** The counter: ammunition, doses, objects or uses. Null: no number. */
+  count: number | null
+  /** Armed: the next tap on the map is its order. */
+  armed: boolean
+  kind: VerbKind
+}
+
+/**
+ * How the last verb went: under way, done, done as a stub that does nothing yet (`pending`), or
+ * failed (`NM`: it cannot get there; `IM`: it cannot do it).
+ */
+export type VerbOutcome = 'running' | 'done' | 'pending' | 'NM' | 'IM'
+
+/** The last verb of the selected character, for the debug panel. Plain data. */
+export interface VerbReport {
+  verb: string
+  /** World point it was aimed at, and the character there; null for an immediate verb. */
+  target: [number, number] | null
+  targetUnit: string | null
+  /** Simulation tick it started in. */
+  tick: number
+  outcome: VerbOutcome
+}
+
 /** State of the selected character, as the engine reports it. Plain data. */
 export interface UnitStatus {
   token: string
@@ -104,6 +140,8 @@ export interface UnitStatus {
   sectorType: string | null
   /** Sectors in the current route (0 when standing still). */
   routeSectors: number
+  /** Its last verb, or null before the first. */
+  verb: VerbReport | null
 }
 
 /**
@@ -116,8 +154,11 @@ export type BridgeEvents = {
   'ui:debug-layer': { layer: DebugLayer; visible: boolean }
   /** Forces every entity to one of 8 directions (0 east, clockwise); `null` uses its angle. */
   'ui:entity-direction': { dir: number | null }
-  /** The selected commandos crawl (true) or stand up (false). */
-  'ui:crouch': { crouched: boolean }
+  /**
+   * A touch on a verb of the stack: an immediate one runs for the selected commandos; one with a
+   * target is armed, or disarmed if it already was.
+   */
+  'ui:verb': { id: string }
   /**
    * Select a commando: only that one (a short press on its portrait), or add it to the selection
    * (a long press). The camera travels to it.
@@ -138,6 +179,11 @@ export type BridgeEvents = {
   'engine:unit-status': UnitStatus
   /** The commandos, in the order of their portraits; again whenever one of them changes. */
   'engine:squad': SquadMember[]
+  /**
+   * The verb stack of the selection, from the bottom up: filtered, intersected for several and
+   * ordered. Again whenever it changes.
+   */
+  'engine:verbs': VerbEntry[]
 }
 
 export function createBus() {
