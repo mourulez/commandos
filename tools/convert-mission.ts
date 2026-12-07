@@ -12,6 +12,7 @@
 //   atlas.png
 //   sprites/*.png  one RGBA PNG per WAD image
 //   entities.json  MIS elements and patrols, macros expanded, still pose resolved
+//   interface.json `.INTERFACE`: each commando's verbs, the multiple interface, the faces' order
 //   anims.json     the ELEM ANMs those entities use
 //   elem-atlas.json, elem-atlas.png   their sprites; keys are `ANM/SPRITE`
 
@@ -19,7 +20,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import type { EntitiesFile } from '../src/formats/entities.ts'
+import { missionPhase, type EntitiesFile } from '../src/formats/entities.ts'
+import { resolveInterface } from '../src/formats/interface.ts'
 import { parseMis, resolveMissionFiles, resolveWater } from '../src/formats/mis.ts'
 import { parseSec } from '../src/formats/sec.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
@@ -133,6 +135,8 @@ function main(id: string | undefined) {
     warnings: elements.warnings,
   }
   writeJson(join(out, 'entities.json'), entitiesFile)
+  const missionInterface = resolveInterface(missionPhase(misTree) ?? [])
+  writeJson(join(out, 'interface.json'), missionInterface)
 
   const tiles = vol.polys.flatMap((p) => p.tiles)
   const manifest = {
@@ -151,6 +155,7 @@ function main(id: string | undefined) {
       wadPalettes: wad.palettes.length,
       wadImages: wad.images.length,
       entities: elements.entities.length,
+      allies: missionInterface.allies.length,
       anims: Object.keys(elements.anims).length,
       elemSprites: elements.atlasInputs.length,
     },
