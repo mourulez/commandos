@@ -145,6 +145,20 @@ export interface CommandoLoadout {
   uses: number | null
   /** Its `.ELEMENTOS`: what it carries, with the macro each one is made from. */
   carried: { token: string; macro: string | null }[]
+  /**
+   * The object it deploys and folds with a verb (ClassAUManejaItem, `auManejaBalsa`): `.OTOK`, the
+   * start of the object's name; `.ITTOK`, its verb; `.BICHOSOLTAR`, the commando's animation to
+   * put it down (backwards to pick it up). Null if it has none.
+   */
+  item: ItemHandling | null
+}
+
+/** The `.OTOK`, `.ITTOK` and `.BICHOSOLTAR` of ClassAUManejaItem (read by FUN_0042d710). */
+export interface ItemHandling {
+  action: string
+  object: string
+  verb: string
+  release: string
 }
 
 const param = (action: EntityAction | undefined, key: string) =>
@@ -173,6 +187,14 @@ export function commandoLoadout(
     handles.push(...words(misGet(a.params, 'TOKENCEPO')))
   }
   const uses = param(action('auInsignia'), 'USOS')
+  let item: ItemHandling | null = null
+  for (const a of commando.actions) {
+    const object = asString(misGet(a.params, 'OTOK'))
+    const verb = asString(misGet(a.params, 'ITTOK'))
+    if (!object || !verb) continue
+    item = { action: a.name, object, verb, release: asString(misGet(a.params, 'BICHOSOLTAR')) ?? '' }
+    break
+  }
   return {
     token: commando.token,
     actions: commando.actions.map((a) => {
@@ -186,5 +208,6 @@ export function commandoLoadout(
     carried: entities
       .filter((e) => e.carried && e.parent === commando.token)
       .map((e) => ({ token: e.token, macro: e.macro })),
+    item,
   }
 }

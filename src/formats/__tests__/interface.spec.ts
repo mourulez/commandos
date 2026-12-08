@@ -124,6 +124,16 @@ describe('commandoLoadout', () => {
     expect(loadout('LANCHERO').weapons).toEqual(['PISTOLA', 'ARPON'])
   })
 
+  it('reads the raft the marine deploys and folds (auManejaBalsa)', () => {
+    expect(loadout('LANCHERO').item).toEqual({
+      action: 'auManejaBalsa',
+      object: 'BALSA',
+      verb: 'IT_BALSA',
+      release: 'LANZABARCA',
+    })
+    expect(loadout('COMANDO').item).toBeNull()
+  })
+
   it('reads the trap, the bombs, the grenades and the uses of a commando', () => {
     const tree = parseMis(`.FASE0004 [ .ELEMENTOS [ [ .CLASS BICHOALIADO .TOKEN ARTIFIC
       .ACCIONES [
