@@ -8,6 +8,11 @@
 export const EFFECTS: Readonly<Record<string, { file: string; volume: number }>> = {
   /** "intfaz: buzo buceando": ClassAuBucear's sound (its constructor, FUN_004228d0, 0.75). */
   BUCE: { file: 'BUZO', volume: 0.75 },
+  /**
+   * "máquina: sonido del señuelo": ClassAcSegnuelo's, while the decoy is on (its constructor,
+   * FUN_00528570, 0.75).
+   */
+  DCOY: { file: 'SEGNUELO', volume: 0.75 },
 }
 
 /** Farther than this from the listener, an attached sound is not heard (FUN_005d7ca0). */
