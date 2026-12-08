@@ -2,7 +2,7 @@
 
 Lo que cada comando puede hacer además de andar: postura, armas, mano, señuelo, botiquín… En el original son los iconos de su interfaz; aquí, una pila abajo a la derecha. Todo sale de los MIS de las 26 misiones, de los WAD de la interfaz y de `Commandos.exe` (REA + Ghidra). **Obs.** = lo hace el código (se cita la dirección). **Inf.** = deducido.
 
-Código: [src/formats/interface.ts](../../src/formats/interface.ts) (lectura del MIS), [src/sim/verbs.ts](../../src/sim/verbs.ts) (catálogo, estado y contadores), [src/sim/arbiter.ts](../../src/sim/arbiter.ts) (prioridades), [src/sim/verbAction.ts](../../src/sim/verbAction.ts) y [src/sim/world.ts](../../src/sim/world.ts) (la orden `verb`), [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts) (verbo armado, toques), [VerbStack.vue](../../src/components/VerbStack.vue) y [VerbCard.vue](../../src/components/VerbCard.vue). Los gráficos los genera `pnpm convert:ui` ([tools/verbIcons.ts](../../tools/verbIcons.ts), recetas en [tools/verb-icons.json](../../tools/verb-icons.json)).
+Código: [src/formats/interface.ts](../../src/formats/interface.ts) (lectura del MIS), [src/sim/verbs.ts](../../src/sim/verbs.ts) (catálogo, estado y contadores), [src/sim/arbiter.ts](../../src/sim/arbiter.ts) (prioridades), [src/sim/verbAction.ts](../../src/sim/verbAction.ts) y [src/sim/world.ts](../../src/sim/world.ts) (la orden `verb`), [src/sim/objects.ts](../../src/sim/objects.ts) (los objetos: el señuelo), [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts) (verbo armado, toques), [VerbStack.vue](../../src/components/VerbStack.vue) y [VerbCard.vue](../../src/components/VerbCard.vue). Los gráficos los genera `pnpm convert:ui` ([tools/verbIcons.ts](../../tools/verbIcons.ts), recetas en [tools/verb-icons.json](../../tools/verb-icons.json)).
 
 ## 1. Lo observado en el original
 
@@ -72,14 +72,16 @@ Tabla de armas en `0x7501e0`, registros de `0xa8`: `PISTOLA` 1, `MIRILLA` 2, `ME
 
 ### 1.5 La mano y otras acciones
 
+La lista completa de objetos (qué se suelta, se recoge y se usa, y en qué misiones) y cómo reparte la mano según lo que toca: [objetos.md](objetos.md).
+
 - **Mano** (`IT_MANO`): un solo verbo, y lo que hace depende de las acciones del comando:
   - coger objetos y registrar cuerpos (`ClassAUCoger`, `MSG_SOY_UN_MUERTO`): todos;
   - **cargar cuerpos** (`ClassAUGarfio`: `LLEVARMUERTO`, `MSG_SOY_UN_MUERTO`): boina verde y espía;
   - **barriles** (`ClassAUCogeBarril`: `COGEBARRIL`, `LLEVABARRIL`): solo el boina verde;
   - usar elementos y vehículos (`auUsar`, `auUsarVehiculo`).
-- **Balsa:** se puede recoger después de desplegarla. `ClassAUManejaItem` (`OTOK`, `ITTOK`, `BICHOSOLTAR`) manda `MSGA_OBJETO_RECOGER` (`FUN_0042dd90`) y `ClassAcZodiac` lo atiende (**obs.**). En MAPA0000 la balsa está en el mapa, en (968, 1339), y `IT_BALSA` empieza no disponible: aparece cuando el marine la coge (**inf.**).
+- **Balsa:** `IT_BALSA` la despliega delante, en el agua, y la mano (o el mismo verbo, junto a ella) la pliega y la recoge: §1.11. En MAPA0000 la balsa está en el mapa, en (968, 1339), y `IT_BALSA` empieza no disponible: aparece cuando el marine la recoge (**obs.**: el estado 5 de `ClassAUManejaItem` lo muestra).
 - **Cepo y bombas:** al tocar uno ya colocado, el zapador va hacia él (`FUN_00430200`, `FUN_0042ee40`; **obs.**). Que lo recoja al llegar es **inf.** (los objetos atienden `MSGA_ENTRADAENCONTENEDOR`). `MSGA_RECOGE_BOMBAS` le añade bombas (**obs.**). Hay dos tipos de bomba: de tiempo (`IT_BOMBATIEMPO`, macro `BOMBARET`, `.Retardo`) y por control remoto (`IT_CARTUCHO` + `IT_ACTIVADOR`, macro `BOMBAACT`, `.ACTIVABLE`).
-- **Señuelo:** `IT_SEGNUELO` lo deja en el suelo (`DEJASEGNUELO`, inmediato). Después, `IT_ACTSENUELOOFF` / `ON` lo encienden y lo apagan (`MSG_SEGNUELO_ONOFF`). No es una radio.
+- **Señuelo:** `IT_SEGNUELO` lo deja delante, `IT_ACTSENUELOOFF` / `ON` lo encienden y lo apagan (`MSG_SEGNUELO_ONOFF`) y la mano lo recoge: §1.10. No es una radio.
 - **Bucear y camuflarse:** §1.8.
 
 ### 1.6 Comandos
@@ -137,6 +139,75 @@ Que esas listas sean las que miran los ojos de los soldados es **inf.**
 - **Un toque en el mapa** (`FUN_005e0570`): con un verbo en marcha (salvo si su acción es la 35, que no lleva ningún verbo de la tabla), se le pasa a la acción que corre (su método 4). El buceo lo atiende (anda buceando); camuflarse y la postura lo ignoran (su método 4 solo responde a la depuración).
 - **Tocar el verbo en marcha:** lo deshace (lo que se ve en el juego). En el código, `FUN_005dfeb0` compara con `+0xf84` antes de pedir el cambio; ese camino no se ha seguido entero.
 
+### 1.10 El señuelo (obs.)
+
+Dos piezas: la acción del comando, `ClassAUManejaSegnuelo` (vtable `0x6dd82c`), y el objeto, `ClassAcSegnuelo` (vtable `0x6eecf0`, macro `SEGNUELO`). La acción guarda sus entradas en `+0x2c` (registros de `0x2c` bytes; `+0x28`, cuántas): el objeto (`+0`), si lo lleva (`+0x24`) y el orden en que lo soltó (`+0x28`, del contador `+0x34`). Además, el estado (`+0x38`), la entrada en curso (`+0x30`), el ángulo que espera (`+0x48`) y el interruptor (`+0x44`).
+
+**Empezar** (método 12, `FUN_00431c40`) con el subcomando del verbo (`SUELTA`, `ACTIVA`, `DESACTIVA`):
+
+1. `ACTIVA` o `DESACTIVA` (`FUN_00430ff0`): toma el señuelo soltado primero (el `+0x28` más bajo que no sea 0). Da la vuelta a `+0x44`, le manda `MSG_SEGNUELO_ONOFF`, cambia el hueco (`ACTIVA`: aparece `ACTSENUELOON` y se oculta `ACTSENUELOOFF`; `DESACTIVA`, al revés) y dice `NM` (tipo 2). La acción termina en el acto. Sin señuelo en el suelo, nada.
+2. Si no, recoger (`FUN_00431270`, que es también su respuesta a `MSG_SOY_UN_SEGNUELO`): el primero de sus señuelos en el suelo **al alcance de la mano** (`FUN_0055aca0`: los dos volúmenes a 2 o menos, `bicho+0x17c`, y casi a la misma altura). Se gira hacia él (`MSGO_MOTOR_SETANG`), dice `NM` y pasa al estado 2.
+3. Si no, soltar (`FUN_00431bb0`): el primero que lleve y quepa (`FUN_00431430`). Le da el siguiente número de `+0x34`, dice `NM` y pasa al estado 4.
+
+**Dónde cae** (`FUN_00431430` → `FUN_00559ed0`): prueba 16 direcciones, de frente y luego de 22,5° en 22,5° en el sentido de las agujas, a `radio del comando + radio del señuelo + 1` del centro (21 con los cilindros de 10). Vale la primera donde el suelo está a menos de 20 de altura del comando y la física lo acepta (`FUN_00440d90`). Ahí sale del contenedor (`MSGA_SALIDADECONTENEDOR`, que lo apaga), **oculto** (`FUN_00559340(0)`, `bicho+0x120`), y el comando se gira hacia ese ángulo, que se guarda en `+0x48`.
+
+**Tick** (método 3, `FUN_00430e00`):
+
+- 2: lo mete en el contenedor (`FUN_00559d60`; `MSGA_ENTRADAENCONTENEDOR` apaga su sonido); la entrada queda llevada y con orden 0; estado 3.
+- 3: `SEGNUELO` vuelve a estar disponible y se oculta el interruptor que se viera (`OFF`, u `ON` si `+0x44` = 1). Termina.
+- 4: cuando el comando mira a menos de 5° de `+0x48` (sin normalizar los ángulos), 5.
+- 5: el señuelo se ve (`FUN_00559340(1)`) y deja de estar llevado; se oculta `SEGNUELO`, aparece `ACTSENUELOOFF` y `+0x44` = 0. Termina.
+
+**Cancelar** (método 13, `FUN_00430a90`): solo pone el estado a 0. Si se cancela entre el 4 y el 5, el señuelo se queda en el suelo **sin verse** y ya no se puede volver a soltar (no está en el contenedor). El método 10 acepta siempre; el 11 dice que ha terminado cuando el estado es 0.
+
+**El interruptor enseña el estado:** al soltarlo se ve `ACTSENUELOOFF` (apagado), y tocarlo lo enciende (`ACTIVA`); entonces se ve `ACTSENUELOON`, que lo apaga. En la interfaz, los títulos dicen la acción («Encender el señuelo», «Apagar el señuelo»).
+
+**El objeto** (`ClassAcSegnuelo`; mensajes en `FUN_005289d0`):
+
+- su constructor (`FUN_00528570`) crea en `+0x38` un sonido unido a él con el código `DCOY` (`SEGNUELO.WAV`, «máquina: sonido del señuelo», tabla `0x770c00`) y volumen 0,75 (`0x6dc8b8`, el mismo que el del buzo);
+- `MSG_SEGNUELO_ONOFF`: si no está en la lista del mundo (bit 4 de `entidad+0x38`), entra (`FUN_006195e0`), `+0x28` = 1 (encendido), `+0x2c` = 1 y su sonido suena (`FUN_005d9840(1)`); si está, sale (`FUN_006197b0`), `+0x28` = 0 y el sonido se apaga;
+- `MSGA_SALIDADECONTENEDOR`: si estaba en la lista, sale y se apaga; `MSGA_ENTRADAENCONTENEDOR`: apaga el sonido;
+- `MSG_ACTUASOBRE` (la mano lo toca): manda `MSG_SOY_UN_SEGNUELO` a quien lo toca;
+- su tick (`FUN_00528700`): encendido, lleva el sonido a su posición (`FUN_005da490`); además baja `+0x30` hasta 0 y luego `+0x2c` hasta 0, que vuelve a `+0x34` = `.INTERVALOSND` (30). Quién lee esos contadores no se ha visto; al leer el MIS apunta `bicho+0x218` a su `+0x28` (encendido). Será para el oído de los soldados (**inf.**).
+
+**La mano** (`ClassAUCoger`, tick `FUN_004253e0`, estado en `+0x160`):
+
+- 2: anda hacia el elemento (`+0x178`) con su "ir a" (`FUN_0041e4e0`). Si ha desaparecido o lo lleva alguien, lo deja. Al alcance (`FUN_0055aca0`), para y se gira hacia él (`FUN_00424cd0`: `MSGO_MOTOR_SETANG`, ángulo en `+0x170`, contador `+0x174` = 3); estado 5. Con un objeto que no es un señuelo pide además `ANDAR` (bit 4 de `+0x238`).
+- 5: cuando mira a menos de 5°, o cuando el contador baja de 0 (4 ticks como mucho), le pasa el elemento según su tipo (`FUN_00424ea0`, [objetos.md](objetos.md#11-la-mano-decide-por-el-tipo-del-objeto-obs)) y termina. El señuelo lleva al comando a `AuManejaSegnuelo` (`MSG_SOY_UN_SEGNUELO` → `FUN_00431270`), que lo recoge si es suyo y está al alcance.
+
+### 1.11 La balsa (obs.)
+
+Otra vez dos piezas: la acción del marine, `ClassAUManejaItem` (vtable `0x6dd5f4`, la `auManejaBalsa` del MIS), y el objeto, `ClassAcZodiac` (vtable `0x6effc4`, macro `ZODIAC`, gráfico `BARCA`). La acción es general: su lector (`FUN_0042d710`) toma `.OTOK` (`+0x28`, el principio del nombre de su objeto: `BALSA`), `.ITTOK` (`+0x48`, su verbo: `IT_BALSA`) y `.BICHOSOLTAR` (`+0x68`, la animación del comando para soltarlo: `LANZABARCA`, 3 fotogramas en 9 ticks). Encuentra su objeto por el nombre (`bicho+0x14`, con `strncmp`): en el mundo (`FUN_0042e380`) o en su contenedor (`FUN_00557c40`). Estado en `+0x24` (1 en reposo), contador `+0x94`, ángulo `+0x98`, objeto `+0x9c`.
+
+**Empezar** (método 12, `FUN_0042e5c0`): solo en reposo y si el comando no va dentro de nada (`FUN_0042dc20`). Entonces:
+
+1. **Recoger** (`FUN_0042e380`): el primero de sus objetos en el mundo al alcance de la mano (`FUN_0055aca0`) y sin nadie a bordo. Se gira hacia él (`MSGO_MOTOR_SETANG`) y pasa al estado 4.
+2. Si no, **soltar** el que lleve: estado 6, contador a 0 y un primer intento de frente (`FUN_0042dc90` con `+0x98` = 0). Sin nada que soltar, termina.
+
+**Soltar** (`FUN_0042dc90`): `FUN_00559ed0` con el ángulo `+0x98` y su último argumento a 1, que hace que la física compruebe además los obstáculos y los personajes (fases `0x18`; el señuelo pasa 0). Si cabe: dice `NM`, lo oculta (`FUN_00559340(0)`), pide `BICHOSOLTAR` hacia delante (prioridad 6) y pasa al estado 7, con `+0x98` como giro pendiente (por encima de 180, menos 360). El objeto sale del contenedor (`MSGA_SALIDADECONTENEDOR`).
+
+**Tick** (método 3, `FUN_0042e120`):
+
+- 6: busca otro sitio. Prueba `+0x98` = orientación + 11,25°·k y luego orientación − 11,25°·k, para k = 1, 2… (lo hace todo en un tick). El código suma la orientación aquí y `FUN_00559ed0` la vuelve a sumar, así que los ángulos probados no son los de alrededor del comando. A los 16 intentos dice `IM` y vuelve a reposo.
+- 7: gira al comando lo que queda de `+0x98`, como mucho 45° por tick y escribiendo la orientación directamente (`FUN_00616ef0`), hasta que queda menos de 1°; estado 3.
+- 3 (`FUN_0042d880`): cuenta hasta lo que dura la animación pedida (`bicho+0x3d0`); entonces muestra el objeto (`FUN_00559340(1)`), oculta el verbo (`FUN_0055ef40`), quita el bit `0x1000000` de `bicho+0x228` y vuelve a reposo.
+- 4 (`FUN_0042dd90`): cada tick le manda `MSGA_OBJETO_RECOGER` al objeto y para el motor (`MSGO_MOTOR_PARAR`). Si el objeto dice que sí, pide `BICHOSOLTAR` **hacia atrás** (velocidad −1, prioridad 10), lo mete en su contenedor (`FUN_00559d60`) y pasa al estado 5.
+- 5 (`FUN_0042d900`): cuando acaba la animación, muestra el verbo (`FUN_0055ef20`), pone el bit `0x1000000`, dice `NM` y vuelve a reposo.
+
+**No se puede cancelar:** su método 10 (`FUN_0042d860`) contesta 0, así que la interfaz no la cambia por otra. El 11 da la acción por terminada en reposo; el 13 suelta la animación y la pone en reposo.
+
+**La balsa** (`ClassAcZodiac`; tick `FUN_0053e790`, mensajes `FUN_0053e110`, estado en `+0x24`):
+
+- `MSGA_SALIDADECONTENEDOR` o `MSG_ACTUASOBRE` ponen `+0x38` = 1 (se borra al final de cada tick); `MSGA_ENTRADAENCONTENEDOR` la pone en el estado 7.
+- `MSGA_OBJETO_RECOGER` (`FUN_0053de80`): a flote (3) y sin pasajeros (`FUN_0053de20`), se manda `MSGA_NODEJARSUBIR`, pasa al 5 y contesta **que no**; plegada (7), **que sí**; hundida (8), se pliega (7) y dice que sí.
+- 7, plegada: con `+0x38`, `INFLAR` hacia delante (`FUN_0053e410`) y estado 4.
+- 4: espera lo que dura la animación, como mucho 40 ticks (`FUN_0053e6b0`, `+0x7c`); estado 3. `INFLAR` dura 20.
+- 3, a flote: un impacto o el último pasajero muerto la llevan al 8 (pinchada, `PINCHAR`).
+- 5: con pasajeros vuelve al 3; si no, `INFLAR` **hacia atrás** y estado 6.
+- 6: espera la animación (20 ticks); estado 7.
+
+Así, recoger la balsa es: el comando pregunta, la balsa se pliega en 20 ticks (y mientras contesta que no), el comando vuelve a preguntar, ella dice que sí y entra en el contenedor mientras él reproduce `LANZABARCA` al revés. Soltarla es: sale del contenedor oculta, se infla desde ese momento y se ve cuando el comando acaba de girarse y de lanzarla.
+
 ## 2. Lo que hace el port
 
 ### Datos
@@ -155,7 +226,7 @@ Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que 
 | 3 | `MANO` |
 | 4 | `CUCHILLO`, `JERINGUILLALETAL` |
 | 5 | `MIRILLA`, `ARPON` (infinito), `METRALLETA` (munición / 5), `GRANADA` |
-| 6 | `SEGNUELO` (suelta), `BALSA`, `BOMBATIEMPO` (suelta), `CARTUCHO` (suelta), `BOTIQUIN` (dosis), `UNIFORME` (inmediato) |
+| 6 | `SEGNUELO` (inmediato, como en el original), `BALSA` (inmediato), `BOMBATIEMPO` (suelta), `CARTUCHO` (suelta), `BOTIQUIN` (dosis), `UNIFORME` (inmediato) |
 | 7 | `ACTSENUELOOFF` / `ON` (inmediatos, grupo señuelo), `ACTIVADOR`, `CEPO` (suelta), `CAMUFLARSE`, `TRAJEBUZO`, `PIOLET` (inmediatos), `INSIGNIA` (usos), `ALICATE` |
 
 Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se mueven al cambiar de comando. Los `IT_…` que no están en el catálogo (`LLAVE`, `LANZALLAMAS`, `BALLESTA`, `FUSIL`; ningún MIS los pone en `.ITEMS`) se ignoran.
@@ -178,7 +249,9 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - La orden es `{ type: 'verb', unit, verb, target? }`, encolada como las demás (determinista). Cada verbo es una `VerbAction` con su fase (`approach`, `draw`, `aim`, `act`, `end`, como el `+0x28` de `ClassAUDisparar`) y su resultado (`done`, `NM`, `IM`; las voces `NM` / `IM` ya están en [voces.md](voces.md)). En esta fase:
   - **postura:** la transición `AGACHARSE` de siempre; al acabar, el hueco cambia (`AGACHARSE` ↔ `LEVANTARSE`);
   - **camuflarse** y **traje de buzo:** §2.1;
-  - **los demás:** un *stub* que termina en el mismo tick sin efecto. El panel de depuración lo enseña como «pendiente». Un *stub* no para una marcha: el `auGoto` recupera el motor.
+  - **el señuelo** (soltarlo, encenderlo y apagarlo) y **la mano sobre un señuelo:** §2.2;
+  - **los demás** (y la mano sobre cualquier otra cosa): un *stub* que termina en el mismo tick sin efecto. El panel de depuración lo enseña como «pendiente». Un *stub* no para una marcha: el `auGoto` recupera el motor.
+- Otro verbo mientras corre uno lo cancela antes (`FUN_005de2b0`, estado 5). Tocar otra vez el que corre lo deshace; uno con objetivo se vuelve a apuntar.
 
 ### 2.1 Camuflarse y bucear
 
@@ -189,19 +262,43 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **Voces:** la simulación apunta las frases (`MV` al empezar a andar, también buceando, salvo corriendo; `NM`, `IM`; `World.takeSaid`) y el motor las dice con las reglas de [voces.md](voces.md). Un toque que la acción en marcha ignora no dice nada.
 - Que el comando camuflado o buceando salga de las listas del mundo no tiene efecto todavía: es para cuando haya detección.
 
+### 2.2 El señuelo
+
+- **Objetos del mundo** ([src/sim/objects.ts](../../src/sim/objects.ts)): `World.objects`, con quién los lleva (`holder`, el contenedor), si se ven (`shown`, `bicho+0x120`), si están encendidos (`on`), su orden de soltado (`dropped`) y su sonido. Llevado, va con su comando y no se dibuja. El motor los saca de los `.ELEMENTOS` de los comandos hechos con la macro `SEGNUELO` (`missionObjects`); en MAPA0000, `SEGNUELOUNO`, del boina verde.
+- **`AuManejaSegnuelo`** (`Unit.decoys`: sus señuelos, `+0x44` y `+0x34`): los tres verbos la empiezan con su subcomando (`SEGNUELO` → `SUELTA`, `ACTSENUELOOFF` → `ACTIVA`, `ACTSENUELOON` → `DESACTIVA`) y siguen los estados 2, 3, 4 y 5 de §1.10 en el mismo orden y con los mismos ticks: soltado de frente, el señuelo aparece en el tick siguiente a la orden; en otra dirección, cuando el comando ya mira hacia él (gira 45° por tick). Soltar y recoger paran la marcha; el interruptor no. Mientras suelta, la pila es solo `SEGNUELO` y los toques en el mapa no hacen nada.
+- **Dónde cae:** las 16 direcciones de `FUN_00431430`. Cabe si el sector es transitable, está a menos de 20 de altura y el cilindro no toca paredes (**supuesto**: la comprobación de la física del original no se ha leído entera). Los obstáculos CHOQ y los personajes no cuentan: el señuelo llama a `FUN_00559ed0` con su último argumento a 0 (§1.11).
+- **Encendido**, suena `DCOY` (`SEGNUELO.WAV`) en bucle en su sitio, con el volumen según la distancia, como el del buzo. Los contadores de `.INTERVALOSND` no se modelan: nadie oye todavía.
+- **La mano sobre un señuelo:** con la mano armada, el toque elige el objeto que haya debajo (un cuerpo más bajo que el de un personaje, `OBJECT_PICK_HEIGHT`). El comando dice `MV` y anda hacia él (**inf.**: el "ir a" de `auCoger` va al sitio del objeto) hasta tenerlo al alcance, se gira (±5° o 4 ticks) y, si es su señuelo, su `AuManejaSegnuelo` lo recoge y dice `NM`; otro comando se queda a su lado. Si la marcha termina sin llegar, la mano lo deja (**nuestro**). Un toque en el mapa mientras anda la cancela y lo manda andar (**nuestro**: no se ha leído qué hace su método 4 con el toque).
+- Se dibuja con la misma vista que los personajes (`LiveUnitView`) y se ordena con ellos por su volumen de 10 × 5.
+
+### 2.3 La balsa
+
+- **Objetos con tipo** ([src/sim/objects.ts](../../src/sim/objects.ts)): `ObjectKind` sale de la acción de su macro (`acSegnuelo` → `decoy`, `acZodiac` → `raft`). Cada uno lleva su animación (`sequence`, `frame`, hacia delante o atrás) y el estado de su acción; los mensajes son funciones (`leaveContainer`, `enterContainer`, `askToPickUp`) y su tick es `stepObject`, después de los personajes. La balsa sigue los estados 3, 4, 5, 6 y 7 de `ClassAcZodiac` con sus ticks. Una balsa en el mapa empieza a flote y una llevada, plegada (**supuesto**).
+- **`ClassAUManejaItem`** (`Unit.items`, de `KitInput.item`, que lee `commandoLoadout` de cualquier acción con `.OTOK` e `.ITTOK`): el verbo de su `.ITTOK` (`BALSA`) la arranca y sigue los estados 6, 7, 3, 4 y 5 de §1.11 con los mismos ticks, incluido el doble sumando de la orientación del estado 6. No se puede cancelar: ni tocar el verbo ni un toque en el mapa la paran. `BALSA` es inmediato (**nuestro**, como el señuelo: la acción no usa un punto).
+- **Dónde cabe:** el sitio de delante (`placeAhead`, común con el señuelo), sobre **agua bajo su centro**, a menos de 20 de altura y sin tocar obstáculos CHOQ ni personajes. **No** se le exige que su círculo no pise la orilla: en MAPA0000 la balsa está a 41 del sitio de la orilla desde el que el marine la lanza (**inf.**: el original pregunta a la física de su `MotorBalsa .SOBREAGUA`, que no se ha leído). En tierra no cabe: dice `IM`.
+- **La mano reparte por tipo** (`handOver`, como `FUN_00424ea0`): el señuelo, a `AuManejaSegnuelo`; la balsa, a `ClassAUManejaItem` si su `.OTOK` la nombra. Otro comando se queda a su lado. La acción nueva pasa a ser la del comando, fuera de la interfaz.
+- **Animaciones:** el marine reproduce `LANZABARCA` hacia delante al soltarla y hacia atrás al recogerla (`requestPose` con velocidad −1); la balsa, `INFLAR` hacia delante al salir del contenedor y hacia atrás al plegarse, y `ANDAR` a flote.
+- **En el motor:** `missionObjects` toma los objetos que lleva un comando y los que están en el mapa; estos salen del mapa cocido y se dibujan en vivo (`LiveUnitView`), como los personajes. En MAPA0000, la balsa `BALSA` en (968, 1339).
+- El bit `0x1000000` de `bicho+0x228` (balsa llevada) no se modela; tampoco subir a ella, que es el sistema de vehículos.
+
 ### Interfaz (nuestro)
 
 - Una pila abajo a la derecha, en espejo de la de retratos, a 12 px de los bordes o a los márgenes seguros si son mayores: tarjetas pegadas, del mismo tamaño que los retratos (`stackScale`): el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS por píxel del marco en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), justo la escala que los llena, aunque sea fraccionaria: 48 px en un Android de 360 px de alto, 57 en uno de 423. El pixel art (marcos, retratos y barra) se pinta entonces con *sharp bilinear*, como el mapa ([src/components/sharp.ts](../../src/components/sharp.ts)): una copia ampliada por bloques al número entero siguiente que el navegador reduce con filtrado lineal, así que cada píxel es un bloque igual y nítido. No depende de cuántos verbos tenga el seleccionado. El botón de pantalla completa va arriba a la izquierda, a la derecha del de depuración.
-- **Inmediato:** un toque y lo ejecutan todos los seleccionados (con varios, solo la postura: la del último vale para todos).
+- **Inmediato:** un toque y lo ejecutan todos los seleccionados (con varios, solo la postura: la del último vale para todos). El señuelo es inmediato: lo deja delante del comando, no en un punto que se toque.
 - **Objetivo y suelta:** un toque lo arma y otro lo desarma. Con un verbo armado, el siguiente toque en el mapa es la orden, caiga donde caiga (también sobre un comando: el botiquín apunta a él), y el verbo se desarma. Arrastrar o pellizcar no lo consume. Un cambio de selección lo desarma.
 - El verbo armado (`ACTUALILUMINADO`) es del motor, por interfaz: el de cada comando o el de varios. Se ve como una línea fina de color sobre la ventana. El contador va arriba a la derecha de la ventana, con sombra.
 - **Gráficos:** el marco (`marco-verbo.png`, 50 × 48) es el del retrato hasta la columna 43 y su borde izquierdo en espejo; la ventana, 38 × 38 en (6, 5), como la del retrato. Cada icono es una imagen aparte (fondo negro) a 38, 76 y 114 px como mucho, nunca por encima de la resolución del original, que la interfaz pone con `srcset`; si el mayor no llega a 60 px, se añaden copias por bloques ×2 y ×3 (*sharp bilinear*). Las recetas (recorte, giro, escala, desplazamiento y las prolongaciones de alicates, cartuchos y piolet) son las aprobadas en la revisión, y la salida coincide byte a byte con la propuesta revisada.
 
 ## 3. Abierto
 
+- La física con la que se coloca un objeto (`FUN_00440d90` con las fases `0x18`, y el simulador de `MotorBalsa .SOBREAGUA`): por eso la regla de dónde cabe la balsa es supuesta.
+- Qué es el bit `0x1000000` de `bicho+0x228` (el marine lleva la balsa) y qué cambia.
+
 - Qué es exactamente el campo `+0x74` de un verbo (inmediato o no) y los dos cursores `+0x78` / `+0x7c`.
 - Dónde y cómo pintaba el original el contador (`ClassVentanaBalas`, vtable `0x6fb574`).
-- Si el zapador recoge el cepo o la bomba al llegar, y si el señuelo se recoge.
+- Si el zapador recoge el cepo o la bomba al llegar: la mano los manda a su `AuManeja*` y atienden la entrada en un contenedor ([objetos.md](objetos.md#13-lo-que-contesta-cada-objeto-obs)), pero falta ver qué hacen esas acciones (el señuelo sí se recoge: §1.10).
+- Qué hace la mano con un toque en el mapa mientras anda (su método 4, `0x4248a0`) y cómo termina su "ir a" sin llegar (`FUN_0041e4e0`).
+- Quién lee los contadores del señuelo (`+0x2c`, `+0x30`, `.INTERVALOSND`) y su lista del mundo (bit 4 de `entidad+0x38`): será el oído de los soldados.
 - El camino exacto del interfaz cuando se toca el verbo en marcha (`+0xf84` en `FUN_005dfeb0`), y qué acción es la 35, a la que no se le pasan los toques.
 - La transparencia en el agua (el parámetro `sector+0x24 >> 1` y qué es `bicho+0x220`): no se aplica.
 - Qué listas son `+0x260` y `+0x218` (camuflarse y bucear sacan de ellas al comando) y qué número del gráfico dobla el buceo (`bicho+0x140 → +0x4c → +8`).
@@ -210,4 +307,3 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - El significado de `+0x24` (¿alcance?), `+0x28` (¿daño?) y `+0x2c` (¿recarga?) de la tabla de armas: hará falta para los disparos.
 - De qué arma es la munición `PETARDOS`.
 - Si una acción desplazada por otra de más prioridad vuelve a pedir el motor o espera.
-- Si el icono de los interruptores del señuelo enseña el estado (como el original) o la acción (como la postura). Hasta decidirlo, como el original.

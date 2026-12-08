@@ -218,6 +218,21 @@ Detalle en [verbos.md](../motor/verbos.md).
 | Botiquín | `ClassAUBotiquin`, vtable `0x6dc72c` | dosis `+0x178` (6, `0x421f09`; `USOS` × 2 en `FUN_004218d0`); dosis `FUN_004215f0` (+34); aplicación `FUN_00421d90` |
 | Balsa | `ClassAUManejaItem` → `FUN_0042dd90` (`MSGA_OBJETO_RECOGER`) | la atiende `ClassAcZodiac` |
 | Cepo y bombas colocados | `FUN_00430200`, `FUN_0042ee40` | el zapador va hacia ellos |
+| La mano (`auCoger`) | `ClassAUCoger`, vtable `0x6dcb9c`; tick `FUN_004253e0`, al llegar `FUN_00424ea0`; `FLAGSRECOGER` `FUN_00424740` | `elemento+0x238 & comando+0x308`: 1 bomba, 2 balsa, 4 señuelo, 8–0x80 `MSG_ACTUASOBRE` al objeto ([objetos.md](../motor/objetos.md)) |
+| `FLAGSUSAR` (`auUsar`) | `FUN_00432280` | `comando+0x304`: `0x200` / `0x400` / `0x800` |
+| Reparto de `MSG_SOY_*` en el comando | `ClassBichoAliado`, `FUN_00560bf0` | cada mensaje → su `AuManeja*`, `AuGarfio`, `AuCogeBarril`, `AuEscalar` |
+| Caja de bombas | `ClassAcCogeBombas`, constructor `FUN_004f8470`; `MSGA_RECOGE_BOMBAS` desde `FUN_0042f190` | `+0x238 = 0x100`, `+0x23c = 0x4000` |
+| Señuelo, la acción | `ClassAUManejaSegnuelo`, vtable `0x6dd82c`; empezar `FUN_00431c40`, tick `FUN_00430e00`, mensajes `FUN_00431a80`, cancelar `FUN_00430a90` | interruptor `FUN_00430ff0`; recoger `FUN_00431270`; soltar `FUN_00431bb0` → `FUN_00431430` (16 direcciones) → `FUN_00559ed0`; estado `+0x38`, interruptor `+0x44`, ángulo `+0x48` ([verbos.md §1.10](../motor/verbos.md#110-el-señuelo-obs)) |
+| Señuelo, el objeto | `ClassAcSegnuelo`, vtable `0x6eecf0`; constructor `FUN_00528570`, lectura `FUN_005288c0`, tick `FUN_00528700`, mensajes `FUN_005289d0` | encendido `+0x28`, contadores `+0x2c` / `+0x30`, `.INTERVALOSND` `+0x34`, sonido `DCOY` en `+0x38` |
+| Alcance de la mano | `FUN_0055aca0`, distancia entre volúmenes `FUN_00439980` | `bicho+0x17c` = 2 (`0x6de424`) |
+| Mostrar u ocultar el gráfico de un bicho | `FUN_00559340(1 / 0)` | `bicho+0x120` |
+| Poner un objeto delante | `FUN_00559ed0(objeto, ángulo relativo, sólido)` | a `radio + radio + 1`; `sólido` = 1 pasa las fases `0x18` a la física (`FUN_00440d90`) |
+| Meter un objeto en el contenedor | `FUN_00559d60` | `MSGA_ENTRAENCONTENEDOR` al comando, `MSGA_ENTRADAENCONTENEDOR` al objeto; `objeto+0x134` = `comando+0x130` |
+| Buscar en el contenedor por nombre | `FUN_00557c40` | `strncmp` con `bicho+0x14` |
+| Balsa, la acción | `ClassAUManejaItem`, vtable `0x6dd5f4`; lector `FUN_0042d710`, empezar `FUN_0042e5c0`, tick `FUN_0042e120`, cancelar `FUN_0042d840` (método 10 `FUN_0042d860` = 0) | recoger `FUN_0042e380` → `FUN_0042dd90` → `FUN_0042d900`; soltar `FUN_0042dc90` → `FUN_0042d880`; `.OTOK` `+0x28`, `.ITTOK` `+0x48`, `.BICHOSOLTAR` `+0x68`, estado `+0x24` ([verbos.md §1.11](../motor/verbos.md#111-la-balsa-obs)) |
+| Balsa, el objeto | `ClassAcZodiac`, vtable `0x6effc4`; tick `FUN_0053e790`, mensajes `FUN_0053e110`, recoger `FUN_0053de80`, espera `FUN_0053e6b0` | estado `+0x24` (3 a flote, 4 inflándose, 5–6 plegándose, 7 plegada, 8 pinchada), contador `+0x28`, `+0x38` salió del contenedor |
+| La mano se gira hacia el elemento | `FUN_00424cd0` | ángulo `+0x170`, contador `+0x174` = 3, estado 5 |
+| Mensajes de los objetos (método 4) | señuelo `FUN_005289d0`, bomba `FUN_004e4e60`, mina `FUN_00511aa0`, cepo `FUN_004f35d0`, balsa `FUN_0053e110`, barril `FUN_004e3ed0`, uniforme `FUN_00536b90` | |
 | Prioridad de las acciones | `FUN_0041cf70`, `FUN_0041e1c0` | toma el motor la de `CARISMA` mayor o igual |
 | Acción de usuario en curso | `bicho+0x33c`; cambiarla, `FUN_00560100` (thunk `0x40deea`) | a la anterior, métodos 10 y 13 (cancelar); a la nueva, método 12 (`(subcomando)`, empezar) |
 | Camuflarse | `ClassAUCamuflarse`, vtable `0x6dc90c` | estado `+0x28`, contador `+0x34`; empezar `FUN_004231d0`, tick `FUN_004234c0`, cancelar `FUN_00423010`, método 10 `FUN_00423090`; camuflado `bicho+0x21c` |
@@ -231,8 +246,9 @@ Detalle en [verbos.md](../motor/verbos.md).
 | Qué verbos se ven | `FUN_005def30` | `+0x44` del verbo → método 17 de su acción en `+0x2c`; con un verbo en marcha de `+0x38` = 0, solo él |
 | Parámetro de dibujo del bicho | `FUN_0055c370` → `FUN_00582d50` → `FUN_00582110` (`sprite+0x4c`) | camuflado 1; agua: `sector+0x24 >> 1` o 1 |
 | Blit con mezcla al 50 % | `ClassDC2D` (vtable `0x6fc7e8`) método 7 → `FUN_00636990`; filas `FUN_0064a220` / opacas `FUN_0064a150` | filas desde `[0x7d2b80] − 1` |
-| Tabla de efectos | `0x770c00`, registros de 12 bytes | `{código, WAV, descripción}`; `BUCE` → `BUZO.WAV` |
+| Tabla de efectos | `0x770c00`, registros de 12 bytes | `{código, WAV, descripción}`; `BUCE` → `BUZO.WAV`, `DCOY` → `SEGNUELO.WAV` |
 | Sonido unido | objeto `FUN_005d8b20`; posición `FUN_005d7300`; encender/apagar `FUN_005d8570`; tabla `0x7b11d0`; cada fotograma `FUN_005d7dd0` → `FUN_005d7ca0` | volumen × (1 − d/800), panorama dx/800 |
+| Sonido unido a un bicho | objeto `FUN_005da6d0` (bicho, 2, código, volumen); posición del bicho `FUN_005da490`; encender/apagar `FUN_005d9840` | el del señuelo |
 | Contador en pantalla | `ClassVentanaBalas`, vtable `0x6fb574` | sin analizar |
 
 ### Registro de secuencia (`0x7c` bytes)
