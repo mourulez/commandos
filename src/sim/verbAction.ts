@@ -1,15 +1,20 @@
 // A verb being carried out: one instance per order, with its phase and its result, as the game's
 // player actions keep them (ClassAUDisparar's state at `+0x28`: go to the place, draw, aim, act and
-// finish). The posture, camouflage and the diving suit do something; every other verb is a stub
-// that ends at once.
+// finish). The posture, camouflage, the diving suit, the decoy and the hand on a decoy do
+// something; every other verb is a stub that ends at once.
 
 import { verbDef, type VerbId } from './verbs'
 
-/** Where a verb is aimed: a point of the map, and the character there if the tap hit one. */
+/**
+ * Where a verb is aimed: a point of the map, and the character or the object there if the tap
+ * hit one.
+ */
 export interface VerbTarget {
   x: number
   y: number
   unit: string | null
+  /** An object of the world (`World.objects`): the decoy the hand picks up. */
+  object?: string | null
 }
 
 /**
@@ -35,24 +40,40 @@ export interface VerbAction {
   readonly stub: boolean
   /**
    * The action's own state, for the verbs that keep one (ClassAUCamuflarse `+0x28`: 1 asks for
-   * the animation, 7 waits for it, 4 hides, 5 hidden); 0 for the others.
+   * the animation, 7 waits for it, 4 hides, 5 hidden; AuManejaSegnuelo `+0x38`; ClassAUCoger
+   * `+0x160`); 0 for the others.
    */
   state: number
-  /** Ticks counted in its state (ClassAUCamuflarse `+0x34`). */
+  /** Ticks counted in its state (ClassAUCamuflarse `+0x34`, ClassAUCoger `+0x174`). */
   ticks: number
+  /** The object it handles: AuManejaSegnuelo's entry (`+0x30`), ClassAUCoger's element (`+0x178`). */
+  object: string | null
+  /** The facing it waits for, degrees (AuManejaSegnuelo `+0x48`, ClassAUCoger `+0x170`). */
+  angle: number
 }
 
-/** The verbs that do something: the posture, camouflage and the diving suit. */
+/** The verbs that do something: the posture, camouflage, the diving suit, the decoy and the raft. */
 export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'AGACHARSE',
   'LEVANTARSE',
   'CAMUFLARSE',
   'TRAJEBUZO',
+  'SEGNUELO',
+  'ACTSENUELOOFF',
+  'ACTSENUELOON',
+  'BALSA',
 ])
 
 /** The posture's verbs. */
 export const isPostureVerb = (verb: VerbId) => verbDef(verb).slotGroup === 'posture'
 
+/** The verbs of AuManejaSegnuelo: dropping the decoy and its switch. */
+export const isDecoyVerb = (verb: VerbId) => verbDef(verb).action === 'auManejaSegnuelo'
+
+/**
+ * A new action. The hand does something only on an object (it goes and picks it up); on anything
+ * else it is a stub.
+ */
 export function startVerbAction(verb: VerbId, target: VerbTarget | null, tick: number): VerbAction {
   return {
     verb,
@@ -60,9 +81,11 @@ export function startVerbAction(verb: VerbId, target: VerbTarget | null, tick: n
     tick,
     phase: 'act',
     result: null,
-    stub: !MODELLED_VERBS.has(verb),
+    stub: !MODELLED_VERBS.has(verb) && !(verb === 'MANO' && target?.object),
     state: 0,
     ticks: 0,
+    object: null,
+    angle: 0,
   }
 }
 

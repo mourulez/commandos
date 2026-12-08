@@ -93,6 +93,8 @@ describe('verbs in the world', () => {
       stub: true,
       state: 0,
       ticks: 0,
+      object: null,
+      angle: 0,
     })
     expect(a.arbiter?.owner).toBeNull()
     expect([a.x, a.y]).toEqual([50, 50])

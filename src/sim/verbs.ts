@@ -138,8 +138,10 @@ export const VERBS: readonly VerbDef[] = [
   verb('ARPON', 72, 5, 'target', 'auDisparar', ammo('ARPON')),
   verb('METRALLETA', 32, 5, 'target', 'auDisparar', ammo('METRALLETA')),
   verb('GRANADA', 6, 5, 'target', 'auDisparar', ammo('GRANADA')),
-  verb('SEGNUELO', 37, 6, 'drop', 'auManejaSegnuelo', objects('SEGNUELO')),
-  verb('BALSA', 3, 6, 'target', 'auManejaBalsa'),
+  // Immediate, as in the game (`+0x74` = 1): AuManejaSegnuelo puts it in front, wherever a tap is.
+  verb('SEGNUELO', 37, 6, 'immediate', 'auManejaSegnuelo', objects('SEGNUELO')),
+  // Immediate (OURS on a touch screen): ClassAUManejaItem puts it in front, wherever a tap is.
+  verb('BALSA', 3, 6, 'immediate', 'auManejaBalsa'),
   verb('BOMBATIEMPO', 73, 6, 'drop', 'auManejaBomba', objects('BOMBARET')),
   verb('CARTUCHO', 4, 6, 'drop', 'auManejaBomba', objects('BOMBAACT')),
   verb('BOTIQUIN', 69, 6, 'target', 'AuBotiquin', { kind: 'doses' }),
@@ -208,6 +210,10 @@ export interface KitInput {
   uses?: number | null
   /** Its `.ELEMENTOS`. */
   carried?: readonly { token: string; macro: string | null }[]
+  /** The objects its `auManeja*` actions handle (`.OBJETOS`, `.TOKENCEPO`), by token. */
+  handles?: readonly string[]
+  /** Its ClassAUManejaItem (`auManejaBalsa`): `.OTOK`, `.ITTOK`, `.BICHOSOLTAR`. */
+  item?: { object: string; verb: string; release: string } | null
 }
 
 /** One verb of a commando: whether it shows, and the slot it shares. */

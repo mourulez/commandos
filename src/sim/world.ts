@@ -40,7 +40,23 @@ import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obsta
 import { findPath, type Route } from './nav/path'
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
+  askToPickUp,
+  createObject,
+  DROP_ANGLES,
+  dropPoint,
+  enterContainer,
+  inReach,
+  leaveContainer,
+  namedLike,
+  onWater,
+  solidWhenPut,
+  stepObject,
+  type ObjectInit,
+  type WorldObject,
+} from './objects'
+import {
   endVerbAction,
+  isDecoyVerb,
   startVerbAction,
   stepVerbAction,
   type VerbAction,
@@ -50,6 +66,8 @@ import {
 import {
   createKit,
   setAllowed,
+  isVerbId,
+  setAvailable,
   setPosture,
   slotOf,
   verbDef,
@@ -280,7 +298,42 @@ export interface Unit {
    * engine plays it in a loop at the unit's place. Null: none.
    */
   sound: string | null
+  /** Its AuManejaSegnuelo, if it has one: the decoys it handles. */
+  decoys: DecoyHandler | null
+  /** Its ClassAUManejaItem (`auManejaBalsa`), if it has one: the object it deploys and folds. */
+  items: ItemHandler | null
 }
+
+/** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
+export interface ItemHandler {
+  /** `.OTOK` (`+0x28`): the start of its objects' names (BALSA). */
+  readonly object: string
+  /** `.ITTOK` (`+0x48`): its verb, which it shows and hides (IT_BALSA). */
+  readonly verb: VerbId
+  /** `.BICHOSOLTAR` (`+0x68`): the commando's animation to put it down (LANZABARCA). */
+  readonly release: string
+}
+
+/** What AuManejaSegnuelo keeps between its orders (ClassAUManejaSegnuelo). */
+export interface DecoyHandler {
+  /** Its `.OBJETOS`: the decoys it handles, by token (its entries, `+0x2c`). */
+  readonly tokens: readonly string[]
+  /**
+   * The switch's state (`+0x44`): ACTIVA and DESACTIVA flip it, dropping a decoy clears it. It
+   * says which of the two switch verbs to hide when the decoy is picked up again.
+   */
+  lit: boolean
+  /** How many times it has dropped one (`+0x34`): each dropped decoy takes the next number. */
+  drops: number
+}
+
+/** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
+const DECOY_SUBCOMMAND = {
+  SEGNUELO: 'SUELTA',
+  // The switch shows the decoy's state: OFF while it is off, and touching it switches it on.
+  ACTSENUELOOFF: 'ACTIVA',
+  ACTSENUELOON: 'DESACTIVA',
+} as const
 
 /**
  * What the game's route follower keeps to avoid repeating a failed local search: a count of the
@@ -345,10 +398,14 @@ export interface WorldOptions {
   obstacles?: readonly Obstacle[]
   /** The mission's animated sea (`.WATER`). Without it there is none. */
   water?: WaterParams | null
+  /** The objects the commandos carry, drop and pick up (the decoys). */
+  objects?: readonly ObjectInit[]
 }
 
 export class World {
   readonly units: Unit[]
+  /** The objects: carried by a commando or on the map. */
+  readonly objects: WorldObject[]
   readonly footprints: FootprintGround | null
   readonly obstacles: ObstacleField | null
   /** The sea's ripple clock, or null if the mission has no `.WATER`. */
@@ -372,6 +429,23 @@ export class World {
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
+    this.objects = (options.objects ?? []).map(createObject)
+    for (const o of this.objects) this.placeObject(o)
+    // The actions that handle objects, from the MIS.
+    inits.forEach((init, i) => {
+      const u = this.units[i]!
+      if (!u.kit) return
+      // AuManejaSegnuelo's entries: the decoys of its `.OBJETOS` (FUN_00431630 binds them).
+      if (u.kit.charisma.AUMANEJASEGNUELO !== undefined) {
+        const tokens = (init.kit?.handles ?? []).filter((t) => this.object(t)?.kind === 'decoy')
+        if (tokens.length > 0) u.decoys = { tokens, lit: false, drops: 0 }
+      }
+      // ClassAUManejaItem: the object of its `.OTOK`, the verb of its `.ITTOK`.
+      const item = init.kit?.item
+      const verb = item?.verb.toUpperCase().replace(/^IT_/, '')
+      if (item && verb && isVerbId(verb) && slotOf(u.kit, verb))
+        u.items = { object: item.object, verb, release: item.release }
+    })
     for (const u of this.units) this.askActions(u)
     this.footprints = options.footprints ?? null
     this.water = options.water ? createWater(options.water) : null
@@ -379,6 +453,10 @@ export class World {
 
   unit(id: string): Unit | undefined {
     return this.units.find((u) => u.id === id)
+  }
+
+  object(id: string): WorldObject | undefined {
+    return this.objects.find((o) => o.id === id)
   }
 
   /** The lines the commandos have to say since the last call, in order; it empties them. */
@@ -390,9 +468,7 @@ export class World {
 
   /** The graph the unit walks on: a diver's while it dives, the walkers' otherwise. */
   meshOf(u: Unit): NavMesh {
-    if (!u.diving) return this.mesh
-    this.diveMesh ??= navMeshFor(this.mesh, true)
-    return this.diveMesh
+    return u.diving ? this.waterMesh() : this.mesh
   }
 
   /** Queues an order for the next tick. */
@@ -412,6 +488,11 @@ export class World {
       u.prevY = u.y
       u.prevZ = u.z
     }
+    for (const o of this.objects) {
+      o.prevX = o.x
+      o.prevY = o.y
+      o.prevZ = o.z
+    }
     const queue = this.queue
     this.queue = []
     for (const command of queue) this.apply(command)
@@ -430,6 +511,7 @@ export class World {
       this.settle(u)
     }
     this.touchOthers()
+    for (const o of this.objects) stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
@@ -521,6 +603,8 @@ export class World {
       diving: false,
       pose: null,
       sound: null,
+      decoys: null,
+      items: null,
     }
   }
 
@@ -557,16 +641,20 @@ export class World {
    * from its hiding place or out of the water.
    *
    * The posture gets down or up; camouflage and the diving suit run their own state, and stop a
-   * walk, as a new action of the game cancels the walking one; any other verb is a stub, which
-   * ends in this same tick (`settle`). ASSUMPTION: an order that cannot have the motor (a higher
-   * action has it) is dropped, not kept for later.
+   * walk, as a new action of the game cancels the walking one; the decoy's verbs drop it or
+   * switch it (AuManejaSegnuelo); the hand on a decoy goes and picks it up (ClassAUCoger); any
+   * other verb is a stub, which ends in this same tick (`settle`). Another verb while one runs
+   * cancels that one first (FUN_005de2b0, state 5). ASSUMPTION: an order that cannot have the motor
+   * (a higher action has it) is dropped, not kept for later.
    */
   private startVerb(u: Unit, verb: VerbId, target: VerbTarget | null): void {
     const { kit, arbiter } = u
     if (!kit || !arbiter || !verbShown(kit, verb)) return
-    if (kit.running === verb && u.verb && u.verb.phase !== 'end') {
-      this.cancelVerb(u)
-      return
+    if (kit.running !== null && u.verb && u.verb.phase !== 'end') {
+      // The running verb touched again is undone; a verb with a target is aimed anew (OURS: on a
+      // touch screen it is armed first, so the touch is not on the stack).
+      const again = kit.running === verb && verbDef(verb).use !== 'target'
+      if (!this.cancelVerb(u) || again) return
     }
     const claim = this.verbClaim(u, verb)
     if (!arbiter.claim(claim)) {
@@ -578,6 +666,10 @@ export class World {
     if (verbDef(verb).slotGroup === 'posture') this.setCrouched(u, verb === 'AGACHARSE')
     else if (verb === 'CAMUFLARSE') this.startCamouflage(u, action)
     else if (verb === 'TRAJEBUZO') this.startDive(u, action)
+    else if (verb === 'SEGNUELO' || verb === 'ACTSENUELOOFF' || verb === 'ACTSENUELOON')
+      this.startDecoy(u, action, DECOY_SUBCOMMAND[verb])
+    else if (verb === 'MANO' && !action.stub) this.startHand(u, action)
+    else if (verb === u.items?.verb) this.startItem(u, action)
     if (action.phase === 'end') arbiter.release(claim)
     else kit.running = verb
   }
@@ -595,6 +687,9 @@ export class World {
     if (action && action.phase !== 'end') {
       let over = false
       if (action.verb === 'CAMUFLARSE') over = this.stepCamouflage(u, action)
+      else if (isDecoyVerb(action.verb)) over = this.stepDecoy(u, action)
+      else if (action.verb === 'MANO' && !action.stub) over = this.stepHand(u, action)
+      else if (action.verb === u.items?.verb) over = this.stepItem(u, action)
       else if (action.verb !== 'TRAJEBUZO') over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
     }
@@ -623,11 +718,15 @@ export class World {
 
   /**
    * The running verb's action is cancelled (methods 10 and 13). Camouflage stops, and the commando
-   * is back on its feet at once; diving ends. The posture and the stubs are left alone.
+   * is back on its feet at once; diving ends; AuManejaSegnuelo only goes back to its state 0
+   * (method 13, FUN_00430a90: a decoy placed and not shown yet stays so); the hand stops walking.
+   * ClassAUManejaItem refuses (its method 10, FUN_0042d860, answers 0): returns false. The posture
+   * and the stubs are left alone.
    */
-  private cancelVerb(u: Unit): void {
+  private cancelVerb(u: Unit): boolean {
     const action = u.verb
-    if (!action || action.phase === 'end') return
+    if (!action || action.phase === 'end') return true
+    if (action.verb === u.items?.verb) return false
     if (action.verb === 'CAMUFLARSE') {
       // Method 10 (FUN_00423090) says NM; method 13 (FUN_00423010) says it again if it was
       // hidden, but only one line sounds at a time.
@@ -636,9 +735,12 @@ export class World {
       u.pose = null
       action.state = 0
     } else if (action.verb === 'TRAJEBUZO') this.surface(u)
-    else return
+    else if (isDecoyVerb(action.verb)) action.state = 0
+    else if (action.verb === 'MANO' && !action.stub) this.endOrder(u)
+    else return true
     endVerbAction(action)
     u.arbiter?.release(this.verbClaim(u, action.verb))
+    return true
   }
 
   /**
@@ -739,6 +841,455 @@ export class World {
     this.say(u, 'NM')
   }
 
+  /** The decoys of its AuManejaSegnuelo, in the order of its `.OBJETOS`. */
+  private decoysOf(u: Unit): WorldObject[] {
+    return (u.decoys?.tokens ?? []).flatMap((t) => this.object(t) ?? [])
+  }
+
+  /**
+   * AuManejaSegnuelo's start (method 12, FUN_00431c40) with the verb's subcommand:
+   * - ACTIVA or DESACTIVA: the switch (FUN_00430ff0), and the action is over;
+   * - otherwise it picks up one of its decoys within reach of the hand (FUN_00431270) or, with
+   *   none, drops one it carries (FUN_00431bb0). With nothing to do it is over, and says nothing.
+   */
+  private startDecoy(
+    u: Unit,
+    action: VerbAction,
+    subcommand: (typeof DECOY_SUBCOMMAND)[keyof typeof DECOY_SUBCOMMAND],
+  ): void {
+    if (subcommand === 'ACTIVA' || subcommand === 'DESACTIVA') {
+      this.switchDecoy(u, subcommand === 'ACTIVA')
+      endVerbAction(action)
+      return
+    }
+    if (this.takeDecoy(u, action) || this.dropDecoy(u, action)) return
+    endVerbAction(action)
+  }
+
+  /**
+   * FUN_00430ff0: the decoy dropped first of the ones on the map (the lowest `dropped` above 0).
+   * The switch flips (`+0x44`), the decoy gets MSG_SEGNUELO_ONOFF (FUN_005289d0: on, into the
+   * world's list and its sound on; or off), the slot shows the other verb (ACTIVA: ON shown, OFF
+   * hidden; DESACTIVA: the opposite) and the commando says NM. Without one, nothing.
+   */
+  private switchDecoy(u: Unit, on: boolean): void {
+    const handler = u.decoys
+    if (!handler || !u.kit) return
+    let first: WorldObject | null = null
+    for (const o of this.decoysOf(u))
+      if (o.dropped > 0 && (!first || o.dropped < first.dropped)) first = o
+    if (!first) return
+    handler.lit = !handler.lit
+    first.on = !first.on
+    setAvailable(u.kit, 'ACTSENUELOON', on)
+    setAvailable(u.kit, 'ACTSENUELOOFF', !on)
+    this.say(u, 'NM')
+  }
+
+  /**
+   * FUN_00431270 (also its answer to MSG_SOY_UN_SEGNUELO, from the hand): the first of its decoys
+   * on the map within reach (FUN_0055aca0). The commando turns to it (MSGO_MOTOR_SETANG), says NM
+   * and goes to state 2, which takes it next tick. Returns whether there was one.
+   */
+  private takeDecoy(u: Unit, action: VerbAction): boolean {
+    const o = this.decoysOf(u).find((d) => d.holder === null && inReach(u, d))
+    if (!o) return false
+    this.endOrder(u)
+    action.object = o.id
+    u.turnTo = this.angleTo(u, o.x, o.y)
+    this.say(u, 'NM')
+    action.state = 2
+    return true
+  }
+
+  /**
+   * FUN_00431bb0: the first decoy it carries that can be put down (FUN_00431430: from straight
+   * ahead, every 22.5° clockwise, the first place where it fits). The commando turns to it
+   * (MSGO_MOTOR_SETANG; the angle kept in `+0x48`) and its walk stops; the decoy takes the next
+   * drop number (`+0x34`); the commando says NM and the action waits in state 4 to face it.
+   * Returns whether it dropped one.
+   */
+  private dropDecoy(u: Unit, action: VerbAction): boolean {
+    const handler = u.decoys
+    if (!handler) return false
+    for (const o of this.decoysOf(u)) {
+      if (o.holder !== u.id) continue
+      for (const turn of DROP_ANGLES) {
+        const angle = this.placeAhead(u, o, turn)
+        if (angle === null) continue
+        this.endOrder(u)
+        u.turnTo = angle
+        action.angle = angle
+        handler.drops++
+        o.dropped = handler.drops
+        action.object = o.id
+        this.say(u, 'NM')
+        action.state = 4
+        return true
+      }
+    }
+    return false
+  }
+
+  /**
+   * FUN_00559ed0: the object, in `u`'s container, put down `turn` degrees from its facing, if it
+   * fits there (`fitsAt`). It leaves the container (MSGA_SALIDADECONTENEDOR, `leaveContainer`)
+   * hidden (FUN_00559340(0)): the action that put it down shows it when it is done. Returns the
+   * angle it went to, or null.
+   */
+  private placeAhead(u: Unit, o: WorldObject, turn: number): number | null {
+    const angle = (((u.angle + turn) % 360) + 360) % 360
+    const place = this.fitsAt(u, o, angle)
+    if (!place) return null
+    const [x, y, z] = place.point
+    o.x = o.prevX = x
+    o.y = o.prevY = y
+    o.z = o.prevZ = z
+    o.sector = place.sector
+    leaveContainer(o)
+    o.shown = false
+    return angle
+  }
+
+  /**
+   * FUN_00559ed0's check: where the object would stand, put down by `u` at `angle` (`dropPoint`),
+   * if it fits there: a sector it can be on, less than 20 above or below the commando. The decoy
+   * needs ground a walker can stand on and its body clear of the walls; the raft (`onWater`) water
+   * under its centre, and its body clear of the CHOQ obstacles and the characters
+   * (`solidWhenPut`), but not of the shore: thrown from the bank it overlaps it, as MAPA0000 puts
+   * it, 41 from where the marine stands. INFERRED: the game asks its physics (FUN_00440d90) and
+   * the sector (FUN_006122c0) in ways not read in full.
+   */
+  private fitsAt(
+    u: Unit,
+    o: WorldObject,
+    angle: number,
+  ): { point: [number, number, number]; sector: number } | null {
+    const [x, y] = dropPoint(u, o, angle)
+    const water = onWater(o)
+    const mesh = water ? this.waterMesh() : this.mesh
+    const sector = locate(mesh, x, y, u.z)
+    const s = mesh.sectors[sector]
+    if (!s?.walkable || (water && !s.water)) return null
+    const z = sectorZ(s, x, y)
+    if (Math.abs(z - u.z) >= 20) return null
+    if (!water && wallContact(mesh, x, y, z, o.radius, sector, sector)) return null
+    if (solidWhenPut(o)) {
+      if (this.obstacles?.contact(x, y, z, o)) return null
+      for (const other of this.units) {
+        const reach = other.radius + o.radius
+        if ((other.x - x) ** 2 + (other.y - y) ** 2 >= reach * reach) continue
+        if (other.z <= z + o.height && z < other.z + other.height) return null
+      }
+    }
+    return { point: [x, y, z], sector }
+  }
+
+  /**
+   * One tick of AuManejaSegnuelo (method 3, FUN_00430e00), by its state:
+   * - 2: the decoy goes into the commando's container (FUN_00559d60): carried, not drawn, its
+   *   sound off (MSGA_ENTRADAENCONTENEDOR); then 3.
+   * - 3: SEGNUELO shows again and the switch's verb hides (OFF, or ON if it was lit); over.
+   * - 4: once the commando faces the decoy (within 5° of `+0x48`), 5.
+   * - 5: the decoy is drawn (FUN_00559340(1)) and on the map; SEGNUELO hides, ACTSENUELOOFF shows
+   *   and the switch is off (`+0x44` = 0); over.
+   *
+   * Returns whether it is over.
+   */
+  private stepDecoy(u: Unit, action: VerbAction): boolean {
+    const kit = u.kit!
+    const handler = u.decoys
+    const o = action.object ? this.object(action.object) : undefined
+    switch (action.state) {
+      case 2:
+        if (!o || o.holder !== null) break
+        enterContainer(o, u.id)
+        o.dropped = 0
+        kit.carried.push({ token: o.id, macro: o.macro })
+        action.object = null
+        action.state = 3
+        return false
+      case 3:
+        setAvailable(kit, 'SEGNUELO', true)
+        setAvailable(kit, handler?.lit ? 'ACTSENUELOON' : 'ACTSENUELOOFF', false)
+        break
+      case 4:
+        // The game compares the angles as they are, without wrapping them.
+        if (Math.abs(u.angle - action.angle) < 5) action.state = 5
+        return false
+      case 5:
+        if (o) {
+          o.shown = true
+          kit.carried = kit.carried.filter((c) => c.token !== o.id)
+        }
+        action.object = null
+        setAvailable(kit, 'SEGNUELO', false)
+        setAvailable(kit, 'ACTSENUELOOFF', true)
+        if (handler) handler.lit = false
+        break
+    }
+    action.state = 0
+    endVerbAction(action)
+    return true
+  }
+
+  /** The objects of its ClassAUManejaItem: the ones whose name starts with its `.OTOK`. */
+  private itemsOf(u: Unit): WorldObject[] {
+    const handler = u.items
+    return handler ? this.objects.filter((o) => namedLike(o, handler.object)) : []
+  }
+
+  /** How long its BICHOSOLTAR lasts (`bicho+0x3d0`, the length of the animation it asked for). */
+  private releaseTicks(u: Unit): number {
+    return Math.trunc(Math.abs(u.sequences[u.items?.release ?? '']?.duration ?? 0))
+  }
+
+  /**
+   * ClassAUManejaItem's start (method 12, FUN_0042e5c0), the raft's verb: only while it is idle
+   * and not aboard anything (FUN_0042dc20; nobody boards yet). Then:
+   * - one of its objects on the map within reach of the hand, with nobody on board (FUN_0042e380):
+   *   it turns to it (MSGO_MOTOR_SETANG) and goes to state 4, to pick it up;
+   * - otherwise one it carries (FUN_00557c40): state 6, with a first try straight ahead
+   *   (FUN_0042dc90). Carrying none, it is over.
+   */
+  private startItem(u: Unit, action: VerbAction): void {
+    const near = this.itemsOf(u).find((o) => o.holder === null && inReach(u, o))
+    if (near) {
+      this.endOrder(u)
+      action.object = near.id
+      u.turnTo = this.angleTo(u, near.x, near.y)
+      action.state = 4
+      return
+    }
+    if (!this.itemsOf(u).some((o) => o.holder === u.id)) {
+      endVerbAction(action)
+      return
+    }
+    action.state = 6
+    action.ticks = 0
+    action.angle = 0
+    this.releaseItem(u, action)
+  }
+
+  /**
+   * FUN_0042dc90: the object it carries, put down `action.angle` degrees from its facing
+   * (FUN_00559ed0 with its last argument 1: obstacles and characters count). The commando says
+   * NM, plays its BICHOSOLTAR (LANZABARCA) forwards and goes to state 7, to turn to it; the angle
+   * becomes the turn left (above 180, less 360). Its walk stops. Returns whether it fitted.
+   */
+  private releaseItem(u: Unit, action: VerbAction): boolean {
+    const o = this.itemsOf(u).find((d) => d.holder === u.id)
+    if (!o || this.placeAhead(u, o, action.angle) === null) return false
+    const kit = u.kit!
+    kit.carried = kit.carried.filter((c) => c.token !== o.id)
+    this.endOrder(u)
+    this.say(u, 'NM')
+    this.requestPose(u, u.items!.release, 1)
+    action.state = 7
+    action.ticks = 0
+    action.object = o.id
+    if (action.angle > 180) action.angle -= 360
+    return true
+  }
+
+  /**
+   * One tick of ClassAUManejaItem (method 3, FUN_0042e120), by its state (`+0x24`):
+   * - 6: it looks for another place (`+0x94` counts the tries): `+0x98` = facing + 11.25° · k,
+   *   then facing − 11.25° · k, for k = 1… (the code adds the facing, and FUN_00559ed0 adds it
+   *   again: the angles tried are not the ones around the commando). After 16 tries it says IM
+   *   and is over.
+   * - 7: the commando turns by what is left of `+0x98`, 45° a tick at most (FUN_00616ef0, the
+   *   facing itself), until less than 1° is left; then 3.
+   * - 3: once its BICHOSOLTAR has played (`+0x94` up to `bicho+0x3d0`), the object shows
+   *   (FUN_00559340(1)) and the verb hides (FUN_0055ef40); over (FUN_0042d880).
+   * - 4: it asks the object to be picked up (MSGA_OBJETO_RECOGER) and stops (MSGO_MOTOR_PARAR),
+   *   every tick until it says yes: the raft folds first. Then BICHOSOLTAR backwards, the object
+   *   into its container (FUN_00559d60), and 5 (FUN_0042dd90).
+   * - 5: once BICHOSOLTAR has played, the verb shows (FUN_0055ef20) and it says NM; over
+   *   (FUN_0042d900).
+   *
+   * Over, it is idle again (state 1, method 11) and lets the animation go. Returns whether it is
+   * over.
+   */
+  private stepItem(u: Unit, action: VerbAction): boolean {
+    const kit = u.kit!
+    const verb = u.items!.verb
+    const o = action.object ? this.object(action.object) : undefined
+    switch (action.state) {
+      case 6: {
+        let plus = u.angle
+        let minus = u.angle
+        for (;;) {
+          if (action.ticks++ === 16) {
+            this.say(u, 'IM')
+            return this.endItem(u, action)
+          }
+          plus += 11.25
+          minus -= 11.25
+          action.angle = plus
+          if (this.releaseItem(u, action)) return false
+          action.angle = minus
+          if (this.releaseItem(u, action)) return false
+        }
+      }
+      case 7: {
+        if (Math.abs(action.angle) < 1) {
+          action.state = 3
+          return false
+        }
+        const step = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, action.angle))
+        u.angle = (((u.angle + step) % 360) + 360) % 360
+        u.heading = u.angle
+        action.angle -= step
+        return false
+      }
+      case 3:
+        if (++action.ticks < this.releaseTicks(u)) return false
+        if (o) o.shown = true
+        setAvailable(kit, verb, false)
+        return this.endItem(u, action)
+      case 4:
+        if (!o || o.holder !== null) return this.endItem(u, action)
+        this.endOrder(u)
+        if (!askToPickUp(o)) return false
+        this.requestPose(u, u.items!.release, -1)
+        enterContainer(o, u.id)
+        kit.carried.push({ token: o.id, macro: o.macro })
+        action.object = null
+        action.state = 5
+        action.ticks = 0
+        return false
+      case 5:
+        if (++action.ticks < this.releaseTicks(u)) return false
+        setAvailable(kit, verb, true)
+        this.say(u, 'NM')
+        return this.endItem(u, action)
+    }
+    return this.endItem(u, action)
+  }
+
+  /** ClassAUManejaItem back to idle (state 1): its animation request goes. Over. */
+  private endItem(u: Unit, action: VerbAction): boolean {
+    u.pose = null
+    action.state = 1
+    endVerbAction(action)
+    return true
+  }
+
+  /**
+   * An action asks for one of the commando's animations (FUN_0055fde0), forwards or backwards:
+   * played over the moving and standing ones until the action lets it go. Nothing if its ANM has
+   * no such sequence.
+   */
+  private requestPose(u: Unit, name: string, speed: number): void {
+    u.pose = u.sequences[name] ? { name, speed } : null
+  }
+
+  /**
+   * ClassAUCoger's start, on an object of the map: an "ir a" to it (INFERRED: to its place), and
+   * MV as any walk (FUN_0041e7d0, method 24 of the walking actions). Already within reach, it
+   * turns to it on its first tick.
+   */
+  private startHand(u: Unit, action: VerbAction): void {
+    const o = action.target?.object ? this.object(action.target.object) : undefined
+    if (!o || o.holder !== null || !o.shown) {
+      endVerbAction(action)
+      return
+    }
+    action.object = o.id
+    action.state = 2
+    if (inReach(u, o)) return
+    this.say(u, 'MV')
+    this.walkTo(u, o.x, o.y, false)
+  }
+
+  /**
+   * One tick of ClassAUCoger (FUN_004253e0), by its state (`+0x160`):
+   * - 2: walking to the element. Gone or carried by someone, it gives up. Within reach
+   *   (FUN_0055aca0), it stops and turns to it (FUN_00424cd0: MSGO_MOTOR_SETANG, the angle in
+   *   `+0x170`, 3 in `+0x174`); then 5. The walk over without getting there, it gives up (OURS:
+   *   the end of its "ir a", FUN_0041e4e0, has not been read).
+   * - 5: facing it within 5°, or once `+0x174` has counted below 0 (4 ticks at most), it hands
+   *   the element over by what it is (`handOver`). Over.
+   *
+   * Returns whether it is over.
+   */
+  private stepHand(u: Unit, action: VerbAction): boolean {
+    const o = action.object ? this.object(action.object) : undefined
+    if (action.state === 2) {
+      if (!o || o.holder !== null) {
+        this.endOrder(u)
+        endVerbAction(action)
+        return true
+      }
+      if (inReach(u, o)) {
+        this.endOrder(u)
+        action.angle = this.angleTo(u, o.x, o.y)
+        u.turnTo = action.angle
+        action.ticks = 3
+        action.state = 5
+      } else if (u.path.length === 0) {
+        endVerbAction(action)
+        return true
+      }
+      return false
+    }
+    if (Math.abs(u.angle - action.angle) >= 5 && action.ticks-- >= 1) return false
+    endVerbAction(action)
+    if (o) this.handOver(u, o)
+    return true
+  }
+
+  /**
+   * FUN_00424ea0: the hand gives the element to the commando's action for what it is
+   * (`elemento+0x238 & comando+0x308`, then FUN_00560bf0 turns each MSG_SOY_* into that action):
+   * - a decoy (bit 4, MSG_SOY_UN_SEGNUELO): AuManejaSegnuelo, which takes it if it is one of its
+   *   own and within reach (FUN_00431270);
+   * - the raft (bit 2, MSG_SOY_LA_ZODIAK): ClassAUManejaItem, if its `.OTOK` names it, which
+   *   starts as its verb does (FUN_0042e5c0): it picks it up.
+   *
+   * The new action becomes the commando's (FUN_00560100); the hand's, the interface's running
+   * verb, is over. A commando without that action does nothing.
+   */
+  private handOver(u: Unit, o: WorldObject): void {
+    let action: VerbAction | null = null
+    if (o.kind === 'decoy' && u.decoys?.tokens.includes(o.id)) {
+      action = startVerbAction('SEGNUELO', null, this.tick)
+      if (!this.takeDecoy(u, action)) return
+    } else if (o.kind === 'raft' && u.items && namedLike(o, u.items.object)) {
+      action = startVerbAction(u.items.verb, null, this.tick)
+      this.startItem(u, action)
+      if (action.phase === 'end') return
+    }
+    if (!action) return
+    u.arbiter?.release(this.verbClaim(u, 'MANO'))
+    u.arbiter?.claim(this.verbClaim(u, action.verb))
+    u.verb = action
+    if (u.kit) u.kit.running = null
+  }
+
+  /** The facing from the unit to a point, degrees. */
+  private angleTo(u: Unit, x: number, y: number): number {
+    return degrees(Math.atan2(y - u.y, x - u.x))
+  }
+
+  /** The graph a floating object is put on: the water's (the divers' map). */
+  private waterMesh(): NavMesh {
+    this.diveMesh ??= navMeshFor(this.mesh, true)
+    return this.diveMesh
+  }
+
+  /** Puts an object on the map at the start: on its sector, at its height. */
+  private placeObject(o: WorldObject): void {
+    if (o.holder !== null) {
+      stepObject(o, this.unit(o.holder) ?? null)
+      return
+    }
+    o.sector = locate(this.mesh, o.x, o.y)
+    const s = this.mesh.sectors[o.sector]
+    o.z = o.prevZ = s ? sectorZ(s, o.x, o.y) : 0
+  }
+
   /** Gets down or up, with the AGACHARSE transition when its ANM has one. */
   private setCrouched(u: Unit, crouched: boolean): void {
     if (u.crouched === crouched) return
@@ -780,7 +1331,13 @@ export class World {
       // While a verb runs, the interface gives the tap to its action (FUN_005e0570: the running
       // verb's action takes MSGA_ACTUASOBREPUNTO). Only the dive walks with it (FUN_004222a0, its
       // "ir a"); the others ignore it: a camouflaged commando stays where it is.
-      const running = u.kit?.running ?? null
+      // The hand walking to its object is cancelled, and the commando walks (OURS: what its
+      // method 4 does with the tap has not been read).
+      if (u.kit?.running === 'MANO') this.cancelVerb(u)
+      // ClassAUManejaItem cannot be cancelled: while it runs the tap does nothing (OURS: also
+      // when the hand started it, outside the interface).
+      if (u.verb && u.verb.phase !== 'end' && u.verb.verb === u.items?.verb) return
+      const running = u.verb?.phase === 'end' ? null : (u.kit?.running ?? null)
       if (running !== null && running !== 'TRAJEBUZO') return
       // A commando walks with its auGoto (ASSUMPTION: dropped if a higher action has the motor).
       if (u.arbiter && running === null && !u.arbiter.claim(this.gotoClaim(u))) {
@@ -789,29 +1346,33 @@ export class World {
       }
       // FUN_0041e7d0 (method 24 of the walking actions, the dive's too) says MV, not when running.
       if (u.kit && !command.run) this.say(u, 'MV')
-      const found = findPath(this.meshOf(u), [u.x, u.y], u.sector, [command.x, command.y])
-      // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
-      // order is gone too.
-      const route = found && this.fitRoute(u, found)
-      if (!route) {
-        this.endOrder(u)
-        return
-      }
-      if (Math.hypot(route.goal[0] - u.x, route.goal[1] - u.y) < ARRIVED_DISTANCE) {
-        this.endOrder(u)
-        return
-      }
-      u.route = route
-      u.destination = [route.goal[0], route.goal[1]]
-      u.path = route.points.map((p) => [p[0], p[1]] as Point)
-      u.routeIndex = 0
-      u.leg = -1
-      u.grid = null
-      u.follower = freshFollower()
-      // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
-      u.running = command.run && !u.crouched
-      u.orderSpeed = command.speed ?? null
+      this.walkTo(u, command.x, command.y, command.run, command.speed)
     }
+  }
+
+  /**
+   * A route to the point for the unit, as a walking order gives it. Without a route, or with the
+   * goal already under its feet, the order ends.
+   */
+  private walkTo(u: Unit, x: number, y: number, run: boolean, speed?: number): void {
+    const found = findPath(this.meshOf(u), [u.x, u.y], u.sector, [x, y])
+    // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
+    // order is gone too.
+    const route = found && this.fitRoute(u, found)
+    if (!route || Math.hypot(route.goal[0] - u.x, route.goal[1] - u.y) < ARRIVED_DISTANCE) {
+      this.endOrder(u)
+      return
+    }
+    u.route = route
+    u.destination = [route.goal[0], route.goal[1]]
+    u.path = route.points.map((p) => [p[0], p[1]] as Point)
+    u.routeIndex = 0
+    u.leg = -1
+    u.grid = null
+    u.follower = freshFollower()
+    // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
+    u.running = run && !u.crouched
+    u.orderSpeed = speed ?? null
   }
 
   private update(u: Unit): void {
@@ -1376,7 +1937,11 @@ export class World {
   /** One tick of the animation an action asked for (`pose`), moving or not. */
   private playPose(u: Unit): void {
     const { name, speed } = u.pose!
-    if (u.sequence !== name) this.setSequence(u, name)
+    if (u.sequence !== name) {
+      this.setSequence(u, name)
+      // Backwards, it starts from its end (BICHOSOLTAR at −1, to pick the raft up).
+      if (speed < 0) u.timePos = Math.abs(u.sequences[name]?.duration ?? 0)
+    }
     u.timePos += speed
     const seq = u.sequences[name]
     u.frame = seq ? frameAt(u.timePos, seq.duration, seq.frames, seq.loop) : 0

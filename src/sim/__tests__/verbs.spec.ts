@@ -103,7 +103,7 @@ describe("MAPA0000's kits at the start", () => {
     expect(verbStack([beret]).find((e) => e.id === 'SEGNUELO')).toEqual({
       id: 'SEGNUELO',
       count: 1,
-      use: 'drop',
+      use: 'immediate',
     })
     expect(verbStack([beret])[0]).toEqual({ id: 'AGACHARSE', count: null, use: 'immediate' })
   })
