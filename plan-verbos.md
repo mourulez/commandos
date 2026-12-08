@@ -15,7 +15,7 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 | Grupo | Verbos | Qué necesita antes |
 | --- | --- | --- |
 | **1. Solo del comando** | traje de buzo, camuflarse | Casi nada. El buceo cambia por dónde se puede andar (solo sectores de agua 1 y 3, ya en la navegación; `AuBucear` → `MSGO_MOTOR_SETBUCEAR`). Camuflarse tiene su animación en el ANM y deja un estado para cuando haya detección |
-| **2. Objetos en el mundo** | señuelo (dejarlo, encenderlo y apagarlo), mano (coger) | Objetos que se dejan y se recogen, y el inventario. El señuelo es la primera vez que un par de verbos (encender / apagar) cambia de hueco en el juego real. La mano sirve para coger la balsa, y entonces el marine gana su verbo `BALSA` |
+| **2. Objetos en el mundo** | señuelo (dejarlo, encenderlo y apagarlo), mano (coger) | Objetos que se dejan y se recogen, y el inventario. La lista completa (señuelo, bombas, cargas, cepo, caja de bombas, balsa, barriles, cuerpos, uniforme, cajas de munición) y cómo reparte la mano: [docs/motor/objetos.md](docs/motor/objetos.md). El señuelo es la primera vez que un par de verbos (encender / apagar) cambia de hueco en el juego real. La mano sirve para coger la balsa, y entonces el marine gana su verbo `BALSA` |
 | **3. Ir hasta el objetivo y actuar** | todos los de objetivo | La máquina común de `ClassAUDisparar` (`+0x28`): andar hasta el sitio, desenfundar, apuntar, actuar. Se hace una vez y la usan todos. Aquí entran los fallos `NM` / `IM` y sus voces (ya en `voices.ts`) |
 | **4. Combate** | cuchillo, pistola, metralleta, arpón, granada, mirilla | Daño, muerte y la reacción de los soldados (alarma, detección). Es un bloque grande |
 | **5. Curar** | botiquín | Que haya heridas: va después del combate. Las reglas de la dosis ya están (`applyDose`) |
@@ -24,9 +24,9 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 ## Orden propuesto
 
 1. ~~**Grupo 1:** traje de buzo y camuflarse.~~ Hecho.
-2. **Señuelo** (grupo 2): dejarlo a los pies, encenderlo y apagarlo, con el cambio de hueco.
+2. ~~**Señuelo** (grupo 2): dejarlo a los pies, encenderlo y apagarlo, con el cambio de hueco.~~ Hecho, también recogerlo con la mano ([verbos.md §1.10 y §2.2](docs/motor/verbos.md#110-el-señuelo-obs)).
 3. **Grupo 3:** la máquina de ir hasta el objetivo y actuar.
-4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000.
+4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000. Hecho para los objetos que se manejan con una acción (señuelo y balsa: [verbos.md §2.3](docs/motor/verbos.md#23-la-balsa)); faltan las cajas, los barriles y los cuerpos.
 5. **Grupo 4**, con el daño y la muerte, y luego el **grupo 5**.
 6. **Grupo 6**, cuando haya vehículos o se carguen otras misiones.
 
@@ -40,4 +40,4 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 ## Pendientes pequeños
 
 - Un test que obligue a que el marco del retrato y el del verbo midan lo mismo de alto (`ui.frame.height` y `ui.verbs.frame.height`, hoy 48 los dos), para que las dos pilas no dejen de coincidir sin que nada avise.
-- Los puntos abiertos de [docs/motor/verbos.md](docs/motor/verbos.md#3-abierto): el campo `+0x74` (¿inmediato?) y los cursores, el contador en pantalla del original (`ClassVentanaBalas`), si se recogen el cepo, la bomba y el señuelo, la condición del traje de buzo, el grupo de hueco `+0x70`, los campos de la tabla de armas, de qué arma es `PETARDOS`, y qué icono llevan los interruptores del señuelo (estado o acción).
+- Los puntos abiertos de [docs/motor/verbos.md](docs/motor/verbos.md#3-abierto): el campo `+0x74` (¿inmediato?) y los cursores, el contador en pantalla del original (`ClassVentanaBalas`), si se recogen el cepo y la bomba, la condición del traje de buzo, el grupo de hueco `+0x70`, los campos de la tabla de armas, de qué arma es `PETARDOS`, qué hace la mano con un toque mientras anda y quién oye el señuelo.
