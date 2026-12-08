@@ -23,6 +23,7 @@ import { COMMANDOS, TICKS_PER_SECOND } from '@/sim/constants'
 import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
 import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
+import { objectKind, type ObjectInit } from '@/sim/objects'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { patrolRoute } from '@/sim/patrol'
 import { squadBehaviours } from '@/sim/squad'
@@ -39,7 +40,7 @@ import { FootprintLayer } from './footprintLayer'
 import { LiveUnitView, type OccluderSource } from './liveUnitView'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection, squadOrder } from './selection'
-import { unitAt } from './unitPick'
+import { OBJECT_PICK_HEIGHT, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 
 /** A second tap within this time and distance (CSS px) of the first is a double tap: run. */
@@ -111,6 +112,41 @@ export function commandoKit(
     (a) => a.token.toUpperCase() === commando.token.toUpperCase(),
   )
   return { items: ally?.items ?? [], ...commandoLoadout(commando, entities) }
+}
+
+/**
+ * The objects the world models (`objectKind`: the decoys, the rafts): the ones a commando carries
+ * (its `.ELEMENTOS`, in its container) and the ones standing on the map. They are drawn live, not
+ * baked. Without their sequences: `attach` adds them from the ANM.
+ */
+export function missionObjects(
+  entities: readonly MissionEntity[],
+  commandos: readonly MissionEntity[],
+): ObjectInit[] {
+  const tokens = new Set(commandos.map((c) => c.token))
+  return entities.flatMap((e) => {
+    const kind = objectKind(e.actions.map((a) => a.name))
+    const graphic = e.graphics[0]
+    if (!kind || !graphic) return []
+    const carried = e.carried && e.parent !== null && tokens.has(e.parent)
+    const onMap = !e.carried && !e.parent && e.position !== null
+    if (!carried && !onMap) return []
+    return [
+      {
+        id: e.token,
+        name: e.name,
+        kind,
+        macro: e.macro ?? e.token,
+        anim: graphic.anim,
+        radius: e.collisionRadius,
+        height: e.collision?.h,
+        holder: carried ? e.parent : null,
+        x: e.position?.[0],
+        y: e.position?.[1],
+        angle: e.angle,
+      },
+    ]
+  })
 }
 
 /** The key of the interface a verb is armed in when several are selected. */
@@ -193,6 +229,8 @@ export interface GameSessionContext {
   commandos: readonly MissionEntity[]
   /** What the mission gives each commando for its verbs, by token (`commandoKit`). */
   kits: ReadonlyMap<string, KitInput>
+  /** The objects the world models (`missionObjects`). */
+  objects: readonly ObjectInit[]
   /** The commando selected at the start. */
   initial: MissionEntity
   /** Every character, the commandos too: simulated and drawn live (left out of the baked map). */
@@ -260,6 +298,8 @@ export function createGameSession(
     selected: string[]
     /** Every character's view, in the order of `sim.units`. */
     views: LiveUnitView[]
+    /** Every object's view, in the order of `sim.objects`. */
+    objectViews: LiveUnitView[]
     /** The characters' views, in draw order. */
     live: Container
     route: RouteOverlay
@@ -381,7 +421,7 @@ export function createGameSession(
         ...camera.screenToWorld(camera.viewWidth / 2, camera.viewHeight / 2),
       )
       speech.attach(
-        state.sim.units.flatMap((u) =>
+        [...state.sim.units, ...state.sim.objects].flatMap((u) =>
           u.sound ? [{ id: u.id, effect: u.sound, dx: u.x - lx, dy: u.y - ly }] : [],
         ),
       )
@@ -392,9 +432,10 @@ export function createGameSession(
       const drift = waterDrift(water)
       state.context.water.layer.draw(water.phase, drift.x, drift.y)
     }
-    const { sim, views, live, loop } = state
+    const { sim, views, objectViews, live, loop } = state
     sim.units.forEach((unit, i) => views[i]!.update(unit, loop.alpha))
-    sortLive(views, live)
+    updateObjects(sim, objectViews, loop.alpha)
+    sortLive([...views, ...objectViews], live)
     const unit = primary()
     if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
@@ -453,8 +494,21 @@ export function createGameSession(
     return [wx, wy]
   }
 
-  /** Puts the characters' views in draw order (only touches the container if it changed). */
-  function sortLive(views: readonly LiveUnitView[], live: Container) {
+  /** The objects on the map are drawn; the carried ones, and the ones not shown yet, are not. */
+  function updateObjects(sim: World, objectViews: readonly LiveUnitView[], alpha: number) {
+    sim.objects.forEach((o, i) => {
+      const view = objectViews[i]!
+      view.root.visible = o.shown && o.holder === null
+      if (view.root.visible) view.update(o, alpha)
+    })
+  }
+
+  /**
+   * Puts the views shown in draw order, the hidden ones after them (only touches the container if
+   * it changed).
+   */
+  function sortLive(all: readonly LiveUnitView[], live: Container) {
+    const views = all.filter((v) => v.root.visible)
     const volumes = views.map((v) => v.sortable)
     if (volumes.some((v) => v === null)) return
     const order = liveOrder(volumes as NonNullable<(typeof volumes)[number]>[])
@@ -539,6 +593,10 @@ export function createGameSession(
           footprints: ground,
           obstacles: obstaclesFromVol(context.obstacles),
           water: context.water?.params,
+          objects: context.objects.map((o) => {
+            const anm = anims[o.anim]
+            return { ...o, sequences: anm ? sequenceTable(anm) : {} }
+          }),
         },
       )
       const commandos = context.commandos.map((c) => sim.units[characters.indexOf(c)]!)
@@ -560,8 +618,12 @@ export function createGameSession(
         if (!commandos.includes(sim.units[i]!)) view.root.visible = settings.othersVisible
         return view
       })
+      const objectViews = sim.objects.map(
+        (o) =>
+          new LiveUnitView(o.anim, anims[o.anim], context.elemSheet, context.occluders, o.radius, false),
+      )
       const live = new Container({ label: 'characters' })
-      live.addChild(...views.map((v) => v.root))
+      live.addChild(...views.map((v) => v.root), ...objectViews.map((v) => v.root))
       const route = new RouteOverlay(mesh)
       route.setVisible(settings.routeVisible)
       const footprints = new FootprintLayer()
@@ -582,6 +644,7 @@ export function createGameSession(
         commandos,
         selected,
         views,
+        objectViews,
         live,
         route,
         footprints,
@@ -589,7 +652,8 @@ export function createGameSession(
         watched: null,
       }
       sim.units.forEach((u, i) => views[i]!.update(u, 1))
-      sortLive(views, live)
+      updateObjects(sim, objectViews, 1)
+      sortLive([...views, ...objectViews], live)
       app.ticker.add(onTick)
       sendSquad(true)
       sendVerbs(true)
@@ -603,7 +667,8 @@ export function createGameSession(
       const { commandos } = state
 
       // A verb armed: this tap is its order, for every selected commando, and it is disarmed. It
-      // aims at the point, and at the character there if any (the first-aid kit on a commando).
+      // aims at the point, and at the character there if any (the first-aid kit on a commando),
+      // or at the object on the map there (the hand on the decoy).
       const verb = armed.get(interfaceKey())
       if (verb) {
         lastTap = null
@@ -615,7 +680,14 @@ export function createGameSession(
           my,
           (u) => commandos.includes(u) || settings.othersVisible,
         )
-        const target = { x: wx, y: wy, unit: hit?.id ?? null }
+        const object = unitAt(
+          state.sim.objects,
+          mx,
+          my,
+          (o) => o.shown && o.holder === null,
+          OBJECT_PICK_HEIGHT,
+        )
+        const target = { x: wx, y: wy, unit: hit?.id ?? null, object: object?.id ?? null }
         for (const unit of selectedUnits())
           state.sim.command({ type: 'verb', unit: unit.id, verb, target })
         sendVerbs(true)
@@ -667,7 +739,7 @@ export function createGameSession(
     },
 
     invalidateOccluders() {
-      for (const view of state?.views ?? []) view.invalidate()
+      for (const view of [...(state?.views ?? []), ...(state?.objectViews ?? [])]) view.invalidate()
       state?.vision.invalidate()
     },
 
@@ -698,7 +770,7 @@ export function createGameSession(
       bus.off('ui:select', onSelect)
       if (!state) return
       app.ticker.remove(onTick)
-      for (const view of state.views) view.destroy()
+      for (const view of [...state.views, ...state.objectViews]) view.destroy()
       state.live.destroy()
       state.route.view.destroy()
       state.footprints.destroy()

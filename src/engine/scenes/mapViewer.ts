@@ -31,6 +31,7 @@ import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import {
   commandoKit,
+  missionObjects,
   commandosOf,
   createGameSession,
   isCharacter,
@@ -320,7 +321,13 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const characters = entities.filter((e) => isDrawable(e) && isCharacter(e, anims))
     const commandos = commandosOf(characters, anims, missionInterface.faces)
     const initial = commandos.find((e) => isGreenBeret(e, anims)) ?? commandos[0] ?? null
-    const staticEntities = entities.filter((e) => isDrawable(e) && !characters.includes(e))
+    // So do the objects the world models (the raft on the map): the commandos put them down
+    // and pick them up.
+    const objects = missionObjects(entities, commandos)
+    const live = new Set(objects.map((o) => o.id))
+    const staticEntities = entities.filter(
+      (e) => isDrawable(e) && !characters.includes(e) && !live.has(e.token),
+    )
     const entityRecords: EntityRecord[] = staticEntities.map((entity) => {
       const poses = entityPoses(entity, anims, frameSize)
       const sprites = poses.map((pose) => {
@@ -622,6 +629,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         elemSheet,
         commandos,
         kits: new Map(commandos.map((c) => [c.token, commandoKit(c, entities, missionInterface)])),
+        objects,
         initial,
         characters,
         water: water && waterLayer ? { params: water, layer: waterLayer } : null,

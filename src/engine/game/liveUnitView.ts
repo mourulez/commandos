@@ -1,10 +1,11 @@
 // A character drawn live over the baked map: selection ring, sprite, the map items in front of it
-// drawn again (clipped to its rectangle) and the destination marker. Reads the simulation, never
-// changes it.
+// drawn again (clipped to its rectangle) and the destination marker. An object of the world (the
+// decoy) is drawn the same way, never selected. Reads the simulation, never changes it.
 
 import { Container, Graphics, Sprite, type Spritesheet } from 'pixi.js'
 
 import type { AnmFile } from '@/formats/anm'
+import type { WorldObject } from '@/sim/objects'
 import { seeThrough, type Unit } from '@/sim/world'
 import { framePlacement, screenAnchor } from '../map/entityPose'
 import { itemsInFront, prepareOccluders, type OccluderItem } from '../map/occlusion'
@@ -21,7 +22,7 @@ export interface OccluderSource {
 
 /** Radius of the selection ring, world units (the commando's collision radius). */
 const RING_RADIUS = 12
-/** Height of the character as a volume for the draw order (`.VOLCOLISION .H`). */
+/** Height of a character as a volume for the draw order (`.VOLCOLISION .H`). */
 const UNIT_HEIGHT = 40
 
 export class LiveUnitView {
@@ -101,7 +102,7 @@ export class LiveUnitView {
   }
 
   /** Draws `unit` between its last two ticks (`alpha` 0 → previous, 1 → current). */
-  update(unit: Unit, alpha: number): void {
+  update(unit: Unit | WorldObject, alpha: number): void {
     const x = unit.prevX + (unit.x - unit.prevX) * alpha
     const y = unit.prevY + (unit.y - unit.prevY) * alpha
     const z = unit.prevZ + (unit.z - unit.prevZ) * alpha
@@ -111,7 +112,7 @@ export class LiveUnitView {
 
     // The order's destination, not the end of the points being walked: that one moves to the
     // cells of a local search and back.
-    const end = unit.destination
+    const end = 'destination' in unit ? unit.destination : null
     this.destination.visible = this.selected && end !== null
     if (end) this.destination.position.set(...screenAnchor(end[0], end[1]))
 
@@ -135,7 +136,7 @@ export class LiveUnitView {
     this.sprite.visible = true
     this.sprite.texture = this.sheet.textures[placement.frame]!
     // The game's 50 % blend with what is behind (camouflaged).
-    this.sprite.alpha = seeThrough(unit) ? 0.5 : 1
+    this.sprite.alpha = 'camouflaged' in unit && seeThrough(unit) ? 0.5 : 1
     // A mirrored sprite is flipped in place, inside the same rectangle (docs/formatos/anm.md).
     this.sprite.scale.x = placement.mirror ? -1 : 1
     this.sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
@@ -152,7 +153,8 @@ export class LiveUnitView {
       cx: x,
       cy: y,
       cz: z,
-      height: UNIT_HEIGHT,
+      // An object's own `.VOLCOLISION .H` (the decoy's is 5).
+      height: 'kit' in unit ? UNIT_HEIGHT : unit.height,
       radius: this.radius,
       points: [],
       tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],

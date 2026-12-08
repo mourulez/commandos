@@ -1,5 +1,5 @@
-// Which character a tap lands on: the body drawn on the screen, not only the point under its feet,
-// so a finger on a soldier's head picks it too.
+// Which character or object a tap lands on: the body drawn on the screen, not only the point under
+// its feet, so a finger on a soldier's head picks it too.
 
 import type { Unit } from '@/sim/world'
 import { PROJECTION_Y_SCALE, worldToScreen } from '../map/projection'
@@ -8,27 +8,38 @@ import { PROJECTION_Y_SCALE, worldToScreen } from '../map/projection'
 const PICK_HALF_WIDTH = 12
 /** How far above the feet the body takes a tap (map pixels): a standing soldier's sprite. */
 const PICK_HEIGHT = 44
+/** The same for an object on the ground: the decoy's sprite is 14 pixels high (SEGNUELO.ANM). */
+export const OBJECT_PICK_HEIGHT = 16
+
+/** What can be tapped: a body standing on the map. */
+export interface Pickable {
+  x: number
+  y: number
+  z: number
+  radius: number
+}
 
 /**
- * The unit whose body is under the map pixel (`mx`, `my`), the one whose middle is nearest if
- * several are; null if none. `accept` leaves units out (the selected one, the ones that are not
- * shown…).
+ * The thing whose body is under the map pixel (`mx`, `my`), the one whose middle is nearest if
+ * several are; null if none. `accept` leaves some out (the selected one, the ones that are not
+ * shown…); `height` is how far above the feet the body takes a tap.
  */
-export function unitAt(
-  units: readonly Unit[],
+export function unitAt<T extends Pickable = Unit>(
+  units: readonly T[],
   mx: number,
   my: number,
-  accept: (unit: Unit) => boolean = () => true,
-): Unit | null {
-  let best: Unit | null = null
+  accept: (unit: T) => boolean = () => true,
+  height = PICK_HEIGHT,
+): T | null {
+  let best: T | null = null
   let bestDistance = Infinity
   for (const unit of units) {
     if (!accept(unit)) continue
     const [fx, fy] = worldToScreen(unit.x, unit.y, unit.z)
     const halfWidth = Math.max(unit.radius, PICK_HALF_WIDTH)
     const below = unit.radius * PROJECTION_Y_SCALE
-    if (Math.abs(mx - fx) > halfWidth || my < fy - PICK_HEIGHT || my > fy + below) continue
-    const d = Math.hypot(mx - fx, my - (fy - PICK_HEIGHT * 0.5))
+    if (Math.abs(mx - fx) > halfWidth || my < fy - height || my > fy + below) continue
+    const d = Math.hypot(mx - fx, my - (fy - height * 0.5))
     if (d < bestDistance) {
       bestDistance = d
       best = unit
