@@ -79,7 +79,25 @@ import {
 } from './verbs'
 import { createVision, type VisionParams, type VisionState } from './vision'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
-import { createWatch, stepWatch, turnHead, type WatchParams, type WatchState } from './watch'
+import {
+  createVehicle,
+  stepVehicle,
+  vehicleGoTo,
+  vehicleSetSpeed,
+  vehicleStop,
+  type VehicleParams,
+  type VehicleState,
+} from './vehicle'
+import {
+  createLookout,
+  createWatch,
+  stepLookout,
+  stepWatch,
+  turnHead,
+  type LookoutState,
+  type WatchParams,
+  type WatchState,
+} from './watch'
 
 export type MoveMode = 'walk' | 'run' | 'crawl'
 
@@ -150,8 +168,15 @@ export interface UnitInit {
   vision?: VisionParams | null
   /** Its `AcVigilar`: sweeps the head of its vision. None: the head stays where it is. */
   watch?: WatchParams | null
+  /** It has `acLVigilar` (the patrol boat): the head of its vision goes round. */
+  lookout?: boolean
   /** A commando's verbs (the mission's interface and its loadout). None: it takes no verbs. */
   kit?: KitInput | null
+  /**
+   * A vehicle's motor (`.MOTOR`, `vehicleKind`): it drives with it instead of walking, on any
+   * sector (the boat on deep water), and is drawn with its own sequence. None: it walks.
+   */
+  vehicle?: VehicleParams | null
 }
 
 /**
@@ -268,6 +293,10 @@ export interface Unit {
   vision: VisionState | null
   /** AcVigilar, null without one. */
   watch: WatchState | null
+  /** acLVigilar, null without one. */
+  lookout: LookoutState | null
+  /** A vehicle's motor and simulator (`stepVehicle`); null for the walkers. */
+  vehicle: VehicleState | null
   /** A commando's verbs, ammunition and objects; null for the others. */
   kit: Kit | null
   /** Which of its actions drives the motor (a commando's); null for the others. */
@@ -502,6 +531,7 @@ export class World {
     for (const u of this.units) {
       if (!u.vision) continue
       if (u.watch) stepWatch(u.watch, u.vision)
+      if (u.lookout) stepLookout(u.lookout, u.vision)
       turnHead(u.vision)
     }
     // The physics moves each character without looking at the others (FUN_00440430 with every
@@ -511,7 +541,8 @@ export class World {
       this.settle(u)
     }
     this.touchOthers()
-    for (const o of this.objects) stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
+    for (const o of this.objects)
+      stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
@@ -539,7 +570,8 @@ export class World {
   private createUnit(init: UnitInit): Unit {
     let { x, y } = init
     let sector = locate(this.mesh, x, y)
-    if (sector < 0 || !this.mesh.sectors[sector]!.walkable) {
+    // A vehicle stays where the data puts it: the boat floats on deep water, which nobody walks.
+    if (!init.vehicle && (sector < 0 || !this.mesh.sectors[sector]!.walkable)) {
       const near = nearestWalkablePoint(this.mesh, x, y)
       if (near) {
         ;[x, y] = near.point
@@ -583,7 +615,7 @@ export class World {
       blocked: false,
       stall: { stuck: 0, free: 0 },
       stepDistance: 0,
-      sequence: SEQ.idle,
+      sequence: init.vehicle?.sequence ?? SEQ.idle,
       frame: 0,
       distancePos: 0,
       timePos: 0,
@@ -594,6 +626,8 @@ export class World {
       footprints: (init.leavesFootprints ?? true) ? createFootprintWalker(name) : null,
       vision: init.vision ? createVision(init.vision) : null,
       watch: init.watch ? createWatch(init.watch, name) : null,
+      lookout: init.lookout ? createLookout() : null,
+      vehicle: init.vehicle ? createVehicle(init.vehicle) : null,
       kit: init.kit ? createKit(init.kit) : null,
       arbiter: init.kit ? new MotorArbiter() : null,
       claims: new Map(),
@@ -1309,6 +1343,10 @@ export class World {
       return
     }
     u.turnTo = null
+    if (u.vehicle) {
+      this.driveOrder(u, u.vehicle, command)
+      return
+    }
     if (command.type === 'stop') {
       this.endOrder(u)
     } else if (command.type === 'face') {
@@ -1351,6 +1389,53 @@ export class World {
   }
 
   /**
+   * An order to a vehicle's motor: a point is MSGO_MOTOR_GOTO plus MSGO_MOTOR_SETVEL with its
+   * speed, if it gives one (straight to it, with no route: a patrol's leg); stopping, or turning
+   * on the spot, MSGO_MOTOR_PARAR (OURS: what the vehicles' motor does with MSGO_MOTOR_SETANG has
+   * not been read, so it does not turn).
+   */
+  private driveOrder(u: Unit, v: VehicleState, command: Command): void {
+    if (command.type === 'moveTo') {
+      vehicleGoTo(v, u, command.x, command.y)
+      if (command.speed !== undefined) vehicleSetSpeed(v, command.speed)
+      u.destination = [command.x, command.y]
+    } else if (command.type === 'stop' || command.type === 'face') {
+      vehicleStop(v)
+      u.destination = null
+    }
+  }
+
+  /**
+   * One tick of a vehicle: its motor and its simulator (`stepVehicle`) move and turn it. Nothing
+   * stops it but the motor (OURS: the physics' phases against walls, obstacles and the others are
+   * not run for it).
+   */
+  private drive(u: Unit, v: VehicleState): void {
+    const step = stepVehicle(v, u)
+    u.x += step.dx
+    u.y += step.dy
+    u.angle = (((u.angle + step.turn) % 360) + 360) % 360
+    u.heading = u.angle
+    u.stepDistance = Math.hypot(step.dx, step.dy)
+    if (v.drive === 0) u.destination = null
+    this.updateSector(u)
+  }
+
+  /**
+   * Whether the unit's motor has reported the point reached (MSGA_MOTOR_PUNTOALCANZADO, which
+   * acPatrulla takes when its point is the leg's, FUN_00517cd0): a vehicle's, when it stopped
+   * nearer than its speed (`stepVehicle`); a walker's, when it stopped within GOTO_REACH of it
+   * (MotorAndante).
+   */
+  arrivedAt(u: Unit, x: number, y: number): boolean {
+    if (u.vehicle) {
+      const reached = u.vehicle.reached
+      return reached !== null && reached[0] === x && reached[1] === y
+    }
+    return u.path.length === 0 && Math.hypot(x - u.x, y - u.y) < GOTO_REACH
+  }
+
+  /**
    * A route to the point for the unit, as a walking order gives it. Without a route, or with the
    * goal already under its feet, the order ends.
    */
@@ -1378,7 +1463,8 @@ export class World {
   private update(u: Unit): void {
     u.stepDistance = 0
     let stuck = false
-    if (u.held) {
+    if (u.vehicle) this.drive(u, u.vehicle)
+    else if (u.held) {
       // Stopped by an action this tick: it stands, with its order kept.
       u.held = false
       this.idle(u)

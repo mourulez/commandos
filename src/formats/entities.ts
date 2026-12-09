@@ -242,6 +242,52 @@ export function entityWatch(entity: MissionEntity): EntityWatch | null {
   }
 }
 
+/**
+ * The radius the game gives a shape, `forma+4` (copied to `bicho+0x54`): a cylinder's `.R`; a
+ * polygon's farthest vertex from the entity's point (FUN_0061df30). Null without a shape. Unlike
+ * `collisionRadius`, which keeps 10 for a polygon.
+ */
+export function shapeRadius(shape: EntityCollision | null): number | null {
+  if (!shape) return null
+  if (shape.kind === 'cylinder') return shape.r
+  let radius = 0
+  for (const [x, y] of shape.vertices) radius = Math.max(radius, Math.fround(Math.hypot(x, y)))
+  return radius
+}
+
+/**
+ * The `.MOTOR` organ of an element (`.ORGANOS .MOTOR [ MotorLancha [ … ] ]`): its class and the
+ * keys the vehicles' common reader takes (MotorVehiculo method 1, FUN_004587b0). Null without one.
+ */
+export interface EntityMotor {
+  /** The organ's class as written: `MotorLancha`, `MotorAuto`, `MotorAliado`… */
+  organ: string
+  /** `.VELMAX` (`motor+0xb4`): the speed a new point starts at. Null if not given. */
+  maxSpeed: number | null
+  /** `.WAV`: the engine's sound, by its code in the game's table. Null if not given. */
+  sound: string | null
+}
+
+export function entityMotor(entity: MissionEntity): EntityMotor | null {
+  const organ = entity.organs && misGet(entity.organs, 'MOTOR')
+  if (!Array.isArray(organ) || typeof organ[0] !== 'string') return null
+  const params = Array.isArray(organ[1]) ? organ[1] : []
+  const wav = misGet(params, 'WAV')
+  return {
+    organ: organ[0],
+    maxSpeed: asNumber(misGet(params, 'VELMAX')),
+    sound: typeof wav === 'string' ? wav : null,
+  }
+}
+
+/**
+ * The element turns the head of its vision round and round while calm: it has `acLVigilar`
+ * (ClassAcLVigilar, the patrol boat's), whose MIS block gives nothing but its `.CARISMA`.
+ */
+export function hasLookout(entity: MissionEntity): boolean {
+  return entity.actions.some((a) => sameKey(a.name, 'acLVigilar'))
+}
+
 /** Name of an ANM sprite in the ELEM atlas: the same sprite name can differ between WADs. */
 export const elemFrameName = (anim: string, sprite: string): string => `${anim}/${sprite}`
 

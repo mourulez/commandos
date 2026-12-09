@@ -65,6 +65,31 @@ export function sweepRange(range: number, angle: number, elliptic: boolean, skil
   return skill === 0 ? r * 0.75 : r
 }
 
+/** ClassAcLVigilar's turn in calm (the double 15.0 at `0x6de000`): degrees a tick. */
+export const LOOKOUT_STEP = 15
+
+/** ClassAcLVigilar (`acLVigilar`, the patrol boat's): where it has turned the head. */
+export interface LookoutState {
+  /** `+0x6c`: 0 from its constructor (FUN_0050e8f0). */
+  angle: number
+}
+
+export function createLookout(): LookoutState {
+  return { angle: 0 }
+}
+
+/**
+ * One tick of acLVigilar in calm (FUN_0050ebe0 → FUN_0050e350): the head goes round, LOOKOUT_STEP
+ * degrees further every tick from the body's facing, which it hands to the vision with
+ * MSGO_VISTA_SETANGCABEZA; that also puts the base range back (FUN_005b7730). A whole turn every
+ * 24 ticks.
+ */
+export function stepLookout(lookout: LookoutState, vision: VisionState): void {
+  lookout.angle = normalize(lookout.angle + LOOKOUT_STEP)
+  vision.headTarget = lookout.angle
+  vision.range = vision.baseRange
+}
+
 /**
  * The vision's own tick (Vista01 method 4 → FUN_005b5b80): the head turns towards where it was
  * told, `PASO` degrees a tick at most, taking the short way round.

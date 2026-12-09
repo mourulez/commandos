@@ -1,0 +1,316 @@
+// The same code on every level: each converted mission, read and simulated as the game session
+// does it (missionCast + createMissionWorld), with no Pixi.
+
+import { describe, expect, it } from 'vitest'
+
+import ui from '@assets/ui/ui.json'
+import { VOICES } from '@/audio/voices'
+import type { AnmFile } from '@/formats/anm'
+import type { EntitiesFile, MissionEntity } from '@/formats/entities'
+import type { MissionInterface } from '@/formats/interface'
+import type { MissionWater } from '@/formats/mis'
+import type { SecFile } from '@/formats/sec'
+import type { VolFile } from '@/formats/vol'
+import { COMMANDOS } from '@/sim/constants'
+import { verbStack, type VerbId } from '@/sim/verbs'
+import { LEVELS } from '../../map/missionAssets'
+import { createMissionWorld, isVehicle, missionCast, sceneryFrame } from '../missionWorld'
+
+const files = import.meta.glob<unknown>(
+  '@assets/missions/*/{entities,interface,anims,sec,vol,choq,mission}.json',
+  { eager: true, import: 'default' },
+)
+function load<T>(id: string, name: string): T {
+  const found = Object.entries(files).find(([path]) => path.endsWith(`/${id}/${name}.json`))
+  if (!found) throw new Error(`${id}/${name}.json not found`)
+  return found[1] as T
+}
+
+function mission(id: string) {
+  const entities = load<EntitiesFile>(id, 'entities').entities
+  const anims = load<Record<string, AnmFile>>(id, 'anims')
+  const cast = missionCast(entities, anims, load<MissionInterface>(id, 'interface'))
+  const world = createMissionWorld({
+    sec: load<SecFile>(id, 'sec'),
+    polygons: load<VolFile>(id, 'vol').polys,
+    obstacles: load<VolFile>(id, 'choq').polys,
+    anims,
+    commandos: cast.commandos,
+    kits: cast.kits,
+    objects: cast.objects,
+    characters: cast.characters,
+    water: load<{ water?: MissionWater | null }>(id, 'mission').water ?? undefined,
+  })
+  return { cast, ...world }
+}
+
+/** What each level brings: its commandos in the order of the portraits, its objects and scenery. */
+const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery: string[] }> = {
+  '0000': {
+    commandos: ['COMANDO', 'LANCHERO', 'CONDUC'],
+    objects: ['SEGNUELOUNO in COMANDO', 'BALSA on the map'],
+    scenery: [],
+  },
+  '0001': {
+    commandos: ['COMANDO', 'FRANCOT', 'LANCHERO', 'ARTIFIC', 'CONDUC'],
+    objects: ['SEGNUELOUNO in COMANDO', 'BALSA in LANCHERO'],
+    // The barrier (BARR) and the ladder (ESCALERA) play once: they stay baked.
+    scenery: ['BANDERA', 'BANDERA2'],
+  },
+}
+
+/**
+ * The characters that walk a route of their own: acPatrulla, or a patrol's corporal. Not the
+ * vehicles: without the hull's collisions the boat cannot finish its route (docs/motor/vehiculos.md,
+ * pending); its own test checks what it does.
+ */
+const routeWalkers = (characters: readonly MissionEntity[]) =>
+  characters.filter(
+    (c) =>
+      c.routes[0] &&
+      !isVehicle(c) &&
+      (c.formation
+        ? c.formation.index === 0
+        : c.actions.some((a) => a.name.toUpperCase() === 'ACPATRULLA')),
+  )
+
+describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
+  it('has its expectations written down', () => {
+    expect(EXPECTED[id]).toBeDefined()
+  })
+
+  it('finds its commandos, in the order of the faces, and starts with the green beret', () => {
+    const { cast, commandos } = mission(id)
+    expect(cast.commandos.map((c) => c.token)).toEqual(EXPECTED[id]!.commandos)
+    expect(commandos.map((u) => u.id)).toEqual(EXPECTED[id]!.commandos)
+    expect(cast.initial?.token).toBe('COMANDO')
+  })
+
+  it("knows every commando: its energy and speed, voice, portrait and verbs' icons", () => {
+    const { commandos } = mission(id)
+    const portraits = ui.portraits.files as Record<string, string>
+    const icons = ui.verbs.icons as Record<string, unknown>
+    const missing = commandos.flatMap((u) => {
+      const name = u.name.toUpperCase()
+      return [
+        COMMANDOS[name] ? [] : [`${name}: energy and speed`],
+        VOICES[name] ? [] : [`${name}: voice`],
+        portraits[name] ? [] : [`${name}: portrait`],
+        u.kit ? [] : [`${name}: kit`],
+        (u.kit?.verbs ?? [])
+          .filter((v) => !icons[`IT_${v.id}`])
+          .map((v) => `${name}: ${v.id} icon`),
+      ].flat()
+    })
+    expect(missing).toEqual([])
+    expect(commandos.map((u) => [u.id, u.energy, u.runSpeed])).toEqual(
+      commandos.map((u) => {
+        const { energy, runSpeed } = COMMANDOS[u.name.toUpperCase()]!
+        return [u.id, { current: energy, max: energy }, runSpeed]
+      }),
+    )
+  })
+
+  it('puts the objects it models in their holders or on the map', () => {
+    const { sim } = mission(id)
+    expect(sim.objects.map((o) => `${o.id} ${o.holder ? `in ${o.holder}` : 'on the map'}`)).toEqual(
+      EXPECTED[id]!.objects,
+    )
+  })
+
+  it('animates the scenery that plays a loop, and nothing that is already live', () => {
+    const { cast } = mission(id)
+    expect(cast.scenery.map((e) => e.token)).toEqual(EXPECTED[id]!.scenery)
+    const live = new Set([...cast.characters.map((c) => c.token), ...cast.objects.map((o) => o.id)])
+    expect(cast.scenery.filter((e) => live.has(e.token))).toEqual([])
+  })
+
+  it('starts every character on the navmesh', () => {
+    const { sim } = mission(id)
+    expect(sim.units.filter((u) => u.sector < 0).map((u) => u.id)).toEqual([])
+  })
+
+  it('walks every route to its last point, keeps everyone on the navmesh and the commandos still', () => {
+    const { sim, cast, commandos } = mission(id)
+    const walkers = routeWalkers(cast.characters)
+    expect(walkers.length).toBeGreaterThan(0)
+    const left = new Map(walkers.map((c) => [c.token, new Set(c.routes[0]!.points.keys())]))
+    const starts = new Map(commandos.map((u) => [u.id, [u.x, u.y]]))
+    const offMesh = new Set<string>()
+    for (let t = 0; t < 20000 && [...left.values()].some((s) => s.size > 0); t++) {
+      sim.step()
+      for (const c of walkers) {
+        const u = sim.unit(c.token)!
+        for (const i of left.get(c.token)!) {
+          const [x, y] = c.routes[0]!.points[i]!.position
+          if (Math.hypot(x - u.x, y - u.y) < 3) left.get(c.token)!.delete(i)
+        }
+      }
+      for (const u of sim.units) if (u.sector < 0) offMesh.add(u.id)
+    }
+    const unvisited = [...left]
+      .filter(([, s]) => s.size > 0)
+      .map(([token, s]) => `${token} ${[...s]}`)
+    expect(unvisited).toEqual([])
+    expect([...offMesh]).toEqual([])
+    expect(commandos.map((u) => [u.id, u.x, u.y])).toEqual(
+      commandos.map((u) => [u.id, ...starts.get(u.id)!]),
+    )
+  })
+
+  it('crouches and stands every commando with the posture verb', () => {
+    const { sim, commandos } = mission(id)
+    const run = (verb: VerbId) => {
+      for (const u of commandos) sim.command({ type: 'verb', unit: u.id, verb })
+      for (let t = 0; t < 40; t++) sim.step()
+    }
+    run('AGACHARSE')
+    expect(commandos.map((u) => u.crouched)).toEqual(commandos.map(() => true))
+    run('LEVANTARSE')
+    expect(commandos.map((u) => u.crouched)).toEqual(commandos.map(() => false))
+  })
+
+  it('sends a walking commando, which says MV, moves and stops on the navmesh', () => {
+    const { sim, commandos } = mission(id)
+    const outcome = commandos.map((u) => {
+      const [x0, y0] = [u.x, u.y]
+      // The first nearby point it has a way to: the commandos may stand by water or a wall.
+      const moved = [
+        [60, 0],
+        [-60, 0],
+        [0, 60],
+        [0, -60],
+      ].some(([dx, dy]) => {
+        sim.command({ type: 'moveTo', unit: u.id, x: x0 + dx!, y: y0 + dy!, run: false })
+        for (let t = 0; t < 400 && (u.path.length > 0 || t === 0); t++) sim.step()
+        return Math.hypot(u.x - x0, u.y - y0) > 10
+      })
+      const said = sim.takeSaid().some((s) => s.unit === u.id && s.line === 'MV')
+      return { id: u.id, moved, said, stopped: u.path.length === 0, onMesh: u.sector >= 0 }
+    })
+    expect(outcome).toEqual(
+      commandos.map((u) => ({ id: u.id, moved: true, said: true, stopped: true, onMesh: true })),
+    )
+  })
+})
+
+describe('level 2 (MAPA0001)', () => {
+  it('waves the flags: BANDERA, 9 frames every 15 ticks, from frame 0', () => {
+    const { cast } = mission('0001')
+    const anims = load<Record<string, AnmFile>>('0001', 'anims')
+    const flag = cast.scenery.find((e) => e.token === 'BANDERA')!
+    const frames = [0, 1, 2, 5, 14, 15, 16, 30].map((tick) => sceneryFrame(flag, anims, tick))
+    // trunc(tick mod 15 / 15 · 9)
+    expect(frames).toEqual([0, 0, 1, 3, 8, 0, 0, 0])
+  })
+
+  it('gives the sniper and the sapper their verbs, with what they carry', () => {
+    const { commandos } = mission('0001')
+    const stack = (token: string) =>
+      verbStack([commandos.find((u) => u.id === token)!.kit!]).map(
+        (e) => `${e.id}${e.count === null ? '' : ` ${e.count}`}`,
+      )
+    expect(stack('FRANCOT')).toEqual(['AGACHARSE', 'PISTOLA', 'MANO', 'MIRILLA 5'])
+    expect(stack('ARTIFIC')).toEqual(['AGACHARSE', 'PISTOLA', 'MANO', 'BOMBATIEMPO 2', 'CEPO 1'])
+    // The marine carries the raft: its verb shows from the start, unlike MAPA0000's. The diving
+    // suit only shows in shallow water, and it starts on land.
+    expect(stack('LANCHERO')).toEqual([
+      'AGACHARSE',
+      'PISTOLA',
+      'MANO',
+      'CUCHILLO',
+      'ARPON',
+      'BALSA',
+    ])
+  })
+
+  it("runs the sniper's and the sapper's verbs as stubs that end with no effect", () => {
+    const { sim, commandos } = mission('0001')
+    const orders: [string, VerbId][] = [
+      ['FRANCOT', 'MIRILLA'],
+      ['ARTIFIC', 'BOMBATIEMPO'],
+      ['ARTIFIC', 'CEPO'],
+    ]
+    for (const [token, verb] of orders) {
+      const u = commandos.find((c) => c.id === token)!
+      const before = verbStack([u.kit!])
+      sim.command({ type: 'verb', unit: token, verb, target: { x: u.x, y: u.y, unit: null } })
+      for (let t = 0; t < 5; t++) sim.step()
+      expect(u.verb).toMatchObject({ verb, stub: true, phase: 'end' })
+      expect(verbStack([u.kit!])).toEqual(before)
+    }
+  })
+
+  it('starts the five commandos together: each walks to where the next one stood', () => {
+    const { sim, commandos } = mission('0001')
+    const starts = commandos.map((u) => [u.x, u.y] as const)
+    commandos.forEach((u, i) => {
+      const [x, y] = starts[(i + 1) % starts.length]!
+      sim.command({ type: 'moveTo', unit: u.id, x, y, run: true })
+    })
+    for (let t = 0; t < 200; t++) sim.step()
+    const arrived = commandos.map((u, i) => {
+      const [x, y] = starts[(i + 1) % starts.length]!
+      return { id: u.id, there: Math.hypot(u.x - x, u.y - y) < 1, stopped: u.path.length === 0 }
+    })
+    expect(arrived).toEqual(commandos.map((u) => ({ id: u.id, there: true, stopped: true })))
+  })
+})
+
+describe('the patrol boat of level 2 (LANCHA)', () => {
+  /** Ticks until the boat reports points 0–5 of its route reached, and when it first moves. */
+  function sail(ticks: number) {
+    const { sim, cast } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    const route = cast.characters.find((c) => c.token === 'LANCHA')!.routes[0]!
+    const reached: [number, number][] = []
+    let firstMove = -1
+    let fastest = 0
+    let sharpest = 0
+    const heads: number[] = []
+    for (let t = 1; t <= ticks; t++) {
+      const angle = boat.angle
+      sim.step()
+      const r = boat.vehicle!.reached
+      const i = r
+        ? route.points.findIndex((p) => p.position[0] === r[0] && p.position[1] === r[1])
+        : -1
+      if (i >= 0 && !reached.some(([index]) => index === i)) reached.push([i, t])
+      if (firstMove < 0 && boat.stepDistance > 0) firstMove = t
+      fastest = Math.max(fastest, boat.stepDistance)
+      sharpest = Math.max(sharpest, Math.abs(wrap180(boat.angle - angle)))
+      if (t <= 3) heads.push(boat.vision!.head)
+    }
+    return { sim, boat, reached, firstMove, fastest, sharpest, heads }
+  }
+  const wrap180 = (deg: number) => deg - 360 * Math.floor(deg / 360 + 0.5)
+
+  it('is a vehicle drawn live, on deep water, with its motor and vision', () => {
+    const { cast } = mission('0001')
+    expect(cast.characters.filter(isVehicle).map((c) => c.token)).toEqual(['LANCHA'])
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    expect(boat).toMatchObject({ x: 1340, y: 2599, angle: 235, sequence: 'LANCHA' })
+    expect(boat.vehicle).toMatchObject({ kind: 'boat', maxSpeed: 4 })
+    expect(boat.vehicle!.radius).toBeCloseTo(Math.hypot(240, 40), 4)
+    expect(boat.vision).toMatchObject({ range: 600, aperture: 70, eyes: 4 })
+  })
+
+  it('waits 1200 ticks at its first point, then sails upriver to the far end', () => {
+    const { reached, firstMove, fastest, sharpest, heads } = sail(1910)
+    // MSGA_MOTOR_PUNTOALCANZADO for each point, in order, and the tick it came.
+    expect(reached).toEqual([
+      [0, 1],
+      [1, 1342],
+      [2, 1704],
+      [3, 1808],
+      [4, 1858],
+      [5, 1907],
+    ])
+    expect(firstMove).toBe(1203)
+    expect(fastest).toBeCloseTo(4, 9)
+    expect(sharpest).toBeLessThan(1.9)
+    // acLVigilar: the cone goes round, 15° a tick.
+    expect(heads).toEqual([15, 30, 45])
+  })
+})

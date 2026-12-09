@@ -14,32 +14,27 @@ import {
   type VerbReport,
 } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
-import { carriesAcPisar, entityVision, entityWatch, type MissionEntity } from '@/formats/entities'
-import { commandoLoadout, type MissionInterface } from '@/formats/interface'
+import type { MissionEntity } from '@/formats/entities'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
-import { sequenceTable } from '@/sim/animation'
-import { COMMANDOS, TICKS_PER_SECOND } from '@/sim/constants'
-import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
+import { TICKS_PER_SECOND } from '@/sim/constants'
+import type { GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
-import { buildNavMesh, locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
-import { objectKind, type ObjectInit } from '@/sim/objects'
-import { obstaclesFromVol } from '@/sim/nav/obstacles'
-import { patrolRoute } from '@/sim/patrol'
-import { squadBehaviours } from '@/sim/squad'
-import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
+import { locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
+import type { ObjectInit } from '@/sim/objects'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
-import { SOLDIER_EYES, type VisionParams } from '@/sim/vision'
 import { waterDrift, type WaterParams } from '@/sim/water'
-import { World, type Behaviour, type Unit } from '@/sim/world'
+import { World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
+import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
 import { FootprintLayer } from './footprintLayer'
-import { LiveUnitView, type OccluderSource } from './liveUnitView'
+import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
+import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
-import { nextSelection, squadOrder } from './selection'
+import { nextSelection } from './selection'
 import { OBJECT_PICK_HEIGHT, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 
@@ -50,104 +45,6 @@ const DOUBLE_TAP_PX = 40
 const STATUS_INTERVAL_MS = 100
 /** How far above the feet the camera centres a commando (map pixels): about the middle of it. */
 const FOCUS_HEIGHT = 20
-
-/**
- * The green beret: the character whose ANM can camouflage and carry a barrel (COMANDO). The
- * spec picks it this way because the MIS gives no class for it.
- */
-export function isGreenBeret(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
-  return entity.graphics.some(({ anim }) => {
-    const names = anims[anim]?.sequences.map((s) => s.name) ?? []
-    return names.includes('CAMUFLARSE') && names.includes('LLEVABARRIL')
-  })
-}
-
-/**
- * A character: an entity that walks (an `ANDAR` of 8 directions with more than one frame), standing
- * on the map on its own. Characters are simulated and drawn live, not baked. The gunner of the
- * machine-gun nest is part of the nest (it has a parent) and stays baked.
- */
-export function isCharacter(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
-  if (entity.carried || entity.parent || !entity.position) return false
-  return entity.graphics.some(({ anim }) => {
-    const walk = anims[anim]?.sequences.find((s) => s.name === 'ANDAR')
-    return walk !== undefined && walk.frames.length > 1 && walk.frames[0]?.length === 8
-  })
-}
-
-/**
- * A commando the player controls: a character of the `BICHOALIADO` class (the allies; in MAPA0000
- * the green beret, the marine and the driver).
- */
-export function isCommando(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
-  return entity.class.toUpperCase() === 'BICHOALIADO' && isCharacter(entity, anims)
-}
-
-/**
- * The commandos in the order of their portraits: the mission's `.INFOCARAS` (`faces`, their tokens),
- * then the game's table (COMMANDOS). That the faces' order is the one on screen is INFERRED.
- */
-export function commandosOf(
-  entities: readonly MissionEntity[],
-  anims: Readonly<Record<string, AnmFile>>,
-  faces: readonly string[] = [],
-): MissionEntity[] {
-  return squadOrder(
-    entities.filter((e) => isCommando(e, anims)),
-    (e) => e.name.toUpperCase(),
-    [...faces.map((f) => f.toUpperCase()), ...Object.keys(COMMANDOS)],
-  )
-}
-
-/**
- * What the mission gives a commando for its verbs: the `.ITEMS` of its subinterface (none if it
- * has no subinterface) and its loadout (actions, weapons, ammunition, objects).
- */
-export function commandoKit(
-  commando: MissionEntity,
-  entities: readonly MissionEntity[],
-  missionInterface: MissionInterface | null,
-): KitInput {
-  const ally = missionInterface?.allies.find(
-    (a) => a.token.toUpperCase() === commando.token.toUpperCase(),
-  )
-  return { items: ally?.items ?? [], ...commandoLoadout(commando, entities) }
-}
-
-/**
- * The objects the world models (`objectKind`: the decoys, the rafts): the ones a commando carries
- * (its `.ELEMENTOS`, in its container) and the ones standing on the map. They are drawn live, not
- * baked. Without their sequences: `attach` adds them from the ANM.
- */
-export function missionObjects(
-  entities: readonly MissionEntity[],
-  commandos: readonly MissionEntity[],
-): ObjectInit[] {
-  const tokens = new Set(commandos.map((c) => c.token))
-  return entities.flatMap((e) => {
-    const kind = objectKind(e.actions.map((a) => a.name))
-    const graphic = e.graphics[0]
-    if (!kind || !graphic) return []
-    const carried = e.carried && e.parent !== null && tokens.has(e.parent)
-    const onMap = !e.carried && !e.parent && e.position !== null
-    if (!carried && !onMap) return []
-    return [
-      {
-        id: e.token,
-        name: e.name,
-        kind,
-        macro: e.macro ?? e.token,
-        anim: graphic.anim,
-        radius: e.collisionRadius,
-        height: e.collision?.h,
-        holder: carried ? e.parent : null,
-        x: e.position?.[0],
-        y: e.position?.[1],
-        angle: e.angle,
-      },
-    ]
-  })
-}
 
 /** The key of the interface a verb is armed in when several are selected. */
 const MULTIPLE = 'MULTIPLE'
@@ -171,51 +68,6 @@ function verbReport(action: VerbAction | null): VerbReport | null {
   }
 }
 
-/** What drives a character on its own, from the actions the MIS gives it. */
-function behaviourOf(entity: MissionEntity, brains: SoldierBrains): Behaviour | undefined {
-  const has = (name: string) => entity.actions.some((a) => a.name.toUpperCase() === name)
-  if (has('ACBANPE2')) return banpe2Calm(brains)
-  // acPatrulla walks its first route (`+0x28` starts at 0).
-  if (has('ACPATRULLA') && entity.routes[0]) return patrolRoute(entity.routes[0])
-  return undefined
-}
-
-/**
- * The behaviours of the `.PATRULLAS` patrols, by token: their members (`TOKEN#n`) in formation
- * order, the corporal first with the patrol's route.
- */
-function squads(characters: readonly MissionEntity[]): Map<string, Behaviour> {
-  const byPatrol = new Map<string, MissionEntity[]>()
-  for (const c of characters) {
-    if (!c.formation) continue
-    const patrol = c.token.slice(0, c.token.lastIndexOf('#'))
-    byPatrol.set(patrol, [...(byPatrol.get(patrol) ?? []), c])
-  }
-  const out = new Map<string, Behaviour>()
-  for (const members of byPatrol.values()) {
-    members.sort((a, b) => a.formation!.index - b.formation!.index)
-    const corporal = members[0]!
-    const behaviours = squadBehaviours(
-      members.map((m) => m.token),
-      corporal.routes[0],
-      corporal.formation!,
-    )
-    members.forEach((m, i) => out.set(m.token, behaviours[i]!))
-  }
-  return out
-}
-
-/** Its vision organ, with the eyes at its height (`bicho+0x58`, the `.H` of `.VOLCOLISION`). */
-function visionOf(entity: MissionEntity): VisionParams | null {
-  const vision = entityVision(entity)
-  return vision && { ...vision, turn: vision.step, eyes: entity.collision?.h ?? SOLDIER_EYES }
-}
-
-/** The ANM a character is drawn with: its first graphic that has one. */
-function characterAnim(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
-  return entity.graphics.find((g) => anims[g.anim])?.anim ?? entity.graphics[0]!.anim
-}
-
 export interface GameSessionContext {
   camera: Camera
   sec: SecFile
@@ -235,6 +87,8 @@ export interface GameSessionContext {
   initial: MissionEntity
   /** Every character, the commandos too: simulated and drawn live (left out of the baked map). */
   characters: readonly MissionEntity[]
+  /** The scenery that plays a loop (`animatedScenery`): drawn live, left out of the baked map. */
+  scenery: readonly MissionEntity[]
   /** The mission's `.WATER`, and what redraws its texture after a tick. Null if it has none. */
   water: {
     params: WaterParams
@@ -300,6 +154,8 @@ export function createGameSession(
     views: LiveUnitView[]
     /** Every object's view, in the order of `sim.objects`. */
     objectViews: LiveUnitView[]
+    /** The animated scenery: what it is, where it stands and its frame, and its view. */
+    scenery: { entity: MissionEntity; drawn: LiveScenery; view: LiveUnitView }[]
     /** The characters' views, in draw order. */
     live: Container
     route: RouteOverlay
@@ -432,10 +288,11 @@ export function createGameSession(
       const drift = waterDrift(water)
       state.context.water.layer.draw(water.phase, drift.x, drift.y)
     }
-    const { sim, views, objectViews, live, loop } = state
+    const { sim, views, objectViews, scenery, live, loop } = state
     sim.units.forEach((unit, i) => views[i]!.update(unit, loop.alpha))
     updateObjects(sim, objectViews, loop.alpha)
-    sortLive([...views, ...objectViews], live)
+    updateScenery(scenery, loop.tick, state.context.anims)
+    sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
     const unit = primary()
     if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
@@ -503,6 +360,18 @@ export function createGameSession(
     })
   }
 
+  /** The animated scenery on the frame of its loop at the simulation's `tick`: it stops with it. */
+  function updateScenery(
+    scenery: NonNullable<typeof state>['scenery'],
+    tick: number,
+    anims: GameSessionContext['anims'],
+  ) {
+    for (const { entity, drawn, view } of scenery) {
+      drawn.frame = sceneryFrame(entity, anims, tick)
+      if (view.root.visible) view.update(drawn, 1)
+    }
+  }
+
   /**
    * Puts the views shown in draw order, the hidden ones after them (only touches the container if
    * it changed).
@@ -553,53 +422,10 @@ export function createGameSession(
     attach(context) {
       if (state) return
       const { anims } = context
-      const characters = [
-        ...context.characters,
-        ...context.commandos.filter((c) => !context.characters.includes(c)),
-      ]
-      const mesh = buildNavMesh(context.sec)
-      // MAPA0000 has no `.GESTORMAPDRAW` block: the game's default capacity.
-      const ground = footprintGround(
-        mesh,
-        context.polygons,
-        DEFAULT_FOOTPRINT_CAPACITY,
-        worldToScreen,
-      )
-      // Shared by every soldier's brain, as the game's object of the world.
-      const brains = new SoldierBrains()
-      const patrols = squads(characters)
-      const sim = new World(
-        mesh,
-        characters.map((character) => {
-          const anim = characterAnim(character, anims)
-          return {
-            id: character.token,
-            anim,
-            x: character.position![0],
-            y: character.position![1],
-            angle: character.angle,
-            sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
-            radius: character.collisionRadius,
-            height: character.collision?.h,
-            behaviour: patrols.get(character.token) ?? behaviourOf(character, brains),
-            name: character.name,
-            leavesFootprints: carriesAcPisar(character),
-            vision: visionOf(character),
-            watch: entityWatch(character),
-            kit: context.kits.get(character.token) ?? null,
-          }
-        }),
-        {
-          footprints: ground,
-          obstacles: obstaclesFromVol(context.obstacles),
-          water: context.water?.params,
-          objects: context.objects.map((o) => {
-            const anm = anims[o.anim]
-            return { ...o, sequences: anm ? sequenceTable(anm) : {} }
-          }),
-        },
-      )
-      const commandos = context.commandos.map((c) => sim.units[characters.indexOf(c)]!)
+      const { mesh, sim, characters, commandos } = createMissionWorld({
+        ...context,
+        water: context.water?.params,
+      })
       const selected = [context.initial.token]
       speech?.prepare(commandos.map((u) => u.name))
       const loop = new FixedStepLoop(() => sim.step())
@@ -614,16 +440,59 @@ export function createGameSession(
           context.occluders,
           character.collisionRadius,
           selected.includes(character.token),
+          // A vehicle's hull is sorted as the polygon it is (the boat's is 300 long).
+          sim.units[i]!.vehicle && character.collision?.kind === 'poly'
+            ? character.collision.vertices
+            : [],
         )
         if (!commandos.includes(sim.units[i]!)) view.root.visible = settings.othersVisible
         return view
       })
       const objectViews = sim.objects.map(
         (o) =>
-          new LiveUnitView(o.anim, anims[o.anim], context.elemSheet, context.occluders, o.radius, false),
+          new LiveUnitView(
+            o.anim,
+            anims[o.anim],
+            context.elemSheet,
+            context.occluders,
+            o.radius,
+            false,
+          ),
       )
+      const scenery = context.scenery.map((entity) => {
+        const { anim, sequence } = entity.graphics[0]!
+        const [x, y, z] = entity.position!
+        const drawn: LiveScenery = {
+          id: entity.token,
+          x,
+          y,
+          z,
+          prevX: x,
+          prevY: y,
+          prevZ: z,
+          angle: entity.angle,
+          sequence: sequence ?? '',
+          frame: 0,
+          // The height the baked map sorted it with.
+          height: entitySortable(entity, []).height,
+        }
+        const view = new LiveUnitView(
+          anim,
+          anims[anim],
+          context.elemSheet,
+          context.occluders,
+          entity.collisionRadius,
+          false,
+        )
+        view.root.visible = settings.othersVisible
+        return { entity, drawn, view }
+      })
       const live = new Container({ label: 'characters' })
-      live.addChild(...views.map((v) => v.root), ...objectViews.map((v) => v.root))
+      live.addChild(
+        ...views.map((v) => v.root),
+        ...objectViews.map((v) => v.root),
+        ...scenery.map((s) => s.view.root),
+      )
       const route = new RouteOverlay(mesh)
       route.setVisible(settings.routeVisible)
       const footprints = new FootprintLayer()
@@ -645,6 +514,7 @@ export function createGameSession(
         selected,
         views,
         objectViews,
+        scenery,
         live,
         route,
         footprints,
@@ -653,7 +523,8 @@ export function createGameSession(
       }
       sim.units.forEach((u, i) => views[i]!.update(u, 1))
       updateObjects(sim, objectViews, 1)
-      sortLive([...views, ...objectViews], live)
+      updateScenery(scenery, loop.tick, anims)
+      sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
       app.ticker.add(onTick)
       sendSquad(true)
       sendVerbs(true)
@@ -739,7 +610,12 @@ export function createGameSession(
     },
 
     invalidateOccluders() {
-      for (const view of [...(state?.views ?? []), ...(state?.objectViews ?? [])]) view.invalidate()
+      const views = [
+        ...(state?.views ?? []),
+        ...(state?.objectViews ?? []),
+        ...(state?.scenery ?? []).map((s) => s.view),
+      ]
+      for (const view of views) view.invalidate()
       state?.vision.invalidate()
     },
 
@@ -747,6 +623,11 @@ export function createGameSession(
       settings.othersVisible = visible
       state?.views.forEach((view, i) => {
         if (!state!.commandos.includes(state!.sim.units[i]!)) view.root.visible = visible
+      })
+      // The scenery is an entity too: it goes with the baked ones.
+      state?.scenery.forEach(({ drawn, view }) => {
+        view.root.visible = visible
+        if (visible) view.update(drawn, 1)
       })
       state?.vision.setVisible(visible)
     },
@@ -770,7 +651,12 @@ export function createGameSession(
       bus.off('ui:select', onSelect)
       if (!state) return
       app.ticker.remove(onTick)
-      for (const view of [...state.views, ...state.objectViews]) view.destroy()
+      for (const view of [
+        ...state.views,
+        ...state.objectViews,
+        ...state.scenery.map((s) => s.view),
+      ])
+        view.destroy()
       state.live.destroy()
       state.route.view.destroy()
       state.footprints.destroy()

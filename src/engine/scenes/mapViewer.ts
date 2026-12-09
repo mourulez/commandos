@@ -29,14 +29,8 @@ import type { MissionInterface } from '@/formats/interface'
 import type { MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
-import {
-  commandoKit,
-  missionObjects,
-  commandosOf,
-  createGameSession,
-  isCharacter,
-  isGreenBeret,
-} from '../game/gameSession'
+import { createGameSession } from '../game/gameSession'
+import { missionCast } from '../game/missionWorld'
 import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { CameraGlide } from '../map/cameraGlide'
@@ -317,14 +311,15 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
     }
     // The characters move: they are drawn live over the baked map, not baked into it. The
-    // commandos are the ones the player selects; the green beret starts selected.
-    const characters = entities.filter((e) => isDrawable(e) && isCharacter(e, anims))
-    const commandos = commandosOf(characters, anims, missionInterface.faces)
-    const initial = commandos.find((e) => isGreenBeret(e, anims)) ?? commandos[0] ?? null
-    // So do the objects the world models (the raft on the map): the commandos put them down
-    // and pick them up.
-    const objects = missionObjects(entities, commandos)
-    const live = new Set(objects.map((o) => o.id))
+    // commandos are the ones the player selects; the green beret starts selected. So do the
+    // objects the world models (the raft on the map): the commandos put them down and pick them up.
+    // And the scenery that plays a loop (the flags).
+    const { characters, commandos, initial, kits, objects, scenery } = missionCast(
+      entities,
+      anims,
+      missionInterface,
+    )
+    const live = new Set([...objects.map((o) => o.id), ...scenery.map((e) => e.token)])
     const staticEntities = entities.filter(
       (e) => isDrawable(e) && !characters.includes(e) && !live.has(e.token),
     )
@@ -628,10 +623,11 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         anims,
         elemSheet,
         commandos,
-        kits: new Map(commandos.map((c) => [c.token, commandoKit(c, entities, missionInterface)])),
+        kits,
         objects,
         initial,
         characters,
+        scenery,
         water: water && waterLayer ? { params: water, layer: waterLayer } : null,
         occluders: {
           order: () => bakedOrder,

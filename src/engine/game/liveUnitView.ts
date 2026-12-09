@@ -1,6 +1,7 @@
 // A character drawn live over the baked map: selection ring, sprite, the map items in front of it
 // drawn again (clipped to its rectangle) and the destination marker. An object of the world (the
-// decoy) is drawn the same way, never selected. Reads the simulation, never changes it.
+// decoy) and animated scenery (a flag) are drawn the same way, never selected. Reads the
+// simulation, never changes it.
 
 import { Container, Graphics, Sprite, type Spritesheet } from 'pixi.js'
 
@@ -18,6 +19,22 @@ export interface OccluderSource {
   order(): readonly SortablePoly[]
   /** The sprites the baked map drew for an item (cloned, never moved). */
   sprites(item: SortablePoly): readonly Sprite[]
+}
+
+/** Scenery drawn live (a flag): where it stands, and the frame of its loop. */
+export interface LiveScenery {
+  readonly id: string
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly prevX: number
+  readonly prevY: number
+  readonly prevZ: number
+  readonly angle: number
+  readonly sequence: string
+  frame: number
+  /** Its height as a volume for the draw order. */
+  readonly height: number
 }
 
 /** Radius of the selection ring, world units (the commando's collision radius). */
@@ -49,6 +66,11 @@ export class LiveUnitView {
     private readonly radius: number,
     /** A selected character: selection ring and destination marker. */
     private selected = true,
+    /**
+     * Its `.VOLCOLISION` polygon, around its point before turning (a vehicle's hull): it is sorted
+     * with it, turned by its facing, as the baked entities are (`entitySortable`). Empty: a circle.
+     */
+    private readonly footprint: readonly (readonly [number, number])[] = [],
   ) {
     for (const [ring, alpha] of [
       [this.ring, 0.9],
@@ -102,7 +124,7 @@ export class LiveUnitView {
   }
 
   /** Draws `unit` between its last two ticks (`alpha` 0 → previous, 1 → current). */
-  update(unit: Unit | WorldObject, alpha: number): void {
+  update(unit: Unit | WorldObject | LiveScenery, alpha: number): void {
     const x = unit.prevX + (unit.x - unit.prevX) * alpha
     const y = unit.prevY + (unit.y - unit.prevY) * alpha
     const z = unit.prevZ + (unit.z - unit.prevZ) * alpha
@@ -156,10 +178,19 @@ export class LiveUnitView {
       // An object's own `.VOLCOLISION .H` (the decoy's is 5).
       height: 'kit' in unit ? UNIT_HEIGHT : unit.height,
       radius: this.radius,
-      points: [],
+      points: this.turnedFootprint(unit.angle),
       tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],
     }
     this.updateOccluders(this.volume, { x0, y0, x1, y1 })
+  }
+
+  /** The footprint turned by `angle` (degrees, clockwise), as `entitySortable` turns it. */
+  private turnedFootprint(angle: number): [number, number][] {
+    if (this.footprint.length < 3) return []
+    const a = (angle * Math.PI) / 180
+    const cos = Math.cos(a)
+    const sin = Math.sin(a)
+    return this.footprint.map(([x, y]) => [x * cos - y * sin, x * sin + y * cos])
   }
 
   /** The character as a volume where it was last drawn (null before the first frame). */

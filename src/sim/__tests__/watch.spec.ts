@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { createVision } from '../vision'
-import { createWatch, stepWatch, sweepRange, turnHead } from '../watch'
+import {
+  createLookout,
+  createWatch,
+  LOOKOUT_STEP,
+  stepLookout,
+  stepWatch,
+  sweepRange,
+  turnHead,
+} from '../watch'
 
 const vision = () =>
   createVision({ range: 800, aperture: 70, head: 0, height: 150, eyes: 29, turn: 90 })
@@ -66,5 +74,24 @@ describe('turnHead', () => {
     v.headTarget = 30
     turnHead(v)
     expect(v.head).toBe(350)
+  })
+})
+
+describe('stepLookout (acLVigilar, the patrol boat)', () => {
+  it('turns the head 15° a tick from 0, a whole turn every 24 ticks, with the base range', () => {
+    const v = vision()
+    v.range = 300
+    const lookout = createLookout()
+    const heads: number[] = []
+    for (let t = 0; t < 25; t++) {
+      stepLookout(lookout, v)
+      turnHead(v)
+      heads.push(v.head)
+    }
+    expect(LOOKOUT_STEP).toBe(15)
+    expect(heads.slice(0, 3)).toEqual([15, 30, 45])
+    expect(heads[23]).toBe(0)
+    expect(heads[24]).toBe(15)
+    expect(v.range).toBe(800)
   })
 })

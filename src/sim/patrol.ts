@@ -2,7 +2,6 @@
 // the routes read by FUN_00516780. See docs/motor/patrullas.md.
 
 import type { EntityRoute } from '@/formats/entities'
-import { GOTO_REACH } from './constants'
 import type { Behaviour, Unit, World } from './world'
 
 /**
@@ -56,9 +55,9 @@ export function patrolRoute(
   }
 
   /** MSGA_MOTOR_PUNTOALCANZADO for the leg's point: the motor stopped within its reach of it. */
-  const reached = (u: Unit) => {
+  const reached = (u: Unit, world: World) => {
     const [x, y] = points[index]!.position
-    return u.path.length === 0 && Math.hypot(x - u.x, y - u.y) < GOTO_REACH
+    return world.arrivedAt(u, x, y)
   }
 
   /** FUN_00517560. */
@@ -143,7 +142,7 @@ export function patrolRoute(
         return
       }
       if (state === 'walking') {
-        if (!reached(u)) {
+        if (!reached(u, world)) {
           goTo(u, world)
           return
         }
