@@ -2,7 +2,7 @@
 
 Los personajes que maneja el jugador. En MAPA0000 son tres: el boina verde (`COMANDO`), el marine (`LANCHERO`) y el conductor (`CONDUC`); otras misiones traen más (la 2, cinco). Todo lo de aquí sirve para cualquier número.
 
-Código: [src/sim/constants.ts](../../src/sim/constants.ts) (`COMMANDOS`), [src/sim/world.ts](../../src/sim/world.ts) (`Unit.energy`), [src/engine/game/selection.ts](../../src/engine/game/selection.ts), [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), [src/components/squad.ts](../../src/components/squad.ts) y [PortraitCard.vue](../../src/components/PortraitCard.vue). Los gráficos los genera `pnpm convert:ui` ([tools/README.md](../../tools/README.md)).
+Código: [src/sim/constants.ts](../../src/sim/constants.ts) (`COMMANDOS`), [src/sim/world.ts](../../src/sim/world.ts) (`Unit.energy`), [src/engine/game/selection.ts](../../src/engine/game/selection.ts), [src/engine/game/missionWorld.ts](../../src/engine/game/missionWorld.ts) (quiénes son los comandos), [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), [src/components/squad.ts](../../src/components/squad.ts) y [PortraitCard.vue](../../src/components/PortraitCard.vue). Los gráficos los genera `pnpm convert:ui` ([tools/README.md](../../tools/README.md)).
 
 ## Quién es un comando
 

@@ -1,12 +1,13 @@
 # CLAUDE.md
 
-Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo es el mapa de la misión 1 (`MAPA0000`) con capas de depuración:
-- los comandos de la misión (boina verde, marine y conductor) se seleccionan con su retrato o tocando su cuerpo (corta: solo ese; larga: se añade) y se mueven al tocar la pantalla, con la velocidad y las reglas de paso del original;
+Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ahora mismo son los mapas de las misiones 1 (`MAPA0000`) y 2 (`MAPA0001`), con el mismo código y capas de depuración. Se carga la 1; `?nivel=2` en la URL carga la 2 (provisional, hasta que haya menú: sin parámetro o con un valor que no sea un nivel, la 1; `LEVELS` en `src/engine/map/missionAssets.ts`). En los dos:
+- los comandos de la misión (boina verde, marine y conductor; en la 2, también el francotirador y el zapador) se seleccionan con su retrato o tocando su cuerpo (corta: solo ese; larga: se añade) y se mueven al tocar la pantalla, con la velocidad y las reglas de paso del original;
 - una pila de retratos abajo a la izquierda, con la animación de selección y la barra de energía del original (energía modelada, siempre llena);
 - una pila de verbos abajo a la derecha, en espejo: los que da el MIS a cada comando (`.INTERFACE`), con los iconos del original y su contador. Funcionan la postura (agacharse ↔ levantarse), camuflarse (el boina verde se entierra en la nieve, se ve a media transparencia y su único verbo es deshacerlo), el traje de buzo (el marine bucea por el agua, con su sonido), el señuelo (el boina verde lo suelta delante, lo enciende y lo apaga, y lo recoge con la mano) y la balsa (el marine la recoge con la mano, plegándola, y la vuelve a desplegar en el agua, con sus animaciones); mientras dura uno de ellos, la pila es solo ese verbo, como en el original; la mano solo hace algo sobre el señuelo y la balsa; los demás se arman y se mandan, pero son *stubs* que terminan sin efecto ([docs/motor/verbos.md](docs/motor/verbos.md));
 - se mueve arrastrando y se hace zoom pellizcando con dos dedos (el zoom no es del original);
 - el agua se ondula;
 - los soldados hacen su vida en calma: fumar, recorrer rutas y patrullar en formación;
+- en la 2, la lancha patrullera sube el río con el motor y la física del original y con su cono girando; aún no vuelve, porque el casco no choca con las orillas ([docs/motor/vehiculos.md](docs/motor/vehiculos.md));
 - todos los que llevan `AcPisar` dejan pisadas en la nieve;
 - al tocar a un soldado se ve su cono de visión (el ojo del original), sin detección;
 - los comandos hablan como en el original al seleccionarlos solos, al mandarlos andar, al camuflarse o bucear y con el señuelo; los únicos efectos de sonido son el del buzo y el del señuelo encendido.

@@ -59,7 +59,7 @@ El estado está en `+0x40`: **5** mientras anda hacia un punto y **4** al llegar
 
 ## En el port
 
-[patrol.ts](../../src/sim/patrol.ts), `patrolRoute`: el comportamiento de los personajes con `acPatrulla` y una ruta (en MAPA0000: `VIGI_COM0`, `VIGI_LANCH0`, `VIGI_LANCH2` y `CUARTEL1`). Copia los estados, los subestados y `FUN_00517560` tal cual. Mientras anda, cada tick manda el tramo como `moveTo` con `direct` y su velocidad (`moveTo.speed`): el motor y la física, sin A* ni seguidor. El tramo acaba cuando el motor se ha parado a menos de `GOTO_REACH` (2) de su punto (`MSGA_MOTOR_PUNTOALCANZADO`).
+[patrol.ts](../../src/sim/patrol.ts), `patrolRoute`: el comportamiento de los personajes con `acPatrulla` y una ruta (en MAPA0000: `VIGI_COM0`, `VIGI_LANCH0`, `VIGI_LANCH2` y `CUARTEL1`). Copia los estados, los subestados y `FUN_00517560` tal cual. Mientras anda, cada tick manda el tramo como `moveTo` con `direct` y su velocidad (`moveTo.speed`): el motor y la física, sin A* ni seguidor. El tramo acaba cuando el motor avisa que ha alcanzado su punto (`MSGA_MOTOR_PUNTOALCANZADO`, `World.arrivedAt`): el de un soldado, parado a menos de `GOTO_REACH` (2); el de un vehículo, a menos de su velocidad ([vehiculos.md](vehiculos.md)).
 
 Todos los tramos de las rutas de MAPA0000 se pueden andar en línea recta. Con A* (como estaba antes), `VIGI_LANCH0` se iba por el agua de la orilla: sus sectores de tierra son cuñas largas, y el A* del original (coste entre puntos medios de aristas, estimación desde el centro del sector, parar en cuanto aparece el sector del destino) empataba casi exacto entre la tierra (sector 210, `g + h` ≈ 503) y el agua (228, ≈ 502).
 

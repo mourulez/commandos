@@ -132,6 +132,23 @@ Detalle en [patrullas.md](../motor/patrullas.md).
 | Copia del rumbo de la referencia y su sitio | `FUN_0053efe0` | `AcpAndar+0x6c`, 2° por tick como mucho |
 | Media vuelta: reordenar las filas | `FUN_00549430` | al acabar un giro de más de 135° (`FUN_0054cd70`) |
 
+### Vehículos (la lancha)
+
+Detalle en [vehiculos.md](../motor/vehiculos.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| `MotorVehiculo` / `MotorVehiculoLancha` | vtables `0x6df0c4` / `0x6df24c` | la lancha solo redefine los métodos 0, 2, 8, 36 y 37 |
+| Lector común / mensajes | `FUN_004587b0` / `0x45aa10` | `VELMAX` `+0xb4`, `WAV`, `CLASE`; `GOTO` → método 20, `SETVEL` → 17 |
+| Ir a un punto / velocidad / tick | `FUN_004582e0` / `FUN_00457db0` / `FUN_00458440` | `VELMAX` en un punto nuevo; `PUNTOALCANZADO` con `d² < v² + +0x98` |
+| Atrás / conducir (lancha) | `FUN_00458d30` / `FUN_00458e10` | > 135° y < 3 radios; `atan2(punto − posición)` − rumbo |
+| Parar / precisión | `FUN_00457cb0` / método 15 `0x457e40` | `MSGO_MOTOR_SETPRECISION` pone `+0x98 = r²`; nadie se lo manda a la lancha |
+| `SimLancha`: constructor / petición / tick / paso | `FUN_0045edc0` / `FUN_0045e960` / `FUN_0045eba0` / `FUN_0045efd0` → `FUN_0045ea80` | timón ±50, 22,5°/tick; bicicleta de batalla radio/4 |
+| Forma del bicho (`.VOLCOLISION`) / radio de un polígono | `FUN_005aa7a0` / `FUN_0061df30` | `bicho+0x50` tipo, `+0x54` radio, `+0x58` altura |
+| `ClassAcLVigilar`: tick / calma | `FUN_0050ebe0` / `FUN_0050e350` | +15°/tick, `MSGO_VISTA_SETANGCABEZA` (`0x13ae`) |
+| `ClassAcCLancha`: tick / mensajes | `FUN_004f8050` / `FUN_004f81c0` | reacción a `MSGA_ENEMIGO_VISTO` |
+| Ids de mensaje | tabla `{id, nombre}` en `0x76be68` (0x244 entradas), `FUN_005b3c60` | |
+
 ### Obstáculos CHOQ y colisiones
 
 Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
