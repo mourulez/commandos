@@ -1,17 +1,5 @@
-// URLs of the generated files for mission 0000 (pnpm convert:mission 0000).
-// `?url` makes Vite serve them in dev and copy them (hashed) into dist/ on build.
-
-import atlasJsonUrl from '@assets/missions/0000/atlas.json?url'
-import atlasPngUrl from '@assets/missions/0000/atlas.png?url'
-import animsUrl from '@assets/missions/0000/anims.json?url'
-import choqUrl from '@assets/missions/0000/choq.json?url'
-import elemAtlasJsonUrl from '@assets/missions/0000/elem-atlas.json?url'
-import elemAtlasPngUrl from '@assets/missions/0000/elem-atlas.png?url'
-import entitiesUrl from '@assets/missions/0000/entities.json?url'
-import interfaceUrl from '@assets/missions/0000/interface.json?url'
-import missionUrl from '@assets/missions/0000/mission.json?url'
-import secUrl from '@assets/missions/0000/sec.json?url'
-import volUrl from '@assets/missions/0000/vol.json?url'
+// URLs of the generated files of each converted mission (pnpm convert:mission <id>), and which one
+// to load. `?url` makes Vite serve them in dev and copy them (hashed) into dist/ on build.
 
 export interface MissionAssetUrls {
   id: string
@@ -30,17 +18,67 @@ export interface MissionAssetUrls {
   elemAtlasPng: string
 }
 
-export const MISSION_0000: MissionAssetUrls = {
-  id: '0000',
-  mission: missionUrl,
-  atlasJson: atlasJsonUrl,
-  atlasPng: atlasPngUrl,
-  vol: volUrl,
-  choq: choqUrl,
-  sec: secUrl,
-  entities: entitiesUrl,
-  interface: interfaceUrl,
-  anims: animsUrl,
-  elemAtlasJson: elemAtlasJsonUrl,
-  elemAtlasPng: elemAtlasPngUrl,
+/** The file each URL comes from, in `assets/missions/<id>/`. */
+const FILES: Readonly<Record<Exclude<keyof MissionAssetUrls, 'id'>, string>> = {
+  mission: 'mission.json',
+  atlasJson: 'atlas.json',
+  atlasPng: 'atlas.png',
+  vol: 'vol.json',
+  choq: 'choq.json',
+  sec: 'sec.json',
+  entities: 'entities.json',
+  interface: 'interface.json',
+  anims: 'anims.json',
+  elemAtlasJson: 'elem-atlas.json',
+  elemAtlasPng: 'elem-atlas.png',
+}
+
+// Only the files the viewer loads: a pattern that matched the rest (sprites/, mis.json…) would
+// copy them into dist/ too.
+const urls = import.meta.glob<string>(
+  [
+    '@assets/missions/*/mission.json',
+    '@assets/missions/*/atlas.json',
+    '@assets/missions/*/atlas.png',
+    '@assets/missions/*/vol.json',
+    '@assets/missions/*/choq.json',
+    '@assets/missions/*/sec.json',
+    '@assets/missions/*/entities.json',
+    '@assets/missions/*/interface.json',
+    '@assets/missions/*/anims.json',
+    '@assets/missions/*/elem-atlas.json',
+    '@assets/missions/*/elem-atlas.png',
+  ],
+  { eager: true, query: '?url', import: 'default' },
+)
+
+/** The URLs of mission `id` (`0000`). Throws if one of its files has not been generated. */
+export function missionAssets(id: string): MissionAssetUrls {
+  const out = { id } as MissionAssetUrls
+  for (const [key, file] of Object.entries(FILES) as [keyof typeof FILES, string][]) {
+    const url = Object.entries(urls).find(([path]) => path.endsWith(`/missions/${id}/${file}`))
+    if (!url) throw new Error(`mission ${id}: ${file} has not been generated`)
+    out[key] = url[1]
+  }
+  return out
+}
+
+/**
+ * The levels that can be played, by their number in the game (`.NUMMISION` in MISIONES.DAT), and
+ * their mission: level 1 is MAPA0000, level 2 MAPA0001.
+ */
+export const LEVELS: ReadonlyMap<string, string> = new Map([
+  ['1', '0000'],
+  ['2', '0001'],
+])
+/** The level loaded when the URL asks for none, or for one that is not in LEVELS. */
+export const DEFAULT_LEVEL = '1'
+
+/**
+ * TEMPORARY, until the game has a menu: the mission the page's query string asks for with
+ * `?nivel=<n>` (`?nivel=2`). Without it, or with a value that is not a level of LEVELS, level 1.
+ */
+export function missionFromQuery(search: string): string {
+  const level = new URLSearchParams(search).get('nivel')
+  return LEVELS.get(level ?? DEFAULT_LEVEL) ?? LEVELS.get(DEFAULT_LEVEL)!
 }

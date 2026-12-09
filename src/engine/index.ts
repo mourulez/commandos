@@ -1,7 +1,7 @@
 import { Application, GlProgram, TextureStyle } from 'pixi.js'
 
 import { bus } from '@/bridge/bus'
-import { MISSION_0000 } from './map/missionAssets'
+import { missionAssets, missionFromQuery } from './map/missionAssets'
 import { createMapViewer } from './scenes/mapViewer'
 
 export interface Engine {
@@ -46,8 +46,8 @@ export async function createEngine(host: HTMLElement): Promise<Engine> {
   })
 
   // The viewer also runs the game: `ui:pause` stops the simulation, not the ticker, so the map
-  // still draws (camera, single steps) while paused.
-  const viewer = createMapViewer(app, bus, MISSION_0000)
+  // still draws (camera, single steps) while paused. The mission, from the URL (`?nivel=2`).
+  const viewer = createMapViewer(app, bus, missionAssets(missionFromQuery(window.location.search)))
 
   // `resizeTo` only listens to window resizes; an element can change size on its own.
   const resizeObserver = new ResizeObserver(() => app.queueResize())
