@@ -2,7 +2,7 @@
 
 Todo lo que un comando puede dejar en el suelo, coger, llevar encima o usar con la mano, en las 26 misiones. Sale de los MIS y las macros (`DATOS/MISIONES`) y de `Commandos.exe` (REA + Ghidra). **Obs.** = lo hace el código (se cita la dirección). **Inf.** = deducido. Los verbos que los manejan están en [verbos.md](verbos.md); aquí, los objetos. Las misiones se citan por su número de mapa, como allí: 3 es `MAPA0003`, y la primera es `MAPA0000`.
 
-En el port están el señuelo, que se suelta, se enciende, se apaga y se recoge con la mano ([verbos.md §1.10 y §2.2](verbos.md#110-el-señuelo-obs)), y la balsa, que se despliega en el agua y se pliega y se recoge con la mano ([verbos.md §1.11 y §2.3](verbos.md#111-la-balsa-obs)); los dos en [src/sim/objects.ts](../../src/sim/objects.ts). Del resto, el inventario se lee (`commandoLoadout.carried` y `handles`, [src/formats/interface.ts](../../src/formats/interface.ts)) y los verbos que sueltan cuentan los objetos de su macro (`verbCount`, [src/sim/verbs.ts](../../src/sim/verbs.ts)), pero nada se suelta ni se recoge.
+En el port están el señuelo, que se suelta, se enciende, se apaga y se recoge con la mano ([verbos.md §1.10 y §2.2](verbos.md#110-el-señuelo-obs)), la balsa, que se despliega en el agua y se pliega y se recoge con la mano ([verbos.md §1.11 y §2.3](verbos.md#111-la-balsa-obs)), y el barril, que el boina verde coge (con la mano o tocándolo), lleva andando y suelta ([verbos.md §1.12 y §2.4](verbos.md#112-el-barril-obs)); los tres en [src/sim/objects.ts](../../src/sim/objects.ts), con las máscaras de §1.4. Del resto, el inventario se lee (`commandoLoadout.carried` y `handles`, [src/formats/interface.ts](../../src/formats/interface.ts)) y los verbos que sueltan cuentan los objetos de su macro (`verbCount`, [src/sim/verbs.ts](../../src/sim/verbs.ts)), pero nada se suelta ni se recoge.
 
 ## 1. Cómo funciona en el original
 
@@ -20,7 +20,7 @@ En el port están el señuelo, que se suelta, se enciende, se apaga y se recoge 
   | `8`, `0x10`, `0x20`, `0x40`, `0x80` | manda `MSG_ACTUASOBRE` **al elemento** | el elemento (las cajas de munición, §2.4) |
   | ninguno | nada | |
 
-- **Un cuerpo**, si el comando tiene el bit `0x20` de `+0x304`: se manda `MSG_SOY_UN_MUERTO`, que lleva a `AuGarfio` (cargarlo). Quién pone ese bit no se ha visto.
+- **Un cuerpo**, si el comando tiene el bit `0x20` de `+0x304`: se manda `MSG_SOY_UN_MUERTO`, que lleva a `AuGarfio` (cargarlo). Ese bit lo pone `AuGarfio` (§1.4).
 
 Las máscaras del comando las ponen sus acciones al leer el MIS:
 
@@ -29,7 +29,7 @@ Las máscaras del comando las ponen sus acciones al leer el MIS:
 | `auCoger .FLAGSRECOGER` | `FUN_00424740` | `comando+0x308` (qué recoge) | `8` | `0x10` | `0x20` |
 | `auUsar .FLAGSUSAR` | `FUN_00432280` | `comando+0x304` (qué usa) | `0x200` | `0x400` | `0x800` |
 
-Las cajas de munición (`acRecarga` `FUN_00525e90`, `acRecogeArma` `FUN_00526680`) suman bits a su `+0x238` y `+0x23c` al leer su `.FLAGSRECOGER`: que sean los mismos `8` / `0x10` / `0x20` es **inf.** `acCogeBombas` pone `+0x238 = 0x100` y `+0x23c = 0x4000` (`FUN_004f8470`); `acMuerte`, `+0x23c = 0x20` (`FUN_005129d0`). **No se ha localizado** quién pone los bits `1`, `2` y `4`, ni en el objeto ni en el comando.
+Las cajas de munición (`acRecarga` `FUN_00525e90`, `acRecogeArma` `FUN_00526680`) suman bits a su `+0x238` y `+0x23c` al leer su `.FLAGSRECOGER`: que sean los mismos `8` / `0x10` / `0x20` es **inf.** `acCogeBombas` pone `+0x238 = 0x100` y `+0x23c = 0x4000` (`FUN_004f8470`); `acMuerte`, `+0x23c = 0x20` (`FUN_005129d0`). Los bits `1`, `2`, `4`, `0x40` y `0x80` los ponen las propias acciones al añadirse (§1.4).
 
 ### 1.2 El comando reparte por lo que "dice ser" el objeto (obs.)
 
@@ -65,6 +65,37 @@ Mensajes que atiende cada clase en su método 4:
 
 **Recoger es entrar en un contenedor (inf.).** Los objetos que se cogen y se dejan son justo los que atienden `MSGA_ENTRADAENCONTENEDOR` y `MSGA_SALIDADECONTENEDOR`, y los comandos que llevan objetos tienen `.CONTENEDOR 1` en el MIS: boina verde, zapador, espía y marine (este, en todas las misiones menos la 16). Conductor, francotirador y presos tienen 0. La caja de bombas (`CAJABOMB`) también es contenedor, con las bombas dentro.
 
+### 1.4 Las máscaras de cada acción (obs.)
+
+El registro de acciones (`0x7af978`) tiene 134 entradas de `0x24` bytes, que rellena `FUN_006cf7b0` al arrancar: nombre, fábrica, si es de usuario (`+0x10`) y tres máscaras, `+0x14`, `+0x18` (**lo que se coge**) y `+0x1c` (**lo que se usa**). Al añadir una acción a un bicho, sus máscaras se suman a las del bicho:
+
+- a un objeto (`ClassBicho` método 12, `FUN_0055d920`): `+0x238 |= [+0x18]`, `+0x23c |= [+0x1c]` (y `+0x234 |= [+0x14]`);
+- a un comando (`ClassBichoAliado` método 12, `FUN_00561f00`): `+0x308 |= [+0x18]`, `+0x304 |= [+0x1c]`. `acSerEspia` suma además `0x40` a `+0x304` (el uniforme).
+
+| Acción | Coge / se coge (`+0x18`) | Usa / se usa (`+0x1c`) |
+| --- | --- | --- |
+| `AcBomba` | `1` | — |
+| `AcZodiac` | `2` | `0x2000` |
+| `AcSegnuelo` | `4` | — |
+| `AcCepo` | `0x40` | — |
+| `AcBarrilExpl` | `0x80` | `0x80` |
+| `AcEscala` | — | `0x101` |
+| `AcPilotaje` | — | `0x1000` |
+| `AcUniforme` | — | `0x40` |
+| `AcBarcaMadera` | — | `0x2000` |
+| `AcCasa`, `AcBarrera`, interruptores… | — | `1` |
+| `AuManejaBomba` | `0x101` | `0x4000` |
+| `AuManejaBalsa` | `2` | — |
+| `AuManejaSegnuelo` | `4` | — |
+| `AuManejacepo` | `0x40` | — |
+| `AuCogeBarril` | `0x80` | `0x80` |
+| `AuGarfio` | — | `0x20` |
+| `AuUsar` | — | `1` |
+| `AuUsarVehiculo` | — | `8` |
+| `AuCoger` (la mano) | — | — |
+
+Así, qué hace la mano (§1.1) sale de `objeto+0x238 & comando+0x308`, y qué hace un toque sin verbo, de `objeto+0x23c & comando+0x304` (`FUN_005de3f0`): si da algo, y no hay verbo pedido ni en marcha, el toque no es un punto sino `auUsar` sobre el objeto ([verbos.md §1.12](verbos.md#112-el-barril-obs)). **Un mismo objeto es un destino para un comando y una acción para otro:** el barril, para el boina verde, se coge; para el marine, es el suelo de al lado.
+
 ## 2. Catálogo
 
 ### 2.1 Lo que se suelta y se recoge
@@ -77,7 +108,7 @@ Mensajes que atiende cada clase en su método 4:
 | **Cepo** | `CEPO`: `acCepo` (`MotorObjeto .EXPLOTA 0`) | zapador (`AuManejacepo .TOKENCEPO`) | `IT_CEPO` (subcomando `SUELTA`); atrapa por colisión (`MSGA_COLISION_DINAMICA`) | con la mano: `MSG_SOY_UN_CEPO` → `AuManejaCepo` (obs.); al tocar uno colocado va hacia él (`FUN_00430200`) | inventario, uno, en las 14 misiones del zapador |
 | **Mina** | `MINA`: `AcMina .ACTIVA 1` | — | — | contesta `MSG_SOY_UNA_BOMBA` y `MSG_MANIPULA_BOMBA`: un zapador la manejaría como una bomba (**inf.**) | solo la 6, que no tiene zapador |
 | **Balsa** | `ZODIAC` (`ZODIAC5`, `ZODIAC17`): `acZodiac`, y es un vehículo (`acPilotaje .TIPOVEH BALSA`, 3 o 5 plazas) | marine (`auManejaBalsa .OTOK BALSA .ITTOK IT_BALSA .BICHOSOLTAR LANZABARCA`) | `IT_BALSA` la despliega delante, en el agua (obs.) | con la mano: bit `2` → `AuManejaBalsa`, que le pide plegarse (`MSGA_OBJETO_RECOGER`) y la mete en su contenedor; vuelve `IT_BALSA` (obs., [verbos.md §1.11](verbos.md#111-la-balsa-obs)) | inventario: 1, 2, 5, 12, 17 y 23. En el mapa: 0 (968, 1339), 3 y 11 |
-| **Barril** | `BARRIL`: `acBarrilExpl`, `MotorObjeto .EXPLOTA 1` | boina verde (`auCogeBarril`) | lo lleva y lo deja (animaciones `COGEBARRIL`, `LLEVABARRIL`) | con la mano: `MSG_SOY_UN_BARRIL` → `AuCogeBarril` (obs.). Explota con un impacto | en el mapa, en 16 misiones (5 en `MAPA0000`) |
+| **Barril** | `BARRIL`: `acBarrilExpl`, `MotorObjeto .EXPLOTA 1`, `MASA 200` | quien tenga `auCogeBarril`: en los datos, solo el boina verde (19 misiones) | lo lleva andando (`LLEVABARRIL`, sin correr) y lo deja delante al cambiar de acción: en la primera de 64 direcciones donde quepa, o dice `IM` (obs., [verbos.md §1.12](verbos.md#112-el-barril-obs)) | con la mano (bit `0x80`) o con un toque sin verbo (uso `0x80`): `MSG_ACTUASOBRE` → `MSG_SOY_UN_BARRIL` → `AuCogeBarril`, `COGEBARRIL` (obs.). Explota con un impacto | en el mapa, en 16 misiones (5 en `MAPA0000`, 4 en `MAPA0001`) |
 | **Cuerpo** | un soldado muerto (`acMuerte`) | boina verde y espía (`auGarfio`; el espía con `.ESPIADES SI` en las misiones 9, 13 y 15, **inf.**: también disfrazado) | lo carga y lo deja (`LLEVARMUERTO`) | con la mano: `MSG_SOY_UN_MUERTO` → `AuGarfio` (obs.) | donde caiga |
 
 **La balsa sigue una regla (inf., de los datos):** `IT_BALSA` empieza **no disponible** justo cuando la balsa está en el mapa (0, 3 y 11) y disponible cuando el marine la lleva en el inventario. En las misiones sin balsa el marine no tiene el verbo. Así que el verbo aparece al cogerla.
@@ -134,7 +165,6 @@ No se lleva: se toca con la mano (`auUsar`, que tienen todos) o es un verbo de c
 
 ## 4. Abierto
 
-- Quién pone los bits `1`, `2` y `4` de `+0x238` (bomba, balsa, señuelo) y los de `comando+0x308`, y el bit `0x20` de `comando+0x304` que permite cargar cuerpos con la mano. Qué objetos llevan `0x40` y `0x80`.
 - Qué hacen `AuManejaBomba` y `AuManejaCepo` al llegar: si devuelven el objeto al inventario (lo apuntan `MSGA_ENTRADAENCONTENEDOR` y `.CONTENEDOR`) y si el verbo vuelve a aparecer. `AuManejaSegnuelo` sí lo hace ([verbos.md §1.10](verbos.md#110-el-señuelo-obs)).
 - Cómo se sube a la balsa (desplegarla y plegarla: [verbos.md §1.11](verbos.md#111-la-balsa-obs)).
 - De dónde sacan la metralleta y las granadas el conductor y el zapador en la misión 18.

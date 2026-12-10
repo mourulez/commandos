@@ -249,6 +249,13 @@ Detalle en [verbos.md](../motor/verbos.md).
 | Balsa, la acción | `ClassAUManejaItem`, vtable `0x6dd5f4`; lector `FUN_0042d710`, empezar `FUN_0042e5c0`, tick `FUN_0042e120`, cancelar `FUN_0042d840` (método 10 `FUN_0042d860` = 0) | recoger `FUN_0042e380` → `FUN_0042dd90` → `FUN_0042d900`; soltar `FUN_0042dc90` → `FUN_0042d880`; `.OTOK` `+0x28`, `.ITTOK` `+0x48`, `.BICHOSOLTAR` `+0x68`, estado `+0x24` ([verbos.md §1.11](../motor/verbos.md#111-la-balsa-obs)) |
 | Balsa, el objeto | `ClassAcZodiac`, vtable `0x6effc4`; tick `FUN_0053e790`, mensajes `FUN_0053e110`, recoger `FUN_0053de80`, espera `FUN_0053e6b0` | estado `+0x24` (3 a flote, 4 inflándose, 5–6 plegándose, 7 plegada, 8 pinchada), contador `+0x28`, `+0x38` salió del contenedor |
 | La mano se gira hacia el elemento | `FUN_00424cd0` | ángulo `+0x170`, contador `+0x174` = 3, estado 5 |
+| Registro de acciones | `0x7af978`, 134 registros de `0x24`, llenado por `FUN_006cf7b0` | nombre, fábrica, de usuario `+0x10`; máscaras `+0x14`, `+0x18` (coger), `+0x1c` (usar) ([objetos.md §1.4](../motor/objetos.md#14-las-máscaras-de-cada-acción-obs)) |
+| Sumar las máscaras de una acción | objeto: `ClassBicho` método 12, `FUN_0055d920`; comando: `ClassBichoAliado` método 12, `FUN_00561f00` | objeto `+0x238` / `+0x23c` (y `+0x234`); comando `+0x308` / `+0x304`; `acSerEspia` suma `0x40` a `+0x304` |
+| Toque sin verbo sobre algo que se usa | `FUN_005de3f0` (`elemento+0x23c & bicho+0x304`) → `FUN_005de4d0` | cancela la acción y arranca `auUsar` (acción 44, pseudoverbo 0x23); cursor `0x15` en `FUN_005e0f10` |
+| `auUsar` | tick `FUN_00432c60` | anda hasta el elemento, se gira y le manda `MSG_ACTUASOBRE` |
+| Barril, la acción | `ClassAUCogeBarril`, vtable `0x6dca1c`; empezar `FUN_00423740`, tick `FUN_004237a0`, mensajes `FUN_00423fa0`, cancelar (soltar) `FUN_00423ed0`, sonidos `FUN_00423720` | dónde cae `FUN_00423bd0(sólido)` (32 + 32 direcciones); estado `+0x160`, contador `+0x164`, barril `+0x170`, destino `+0x174` ([verbos.md §1.12](../motor/verbos.md#112-el-barril-obs)) |
+| Girar de golpe | `FUN_00616ef0` | escribe la orientación |
+| Sonido de una vez | `FUN_005d7290` → `FUN_005d6e70` | sin posición; el barril, a 0,75 |
 | Mensajes de los objetos (método 4) | señuelo `FUN_005289d0`, bomba `FUN_004e4e60`, mina `FUN_00511aa0`, cepo `FUN_004f35d0`, balsa `FUN_0053e110`, barril `FUN_004e3ed0`, uniforme `FUN_00536b90` | |
 | Prioridad de las acciones | `FUN_0041cf70`, `FUN_0041e1c0` | toma el motor la de `CARISMA` mayor o igual |
 | Acción de usuario en curso | `bicho+0x33c`; cambiarla, `FUN_00560100` (thunk `0x40deea`) | a la anterior, métodos 10 y 13 (cancelar); a la nueva, método 12 (`(subcomando)`, empezar) |
@@ -263,7 +270,7 @@ Detalle en [verbos.md](../motor/verbos.md).
 | Qué verbos se ven | `FUN_005def30` | `+0x44` del verbo → método 17 de su acción en `+0x2c`; con un verbo en marcha de `+0x38` = 0, solo él |
 | Parámetro de dibujo del bicho | `FUN_0055c370` → `FUN_00582d50` → `FUN_00582110` (`sprite+0x4c`) | camuflado 1; agua: `sector+0x24 >> 1` o 1 |
 | Blit con mezcla al 50 % | `ClassDC2D` (vtable `0x6fc7e8`) método 7 → `FUN_00636990`; filas `FUN_0064a220` / opacas `FUN_0064a150` | filas desde `[0x7d2b80] − 1` |
-| Tabla de efectos | `0x770c00`, registros de 12 bytes | `{código, WAV, descripción}`; `BUCE` → `BUZO.WAV`, `DCOY` → `SEGNUELO.WAV` |
+| Tabla de efectos | `0x770c00`, registros de 12 bytes | `{código, WAV, descripción}`; `BUCE` → `BUZO.WAV`, `DCOY` → `SEGNUELO.WAV`, `RABC` → `ESFUERZO.WAV`, `RABS` → `BARRIL.WAV` |
 | Sonido unido | objeto `FUN_005d8b20`; posición `FUN_005d7300`; encender/apagar `FUN_005d8570`; tabla `0x7b11d0`; cada fotograma `FUN_005d7dd0` → `FUN_005d7ca0` | volumen × (1 − d/800), panorama dx/800 |
 | Sonido unido a un bicho | objeto `FUN_005da6d0` (bicho, 2, código, volumen); posición del bicho `FUN_005da490`; encender/apagar `FUN_005d9840` | el del señuelo |
 | Contador en pantalla | `ClassVentanaBalas`, vtable `0x6fb574` | sin analizar |

@@ -77,7 +77,7 @@ La lista completa de objetos (qué se suelta, se recoge y se usa, y en qué misi
 - **Mano** (`IT_MANO`): un solo verbo, y lo que hace depende de las acciones del comando:
   - coger objetos y registrar cuerpos (`ClassAUCoger`, `MSG_SOY_UN_MUERTO`): todos;
   - **cargar cuerpos** (`ClassAUGarfio`: `LLEVARMUERTO`, `MSG_SOY_UN_MUERTO`): boina verde y espía;
-  - **barriles** (`ClassAUCogeBarril`: `COGEBARRIL`, `LLEVABARRIL`): solo el boina verde;
+  - **barriles** (`ClassAUCogeBarril`: `COGEBARRIL`, `LLEVABARRIL`): quien tenga `auCogeBarril`, en los datos solo el boina verde. También con un toque sin verbo: §1.12;
   - usar elementos y vehículos (`auUsar`, `auUsarVehiculo`).
 - **Balsa:** `IT_BALSA` la despliega delante, en el agua, y la mano (o el mismo verbo, junto a ella) la pliega y la recoge: §1.11. En MAPA0000 la balsa está en el mapa, en (968, 1339), y `IT_BALSA` empieza no disponible: aparece cuando el marine la recoge (**obs.**: el estado 5 de `ClassAUManejaItem` lo muestra).
 - **Cepo y bombas:** al tocar uno ya colocado, el zapador va hacia él (`FUN_00430200`, `FUN_0042ee40`; **obs.**). Que lo recoja al llegar es **inf.** (los objetos atienden `MSGA_ENTRADAENCONTENEDOR`). `MSGA_RECOGE_BOMBAS` le añade bombas (**obs.**). Hay dos tipos de bomba: de tiempo (`IT_BOMBATIEMPO`, macro `BOMBARET`, `.Retardo`) y por control remoto (`IT_CARTUCHO` + `IT_ACTIVADOR`, macro `BOMBAACT`, `.ACTIVABLE`).
@@ -208,6 +208,31 @@ Otra vez dos piezas: la acción del marine, `ClassAUManejaItem` (vtable `0x6dd5f
 
 Así, recoger la balsa es: el comando pregunta, la balsa se pliega en 20 ticks (y mientras contesta que no), el comando vuelve a preguntar, ella dice que sí y entra en el contenedor mientras él reproduce `LANZABARCA` al revés. Soltarla es: sale del contenedor oculta, se infla desde ese momento y se ve cuando el comando acaba de girarse y de lanzarla.
 
+### 1.12 El barril (obs.)
+
+**Quién:** quien tenga `auCogeBarril` en el MIS. En los datos es solo el boina verde (19 misiones, `MAPA0000` y `MAPA0001` incluidas). Las máscaras de `AcBarrilExpl` y `AuCogeBarril` son `0x80` para coger y `0x80` para usar ([objetos.md §1.4](objetos.md#14-las-máscaras-de-cada-acción-obs)).
+
+**Dos maneras de llegar a él:**
+
+1. **Con la mano** (`IT_MANO`, `auCoger`): al llegar, `FUN_00424ea0` dice `NM` (siempre, sea lo que sea) y reparte por `elemento+0x238 & comando+0x308`. Con `0x80` le manda `MSG_ACTUASOBRE` al barril.
+2. **Con un toque sin verbo sobre él:** la interfaz (`FUN_005e0570`) mira `elemento+0x23c & comando+0x304` (`FUN_005de3f0`). Si da algo, y no hay verbo pedido ni en marcha, `FUN_005de4d0` cancela la acción del comando (métodos 10 y 13) y arranca `auUsar` (acción 44). `auUsar` (`FUN_00432c60`) anda hasta el barril, se gira (±5° o un contador) y le manda `MSG_ACTUASOBRE`. El cursor sobre él cambia (`0x15`, `FUN_005e0f10`). Si la máscara no da nada, el toque es un punto: **el mismo barril es una acción para el boina verde y un destino para el marine.**
+
+El barril (`FUN_004e3ed0`) contesta a `MSG_ACTUASOBRE` mandando `MSG_SOY_UN_BARRIL` a quien lo ha tocado. El comando (`FUN_00560bf0`) cambia a `AuCogeBarril` (`FUN_00560100`) y se lo reenvía. Un comando sin `AuCogeBarril` no hace nada más.
+
+**`AuCogeBarril`** (`ClassAUCogeBarril`, vtable `0x6dca1c`, hija de `ClassAcUsuarioGoto`; estado `+0x160`, contador `+0x164`, barril `+0x170`, elemento de destino `+0x174`):
+
+- **Empezar** (método 12, `FUN_00423740`): estado 1 y `+0x174` = 0. `MSG_SOY_UN_BARRIL` (método 4, `FUN_00423fa0`): estado 2, el barril en `+0x170`.
+- **Tick** (método 3, `FUN_004237a0`), que acaba con el del "ir a" (`FUN_0041e4e0`):
+  - 2: pide `COGEBARRIL` (de una vez, 1 fotograma, `b` = 3: 3 ticks), contador a 0, estado 3;
+  - 3: cuenta hasta lo que dura la animación (`bicho+0x3d0`); entonces pide `LLEVABARRIL`, mete el barril en su contenedor (`FUN_00559d60`), suena `RABC` y pasa al 4;
+  - 4, llevándolo: si tiene elemento de destino y lo tiene al alcance de la mano (`FUN_0055aca0`), lo suelta.
+- **Toques mientras lo lleva** (método 4): en un punto (`MSGA_ACTUASOBREPUNTO`, también con doble toque) anda llevándolo (método 24, que dice `MV`). Su segundo argumento es el sector del punto (`param_2[9]`), no el de correr, que va a 0: **con el barril no se corre.** Si en el punto hay un elemento (`FUN_00598360`), lo apunta en `+0x174`. En un elemento (`MSGA_ACTUASOBREELEMENTO`) va hacia él (método 23).
+- **Soltar = cancelar** (método 13, `FUN_00423ed0`): lo llama cualquier acción que la sustituya, **cualquier verbo** (también la postura, `ClassAUAgacharse`), la mano o un toque sobre algo que se usa. Para la marcha. Si lo lleva (4): `FUN_00423bd0(1)` y, si no cabe, `FUN_00423bd0(0)`; si tampoco, dice `IM` y nada más (el barril sigue en el contenedor y la acción en el 4, aunque la nueva empiece). Si cabe, o si aún no lo había cogido (2 y 3), dice `NM`, suelta la animación y pasa al 0.
+- **Dónde cae** (`FUN_00423bd0(sólido)`): para k = 0…31, +11,25°·k y luego −11,25°·k respecto a donde mira, con `FUN_00559ed0` (a radio + radio + 1 = 21 del centro). Con `sólido` = 1 cuentan los obstáculos y los personajes; con 0, no. En el primer sitio donde cabe sale del contenedor **visible**, el comando **gira de golpe** a ese ángulo (`FUN_00616ef0`), el motor del barril recibe `MSGO_MOTOR_BORRAFISICA` y suena `RABS`.
+- El método 10 acepta siempre; el 11 da la acción por terminada en el estado 0.
+- **Sonidos** (`FUN_005d7290` → `FUN_005d6e70`): una vez, sin posición, a 0,75: `RABC` (`ESFUERZO.WAV`, «aliado: coge barril») y `RABS` (`BARRIL.WAV`, «aliado: suelta barril»).
+- **Animaciones** (`COMANDO.ANM`): `COGEBARRIL`, de una vez; `LLEVABARRIL`, en bucle **por distancia** (`a` = 33, 8 fotogramas, como `ANDAR`). Parado, se queda en el fotograma en el que está.
+
 ## 2. Lo que hace el port
 
 ### Datos
@@ -250,6 +275,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
   - **postura:** la transición `AGACHARSE` de siempre; al acabar, el hueco cambia (`AGACHARSE` ↔ `LEVANTARSE`);
   - **camuflarse** y **traje de buzo:** §2.1;
   - **el señuelo** (soltarlo, encenderlo y apagarlo) y **la mano sobre un señuelo:** §2.2;
+  - **la balsa:** §2.3; **la mano sobre un barril:** §2.4;
   - **los demás** (y la mano sobre cualquier otra cosa): un *stub* que termina en el mismo tick sin efecto. El panel de depuración lo enseña como «pendiente». Un *stub* no para una marcha: el `auGoto` recupera el motor.
 - Otro verbo mientras corre uno lo cancela antes (`FUN_005de2b0`, estado 5). Tocar otra vez el que corre lo deshace; uno con objetivo se vuelve a apuntar.
 
@@ -281,6 +307,21 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **En el motor:** `missionObjects` toma los objetos que lleva un comando y los que están en el mapa; estos salen del mapa cocido y se dibujan en vivo (`LiveUnitView`), como los personajes. En MAPA0000, la balsa `BALSA` en (968, 1339).
 - El bit `0x1000000` de `bicho+0x228` (balsa llevada) no se modela; tampoco subir a ella, que es el sistema de vehículos.
 
+### 2.4 El barril
+
+- **Máscaras** ([src/sim/objects.ts](../../src/sim/objects.ts)): `ACTION_MASKS` es la tabla de [objetos.md §1.4](objetos.md#14-las-máscaras-de-cada-acción-obs). Cada `WorldObject` lleva `masks` (`pick`, `use`) de sus acciones; cada comando, `Unit.masks`, de las de su kit (`commandoMasks`, con el `0x40` de `acSerEspia`). `objectKind` da `barrel` para `AcBarrilExpl`, y `missionObjects` pasa las acciones de la entidad: los barriles del mapa salen del mapa cocido y se dibujan en vivo con `BARRIL.ANM`.
+- **La mano reparte con las máscaras** (`handOver`): dice `NM` al llegar, siempre, y mira `objeto.pick & comando.pick`: `0x80`, el barril (`actOn` = `MSG_ACTUASOBRE` → `AuCogeBarril`); `4`, el señuelo; `2`, la balsa. Con otra cosa no hace nada.
+- **El toque sin verbo: destino o acción, según quién toca.** En el motor ([src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts)), en este orden: un comando se selecciona; un soldado que ve enseña su cono; un objeto del mapa que el **único** comando seleccionado puede usar (`World.canUse`: `objeto.use & comando.use`, sin verbo en marcha) es la orden `{ type: 'use', unit, object }`; si no, un punto. El mundo hace lo de `auUsar` (`Unit.use`, con `stepReach`, común con la mano): toma el motor con el `CARISMA` de `AUUSAR`, cancela el verbo en marcha y suelta el barril que lleve, dice `MV`, anda hasta el objeto, se gira y se lo da. **Nuestro:** de los bits de uso solo se atiende `0x80`; casas, vehículos y el resto siguen siendo un punto hasta que se modelen. El barril se toca por todo su dibujo (`BARREL_PICK_HEIGHT`, 24 píxeles), no por el del señuelo.
+- **`AuCogeBarril`** (`Unit.barrel`, solo con `AUCOGEBARRIL` en el kit): fuera de la pila, la interfaz queda libre. Estados 2, 3 y 4 con los ticks del original; al final, `LLEVABARRIL` (`requestPose`), el barril al contenedor y `RABC`.
+  - Un toque en el mapa mientras lo lleva: anda llevándolo, con `MV`; el doble toque también anda.
+  - Cualquier verbo, la mano o un toque sobre otro barril lo sueltan antes (`takeOver` → `putDownBarrel`).
+  - **Si no cabe:** dice `IM`, lo sigue llevando y **la orden nueva se descarta** (**nuestro**, decidido en la revisión: en el original la acción nueva empieza igual y el barril se queda en el contenedor sin nadie que lo lleve).
+  - No se modela soltarlo junto a un elemento tocado (`+0x174`), ni `bicho+0x36c`, ni los cursores, ni la explosión.
+- **Dónde cae** (`placeBarrel`): las 32 + 32 direcciones con `fitsAt`, primero con obstáculos y personajes y luego sin ellos, con el suelo de un peatón y a menos de 20 de altura, como el señuelo. Visible al instante; el comando gira de golpe.
+- **La animación de una acción por distancia:** `Unit.pose` avanza con lo andado si su secuencia tiene `a` (como `FUN_00582d50` con todas); si no, por tiempo. Afecta a `LLEVABARRIL`.
+- **Sonidos de una vez:** `World.takeSounds()` da `{ effect, volume }` y el motor los toca sin posición (`Speech.effect`, `WebVoicePlayer.once`). `EFFECTS` añade `RABC` (`ESFUERZO`) y `RABS` (`BARRIL`).
+- **En el mapa:** en MAPA0000 y MAPA0001 los barriles están al otro lado del agua del boina verde: hasta que cruce, tocarlos no lo mueve (no hay camino), como un punto inalcanzable.
+
 ### Interfaz (nuestro)
 
 - Una pila abajo a la derecha, en espejo de la de retratos, a 12 px de los bordes o a los márgenes seguros si son mayores: tarjetas pegadas, del mismo tamaño que los retratos (`stackScale`): el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS por píxel del marco en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), justo la escala que los llena, aunque sea fraccionaria: 48 px en un Android de 360 px de alto, 57 en uno de 423. El pixel art (marcos, retratos y barra) se pinta entonces con *sharp bilinear*, como el mapa ([src/components/sharp.ts](../../src/components/sharp.ts)): una copia ampliada por bloques al número entero siguiente que el navegador reduce con filtrado lineal, así que cada píxel es un bloque igual y nítido. No depende de cuántos verbos tenga el seleccionado. El botón de pantalla completa va arriba a la izquierda, a la derecha del de depuración.
@@ -293,6 +334,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 
 - La física con la que se coloca un objeto (`FUN_00440d90` con las fases `0x18`, y el simulador de `MotorBalsa .SOBREAGUA`): por eso la regla de dónde cabe la balsa es supuesta.
 - Qué es el bit `0x1000000` de `bicho+0x228` (el marine lleva la balsa) y qué cambia.
+- Qué hace el original al tocar un objeto que se usa y al que no hay camino (`auUsar` sin ruta).
 
 - Qué es exactamente el campo `+0x74` de un verbo (inmediato o no) y los dos cursores `+0x78` / `+0x7c`.
 - Dónde y cómo pintaba el original el contador (`ClassVentanaBalas`, vtable `0x6fb574`).
