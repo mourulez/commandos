@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bodyWallContact,
   buildNavMesh,
   containsPoint,
   fitBody,
@@ -12,7 +13,9 @@ import {
   nearestWalkablePoint,
   sectorZ,
   sectorsUnder,
+  traceCentre,
   wallContact,
+  type WallTouch,
 } from '../navMesh'
 import { gridSec, ringSec } from './fixtures'
 
@@ -241,6 +244,92 @@ describe('wallContact', () => {
       ny: 0,
     })
     expect(wallContact(mesh, 105, 50, 18, 10, 1, 1)).toBeNull()
+  })
+})
+
+describe('traceCentre', () => {
+  // Three cells in a row; the middle one has flag 4.
+  const mesh = buildNavMesh(
+    gridSec(
+      [
+        { c: 0, r: 0, typeId: 1 },
+        { c: 1, r: 0, typeId: 1, flags: 388 },
+        { c: 2, r: 0, typeId: 0 },
+      ],
+      3,
+      1,
+    ),
+  )
+  const open = () => true
+  const noFlag4 = (s: { flags: number }) => (s.flags & 4) === 0
+
+  it('crosses into the sectors its rule lets it, and stops at the first it does not', () => {
+    expect(traceCentre(mesh, [50, 50], [250, 50], 0, open)).toBeNull()
+    expect(traceCentre(mesh, [50, 50], [150, 50], 0, noFlag4)).toEqual({ t: 0.5, nx: -1, ny: 0 })
+  })
+
+  it('stops at an edge with nothing behind it; does nothing out of the mesh', () => {
+    expect(traceCentre(mesh, [250, 50], [350, 50], 2, open)).toEqual({ t: 0.5, nx: -1, ny: 0 })
+    expect(traceCentre(mesh, [50, 50], [60, 50], -1, open)).toBeUndefined()
+  })
+})
+
+describe('bodyWallContact', () => {
+  // Water, water, land.
+  const mesh = buildNavMesh(
+    gridSec(
+      [
+        { c: 0, r: 0, typeId: 1 },
+        { c: 1, r: 0, typeId: 1 },
+        { c: 2, r: 0, typeId: 0 },
+      ],
+      3,
+      1,
+    ),
+  )
+  const hull = {
+    kind: 'polygon' as const,
+    radius: Math.hypot(20, 5),
+    vertices: [
+      [-20, -5],
+      [20, -5],
+      [20, 5],
+      [-20, 5],
+    ] as [number, number][],
+  }
+  const intoLand = (t: WallTouch) => mesh.sectors[t.neighbour]?.typeId !== 1
+
+  it("stops a hull at the first edge its bumper says, with the hull's half of the contact", () => {
+    // The bow's corner (205, 45) is across x = 200, the edge into the land.
+    expect(bodyWallContact(mesh, 185, 50, 0, hull, 1, intoLand)).toMatchObject({
+      sector: 1,
+      neighbour: 2,
+      p: [200, 0],
+      nx: -1,
+      contact: { kind: 'hullVertex', x: 205, y: 45 },
+    })
+    // Turned across, the same hull is short of it.
+    expect(bodyWallContact(mesh, 185, 50, 90, hull, 1, intoLand)).toBeNull()
+  })
+
+  it('goes on through the edges it is let across, and tells of every edge it touches', () => {
+    const touched: [number, boolean][] = []
+    const found = bodyWallContact(mesh, 115, 50, 0, hull, 1, intoLand, (t, stopped) =>
+      touched.push([t.neighbour, stopped]),
+    )
+    expect(found).toBeNull()
+    expect(touched).toEqual([[0, false]])
+  })
+
+  it('touches with a round body as a walker does', () => {
+    const round = { kind: 'circle' as const, radius: 10 }
+    expect(bodyWallContact(mesh, 192, 50, 0, round, 1, intoLand)?.contact).toEqual({
+      kind: 'edge',
+      x: 200,
+      y: 0,
+      nx: -1,
+      ny: 0,
+    })
   })
 })
 

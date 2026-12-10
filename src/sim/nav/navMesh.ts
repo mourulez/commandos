@@ -2,6 +2,7 @@
 // ones touch and how, where a point is, and its height. See docs/motor/navegacion.md.
 
 import type { SecFile, SecSector } from '@/formats/sec'
+import { hullEdgeContact, type HullContact } from './hull'
 
 export type Point = [number, number]
 
@@ -458,16 +459,49 @@ export function segmentWalkable(mesh: NavMesh, a: Point, b: Point, zHint = 0): b
 }
 
 /**
- * Largest `t` for which `a + t·(dx, dy)` is still inside the convex sector, and the inward unit
- * normal of the edge it leaves through.
+ * Phase 1 of the step check (FUN_00439030) for a body whose simulator has its own rule for
+ * crossing into a sector (its method 17, `enters`): from `start`, the sector the centre is in, the
+ * step a → b goes from edge to edge (FUN_00437450) into the sector behind each one it leaves
+ * through. The first one it may not enter, or an edge with nothing behind it, is the wall it runs
+ * into. Null if it ends inside; undefined if it does not start in a sector.
+ */
+export function traceCentre(
+  mesh: NavMesh,
+  a: Point,
+  b: Point,
+  start: number,
+  enters: (sector: NavSector) => boolean,
+): WallHit | null | undefined {
+  if (start < 0) return undefined
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  if (Math.hypot(dx, dy) < 1e-9) return null
+  let index = start
+  let t = 0
+  for (let guard = 0; guard <= mesh.sectors.length; guard++) {
+    const sector = mesh.sectors[index]!
+    if (containsPoint(sector.points, b[0], b[1])) return null
+    const exit = exitEdge(sector, a, dx, dy)
+    t = Math.max(t, exit.t)
+    if (t >= 1 || exit.edge < 0) return null
+    const next = sector.neighbours[exit.edge]!
+    if (next < 0 || !enters(mesh.sectors[next]!)) return { t, nx: exit.nx, ny: exit.ny }
+    index = next
+  }
+  return { t, nx: 0, ny: 0 }
+}
+
+/**
+ * Largest `t` for which `a + t·(dx, dy)` is still inside the convex sector, the inward unit
+ * normal of the edge it leaves through and that edge's index.
  */
 function exitEdge(
   sector: NavSector,
   a: Point,
   dx: number,
   dy: number,
-): { t: number; nx: number; ny: number } {
-  let exit = { t: Infinity, nx: 0, ny: 0 }
+): { t: number; nx: number; ny: number; edge: number } {
+  let exit = { t: Infinity, nx: 0, ny: 0, edge: -1 }
   const n = sector.points.length
   for (let i = 0; i < n; i++) {
     const p = sector.points[i]!
@@ -481,7 +515,7 @@ function exitEdge(
       const ey = q[1] - p[1]
       const el = Math.hypot(ex, ey) || 1
       // The normal (−ey, ex) points left of p→q; flip it to the centroid's side.
-      exit = { t: -f0 / fd, nx: (-ey / el) * inside, ny: (ex / el) * inside }
+      exit = { t: -f0 / fd, nx: (-ey / el) * inside, ny: (ex / el) * inside, edge: i }
     }
   }
   return exit
@@ -514,13 +548,87 @@ export type WallContact =
   | { kind: 'vertex'; x: number; y: number }
 
 /**
- * Phase 4 of the game's step check (FUN_0043d3d0) for a round body of `radius` at (x, y, z): the
- * first wall it touches, or null.
+ * A body's shape in plan (`bicho+0x50`, `.VOLCOLISION`): a circle (a cylinder's `.R`) or a convex
+ * polygon, its vertices relative to the body's point before turning it by the body's angle.
+ * `radius` is the game's `forma+4`: the polygon's farthest vertex.
+ */
+export type BodyShape =
+  | { kind: 'circle'; radius: number }
+  | { kind: 'polygon'; radius: number; vertices: readonly Point[] }
+
+/**
+ * An edge of the SEC a body touches (phase 4): the sector it was found from, the edge's index in
+ * it and the sector behind it (-1: none), its ends and its unit normal into `sector`, and the
+ * body's half of the contact (FUN_0043a460): a round body's (`WallContact`) or a hull's.
+ */
+export interface WallTouch {
+  sector: number
+  edge: number
+  neighbour: number
+  p: Point
+  q: Point
+  nx: number
+  ny: number
+  contact: WallContact | HullContact
+}
+
+/**
+ * Phase 4 of the game's step check (FUN_0043d3d0) for a body of any shape at (x, y) turned by
+ * `angle`: the first edge it touches that its bumper stops at (`stops`, the bumper's method 3),
+ * or null. `touched` hears of every edge touched until then, whether it stops or not (the
+ * bumper's notice to its simulator, method 19).
  *
  * From `start` (the sector of the position) it goes breadth-first through the sectors behind
  * the edges the body touches. It looks at an edge when the centre is on its inner side, at most
- * the radius + 0.01 from its line. The body touches the edge if the centre is strictly between
- * its ends and closer than the radius + 0.01, and otherwise an end closer than the radius.
+ * the shape's radius + 0.01 from its line. A round body touches the edge if the centre is
+ * strictly between its ends and closer than the radius + 0.01, and otherwise an end closer than
+ * the radius; a hull, as `hullEdgeContact` says.
+ */
+export function bodyWallContact(
+  mesh: NavMesh,
+  x: number,
+  y: number,
+  angle: number,
+  shape: BodyShape,
+  start: number,
+  stops: (touch: WallTouch) => boolean,
+  touched?: (touch: WallTouch, stopped: boolean) => void,
+): WallTouch | null {
+  if (start < 0) return null
+  const visited = new Set([start])
+  const queue = [start]
+  for (let i = 0; i < queue.length; i++) {
+    const index = queue[i]!
+    const sector = mesh.sectors[index]!
+    const n = sector.points.length
+    for (let e = 0; e < n; e++) {
+      const p = sector.points[e]!
+      const q = sector.points[(e + 1) % n]!
+      const [nx, ny] = inwardNormal(sector, e)
+      const d = (x - p[0]) * nx + (y - p[1]) * ny
+      if (!(d >= 0 && d <= shape.radius + 0.01)) continue
+      const contact =
+        shape.kind === 'circle'
+          ? touch(x, y, shape.radius, p, q, nx, ny, d)
+          : hullEdgeContact(x, y, angle, shape.vertices, p, q)
+      if (!contact) continue
+      const to = sector.neighbours[e]!
+      if (to >= 0 && !visited.has(to)) {
+        visited.add(to)
+        queue.push(to)
+      }
+      const found: WallTouch = { sector: index, edge: e, neighbour: to, p, q, nx, ny, contact }
+      const stopped = stops(found)
+      touched?.(found, stopped)
+      if (stopped) return found
+    }
+  }
+  return null
+}
+
+/**
+ * Phase 4 for a walker (`bodyWallContact` with a round body of `radius` at (x, y, z)): the first
+ * wall it touches, or null.
  *
  * The walker's bumper (ParachoquesPeaton, FUN_00460de0) decides whether the edge stops it: when
  * there is nothing behind it, or a sector it cannot step on (unless the body already stands in
@@ -528,6 +636,21 @@ export type WallContact =
  * edge's line. A drop is let through when the body is over 1 + STEP_DOWN above both sides. The
  * bumper's exceptions for conveyor belts (sector type 4) are left out.
  */
+export function walkerWall(
+  mesh: NavMesh,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  start: number,
+  current: number,
+): WallTouch | null {
+  return bodyWallContact(mesh, x, y, 0, { kind: 'circle', radius }, start, (t) =>
+    stops(mesh, mesh.sectors[t.sector]!, t.neighbour, current, x, y, z, t.p, t.nx, t.ny),
+  )
+}
+
+/** `walkerWall`, only the body's half of the contact. */
 export function wallContact(
   mesh: NavMesh,
   x: number,
@@ -537,29 +660,8 @@ export function wallContact(
   start: number,
   current: number,
 ): WallContact | null {
-  if (start < 0) return null
-  const visited = new Set([start])
-  const queue = [start]
-  for (let i = 0; i < queue.length; i++) {
-    const sector = mesh.sectors[queue[i]!]!
-    const n = sector.points.length
-    for (let e = 0; e < n; e++) {
-      const p = sector.points[e]!
-      const q = sector.points[(e + 1) % n]!
-      const [nx, ny] = inwardNormal(sector, e)
-      const d = (x - p[0]) * nx + (y - p[1]) * ny
-      if (!(d >= 0 && d <= radius + 0.01)) continue
-      const contact = touch(x, y, radius, p, q, nx, ny, d)
-      if (!contact) continue
-      const to = sector.neighbours[e]!
-      if (to >= 0 && !visited.has(to)) {
-        visited.add(to)
-        queue.push(to)
-      }
-      if (stops(mesh, sector, to, current, x, y, z, p, nx, ny)) return contact
-    }
-  }
-  return null
+  const found = walkerWall(mesh, x, y, z, radius, start, current)
+  return found ? (found.contact as WallContact) : null
 }
 
 /**
