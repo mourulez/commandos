@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import {
   carriesAcPisar,
   entityVision,
+  entityWake,
   entityWatch,
   missionPhase,
   parseRoute,
@@ -212,6 +213,42 @@ describe('resolveEntities', () => {
     expect(watch['P#0']).toEqual({ sweep: 50, period: 50, elliptic: true })
     expect(watch['P#1']).toEqual({ sweep: 50, period: 50, elliptic: true })
     expect(watch['Q#0']).toEqual({ sweep: 50, period: 100, elliptic: true })
+  })
+
+  it("reads AcPSTail: decimals like 1.0, and the game's default text for missing keys", () => {
+    const { entities } = resolveEntities(
+      missionPhase(
+        parseMis(
+          '.FASE0000 [ .ELEMENTOS [' +
+            ' [ .CLASS BICHO .TOKEN B .ACCIONES [ [ AcPSTail [ .NPARTICLES 800' +
+            ' .FIXEDANGLES [ [ -15 15 40 ] [ 15 45 45.5 ] ]' +
+            ' .MANGUERAS [ [ .POS [ -35 30 ] .WIDTH 3 .FORCEMOD 1.0 .FORCEANG -135.0' +
+            ' .COLOR [ 0 127 127 ] ] ] .PARTICLELIFE 30 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN D .ACCIONES [ [ AcPSTail [ .CARISMA 200 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN N ] ] ]',
+        ),
+      )!,
+      () => undefined,
+    )
+    const wake = Object.fromEntries(entities.map((e) => [e.token, entityWake(e)]))
+    expect(wake.B).toEqual({
+      particles: 800,
+      life: 30,
+      fixedAngles: [
+        [-15, 15, 40],
+        [15, 45, 45.5],
+      ],
+      hoses: [{ x: -35, y: 30, forceMod: 1, forceAngle: -135, color: [0, 127, 127] }],
+    })
+    expect(wake.D).toMatchObject({ particles: 1000, life: null })
+    expect(wake.D!.fixedAngles).toHaveLength(24)
+    expect(wake.D!.fixedAngles[0]).toEqual([-8, 7, 0])
+    expect(wake.D!.hoses).toEqual([
+      { x: -30, y: 3, forceMod: 1, forceAngle: 120, color: [0, 63, 63] },
+      { x: -30, y: -3, forceMod: 1, forceAngle: -120, color: [0, 63, 63] },
+      { x: 30, y: 0, forceMod: 1, forceAngle: 115, color: [0, 127, 127] },
+    ])
+    expect(wake.N).toBeNull()
   })
 
   it('turns the formation with the angle as the code does', () => {

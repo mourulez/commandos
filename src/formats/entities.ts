@@ -7,8 +7,10 @@ import {
   isMisEntry,
   misGet,
   misGetAll,
+  parseMis,
   sameKey,
   type MisEntry,
+  type MisItem,
   type MisList,
   type MisValue,
 } from './mis.ts'
@@ -286,6 +288,96 @@ export function entityMotor(entity: MissionEntity): EntityMotor | null {
  */
 export function hasLookout(entity: MissionEntity): boolean {
   return entity.actions.some((a) => sameKey(a.name, 'acLVigilar'))
+}
+
+/** One hose of a wake (`.MANGUERAS`, read by FUN_004807f0): where its particles come out. */
+export interface WakeHose {
+  /** `.POS`: map pixels from the emitter, before turning by the system's angle. */
+  x: number
+  y: number
+  /** `.FORCEMOD`: the speed it throws them at. */
+  forceMod: number
+  /** `.FORCEANG`, degrees: where it throws them, from the system's angle. */
+  forceAngle: number
+  /** `.COLOR [ r g b ]`: the first colour of its ramp. */
+  color: readonly [number, number, number]
+}
+
+/** A character's `AcPSTail` (ClassAcPSTail, init FUN_00521c00): its wake on deep water. */
+export interface EntityWake {
+  /** `.NPARTICLES`. */
+  particles: number
+  /** `.PARTICLELIFE`, ticks; null: the system's own (50). */
+  life: number | null
+  /** `.FIXEDANGLES [ [ from to angle ] … ]`, as written. */
+  fixedAngles: readonly (readonly [number, number, number])[]
+  hoses: readonly WakeHose[]
+}
+
+/**
+ * What AcPSTail reads a key from when the MIS does not give it (the text at 0x6ef138). `.NAMEVOL`
+ * names the VOL element that draws the particles; the port draws them on the ground.
+ */
+const WAKE_DEFAULTS = parseMis(`.CARISMA 0 .NAMEVOL BASE .NPARTICLES 1000
+  .FIXEDANGLES [ [ -8 7 0 ] [ 7 22 15 ] [ 22 37 30 ] [ 37 52 45 ] [ 52 67 60 ] [ 67 82 75 ]
+    [ 82 97 90 ] [ 97 112 105 ] [ 112 127 120 ] [ 127 142 135 ] [ 142 157 150 ] [ 157 172 165 ]
+    [ 172 187 180 ] [ 187 202 195 ] [ 202 217 210 ] [ 217 232 225 ] [ 232 247 240 ]
+    [ 247 262 255 ] [ 262 277 270 ] [ 277 292 285 ] [ 292 307 300 ] [ 307 322 315 ]
+    [ 322 337 330 ] [ 337 352 345 ] ]
+  .MANGUERAS [
+    [ .POS [ -30 3 ] .WIDTH 10 .HEIGHT 10 .ANG 0 .FORCEMOD 1.0 .FORCEANG 120.0 .COLOR [ 0 63 63 ] ]
+    [ .POS [ -30 -3 ] .WIDTH 5 .HEIGHT 5 .ANG 0 .FORCEMOD 1.0 .FORCEANG -120.0 .COLOR [ 0 63 63 ] ]
+    [ .POS [ 30 0 ] .WIDTH 5 .HEIGHT 5 .ANG 0 .FORCEMOD 1.0 .FORCEANG 115.0 .COLOR [ 0 127 127 ] ] ]`)
+
+/**
+ * A number as the game reads it (`atof`): also a word the MIS reader keeps as text because it does
+ * not round-trip, like `1.0` or `-135.0`.
+ */
+const asDecimal = (v: MisItem | null | undefined): number | null => {
+  if (typeof v === 'number') return v
+  if (typeof v !== 'string' || v.trim() === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+const numberList = (v: MisValue | null | undefined): number[] =>
+  Array.isArray(v) ? v.flatMap((x) => asDecimal(x) ?? []) : []
+
+/**
+ * The character's wake, or null without `AcPSTail`. Each key the MIS leaves out is read from the
+ * game's default text (ASSUMPTION: key by key, as the other actions do). `.WIDTH`, `.HEIGHT` and
+ * `.ANG` of a hose are read by the game but not used by the water's particles. ASSUMPTION: a key
+ * missing in a hose reads 0.
+ */
+export function entityWake(entity: MissionEntity): EntityWake | null {
+  const action = entity.actions.find((a) => sameKey(a.name, 'AcPSTail'))
+  if (!action) return null
+  const key = (name: string) => misGet(action.params, name) ?? misGet(WAKE_DEFAULTS, name)
+  const angles = key('FIXEDANGLES')
+  const hoses = key('MANGUERAS')
+  return {
+    particles: Math.max(0, Math.trunc(asDecimal(key('NPARTICLES')) ?? 0)),
+    life: asDecimal(misGet(action.params, 'PARTICLELIFE')),
+    fixedAngles: (Array.isArray(angles) ? angles : []).flatMap((a) => {
+      if (!Array.isArray(a)) return []
+      const [from = 0, to = 0, angle = 0] = numberList(a)
+      return [[from, to, angle] as const]
+    }),
+    hoses: (Array.isArray(hoses) ? hoses : []).flatMap((h): WakeHose[] => {
+      if (!Array.isArray(h)) return []
+      const [x = 0, y = 0] = numberList(misGet(h, 'POS'))
+      const [r = 0, g = 0, b = 0] = numberList(misGet(h, 'COLOR'))
+      return [
+        {
+          x,
+          y,
+          forceMod: asDecimal(misGet(h, 'FORCEMOD')) ?? 0,
+          forceAngle: asDecimal(misGet(h, 'FORCEANG')) ?? 0,
+          color: [r, g, b],
+        },
+      ]
+    }),
+  }
 }
 
 /** Name of an ANM sprite in the ELEM atlas: the same sprite name can differ between WADs. */
