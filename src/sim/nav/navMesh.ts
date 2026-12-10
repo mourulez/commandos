@@ -8,7 +8,7 @@ export type Point = [number, number]
 
 /** Sector types (SEC): 1 shallow water, 3 deep water. */
 const SHALLOW_WATER = 1
-const DEEP_WATER = 3
+export const DEEP_WATER = 3
 /** SEC flags: 1 ramp or stairs (`INCLINADO`), 4 not walkable (`NOTRANSITABLE`), 8 (unnamed). */
 const RAMP = 1
 const NOT_WALKABLE = 4

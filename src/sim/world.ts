@@ -27,6 +27,7 @@ import { hullWallStep, type BodyStep } from './nav/hull'
 import {
   bodyWallContact,
   containsPoint,
+  DEEP_WATER,
   fitBody,
   locate,
   navMeshFor,
@@ -86,6 +87,7 @@ import {
   type VerbId,
 } from './verbs'
 import { createVision, type VisionParams, type VisionState } from './vision'
+import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import {
   createVehicle,
@@ -185,6 +187,8 @@ export interface UnitInit {
    * sector (the boat on deep water), and is drawn with its own sequence. None: it walks.
    */
   vehicle?: VehicleParams | null
+  /** Its `AcPSTail`: the wake it leaves on deep water. None: no wake. */
+  wake?: WakeParams | null
 }
 
 /**
@@ -339,6 +343,8 @@ export interface Unit {
   decoys: DecoyHandler | null
   /** Its ClassAUManejaItem (`auManejaBalsa`), if it has one: the object it deploys and folds. */
   items: ItemHandler | null
+  /** AcPSTail's particles, null without one. */
+  wake: WakeState | null
 }
 
 /** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
@@ -437,6 +443,10 @@ export interface WorldOptions {
   water?: WaterParams | null
   /** The objects the commandos carry, drop and pick up (the decoys). */
   objects?: readonly ObjectInit[]
+  /**
+   * World → map pixels (FUN_0051f4e0), for the wakes' emitters. Without it no wake comes out.
+   */
+  project?: (x: number, y: number, z: number) => readonly [number, number]
 }
 
 /**
@@ -473,6 +483,9 @@ export class World {
   private said: Said[] = []
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
+  /** Particles made so far: the game's counter that seeds their colour (`0x77c8e4`). */
+  private particlesMade = 0
+  private readonly project: WorldOptions['project'] | null
 
   constructor(
     readonly mesh: NavMesh,
@@ -481,6 +494,7 @@ export class World {
   ) {
     // The follower remembers obstacles by id: `choq:<index>`, also for ones built without it.
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
+    this.project = options.project ?? null
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
     this.objects = (options.objects ?? []).map(createObject)
@@ -576,6 +590,8 @@ export class World {
         if (u.footprints) leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
+    // The wakes, with the other actions (ASSUMPTION: like AcPisar, after the move).
+    for (const u of this.units) if (u.wake) stepWake(u.wake, this.wakeEmitter(u), u.angle)
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
     if (this.water) stepWater(this.water)
     this.tick++
@@ -664,7 +680,25 @@ export class World {
       sound: null,
       decoys: null,
       items: null,
+      wake: init.wake ? this.createWake(init.wake) : null,
     }
+  }
+
+  private createWake(params: WakeParams): WakeState {
+    const wake = createWake(params, this.particlesMade)
+    this.particlesMade += wake.count
+    return wake
+  }
+
+  /**
+   * Where the wake comes out (FUN_005225a0): the unit's place in whole map pixels, only on deep
+   * water (`*bicho+0xe4` = 3). The game also asks that it is in no habitáculo (`bicho+0x138`):
+   * nobody boards one here. Null: the emitter stays where it was.
+   */
+  private wakeEmitter(u: Unit): readonly [number, number] | null {
+    if (!this.project || this.mesh.sectors[u.sector]?.typeId !== DEEP_WATER) return null
+    const [x, y] = this.project(u.x, u.y, u.z)
+    return [Math.trunc(x), Math.trunc(y)]
   }
 
   /** The unit's claim on the motor for its action `name` (always the same object). */

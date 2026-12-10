@@ -7,6 +7,7 @@ import {
   carriesAcPisar,
   entityMotor,
   entityVision,
+  entityWake,
   entityWatch,
   hasLookout,
   shapeRadius,
@@ -337,12 +338,14 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         lookout: hasLookout(character),
         vehicle: vehicleOf(character),
         kit: input.kits.get(character.token) ?? null,
+        wake: entityWake(character),
       }
     }),
     {
       footprints: ground,
       obstacles: obstaclesFromVol(input.obstacles),
       water: input.water,
+      project: worldToScreen,
       objects: input.objects.map((o) => {
         const anm = anims[o.anim]
         return { ...o, sequences: anm ? sequenceTable(anm) : {} }

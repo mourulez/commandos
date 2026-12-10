@@ -13,7 +13,9 @@ import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { COMMANDOS } from '@/sim/constants'
 import { verbStack, type VerbId } from '@/sim/verbs'
+import { forEachWakeDot } from '@/sim/wake'
 import { LEVELS } from '../../map/missionAssets'
+import { worldToScreen } from '../../map/projection'
 import { createMissionWorld, isVehicle, missionCast, sceneryFrame } from '../missionWorld'
 
 const files = import.meta.glob<unknown>(
@@ -338,6 +340,34 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
       [1203, 2078],
       [3272, 4339],
     ])
+  })
+
+  it('leaves its wake (AcPSTail) behind it on deep water while it sails, none while it waits', () => {
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    expect(boat.wake).toMatchObject({ count: 800, life: 50 })
+    const alive: number[] = []
+    /** How far ahead of the boat, along its course on the screen, a dot gets. */
+    let ahead = -Infinity
+    for (let t = 1; t <= 1500; t++) {
+      sim.step()
+      const [ex, ey] = worldToScreen(boat.x, boat.y, boat.z)
+      const [px, py] = worldToScreen(boat.prevX, boat.prevY, boat.prevZ)
+      const course = Math.hypot(ex - px, ey - py)
+      let n = 0
+      forEachWakeDot(boat.wake!, (x, y) => {
+        n++
+        if (course > 0)
+          ahead = Math.max(ahead, ((x - ex) * (ex - px) + (y - ey) * (ey - py)) / course)
+      })
+      alive.push(n)
+    }
+    // It moves on tick 1203; the update sees it on the next one, and 5 come out a tick.
+    expect(alive.findIndex((n) => n > 0) + 1).toBe(1204)
+    expect(alive[1203]).toBe(5)
+    expect(Math.max(...alive)).toBe(250)
+    // Behind it.
+    expect(ahead).toBeLessThan(0)
   })
 
   it('waits 1200 ticks at its first point, sails upriver and back, and goes round again', () => {
