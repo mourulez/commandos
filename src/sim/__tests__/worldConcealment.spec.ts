@@ -205,7 +205,7 @@ describe('the diving suit', () => {
     w.command({ type: 'verb', unit: 'A', verb: 'TRAJEBUZO' })
     w.step()
     expect(stack(a)).toEqual(['TRAJEBUZO'])
-    expect(a.sound).toBe('BUCE')
+    expect(a.sound).toEqual({ effect: 'BUCE', volume: 0.75 })
     w.takeSaid()
     w.command({ type: 'moveTo', unit: 'A', x: 550, y: 50, run: false })
     w.step()

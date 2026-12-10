@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { attachedLevel, EFFECTS, HEARING_DISTANCE } from '../effects'
 
 describe('attached sounds', () => {
-  it('the diver sounds BUZO at 0.75', () => {
-    expect(EFFECTS.BUCE).toEqual({ file: 'BUZO', volume: 0.75 })
-  })
-
-  it('the decoy, while it is on, sounds SEGNUELO at 0.75', () => {
-    expect(EFFECTS.DCOY).toEqual({ file: 'SEGNUELO', volume: 0.75 })
+  it('the diver sounds BUZO, the decoy SEGNUELO and the vehicles CAMION', () => {
+    expect(EFFECTS).toEqual({
+      BUCE: { file: 'BUZO' },
+      DCOY: { file: 'SEGNUELO' },
+      CAMN: { file: 'CAMION' },
+    })
   })
 
   it('fall linearly to nothing at 800, panned by the offset across', () => {

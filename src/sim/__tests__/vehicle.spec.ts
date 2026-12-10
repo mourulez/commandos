@@ -4,12 +4,15 @@ import {
   BOAT_MAX_RUDDER,
   BOAT_RUDDER_RATE,
   createVehicle,
+  ENGINE_FADE_TICKS,
+  ENGINE_VOLUME,
   settleVehicle,
   stepVehicle,
   vehicleGoTo,
   vehicleKind,
   vehicleRules,
   vehicleSetSpeed,
+  vehicleSound,
   vehicleStop,
   wrap180,
   type Pose,
@@ -24,6 +27,7 @@ const boat = (): VehicleState =>
     radius: Math.hypot(240, 40),
     hull: [],
     sequence: 'LANCHA',
+    sound: 'CAMN',
   })
 
 /** Runs `ticks` ticks, moving the pose as the world does when nothing is in the way. */
@@ -238,5 +242,58 @@ describe('the simulator (SimLancha)', () => {
       const drift = stepVehicle(v, pose)
       expect(Math.hypot(drift.dx, drift.dy)).toBeLessThan(1e-6)
     }
+  })
+})
+
+describe("the motor's sound (MotorVehiculo method 38)", () => {
+  it('is off while the vehicle waits', () => {
+    const v = boat()
+    run(v, { x: 0, y: 0, angle: 0 }, 10)
+    expect(vehicleSound(v)).toBeNull()
+  })
+
+  it('comes on while it moves, at 0.75, silent in its first three ticks', () => {
+    const v = boat()
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 5000, 0)
+    const volumes = [1, 2, 3, 4, 5].map(() => (run(v, pose, 1), vehicleSound(v)?.volume))
+    expect(volumes).toEqual([0, 0, 0, ENGINE_VOLUME, ENGINE_VOLUME])
+    expect(vehicleSound(v)).toEqual({ effect: 'CAMN', volume: 0.75 })
+  })
+
+  it('fades out in eight ticks once it stops, and then goes off', () => {
+    const v = boat()
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 5000, 0)
+    run(v, pose, 10)
+    vehicleStop(v)
+    const volumes = Array.from({ length: ENGINE_FADE_TICKS + 1 }, () => {
+      run(v, pose, 1)
+      return vehicleSound(v)?.volume ?? null
+    })
+    expect(volumes).toEqual([
+      ...[7, 6, 5, 4, 3, 2, 1, 0].map((n) => (n * ENGINE_VOLUME) / ENGINE_FADE_TICKS),
+      null,
+    ])
+  })
+
+  it('still sounds on the tick it reaches its point', () => {
+    const v = boat()
+    const pose = { x: 0, y: 0, angle: 0 }
+    run(v, pose, 5)
+    vehicleGoTo(v, pose, 10, 0)
+    run(v, pose, 1)
+    expect(v.reached).toEqual([10, 0])
+    expect(vehicleSound(v)?.volume).toBe(ENGINE_VOLUME)
+    run(v, pose, 1)
+    expect(vehicleSound(v)?.volume).toBe((7 * ENGINE_VOLUME) / ENGINE_FADE_TICKS)
+  })
+
+  it('never sounds without a .WAV', () => {
+    const v = createVehicle({ ...boat(), sound: null })
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 5000, 0)
+    run(v, pose, 10)
+    expect(vehicleSound(v)).toBeNull()
   })
 })

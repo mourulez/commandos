@@ -45,6 +45,7 @@ import {
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
+import { DIVE_SOUND, type AttachedSound } from './sound'
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
   askToPickUp,
@@ -89,6 +90,7 @@ import { createWater, stepWater, type WaterParams, type WaterState } from './wat
 import {
   createVehicle,
   settleVehicle,
+  vehicleSound,
   stepVehicle,
   vehicleGoTo,
   vehicleRules,
@@ -134,9 +136,6 @@ export interface Said {
   /** `MV` when a walk starts; `NM` and `IM` for the actions' starts, ends and failures. */
   line: 'MV' | Exclude<VerbResult, 'done'>
 }
-
-/** ClassAuBucear's sound, which loops on the diver (BUZO.WAV, `BUCE` in the table at 0x770c00). */
-export const DIVE_SOUND = 'BUCE'
 
 /**
  * Whether the character is drawn half see-through: the parameter FUN_0055c370 gives its graphic
@@ -332,10 +331,10 @@ export interface Unit {
    */
   pose: { name: string; speed: number } | null
   /**
-   * A sound an action keeps on it while it lasts, by its code in the game's table (0x770c00): the
-   * engine plays it in a loop at the unit's place. Null: none.
+   * A sound on it, played in a loop at the unit's place: the one an action keeps on it while it
+   * lasts (the diver's), or a vehicle's motor's. Null: none.
    */
-  sound: string | null
+  sound: AttachedSound | null
   /** Its AuManejaSegnuelo, if it has one: the decoys it handles. */
   decoys: DecoyHandler | null
   /** Its ClassAUManejaItem (`auManejaBalsa`), if it has one: the object it deploys and folds. */
@@ -1438,6 +1437,7 @@ export class World {
    */
   private drive(u: Unit, v: VehicleState): void {
     const step = stepVehicle(v, u)
+    u.sound = vehicleSound(v)
     const x0 = u.x
     const y0 = u.y
     const moved = this.move(u, step, this.vehiclePhysics(u, v))

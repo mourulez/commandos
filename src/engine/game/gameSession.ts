@@ -270,7 +270,8 @@ export function createGameSession(
       const said = state.sim.unit(unit)
       if (said) speech?.say(said.id, said.name, line)
     }
-    // The attached sounds (the diver's), heard from the middle of the screen.
+    // The attached sounds (the diver's, the decoy's, the vehicles' motors), heard from the middle
+    // of the screen.
     if (speech) {
       const { camera } = state.context
       const [lx, ly] = screenToWorld(
@@ -278,7 +279,7 @@ export function createGameSession(
       )
       speech.attach(
         [...state.sim.units, ...state.sim.objects].flatMap((u) =>
-          u.sound ? [{ id: u.id, effect: u.sound, dx: u.x - lx, dy: u.y - ly }] : [],
+          u.sound ? [{ id: u.id, ...u.sound, dx: u.x - lx, dy: u.y - ly }] : [],
         ),
       )
     }

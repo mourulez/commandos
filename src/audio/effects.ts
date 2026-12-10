@@ -2,17 +2,20 @@
 // distance to the listener. Pure. See docs/motor/voces.md (efectos).
 
 /**
- * The effects, by their code in the game's table (0x770c00: `{code, WAV, description}`), with the
- * WAV of `DATOS/RECURSOS/SONIDO/WAVE/` they play and the volume they are created with.
+ * The effects the port plays, by their code in the game's table (0x770c00: `{code, WAV,
+ * description}`), with the WAV of `DATOS/RECURSOS/SONIDO/WAVE/` they play. The volume is the
+ * sound object's, which its owner sets (the simulation's `AttachedSound`).
  */
-export const EFFECTS: Readonly<Record<string, { file: string; volume: number }>> = {
-  /** "intfaz: buzo buceando": ClassAuBucear's sound (its constructor, FUN_004228d0, 0.75). */
-  BUCE: { file: 'BUZO', volume: 0.75 },
+export const EFFECTS: Readonly<Record<string, { file: string }>> = {
+  /** "intfaz: buzo buceando": ClassAuBucear's sound. */
+  BUCE: { file: 'BUZO' },
+  /** "máquina: sonido del señuelo": ClassAcSegnuelo's, while the decoy is on. */
+  DCOY: { file: 'SEGNUELO' },
   /**
-   * "máquina: sonido del señuelo": ClassAcSegnuelo's, while the decoy is on (its constructor,
-   * FUN_00528570, 0.75).
+   * "vehicu: camión en marcha": the `.WAV` of the vehicles' motors (the patrol boat's, the
+   * truck's, the car's), while they move (MotorVehiculo method 38).
    */
-  DCOY: { file: 'SEGNUELO', volume: 0.75 },
+  CAMN: { file: 'CAMION' },
 }
 
 /** Farther than this from the listener, an attached sound is not heard (FUN_005d7ca0). */

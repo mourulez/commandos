@@ -82,6 +82,7 @@ function vehicleOf(entity: MissionEntity): VehicleParams | null {
     radius: shapeRadius(entity.collision) ?? entity.collisionRadius,
     hull: entity.collision?.kind === 'poly' ? entity.collision.vertices : [],
     sequence: entity.graphics[0]!.sequence ?? '',
+    sound: motor.sound,
   }
 }
 

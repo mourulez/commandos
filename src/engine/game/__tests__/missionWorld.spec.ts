@@ -275,6 +275,8 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     let gaveUp = false
     let offMesh = false
     const heads: number[] = []
+    /** The ticks its motor sounds on. */
+    const sounding: number[] = []
     for (let t = 1; t <= ticks; t++) {
       const angle = boat.angle
       sim.step()
@@ -292,8 +294,21 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
       gaveUp ||= boat.vehicle!.gaveUp || boat.vehicle!.unreachable !== null
       offMesh ||= boat.sector < 0
       if (t <= 3) heads.push(boat.vision!.head)
+      if (boat.sound) sounding.push(t)
     }
-    return { sim, boat, route, reached, firstMove, fastest, sharpest, gaveUp, offMesh, heads }
+    return {
+      sim,
+      boat,
+      route,
+      reached,
+      firstMove,
+      fastest,
+      sharpest,
+      gaveUp,
+      offMesh,
+      heads,
+      sounding,
+    }
   }
   const wrap180 = (deg: number) => deg - 360 * Math.floor(deg / 360 + 0.5)
 
@@ -303,9 +318,26 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     const { sim } = mission('0001')
     const boat = sim.unit('LANCHA')!
     expect(boat).toMatchObject({ x: 1340, y: 2599, angle: 235, sequence: 'LANCHA' })
-    expect(boat.vehicle).toMatchObject({ kind: 'boat', maxSpeed: 4 })
+    expect(boat.vehicle).toMatchObject({ kind: 'boat', maxSpeed: 4, sound: 'CAMN' })
     expect(boat.vehicle!.radius).toBeCloseTo(Math.hypot(240, 40), 4)
     expect(boat.vision).toMatchObject({ range: 600, aperture: 70, eyes: 4 })
+  })
+
+  it('sounds its motor (CAMN) while it sails, not while it waits', () => {
+    const { sounding } = sail(4500)
+    const spans: [number, number][] = []
+    for (const t of sounding) {
+      const last = spans[spans.length - 1]
+      if (last && last[1] === t - 1) last[1] = t
+      else spans.push([t, t])
+    }
+    // On the first tick it reaches point 0, in the organ's silent ticks (volume 0); then up the
+    // river to point 7 (2070) and eight ticks of fading; the wait; down and back to point 0 (4331).
+    expect(spans).toEqual([
+      [1, 1],
+      [1203, 2078],
+      [3272, 4339],
+    ])
   })
 
   it('waits 1200 ticks at its first point, sails upriver and back, and goes round again', () => {

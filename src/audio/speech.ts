@@ -11,11 +11,13 @@ export interface Speech {
   /** Loads the lines of these commandos (by name), and the effects, so they can be played at once. */
   prepare(names: readonly string[]): void
   /**
-   * The attached sounds this frame: each one `effect` (a code of EFFECTS) on something `id`, at
-   * (dx, dy) world units from the listener. Each plays in a loop while it is in the list, and its
+   * The attached sounds this frame: each one `effect` (a code of EFFECTS) at `volume` on something
+   * `id`, at (dx, dy) world units from the listener. Each plays in a loop while it is in the list, and its
    * level follows the distance (FUN_005d7dd0 → FUN_005d7ca0); the ones not in it stop.
    */
-  attach(sounds: readonly { id: string; effect: string; dx: number; dy: number }[]): void
+  attach(
+    sounds: readonly { id: string; effect: string; volume: number; dx: number; dy: number }[],
+  ): void
   /** Stops and frees everything. Idempotent. */
   destroy(): void
 }
@@ -35,7 +37,7 @@ export function createSpeech(): Speech {
     },
     attach(sounds) {
       const heard = new Set<string>()
-      for (const { id, effect, dx, dy } of sounds) {
+      for (const { id, effect, volume: base, dx, dy } of sounds) {
         const def = EFFECTS[effect]
         if (!def) continue
         heard.add(id)
@@ -44,7 +46,7 @@ export function createSpeech(): Speech {
           entry.loop?.stop()
           entry = undefined
         }
-        const { volume, pan } = attachedLevel(def.volume, dx, dy)
+        const { volume, pan } = attachedLevel(base, dx, dy)
         // Not loaded yet: it is tried again on the next frame.
         const loop = entry?.loop ?? player.loop(def.file, volume, pan)
         loop?.setLevel(volume, pan)

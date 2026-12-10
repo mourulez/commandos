@@ -5,6 +5,7 @@
 // the unit with what `stepVehicle` returns. See docs/motor/vehiculos.md.
 
 import { isWaterType, type Point } from './nav/navMesh'
+import type { AttachedSound } from './sound'
 
 /** The vehicles' simulators modelled, by kind. */
 export type VehicleKind = 'boat'
@@ -77,6 +78,11 @@ export interface VehicleParams {
   hull: readonly Point[]
   /** The sequence it is drawn with (the boat's LANCHA): it has no walking or standing ones. */
   sequence: string
+  /**
+   * `.WAV`: its motor's sound (`motor+0x6c`, FUN_005d72c0), by its code in the effects' table
+   * (the boat's CAMN). Null: it makes none.
+   */
+  sound: string | null
 }
 
 /** SimLancha's constructor (FUN_0045edc0): the most rudder asked (`sim+0xc0`)… */
@@ -99,6 +105,12 @@ const REVERSALS_TO_GIVE_UP = 2
  * one taken; the rest is the last tick's.
  */
 const STEP_BLEND = 0.1
+/** MotorVehiculo method 38: the motor's sound while it moves (the float at 0x6dc8b8)… */
+export const ENGINE_VOLUME = 0.75
+/** …and the ticks it takes to fade out once it stops (`motor+0x8c`). */
+export const ENGINE_FADE_TICKS = 8
+/** Up to this count of the organ's ticks (`motor+0x20`) the sound is silent. */
+const ENGINE_SILENT_TICKS = 2
 
 /** MotorVehiculo's state (`motor+0xb8`): stopped, forwards to the point, backwards to it. */
 export type VehicleDrive = 0 | 2 | 3
@@ -148,6 +160,15 @@ export interface VehicleState extends VehicleParams {
    * simulator's method 10): what the next step keeps nine tenths of.
    */
   lastStep: { dx: number; dy: number }
+  /** `motor+0x20`: the ticks its organ has run (OrganoMotor method 4 adds one after each). */
+  ticks: number
+  /** `motor+0x1c` bit 2: forwards or backwards on its last tick. */
+  moving: boolean
+  /** `motor+0x8c`: what is left of the fade of its sound, in ticks. */
+  fade: number
+  /** Its sound object is on (`+0x1c`, FUN_005d8570), and at what volume (`+0`). */
+  soundOn: boolean
+  soundVolume: number
 }
 
 export function createVehicle(params: VehicleParams): VehicleState {
@@ -169,7 +190,43 @@ export function createVehicle(params: VehicleParams): VehicleState {
     speedAsked: 0,
     landTouched: false,
     lastStep: { dx: 0, dy: 0 },
+    ticks: 0,
+    moving: false,
+    fade: 0,
+    soundOn: false,
+    // MotorVehiculo's constructor (FUN_00458100) makes it at 0.75 and off.
+    soundVolume: ENGINE_VOLUME,
   }
+}
+
+/** Its motor's sound as it is now (MotorVehiculo method 38), null when off or without one. */
+export function vehicleSound(v: VehicleState): AttachedSound | null {
+  return v.sound !== null && v.soundOn ? { effect: v.sound, volume: v.soundVolume } : null
+}
+
+/**
+ * MotorVehiculo method 38 (FUN_00457f10), the motor's sound, at the end of each of its ticks
+ * once it is at the body's place (FUN_005d7300). Moving, it is on at ENGINE_VOLUME (silent in the
+ * organ's first ticks) and the fade starts again at ENGINE_FADE_TICKS; stopped, it loses an
+ * eighth of ENGINE_VOLUME a tick and, at nothing, goes off. Without a `.WAV`, its sound object
+ * has no code and never comes on (FUN_005d8570).
+ */
+function engineSound(v: VehicleState): void {
+  const heard = v.ticks > ENGINE_SILENT_TICKS
+  if (v.moving) {
+    v.soundVolume = heard ? ENGINE_VOLUME : 0
+    v.soundOn = v.sound !== null
+    v.fade = ENGINE_FADE_TICKS
+    return
+  }
+  v.fade = Math.min(v.fade, ENGINE_FADE_TICKS)
+  if (heard && v.fade >= 1) {
+    v.fade -= 1
+    v.soundVolume = (v.fade * ENGINE_VOLUME) / ENGINE_FADE_TICKS
+    return
+  }
+  v.fade = 0
+  v.soundOn = false
 }
 
 /** Into [−180, 180), as FUN_0045e8f0 (and the motor's FUN_00458c70). */
@@ -261,7 +318,8 @@ export interface VehicleStep {
  * reached (if it did not give up) and stops. Otherwise MotorVehiculoLancha method 37
  * (FUN_00458e10) asks the simulator for the turn to the point and the speed: backwards, the speed
  * negative and the turn from the stern (+180°). SimLancha's FUN_0045e960 clamps the rudder asked
- * to ±BOAT_MAX_RUDDER and the speed to ±the radius.
+ * to ±BOAT_MAX_RUDDER and the speed to ±the radius. Last, its sound (method 38, `engineSound`),
+ * and its organ counts the tick.
  *
  * Simulator. Its tick starts by keeping where the body is (motor method 28, from FUN_00435980).
  * It takes the speed asked as it is (nothing asked: 0), the rudder turns towards the one asked,
@@ -279,8 +337,13 @@ export interface VehicleStep {
  */
 export function stepVehicle(v: VehicleState, body: Pose): VehicleStep {
   const rules = vehicleRules(v.kind)
+  // Stopped for want of a goal, the motor's tick ends there, without its sound.
+  let sounds = true
   if (!v.hasGoal) {
-    if (v.drive !== 0) halt(v)
+    if (v.drive !== 0) {
+      halt(v)
+      sounds = false
+    }
   } else if (
     bitsInByte(v.reversals) > REVERSALS_TO_GIVE_UP ||
     bitsInByte(v.turnReversals) > REVERSALS_TO_GIVE_UP
@@ -288,6 +351,8 @@ export function stepVehicle(v: VehicleState, body: Pose): VehicleStep {
     v.target = [body.x, body.y]
     v.gaveUp = true
   }
+  // The state, as the tick finds it: moving even on the tick it reaches its point.
+  if (sounds) v.moving = v.drive !== 0
   if (v.hasGoal && v.drive !== 0 && v.target) {
     const dx = v.target[0] - body.x
     const dy = v.target[1] - body.y
@@ -305,6 +370,8 @@ export function stepVehicle(v: VehicleState, body: Pose): VehicleStep {
       v.speedAsked = Math.max(-v.radius, Math.min(v.radius, speed))
     }
   }
+  if (sounds) engineSound(v)
+  v.ticks += 1
 
   const here = { x: body.x, y: body.y, angle: body.angle }
   v.history = { last: here, before: v.history?.last ?? here }

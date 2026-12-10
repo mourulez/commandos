@@ -4,6 +4,7 @@
 // animation and answers the messages a commando sends it. Pure: the world owns them and moves them.
 
 import { frameAt, type SequenceInfo } from './animation'
+import { DECOY_SOUND, type AttachedSound } from './sound'
 
 /**
  * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO) or
@@ -25,8 +26,6 @@ export function objectKind(actions: readonly string[]): ObjectKind | null {
  * once (no duration) to SEGNUELO.
  */
 export const DECOY_SEQUENCE = 'SEGNUELO'
-/** ClassAcSegnuelo's sound while it is on (SEGNUELO.WAV, `DCOY` in the table at 0x770c00). */
-export const DECOY_SOUND = 'DCOY'
 
 /** BARCA.ANM: the raft afloat, and inflating (forwards) or folding (backwards). */
 export const RAFT_SEQUENCE = { afloat: 'ANDAR', inflate: 'INFLAR' } as const
@@ -125,8 +124,8 @@ export interface WorldObject extends Body {
    * counter `+0x34`): the switch acts on the first one dropped. 0 while carried.
    */
   dropped: number
-  /** The sound it plays in a loop, by its code (EFFECTS), or null. */
-  sound: string | null
+  /** The sound it plays in a loop, or null. */
+  sound: AttachedSound | null
 }
 
 export function createObject(init: ObjectInit): WorldObject {
