@@ -69,6 +69,26 @@ export class WebVoicePlayer implements VoicePlayer {
   }
 
   /**
+   * Plays a sound once, at this volume and with no place (FUN_005d6e70: the barrel's). Not loaded
+   * yet: it is loaded and this time it is not heard.
+   */
+  once(name: string, volume: number) {
+    const context = this.context
+    const buffer = this.buffers.get(name)
+    if (!context || this.destroyed) return
+    if (!buffer) {
+      void this.load(name)
+      return
+    }
+    if (context.state === 'suspended') void context.resume()
+    const source = new AudioBufferSourceNode(context, { buffer })
+    source.connect(new GainNode(context, { gain: volume })).connect(context.destination)
+    source.addEventListener('ended', () => this.sources.delete(source))
+    this.sources.add(source)
+    source.start()
+  }
+
+  /**
    * Starts a sound in a loop (an attached sound of the game, FUN_005d8570), at this level. Null if
    * it could not start (not loaded yet, no audio): it is loading, so try again later.
    */

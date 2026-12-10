@@ -4,7 +4,8 @@
 /**
  * The effects the port plays, by their code in the game's table (0x770c00: `{code, WAV,
  * description}`), with the WAV of `DATOS/RECURSOS/SONIDO/WAVE/` they play. The volume is the
- * sound object's, which its owner sets (the simulation's `AttachedSound`).
+ * sound object's, which its owner sets (the simulation's `AttachedSound`). Attached in a loop, or
+ * once (the barrel's).
  */
 export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   /** "intfaz: buzo buceando": ClassAuBucear's sound. */
@@ -16,6 +17,10 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
    * truck's, the car's), while they move (MotorVehiculo method 38).
    */
   CAMN: { file: 'CAMION' },
+  /** "aliado: coge barril": AuCogeBarril's, once, when the barrel is up (FUN_005d6e70). */
+  RABC: { file: 'ESFUERZO' },
+  /** "aliado: suelta barril": AuCogeBarril's, once, when the barrel is put down. */
+  RABS: { file: 'BARRIL' },
 }
 
 /** Farther than this from the listener, an attached sound is not heard (FUN_005d7ca0). */

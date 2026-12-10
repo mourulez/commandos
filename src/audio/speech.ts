@@ -18,6 +18,8 @@ export interface Speech {
   attach(
     sounds: readonly { id: string; effect: string; volume: number; dx: number; dy: number }[],
   ): void
+  /** Plays `effect` (a code of EFFECTS) once at `volume`, with no place (FUN_005d6e70). */
+  effect(effect: string, volume: number): void
   /** Stops and frees everything. Idempotent. */
   destroy(): void
 }
@@ -57,6 +59,10 @@ export function createSpeech(): Speech {
         entry.loop?.stop()
         loops.delete(id)
       }
+    },
+    effect(effect, volume) {
+      const def = EFFECTS[effect]
+      if (def) player.once(def.file, volume)
     },
     destroy() {
       voices.silence()
