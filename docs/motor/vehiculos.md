@@ -82,6 +82,51 @@ El lector común (método 1, `FUN_004587b0`) pasa el código de `.WAV` (`CAMN` e
 
 Lo demás (la atenuación con la distancia y el panorama) es lo de todos los sonidos unidos ([voces.md](voces.md#efectos)). En MAPA0001 la lancha suena del tick 1203 al 2078 (sube y llega al punto 7, más los 8 ticks del final), calla mientras espera, y del 3272 al 4339.
 
+## La estela: `AcPSTail` (observado)
+
+```
+AcPSTail [ .CARISMA 200 .NAMEVOL BASE .NPARTICLES 800
+  .FIXEDANGLES [ [-15 15 40] [15 45 45] [45 75 50] [-75 105 110] [105 135 115] [135 165 120]
+                 [165 195 240] [195 225 245] [225 255 250] [255 285 -70] [285 315 -65] [315 345 -60] ]
+  .MANGUERAS [ [ .POS [-35 30] .WIDTH 3 .HEIGHT 3 .ANG 0 .FORCEMOD 1.0 .FORCEANG 135.0 .COLOR [0 127 127] ]
+               [ .POS [-40 -15] .WIDTH 3 .HEIGHT 3 .ANG 0 .FORCEMOD 1.0 .FORCEANG -135.0 .COLOR [0 127 127] ] ] ]
+```
+
+La misma acción va en `ZODIAC*.MAC`, `BARMAD.MAC` y las lanchas de MAPA0002 y MAPA0005. `ClassAcPSTail` (vtable `0x6ee838`, constructor `FUN_005224b0`) es la acción; las partículas son un `ClassWaterTail` (vtable `0x6e25a8`, constructor `FUN_00485c40`, base `ClassPSystem`).
+
+**Lectura** (método 1, `FUN_00521c00`). Cada clave que falta se lee del texto por defecto de `0x6ef138`: `.NPARTICLES 1000`, 24 `.FIXEDANGLES` de 15° y tres mangueras.
+
+- `.NAMEVOL` (`BASE`) es el elemento del VOL que dibuja las partículas: el sistema se registra en él (`FUN_0057c110`, hasta 10 elementos con 10 sistemas cada uno) y su dibujo lo llama.
+- `.PARTICLELIFE`, si está, va a `+0x48`; si no, la vida es **50** ticks.
+- Cada entrada de `.FIXEDANGLES` es `[desde hasta ángulo]`, y los tres pasan por `FUN_004e5750`: a un negativo se le suma 360 una vez, y luego los grados enteros van módulo 360 (el `%` de C). `[-15 15 40]` queda `[345 15 40]` y `[-75 105 110]`, `[285 105 110]`.
+- Cada manguera (`FUN_004807f0`, 0x58 bytes) guarda `.POS` en polar (radio en `+0xc`, ángulo en grados en `+0x10`), `.FORCEMOD` (`+0x1c`), `.FORCEANG` (`+0x20`) y una rampa de 16 colores RGB565 (`FUN_0047fe20`): del `.COLOR` hasta medio camino del blanco en 8 pasos de (255,9 − c)/16, truncando cada canal, y vuelta atrás (`rampa[16 − i] = rampa[i]`). `.WIDTH`, `.HEIGHT` y `.ANG` se leen pero estas partículas no los usan.
+- El sistema (`FUN_00485c40`, `FUN_00485020`, `FUN_00485a80`) empieza con todas las partículas libres. La de índice par tiene una parte de la fuerza de 0,4 + 0,5·s, con s = (i/100)·1/(n·100) + (i % 100)/100; la de índice impar, 0,4. Su cuadro de color empieza en un contador global de partículas creadas (`0x77c8e4`) más 1.
+- **La caja** (`FUN_00485350`) es ±(alcance de las mangueras + 150) alrededor del emisor. Los extremos de las mangueras empiezan en 0, pero la última manguera los sobrescribe todos (el código la trata como la primera). En la lancha la caja sale ±190 × ±165, cuando con los extremos reales sería ±190 × ±180.
+
+**Cada tick** (método 3, `FUN_005225a0`), si está encendida (estado 2):
+
+1. El sistema se actualiza (`FUN_00485180`). Si el emisor no se ha movido desde la última actualización, el sistema está quieto. Si se ha movido, la caja lo sigue y el sistema está en marcha. Si todas las partículas están libres y está en marcha, la 0 se marca viva sin salir: así el dibujo ve el sistema. Solo si se dibujó el frame anterior se recorren las partículas, en orden (`FUN_004860d0` → `FUN_00485bb0`):
+   - **libre:** si está en marcha y en este tick han salido menos de **5**, sale;
+   - **viva:** un tick más de edad (`FUN_00485810`). Muere si llega a su vida o si su posición (en 1/256 de píxel) sale de la caja. Al morir, sale otra vez si está en marcha y quedan salidas en el tick; si no, queda libre. Después se mueve (`FUN_0047c830`): la posición suma la velocidad, y su cuadro de color sube 1.
+2. Si el bicho no está en un habitáculo (`bicho+0x138`) y su sector es de agua profunda (`*(bicho+0xe4)` = 3):
+   - el emisor pasa a ser su punto proyectado a píxeles enteros del mapa (`FUN_0051f4e0`, como las pisadas);
+   - el ángulo del sistema pasa a ser el de la primera entrada de `.FIXEDANGLES`, en el orden escrito, que contiene el del bicho (`bicho+0x44`, `FUN_00521a50`). Un rango `[a b)` con `a < b` y, si no, `≥ a` o `< b`. Si ninguna lo contiene, se queda el del bicho, plegado. En la lancha `[285 105 110]` va antes que `[285 315 -65]` y `[315 345 -60]`, que no se usan nunca: de 285° a 345° el ángulo es 110.
+3. El empujón del gráfico (`graphic+4`, `+8`) pasa a ser la velocidad del sistema. Solo lo suman la corriente que arrastra la balsa (`0x45d9d0`) y `0x53b800`: en la lancha es 0.
+
+**Al salir** (`FUN_00485510`) la partícula toma la manguera siguiente, en rueda. Cada vuelta de la rueda sube un paso del abanico, módulo **60**. Sale en el emisor más el `.POS` de la manguera girado por el ángulo del sistema, con la altura multiplicada por **0,64** (`0x6e21c8`). Su velocidad es su parte de la fuerza × `.FORCEMOD`, hacia el ángulo del sistema + `.FORCEANG` ± el paso del abanico (+ si es impar, − si es par), más la velocidad del sistema. Su edad vuelve a 0, pero el cuadro de color no.
+
+**El dibujo** (método 2, `FUN_00485260`) solo pasa si hay alguna partícula viva y la caja se ve en pantalla. Si el frame anterior no se dibujó, primero libera todas las partículas, sin contarlas: el contador de libres se queda uno por debajo para siempre. Con el tipo de dibujo 4 (`FUN_004867b0`), cada partícula viva es un **cuadrado opaco de 2 × 2** píxeles desde su píxel, con el color de su manguera para su cuadro (`rampa[cuadro & 15]`, el RGB565 repetido en las dos mitades del dword).
+
+**Los mensajes** (método 4, `FUN_005227a0`):
+
+- `MSGA_BURBUJAS_OFF` o `MSGA_ENTRADAENCONTENEDOR` la apagan (estado 1), y el sistema deja de soltar. Apagada, manda `MSGA_BURBUJAS_REALEND` al bicho cuando ya no queda nada que dibujar.
+- `MSGA_BURBUJAS_ON` o `MSGA_SALIDADECONTENEDOR` la vuelven a encender.
+- `MSGA_ARGG` la termina.
+
+Nadie manda `BURBUJAS_ON`.
+
+En MAPA0001 la lancha no suelta nada mientras espera. Se mueve en el tick 1203; la estela lo ve en el 1204 y desde ahí salen 5 por tick, 250 vivas como mucho. Quedan detrás, en dos regueros que se abren desde la popa.
+
 ## La vista: `acLVigilar` (observado)
 
 `ClassAcLVigilar` (vtable `0x6edd6c`; tick `FUN_0050ebe0`; constructor `FUN_0050e8f0`, que deja el ángulo en 0) no lee nada del MIS salvo el carisma. En calma (`+0x28 = 0`, `FUN_0050e350`) suma **15°** cada tick (el double de `0x6de000`), lo lleva a [0, 360) y se lo manda a la vista con **`MSGO_VISTA_SETANGCABEZA`** (id `0x13ae`). La vista lo toma como objetivo de la cabeza y vuelve al rango base (`FUN_005b7730`); con `.PASO 90` la cabeza lo sigue sin retraso. **El cono da una vuelta entera cada 24 ticks (1,2 s)**, con rango 600 y apertura 70°. Con un enemigo a la vista (`+0x28 = 1`) lo sigue; eso es detección.
@@ -95,24 +140,31 @@ Lo demás (la atenuación con la distancia y el panorama) es lo de todos los son
 - [navMesh.ts](../../src/sim/nav/navMesh.ts): `traceCentre` (fase 1 con la regla del simulador) y `bodyWallContact` (fase 4 para cualquier forma, con el parachoques y el aviso como funciones); `walkerWall` es esa fase con el cuerpo y el parachoques del peatón.
 - [world.ts](../../src/sim/world.ts): `World.move` es la física de cualquier cuerpo, con sus piezas en `BodyPhysics` (`walkerPhysics`, `vehiclePhysics`). Un `Unit` con `vehicle` conduce con su motor en lugar de andar, con su casco (el polígono de `.VOLCOLISION`, girado por su ángulo), con su propia secuencia (`LANCHA`). Las órdenes `moveTo` son `GOTO` + `SETVEL`; `stop` y `face`, `PARAR`. `World.arrivedAt` es el `PUNTOALCANZADO` de cada motor: el de la lancha y el de los que andan, que [patrol.ts](../../src/sim/patrol.ts) usa para acabar el tramo.
 - [watch.ts](../../src/sim/watch.ts): `stepLookout`, `acLVigilar`.
+- [wake.ts](../../src/sim/wake.ts): la estela de cualquier bicho con `AcPSTail`. `createWake` monta el sistema, `stepWake` es el tick de la acción y `forEachWakeDot` da los cuadrados que se dibujan. El mundo la avanza al final del tick, con las pisadas, con el emisor que le da `WorldOptions.project` (la proyección del motor) solo sobre agua profunda. [wakeLayer.ts](../../src/engine/game/wakeLayer.ts) los pinta en el suelo, sobre las pisadas y bajo los objetos cocidos, con un sprite blanco teñido por partícula.
 - [missionWorld.ts](../../src/engine/game/missionWorld.ts): `isVehicle` (un elemento con un `.MOTOR` modelado) lo mete con los personajes. Se simula y se dibuja en vivo, ordenado con su polígono girado por su rumbo (`LiveUnitView`, `footprint`).
-- Lectura del MIS en [entities.ts](../../src/formats/entities.ts): `entityMotor`, `shapeRadius` y `hasLookout`.
+- Lectura del MIS en [entities.ts](../../src/formats/entities.ts): `entityMotor`, `shapeRadius`, `hasLookout` y `entityWake`, que lee los números como `atof` (el lector del MIS deja `1.0` como texto).
 
 Supuestos:
 
 - El tick del simulador va después del del motor, en el mismo tick del juego.
 - Una orden de girar (`face`) solo lo para: no se ha leído qué hace este motor con `MSGO_MOTOR_SETANG`.
+- La estela va después del movimiento, como `AcPisar`; no se ha comprobado el orden de las acciones respecto al motor.
+- La estela toma las claves que faltan una a una del texto por defecto, y una clave que falta en una manguera vale 0.
+- El contador global de partículas empieza en 0 en cada misión y solo lo suben las estelas: en el juego lo suben todos los sistemas de partículas desde que arranca, así que el color con que empieza cada partícula puede ser otro.
 
 Lo que no es igual:
 
 - Con un casco no se corren las fases 8 (CHOQ) ni `0x10` (los demás bichos): no se han leído el contacto de un polígono con un círculo o un polígono (`FUN_0043db30`, `FUN_0043ac60`) ni la corrección para un cuerpo poligonal (`FUN_0043e9d0`). En la ruta de MAPA0001 el casco no pasa a menos de 54 de ningún CHOQ.
 - El empujón de otro cuerpo (método 21, `sim+0xa0`) y las fuerzas del integrador (`FUN_00437d00`) no están: el paso es siempre la mezcla 0,9 / 0,1.
+- La estela se simula como si siempre se viera en pantalla. En el juego, fuera de pantalla las partículas se congelan, y al volver a verse se liberan todas. La pantalla es cosa del render, y la simulación no la conoce.
+- La estela está siempre encendida, porque nadie entra en un habitáculo ni manda `BURBUJAS_OFF`. No están los mensajes, ni el empujón del gráfico.
+- Las partículas se dibujan en el tick, sin interpolar entre ticks como el barco.
 
 Con todo ello, en MAPA0001 la lancha espera 1200 ticks, sube el río (puntos 1 a 7, del tick 1348 al 2070), espera otros 1200 en el extremo y baja hasta volver al punto 0 en el tick 4331, y vuelve a empezar. No se rinde nunca. Roza la orilla una vez por vuelta, subiendo, hacia (430, 1520). Lo que antes la dejaba dando vueltas en el punto 6 era la tolerancia, que el documento daba por 0: pasa a unos 10 del punto, dentro de los 16,5.
 
 ## Pendiente
 
 1. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
-2. Lo demás de la lancha: la estela (`AcPSTail`, partículas con `.FIXEDANGLES` por rumbo), la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
+2. Lo demás de la lancha: la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
 3. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono; arriba).
 4. Los otros motores de vehículo (`MotorAuto`, `MotorTanque`…) y los vehículos con piloto: el camión de MAPA0001 (`.PILOTO COND_CAMION`), que empieza fuera del mapa, se queda cocido y su conductor se pinta de pie en su sitio.
