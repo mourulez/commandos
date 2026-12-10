@@ -23,12 +23,16 @@ Cómo se mueven en el original los vehículos que conducen solos. De momento, la
 
 - **Lector común** (método 1, `FUN_004587b0`): `VELMAX` → `motor+0xb4`; `WAV` → el sonido (`FUN_005d72c0`); `CLASE` → `+0x94` (`ETEREO` 0 … `CONSTRUCCION` 5). `ACBASE` y `SOBREAGUA` no los lee este lector.
 - **Mensajes** (método 3, `0x45aa10`): `MSGO_MOTOR_GOTO` → método 20, `MSGO_MOTOR_SETVEL` → método 17, los dos solo si la prioridad del que los manda es ≥ `motor+0x54`.
-- **Ir a un punto** (método 20, `FUN_004582e0`): si el punto es otro (a más de 1e−6, al cuadrado) o no tenía ninguno: punto en `+0x60`, velocidad `+0x58` = `VELMAX`, rumbo hacia él en `+0x5c` y estado `+0xb8` = 2 (adelante) o 3 (atrás, si el método 36 lo dice). El mismo punto otra vez no cambia nada: parado, sigue parado.
+- **Constructores**: `MotorVehiculo` (`FUN_00458100`) deja la tolerancia `+0x98` en **64** y `VELMAX` (`+0xb4`) en **5**; `MotorVehiculoLancha` (`FUN_00459020`) lo llama y pone la tolerancia en **256**.
+- **Ir a un punto** (método 20, `FUN_004582e0`): compara el punto con el **objetivo** (`+0xa4`). Si tiene objetivo (`+0xa0`) y es el mismo (a menos de 1e−6, al cuadrado), no cambia nada: parado, sigue parado. Si no: objetivo `+0xa4` y punto al que va `+0x60` = el punto, velocidad `+0x58` = `VELMAX`, `+0x9c` (rendido) = 0, `+0xa0` = 1 y estado `+0xb8` = 2 (adelante) o 3 (atrás, si el método 36 lo dice).
+- **Parar** (método 23, `FUN_00457e10`, `MSGO_MOTOR_PARAR`): `+0xa0` = 0 y, si se movía, se para. Después, el mismo punto lo vuelve a arrancar.
 - **Atrás** (método 36 de la lancha, `FUN_00458d30`): el punto a más de **135°** del rumbo y a menos de **3 radios**.
 - **Velocidad** (método 17, `FUN_00457db0`): `+0x58` = la que llega.
-- **Tick** (método 16, `FUN_00458440`): en los estados 2 y 3, si `d² < v² + motor+0x98` (con `v` = `+0x58`) manda **`MSGA_MOTOR_PUNTOALCANZADO`** con el punto y se para (`FUN_00457cb0(0)`). Si no, llama al método 37. `motor+0x98` es una tolerancia que solo pone `MSGO_MOTOR_SETPRECISION` (método 15, `0x457e40`, `r²`); nadie se la manda a la lancha, así que vale 0 (constructor, `0x45562a`).
+- **Tick** (método 16, `FUN_00458440`): sin objetivo (`+0xa0` = 0), si se movía, se para y no hace nada más. En los estados 2 y 3, si `d² < v² + motor+0x98` (con `v` = `+0x58`), manda **`MSGA_MOTOR_PUNTOALCANZADO`** con el punto (salvo rendido) y se para (`FUN_00457cb0(0)`). Si no, llama al método 37. La tolerancia `+0x98` es la del constructor (256 en la lancha: llega a menos de √(16 + 256) ≈ 16,5) o la que ponga `MSGO_MOTOR_SETPRECISION` (método 15, `0x457e40`, `r²`), que nadie le manda a la lancha.
 - **Conducir** (método 37 de la lancha, `FUN_00458e10`): ángulo = `atan2(punto − posición)` − rumbo, a [−180, 180) (`FUN_00458c70`), y velocidad `+0x58`; marcha atrás, la velocidad en negativo y el ángulo + 180. Se lo da al simulador con `FUN_0045e960`.
-- **Rendirse** (dentro del tick): si alguno de los dos bytes de contactos (`+0x4c`, `+0x50`) tiene más de 2 bits (`FUN_0045a510`), el punto pasa a ser la posición del bicho y `+0x9c = 1`: al pararse manda `MSGA_MOTOR_DESTINOINALCANZABLE` en lugar de `PUNTOALCANZADO`.
+- **Rendirse** (dentro del tick, con objetivo): si alguno de los dos bytes de vueltas atrás (`+0x4c`, `+0x50`) tiene más de 2 bits (`FUN_0045a510`), el punto al que va pasa a ser la posición del bicho y `+0x9c = 1`. Al pararse (`FUN_00457cb0`), con objetivo y rendido, manda **`MSGA_MOTOR_DESTINOINALCANZABLE`** con el objetivo, en lugar de `PUNTOALCANZADO`.
+- **Vueltas atrás.** El método 28 (`FUN_0045b990`), al empezar el tick del simulador (`SimBichoBase` método 9, `FUN_00435980`), corre la historia: la pose de antes ← la última ← la de ahora, ángulos incluidos. El método 29 (`FUN_0045b9f0`), al acabarlo (método 10), mete un bit en cada byte: `+0x4c`, si el desplazamiento de este tick y el del anterior multiplican (producto escalar) menos de **−0,1** (`0x6df810`); `+0x50`, lo mismo con los giros. Los ángulos son los del bicho, ya en [0, 360) (`FUN_00616ef0` → `FUN_00616e70`): pasar por 0° cuenta como girar al revés. El aviso de atasco del motor (método 30) en los vehículos es `ret 4`.
+- Ni `acPatrulla` (`FUN_00517cd0`) ni ninguna otra acción de la lancha atiende `DESTINOINALCANZABLE`: una lancha rendida se queda parada.
 
 `acPatrulla` le manda cada tick el punto y la velocidad del tramo (`FUN_005163f0`), y solo acaba el tramo con `PUNTOALCANZADO` ([patrullas.md](patrullas.md)). Su tick (`FUN_00518960`) y sus mensajes (`FUN_00517cd0`) no tienen otra regla de llegada.
 
@@ -45,8 +49,25 @@ Lo crea el método 2 (`FUN_00458ba0` → constructor `FUN_0045edc0`, vtable `0x6
 
 - **Petición** (`FUN_0045e960`): timón pedido `+0xcc` = el ángulo, recortado a ±50; velocidad pedida `+0xd0`.
 - **Tick** (método 9, `FUN_0045eba0`): la velocidad es la pedida **sin aceleración** (`+0xb8 = +0xd0`) y la pedida vuelve a 0: si nadie pide, se para. El timón (`+0xbc`) va hacia el pedido, **22,5° por tick** como mucho.
-- **Paso** (método 15, `FUN_0045efd0` → `FUN_0045ea80`): una bicicleta de batalla `L`, con `δ` = timón y `v` = velocidad. Gira `ω = v·sin δ·cos δ / L` (grados) y avanza `v·cos² δ` en la dirección `rumbo + ω/2`. Con `δ` = 50°, gira 1,88° por tick con un radio de 51. A eso se suma una deriva (`sim+0x90`, `+0x94`, al 90 %, `FUN_00434fb0`) que en la lancha es 0.
-- El simulador devuelve todas las fases de la física (`0xff`, método 4): el casco choca con las paredes del SEC, los obstáculos y los demás bichos, con su parachoques (`ParachoquesDuroLancha`).
+- **Paso** (método 15, `FUN_0045efd0` → `FUN_0045ea80`): una bicicleta de batalla `L`, con `δ` = timón y `v` = velocidad. Gira `ω = v·sin δ·cos δ / L` (grados) y avanza `v·cos² δ` en la dirección `rumbo + ω/2`. Con `δ` = 50°, gira 1,88° por tick con un radio de 51.
+- **Inercia.** El constructor de la base (`FUN_00436130`) apunta `sim+0x8c` a las inercias (`sim+0x3c`, `ISimInercias`) y `sim+0x88` al paso (`sim+0x78`). El método 15 pone el paso a 0, deja el desplazamiento de la bicicleta en las inercias (`+0x2c…`, el giro en `+0x38`) y `FUN_00435110` → `FUN_00437d00` hace el paso de él: sin fuerzas, el mismo desplazamiento si mide más de 0,01, y si no, 0. Después, `FUN_00434fb0(paso, 0,1)`: si `sim+0xa0` = 0, el paso es **0,9 · el del tick anterior (`sim+0x90`, `+0x94`) + 0,1 · el nuevo**. El método 10 (`FUN_00435d80`) copia el paso que dejó la física en `+0x90…` y pone `+0xa0` = 0; `+0xa0` = 1 solo lo pone el método 21 (otro cuerpo lo empuja) y `0x434fa0`, que nadie llama. Así la lancha arranca y frena poco a poco (la mitad de la velocidad en 7 ticks) y sigue a la deriva sin nadie que pida.
+- **Tocar tierra.** Con `sim+0xd4` puesto, el paso no recalcula el giro y vuelve a poner `+0xd4` a 0. El giro es entonces una variable local de `FUN_0045efd0` (`esp+0x10`) que la función nunca escribe; justo antes, el método 13 (`0x435100`) ha hecho `push 0xf` en esa misma casilla, así que el giro son los bits del entero 15 como float, unos 2·10⁻⁴⁴ grados: **no gira** (deducido de la pila).
+- El simulador devuelve todas las fases de la física (`0xff`, método 4). El método 16 (`0x45ec80`) es `ret`: el paso no se recorta.
+
+## El casco contra las paredes (observado)
+
+La física de cada bicho (`FUN_004406a0`) es la misma para todos ([obstaculos-choq.md](obstaculos-choq.md)): métodos 9, 13, 15 y 14 del simulador, y `FUN_00440430` lo mueve. Ahí prueba hasta 3 veces `pose + paso` (con el ángulo) con `FUN_00440270`, que corre las fases por bit: 1, el centro cruza sectores; 2, alturas; 4, paredes con el cuerpo (`FUN_0043d3d0`); 8, CHOQ; `0x10`, los demás bichos. Si un intento vale, se queda con la pose y el paso corregido; si ninguno, prueba la pose actual y, si vale, llama al método 12 (bloqueado). Lo propio de la lancha:
+
+- **Fase 1, el centro.** `SimLancha` método 17 (`FUN_0045ef30`): el centro entra en cualquier sector sin flag 4.
+- **Fase 4, el casco.** La misma búsqueda en anchura que para el peatón, con el contacto de `FUN_0043a460` para un polígono (forma 4). La arista se lleva al marco del casco (girada −ángulo, factor 0,017453292) y se corta con cada lado del casco por orden (el anterior es el último vértice, luego el 0…), con `FUN_00437540` (cruce estricto de segmentos). Si cruza un lado entre 0,2 y 0,8 de su largo, el contacto es ese **lado** (tipo 4, con sus dos vértices); antes de 0,2, el **vértice** de su principio, y después de 0,8, el de su final (tipo 3). Si no cruza ninguno y los dos extremos de la arista quedan estrictamente dentro de todos los lados, la arista está **dentro** del casco (tipo 1).
+- **Parachoques** (`ParachoquesDuroLancha`, vtable `0x6dfc48`, método 3 `FUN_0045ed50`): frena (3) en toda arista salvo la que da a un vecino sin flag 4 y de tipo 1 o 3 (agua), sin mirar alturas. Sus métodos 4 y 5 devuelven 3, y el 6, 1. En la primera pasada avisa al método 19 de su simulador de cada arista tocada.
+- **Método 19** (`FUN_0045ec90`): si el sector de la arista o el de detrás no es agua (tipos 1 y 3), pone `sim+0xd4` = 1 (tocar tierra) y sigue con el de la base (`0x435180`).
+- **Corrección** (`FUN_0043c720`, `n` la normal de la arista hacia dentro, `p` su primer vértice):
+  - dentro (1): el paso es 0;
+  - vértice `V` (3), con el centro `C`: palanca = `n.x(V.y − C.y) − n.y(V.x − C.x)`. Si pasa de 0,01 y el paso entra en la pared (`n·paso` < 0): si no giraba (|giro| < 0,01), pierde la mitad de lo que entra; y si `|(n·paso) / palanca · 57,29578|` < 15, ese es el giro. Siempre, el paso suma `0,25·n`;
+  - lado `A–B` (4): si el más adelantado de los dos queda a menos de 0,25 de la pared, el paso entra en ella lo que falta; después, la parte del paso a lo largo de `n` es como poco 1, el giro 0 y, si esa parte era menor de 0,15 en valor absoluto, suma otra vez la mitad de su parte a lo largo de la pared.
+
+  La fase falla y se reintenta con el paso corregido.
 
 ## La vista: `acLVigilar` (observado)
 
@@ -56,8 +77,10 @@ Lo crea el método 2 (`FUN_00458ba0` → constructor `FUN_0045edc0`, vtable `0x6
 
 ## En el port
 
-- [vehicle.ts](../../src/sim/vehicle.ts): el motor común y `SimLancha` (`vehicleGoTo`, `vehicleSetSpeed`, `vehicleStop`, `stepVehicle`). `vehicleKind` dice qué `.MOTOR` está modelado: solo `MotorLancha`.
-- [world.ts](../../src/sim/world.ts): un `Unit` con `vehicle` conduce con su motor en lugar de andar, en cualquier sector (no se le lleva a tierra), con su propia secuencia (`LANCHA`). Las órdenes `moveTo` son `GOTO` + `SETVEL`; `stop` y `face`, parar. `World.arrivedAt` es el `PUNTOALCANZADO` de cada motor: el de la lancha y el de los que andan, que [patrol.ts](../../src/sim/patrol.ts) usa para acabar el tramo.
+- [vehicle.ts](../../src/sim/vehicle.ts): el motor común y `SimLancha` (`vehicleGoTo`, `vehicleSetSpeed`, `vehicleStop`, `stepVehicle` y `settleVehicle`, el final del tick: el paso que queda y las vueltas atrás). `vehicleKind` dice qué `.MOTOR` está modelado: solo `MotorLancha`. Lo de cada tipo de vehículo con las paredes (métodos 17 y 19 del simulador, método 3 del parachoques y la tolerancia del motor) va en sus `VehicleRules` (`vehicleRules`); otro vehículo es otra entrada de esa tabla.
+- [hull.ts](../../src/sim/nav/hull.ts): el casco contra una arista (`hullEdgeContact`, `FUN_0043a460` con un polígono) y la corrección del paso (`hullWallStep`, `FUN_0043c720`).
+- [navMesh.ts](../../src/sim/nav/navMesh.ts): `traceCentre` (fase 1 con la regla del simulador) y `bodyWallContact` (fase 4 para cualquier forma, con el parachoques y el aviso como funciones); `walkerWall` es esa fase con el cuerpo y el parachoques del peatón.
+- [world.ts](../../src/sim/world.ts): `World.move` es la física de cualquier cuerpo, con sus piezas en `BodyPhysics` (`walkerPhysics`, `vehiclePhysics`). Un `Unit` con `vehicle` conduce con su motor en lugar de andar, con su casco (el polígono de `.VOLCOLISION`, girado por su ángulo), con su propia secuencia (`LANCHA`). Las órdenes `moveTo` son `GOTO` + `SETVEL`; `stop` y `face`, `PARAR`. `World.arrivedAt` es el `PUNTOALCANZADO` de cada motor: el de la lancha y el de los que andan, que [patrol.ts](../../src/sim/patrol.ts) usa para acabar el tramo.
 - [watch.ts](../../src/sim/watch.ts): `stepLookout`, `acLVigilar`.
 - [missionWorld.ts](../../src/engine/game/missionWorld.ts): `isVehicle` (un elemento con un `.MOTOR` modelado) lo mete con los personajes. Se simula y se dibuja en vivo, ordenado con su polígono girado por su rumbo (`LiveUnitView`, `footprint`).
 - Lectura del MIS en [entities.ts](../../src/formats/entities.ts): `entityMotor`, `shapeRadius` y `hasLookout`.
@@ -65,18 +88,19 @@ Lo crea el método 2 (`FUN_00458ba0` → constructor `FUN_0045edc0`, vtable `0x6
 Supuestos:
 
 - El tick del simulador va después del del motor, en el mismo tick del juego.
-- Sin `.VELMAX`, la velocidad de un punto nuevo es 0: no se ha leído el valor del constructor.
 - Una orden de girar (`face`) solo lo para: no se ha leído qué hace este motor con `MSGO_MOTOR_SETANG`.
+
+Lo que no es igual:
+
+- Con un casco no se corren las fases 8 (CHOQ) ni `0x10` (los demás bichos): no se han leído el contacto de un polígono con un círculo o un polígono (`FUN_0043db30`, `FUN_0043ac60`) ni la corrección para un cuerpo poligonal (`FUN_0043e9d0`). En la ruta de MAPA0001 el casco no pasa a menos de 54 de ningún CHOQ.
+- El empujón de otro cuerpo (método 21, `sim+0xa0`) y las fuerzas del integrador (`FUN_00437d00`) no están: el paso es siempre la mezcla 0,9 / 0,1.
+
+Con todo ello, en MAPA0001 la lancha espera 1200 ticks, sube el río (puntos 1 a 7, del tick 1348 al 2070), espera otros 1200 en el extremo y baja hasta volver al punto 0 en el tick 4331, y vuelve a empezar. No se rinde nunca. Roza la orilla una vez por vuelta, subiendo, hacia (430, 1520). Lo que antes la dejaba dando vueltas en el punto 6 era la tolerancia, que el documento daba por 0: pasa a unos 10 del punto, dentro de los 16,5.
 
 ## Pendiente
 
-1. **Choques del casco (la vuelta de la lancha).** En el port el casco no choca con nada. Con el motor y el simulador tal cual, la lancha llega en su tick a los puntos 0 a 5 (1, 1342, 1704, 1808, 1858 y 1907). Pero el giro del 5 (−609, 712) al 6 (−443, 846) es de unos 125°: pasa a unos 10 del punto (tiene que estar a menos de 4) y, con su radio de giro de 51, se queda dando vueltas a su alrededor sin llegar. En el juego vuelve río abajo (comprobado con una captura). En la primera vuelta, en el tick 2052, las esquinas del casco salen de la malla: el casco choca con el final del río. Ese choque es lo que en el juego la saca del bucle; en el port lo atraviesa. Hay que leer y portar la física del casco:
-   - el parachoques `ParachoquesDuroLancha` (vtable `0x6dfc48`) y los métodos 17 y 19 de `SimLancha` (`FUN_0045ef30`, `FUN_0045ec90`, que pone `sim+0xd4` en un contacto, y entonces el paso no recalcula el giro);
-   - las fases de la física para un polígono contra las paredes del SEC ([obstaculos-choq.md](obstaculos-choq.md) cubre las del peatón);
-   - los bytes de contactos del motor (`+0x4c`, `+0x50`) y la rendición.
-
-   Sirve también para los demás vehículos. Hasta entonces la lancha sube, gira en el extremo de arriba (fuera de pantalla) y no vuelve, y los tests de rutas la dejan fuera.
-2. **El sonido de la lancha.** `.WAV CAMN` del motor, que el lector común manda a `FUN_005d72c0`. Falta leer cómo suena: si en bucle mientras se mueve, si por distancia, y su código en la tabla de efectos (`0x770c00`), y copiarlo con `pnpm convert:audio` ([voces.md](voces.md) y [effects.ts](../../src/audio/effects.ts) tienen los del buzo y el señuelo).
-3. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
-4. Lo demás de la lancha: la estela (`AcPSTail`, partículas con `.FIXEDANGLES` por rumbo), la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
+1. **El sonido de la lancha.** `.WAV CAMN` del motor, que el lector común manda a `FUN_005d72c0`. Falta leer cómo suena: si en bucle mientras se mueve, si por distancia, y su código en la tabla de efectos (`0x770c00`), y copiarlo con `pnpm convert:audio` ([voces.md](voces.md) y [effects.ts](../../src/audio/effects.ts) tienen los del buzo y el señuelo).
+2. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
+3. Lo demás de la lancha: la estela (`AcPSTail`, partículas con `.FIXEDANGLES` por rumbo), la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
+4. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono; arriba).
 5. Los otros motores de vehículo (`MotorAuto`, `MotorTanque`…) y los vehículos con piloto: el camión de MAPA0001 (`.PILOTO COND_CAMION`), que empieza fuera del mapa, se queda cocido y su conductor se pinta de pie en su sitio.
