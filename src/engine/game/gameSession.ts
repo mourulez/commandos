@@ -36,7 +36,7 @@ import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitV
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
-import { OBJECT_PICK_HEIGHT, unitAt } from './unitPick'
+import { objectAt, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 import { WakeLayer } from './wakeLayer'
 
@@ -274,6 +274,8 @@ export function createGameSession(
       const said = state.sim.unit(unit)
       if (said) speech?.say(said.id, said.name, line)
     }
+    // The sounds played once (the barrel lifted and put down), with no place.
+    for (const { effect, volume } of state.sim.takeSounds()) speech?.effect(effect, volume)
     // The attached sounds (the diver's, the decoy's, the vehicles' motors), heard from the middle
     // of the screen.
     if (speech) {
@@ -561,13 +563,7 @@ export function createGameSession(
           my,
           (u) => commandos.includes(u) || settings.othersVisible,
         )
-        const object = unitAt(
-          state.sim.objects,
-          mx,
-          my,
-          (o) => o.shown && o.holder === null,
-          OBJECT_PICK_HEIGHT,
-        )
+        const object = objectAt(state.sim.objects, mx, my)
         const target = { x: wx, y: wy, unit: hit?.id ?? null, object: object?.id ?? null }
         for (const unit of selectedUnits())
           state.sim.command({ type: 'verb', unit: unit.id, verb, target })
@@ -591,6 +587,18 @@ export function createGameSession(
       if (seer) {
         state.watched = state.watched === seer ? null : seer
         lastTap = null
+        return
+      }
+
+      // An object that one lone commando can use (FUN_005e0570): the tap is not a point but
+      // that commando's action on it (auUsar walks to it and acts on it: the barrel is lifted).
+      // What it is depends on the commando: the marine walks to the barrel's foot.
+      const object = objectAt(state.sim.objects, mx, my)
+      const lone = selectedUnits()
+      if (object && lone.length === 1 && state.sim.canUse(lone[0]!.id, object.id)) {
+        lastTap = null
+        state.sim.command({ type: 'use', unit: lone[0]!.id, object: object.id })
+        sendVerbs(true)
         return
       }
 

@@ -127,7 +127,7 @@ export function commandoKit(
 }
 
 /**
- * The objects the world models (`objectKind`: the decoys, the rafts): the ones a commando carries
+ * The objects the world models (`objectKind`: the decoys, the rafts, the barrels): the ones a commando carries
  * (its `.ELEMENTOS`, in its container) and the ones standing on the map. They are drawn live, not
  * baked. Without their sequences: `createMissionWorld` adds them from the ANM.
  */
@@ -137,7 +137,8 @@ export function missionObjects(
 ): ObjectInit[] {
   const tokens = new Set(commandos.map((c) => c.token))
   return entities.flatMap((e) => {
-    const kind = objectKind(e.actions.map((a) => a.name))
+    const actions = e.actions.map((a) => a.name)
+    const kind = objectKind(actions)
     const graphic = e.graphics[0]
     if (!kind || !graphic) return []
     const carried = e.carried && e.parent !== null && tokens.has(e.parent)
@@ -148,6 +149,7 @@ export function missionObjects(
         id: e.token,
         name: e.name,
         kind,
+        actions,
         macro: e.macro ?? e.token,
         anim: graphic.anim,
         radius: e.collisionRadius,

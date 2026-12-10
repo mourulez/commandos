@@ -50,12 +50,20 @@ function mission(id: string) {
 const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery: string[] }> = {
   '0000': {
     commandos: ['COMANDO', 'LANCHERO', 'CONDUC'],
-    objects: ['SEGNUELOUNO in COMANDO', 'BALSA on the map'],
+    objects: [
+      'SEGNUELOUNO in COMANDO',
+      ...[1, 2, 3, 4, 5].map((n) => `BARRIL${n} on the map`),
+      'BALSA on the map',
+    ],
     scenery: [],
   },
   '0001': {
     commandos: ['COMANDO', 'FRANCOT', 'LANCHERO', 'ARTIFIC', 'CONDUC'],
-    objects: ['SEGNUELOUNO in COMANDO', 'BALSA in LANCHERO'],
+    objects: [
+      'SEGNUELOUNO in COMANDO',
+      'BALSA in LANCHERO',
+      ...[1, 2, 3, 4].map((n) => `BARRIL${n} on the map`),
+    ],
     // The barrier (BARR) and the ladder (ESCALERA) play once: they stay baked.
     scenery: ['BANDERA', 'BANDERA2'],
   },
@@ -118,6 +126,15 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
     expect(sim.objects.map((o) => `${o.id} ${o.holder ? `in ${o.holder}` : 'on the map'}`)).toEqual(
       EXPECTED[id]!.objects,
     )
+  })
+
+  it('lets only the green beret use the barrels (auCogeBarril: pick and use 0x80)', () => {
+    const { sim, commandos } = mission(id)
+    const barrels = sim.objects.filter((o) => o.kind === 'barrel')
+    expect(barrels.map((o) => o.masks)).toEqual(barrels.map(() => ({ pick: 0x80, use: 0x80 })))
+    expect(
+      commandos.filter((u) => barrels.every((o) => sim.canUse(u.id, o.id))).map((u) => u.id),
+    ).toEqual(['COMANDO'])
   })
 
   it('animates the scenery that plays a loop, and nothing that is already live', () => {
