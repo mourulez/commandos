@@ -59,7 +59,9 @@ function world(x = 150) {
     kit,
   })
   return new World(mesh, [unit('A', x, BERET), unit('B', 650, MARINE)], {
-    objects: [{ id: 'SEGNUELOUNO', kind: 'decoy', macro: 'SEGNUELO', anim: 'SEGNUELO', holder: 'A' }],
+    objects: [
+      { id: 'SEGNUELOUNO', kind: 'decoy', macro: 'SEGNUELO', anim: 'SEGNUELO', holder: 'A' },
+    ],
   })
 }
 
@@ -197,8 +199,9 @@ describe('the decoy', () => {
       ticks++
     }
     expect(inReach(a, decoy)).toBe(true)
-    // The hand gave it to AuManejaSegnuelo, which turns to it, says NM and takes it.
-    expect(lines(w)).toEqual(['NM'])
+    // The hand says NM as it gets there (FUN_00424ea0) and gives it to AuManejaSegnuelo, which
+    // turns to it, says NM too and takes it. Only one voice sounds at a time.
+    expect(lines(w)).toEqual(['NM', 'NM'])
     expect(a.verb).toMatchObject({ verb: 'SEGNUELO', state: 2 })
     expect(a.kit!.running).toBeNull()
     w.step()

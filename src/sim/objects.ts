@@ -1,24 +1,108 @@
 // The objects the commandos carry, put down and pick up (docs/motor/objetos.md): the decoy, which
-// the green beret drops and switches on and off, and the raft, which the marine deploys and folds.
-// Each kind keeps the state of its game action (ClassAcSegnuelo, ClassAcZodiac), plays its own
-// animation and answers the messages a commando sends it. Pure: the world owns them and moves them.
+// the green beret drops and switches on and off; the raft, which the marine deploys and folds; and
+// the barrel, which the green beret carries. Each kind keeps the state of its game action
+// (ClassAcSegnuelo, ClassAcZodiac, ClassAcBarrilExpl), plays its own animation and answers the
+// messages a commando sends it. Pure: the world owns them and moves them.
 
 import { frameAt, type SequenceInfo } from './animation'
 import { DECOY_SOUND, type AttachedSound } from './sound'
 
 /**
- * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO) or
- * `acZodiac` (the raft, ZODIAC). The hand hands it over by this (FUN_00424ea0: bit 4 a decoy,
- * bit 2 the raft, of `elemento+0x238`).
+ * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO),
+ * `acZodiac` (the raft, ZODIAC) or `acBarrilExpl` (the barrel, BARRIL). Who may handle it is a
+ * matter of masks (`ACTION_MASKS`), not of kinds.
  */
-export type ObjectKind = 'decoy' | 'raft'
+export type ObjectKind = 'decoy' | 'raft' | 'barrel'
+
+/** The game action that makes each kind. */
+const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
+  decoy: 'ACSEGNUELO',
+  raft: 'ACZODIAC',
+  barrel: 'ACBARRILEXPL',
+}
 
 /** The kind an entity's actions make it, or null: not an object the world models. */
 export function objectKind(actions: readonly string[]): ObjectKind | null {
-  const has = (name: string) => actions.some((a) => a.toUpperCase() === name)
-  if (has('ACSEGNUELO')) return 'decoy'
-  if (has('ACZODIAC')) return 'raft'
+  const names = new Set(actions.map((a) => a.toUpperCase()))
+  for (const [kind, action] of Object.entries(KIND_ACTION))
+    if (names.has(action)) return kind as ObjectKind
   return null
+}
+
+/** What an element is taken or used as, or what a commando takes or uses (bits of the masks). */
+export interface Masks {
+  /** Taken with the hand: `elemento+0x238`, `comando+0x308`. */
+  pick: number
+  /** Used with a plain tap: `elemento+0x23c`, `comando+0x304`. */
+  use: number
+}
+
+/**
+ * The game's register of actions (`0x7af978`, 134 records of `0x24` bytes filled by
+ * FUN_006cf7b0): each action brings two masks, `+0x18` (taken) and `+0x1c` (used), which are
+ * or-ed into the bicho that gets it (an element's `+0x238` and `+0x23c`, FUN_0055d920; a
+ * commando's `+0x308` and `+0x304`, FUN_00561f00). The hand compares the first ones
+ * (FUN_00424ea0), the interface the second ones (FUN_005de3f0). Every record with a mask, by its
+ * name in capitals.
+ */
+export const ACTION_MASKS: Readonly<Record<string, Masks>> = {
+  // The elements.
+  ACBOMBA: { pick: 0x1, use: 0 },
+  ACZODIAC: { pick: 0x2, use: 0x2000 },
+  ACSEGNUELO: { pick: 0x4, use: 0 },
+  ACCEPO: { pick: 0x40, use: 0 },
+  ACBARRILEXPL: { pick: 0x80, use: 0x80 },
+  ACESCALA: { pick: 0, use: 0x101 },
+  ACPILOTAJE: { pick: 0, use: 0x1000 },
+  ACUNIFORME: { pick: 0, use: 0x40 },
+  ACBARCAMADERA: { pick: 0, use: 0x2000 },
+  ACBARRERA: { pick: 0, use: 0x1 },
+  ACCASA: { pick: 0, use: 0x1 },
+  ACINTERRUPTOR: { pick: 0, use: 0x1 },
+  ACINTERRUPTOR12: { pick: 0, use: 0x1 },
+  ACVALVULA15: { pick: 0, use: 0x1 },
+  ACGRIFO12: { pick: 0, use: 0x1 },
+  ACCONTROLCOMPUERTA: { pick: 0, use: 0x1 },
+  ACPUERTACANDADO: { pick: 0, use: 0x1 },
+  ACINTERFONO: { pick: 0, use: 0x1 },
+  ACCARCELABIERTA: { pick: 0, use: 0x1 },
+  // The commandos' actions.
+  AUMANEJABOMBA: { pick: 0x101, use: 0x4000 },
+  AUMANEJABALSA: { pick: 0x2, use: 0 },
+  AUMANEJASEGNUELO: { pick: 0x4, use: 0 },
+  AUMANEJACEPO: { pick: 0x40, use: 0 },
+  AUCOGEBARRIL: { pick: 0x80, use: 0x80 },
+  AUGARFIO: { pick: 0, use: 0x20 },
+  AUUSAR: { pick: 0, use: 0x1 },
+  AUUSARVEHICULO: { pick: 0, use: 0x8 },
+}
+
+/** The bits the hand hands over by (FUN_00424ea0). */
+export const PICK = { bomb: 0x1, raft: 0x2, decoy: 0x4, barrel: 0x80 } as const
+/** The bit a plain tap uses the barrel by (FUN_005de3f0, auUsar). */
+export const USE_BARREL = 0x80
+
+/** The masks a bicho with these actions has: theirs, or-ed. */
+export function masksOf(actions: readonly string[]): Masks {
+  let pick = 0
+  let use = 0
+  for (const a of actions) {
+    const m = ACTION_MASKS[a.toUpperCase()]
+    if (!m) continue
+    pick |= m.pick
+    use |= m.use
+  }
+  return { pick, use }
+}
+
+/**
+ * A commando's masks (FUN_00561f00): its actions', and `acSerEspia` adds `0x40` to what it uses
+ * (the uniform).
+ */
+export function commandoMasks(actions: readonly string[]): Masks {
+  const m = masksOf(actions)
+  if (actions.some((a) => a.toUpperCase() === 'ACSERESPIA')) m.use |= 0x40
+  return m
 }
 
 /**
@@ -26,6 +110,9 @@ export function objectKind(actions: readonly string[]): ObjectKind | null {
  * once (no duration) to SEGNUELO.
  */
 export const DECOY_SEQUENCE = 'SEGNUELO'
+
+/** BARRIL.ANM: the barrel on the ground, one frame. */
+export const BARREL_SEQUENCE = 'BARRIL'
 
 /** BARCA.ANM: the raft afloat, and inflating (forwards) or folding (backwards). */
 export const RAFT_SEQUENCE = { afloat: 'ANDAR', inflate: 'INFLAR' } as const
@@ -61,6 +148,8 @@ export interface ObjectInit {
   name?: string
   kind: ObjectKind
   macro: string
+  /** Its actions (`acBarrilExpl`…), for its masks; without them, the action of its kind. */
+  actions?: readonly string[]
   /** ANM it is drawn with, and its sequences. */
   anim: string
   sequences?: Readonly<Record<string, SequenceInfo>>
@@ -80,6 +169,8 @@ export interface WorldObject extends Body {
   readonly name: string
   readonly kind: ObjectKind
   readonly macro: string
+  /** What it is taken (`+0x238`) and used (`+0x23c`) as. */
+  readonly masks: Readonly<Masks>
   readonly anim: string
   readonly sequences: Readonly<Record<string, SequenceInfo>>
   /** Position at the start of the last tick, for the render to interpolate. */
@@ -138,6 +229,7 @@ export function createObject(init: ObjectInit): WorldObject {
     name: init.name ?? init.id,
     kind: init.kind,
     macro: init.macro.toUpperCase(),
+    masks: masksOf(init.actions ?? [KIND_ACTION[init.kind]]),
     anim: init.anim,
     sequences: init.sequences ?? {},
     radius: init.radius ?? 10,
@@ -152,7 +244,11 @@ export function createObject(init: ObjectInit): WorldObject {
     sector: -1,
     holder: init.holder,
     shown: !carried,
-    sequence: raft ? RAFT_SEQUENCE.afloat : DECOY_SEQUENCE,
+    sequence: raft
+      ? RAFT_SEQUENCE.afloat
+      : init.kind === 'barrel'
+        ? BARREL_SEQUENCE
+        : DECOY_SEQUENCE,
     frame: 0,
     timePos: 0,
     playback: 1,
@@ -238,8 +334,8 @@ export function askToPickUp(o: WorldObject): boolean {
 }
 
 /**
- * One tick of the object, after the characters. Carried, it goes with its holder. A decoy on the
- * map and on plays its sound (ClassAcSegnuelo's tick FUN_00528700 keeps it on the decoy). The raft
+ * One tick of the object, after the characters. Carried, it goes with its holder. The barrel does
+ * nothing else (its explosion is not modelled). A decoy on the map and on plays its sound (ClassAcSegnuelo's tick FUN_00528700 keeps it on the decoy). The raft
  * runs ClassAcZodiac's tick (FUN_0053e790), by its state:
  * - 7, folded: freed (it left a container), it inflates: INFLAR forwards; 4.
  * - 4, inflating: once INFLAR is over (FUN_0053e6b0, at most 40 ticks), afloat (ANDAR); 3.
@@ -255,7 +351,7 @@ export function stepObject(o: WorldObject, holder: Body | null): void {
   }
   if (o.kind === 'decoy') {
     o.sound = o.on && o.holder === null ? DECOY_SOUND : null
-  } else {
+  } else if (o.kind === 'raft') {
     o.timePos += o.playback
     setObjectFrame(o)
     switch (o.state) {

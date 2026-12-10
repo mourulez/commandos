@@ -46,20 +46,24 @@ import {
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
-import { DIVE_SOUND, type AttachedSound } from './sound'
+import { BARREL_LIFT_SOUND, BARREL_PUT_SOUND, DIVE_SOUND, type AttachedSound } from './sound'
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
   askToPickUp,
+  commandoMasks,
   createObject,
   DROP_ANGLES,
   dropPoint,
   enterContainer,
   inReach,
   leaveContainer,
+  type Masks,
   namedLike,
   onWater,
+  PICK,
   solidWhenPut,
   stepObject,
+  USE_BARREL,
   type ObjectInit,
   type WorldObject,
 } from './objects'
@@ -126,6 +130,9 @@ export const SEQ = {
   camouflage: 'CAMUFLARSE',
   /** ClassAuBucear's animation (LANCHIST.ANM), moving or not. */
   dive: 'BUCEAR',
+  /** AuCogeBarril's (COMANDO.ANM): lifting it (once, 3 ticks) and carrying it (by distance). */
+  liftBarrel: 'COGEBARRIL',
+  carryBarrel: 'LLEVABARRIL',
 } as const
 
 /** Sector types (SEC) the verbs look at: shallow water (diving), snow or sand (camouflage). */
@@ -138,6 +145,42 @@ export interface Said {
   /** `MV` when a walk starts; `NM` and `IM` for the actions' starts, ends and failures. */
   line: 'MV' | Exclude<VerbResult, 'done'>
 }
+
+/**
+ * The bits of the use mask a plain tap acts on (`World.canUse`): the barrel's. The rest of
+ * auUsar (houses, vehicles, switches…) is not modelled, so a tap on them is a point.
+ */
+const HANDLED_USE = USE_BARREL
+
+/**
+ * How an action of the commando gets to an element and faces it before acting on it: the hand's
+ * (ClassAUCoger `+0x160`, `+0x178`, `+0x174`, `+0x170`) and auUsar's (FUN_00432c60), which go the
+ * same way. The state is 2 while walking and 5 while turning.
+ */
+interface Reach {
+  state: number
+  object: string | null
+  ticks: number
+  angle: number
+}
+
+/** auUsar (ClassAUUsar), started by a plain tap on an element the commando can use. */
+interface UseAction extends Reach {
+  object: string
+}
+
+/**
+ * AuCogeBarril (ClassAUCogeBarril, vtable `0x6dca1c`): its state (`+0x160`: 0 idle, 2 to lift,
+ * 3 lifting, 4 carrying), its counter (`+0x164`) and its barrel (`+0x170`).
+ */
+export interface BarrelCarry {
+  state: number
+  ticks: number
+  object: string | null
+}
+
+/** AuCogeBarril's states. */
+export const BARREL = { idle: 0, lift: 2, lifting: 3, carrying: 4 } as const
 
 /**
  * Whether the character is drawn half see-through: the parameter FUN_0055c370 gives its graphic
@@ -343,6 +386,15 @@ export interface Unit {
   decoys: DecoyHandler | null
   /** Its ClassAUManejaItem (`auManejaBalsa`), if it has one: the object it deploys and folds. */
   items: ItemHandler | null
+  /**
+   * What it takes with the hand and uses with a tap (`comando+0x308`, `+0x304`): its actions'
+   * masks (`commandoMasks`). 0 for the others.
+   */
+  masks: Masks
+  /** Its AuCogeBarril, if its MIS gives it one: only the green beret's does. */
+  barrel: BarrelCarry | null
+  /** auUsar on its way to an element (a plain tap on it), or null. */
+  use: UseAction | null
   /** AcPSTail's particles, null without one. */
   wake: WakeState | null
 }
@@ -433,6 +485,11 @@ export type Command =
   | { type: 'face'; unit: string; angle: number }
   /** A commando's verb: an immediate one, or one armed and aimed at `target`. */
   | { type: 'verb'; unit: string; verb: VerbId; target?: VerbTarget | null }
+  /**
+   * A plain tap on an element the commando can use (`World.canUse`): auUsar goes to it and acts
+   * on it (FUN_005de4d0). The barrel, for the green beret: he picks it up.
+   */
+  | { type: 'use'; unit: string; object: string }
 
 export interface WorldOptions {
   /** Snow marks: where they go. Without it nobody leaves any. */
@@ -481,6 +538,8 @@ export class World {
   private diveMesh: NavMesh | null = null
   /** Lines to say since the engine last took them. */
   private said: Said[] = []
+  /** The sounds played once in this tick (FUN_005d7290): the engine takes them. */
+  private sounds: AttachedSound[] = []
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
   /** Particles made so far: the game's counter that seeds their colour (`0x77c8e4`). */
@@ -513,6 +572,8 @@ export class World {
       const verb = item?.verb.toUpperCase().replace(/^IT_/, '')
       if (item && verb && isVerbId(verb) && slotOf(u.kit, verb))
         u.items = { object: item.object, verb, release: item.release }
+      if (u.kit.charisma.AUCOGEBARRIL !== undefined)
+        u.barrel = { state: BARREL.idle, ticks: 0, object: null }
     })
     for (const u of this.units) this.askActions(u)
     this.footprints = options.footprints ?? null
@@ -532,6 +593,27 @@ export class World {
     const said = this.said
     this.said = []
     return said
+  }
+
+  /** The sounds played once since the last call (the barrel's), in order, and forgets them. */
+  takeSounds(): AttachedSound[] {
+    const sounds = this.sounds
+    this.sounds = []
+    return sounds
+  }
+
+  /**
+   * A plain tap on this object is an action of this commando, not a point to walk to: the
+   * interface's check (FUN_005de3f0), `elemento+0x23c & comando+0x304`, on the bits the world
+   * models (the barrel's). The object has to be on the map and shown, and no verb may be running:
+   * then the tap is the running action's (FUN_005e0570).
+   */
+  canUse(unitId: string, objectId: string): boolean {
+    const u = this.unit(unitId)
+    const o = this.object(objectId)
+    if (!u?.kit || !o || o.holder !== null || !o.shown) return false
+    if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') return false
+    return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
   }
 
   /** The graph the unit walks on: a diver's while it dives, the walkers' otherwise. */
@@ -680,6 +762,11 @@ export class World {
       sound: null,
       decoys: null,
       items: null,
+      masks: init.kit
+        ? commandoMasks((init.kit.actions ?? []).map((a) => a.name))
+        : { pick: 0, use: 0 },
+      barrel: null,
+      use: null,
       wake: init.wake ? this.createWake(init.wake) : null,
     }
   }
@@ -749,6 +836,10 @@ export class World {
       const again = kit.running === verb && verbDef(verb).use !== 'target'
       if (!this.cancelVerb(u) || again) return
     }
+    // The verb's action takes the commando's place (FUN_00560100): the barrel carried is put
+    // down first, and if it cannot be, the verb is dropped (OURS, decided: the game starts it
+    // anyway and leaves the barrel in the container); auUsar on its way stops.
+    if (!this.takeOver(u)) return
     const claim = this.verbClaim(u, verb)
     if (!arbiter.claim(claim)) {
       arbiter.release(claim)
@@ -776,6 +867,13 @@ export class World {
     if (u.kit && !u.transition) setPosture(u.kit, u.crouched)
     if (!u.arbiter) return
     if (u.path.length === 0) u.arbiter.release(this.gotoClaim(u))
+    // The actions started by another one this tick (the hand's or auUsar's MSG_ACTUASOBRE) take
+    // their first step on the next: AuCogeBarril first, then auUsar, then the verb.
+    if (u.barrel && u.barrel.state !== BARREL.idle) this.stepBarrel(u, u.barrel)
+    if (u.use && this.stepUse(u, u.use)) {
+      u.use = null
+      u.arbiter.release(this.useClaim(u))
+    }
     const action = u.verb
     if (action && action.phase !== 'end') {
       let over = false
@@ -1034,14 +1132,19 @@ export class World {
     const angle = (((u.angle + turn) % 360) + 360) % 360
     const place = this.fitsAt(u, o, angle)
     if (!place) return null
+    this.putAt(o, place)
+    o.shown = false
+    return angle
+  }
+
+  /** The object out of its container, standing at `place` (MSGA_SALIDADECONTENEDOR). */
+  private putAt(o: WorldObject, place: { point: [number, number, number]; sector: number }): void {
     const [x, y, z] = place.point
     o.x = o.prevX = x
     o.y = o.prevY = y
     o.z = o.prevZ = z
     o.sector = place.sector
     leaveContainer(o)
-    o.shown = false
-    return angle
   }
 
   /**
@@ -1050,13 +1153,15 @@ export class World {
    * needs ground a walker can stand on and its body clear of the walls; the raft (`onWater`) water
    * under its centre, and its body clear of the CHOQ obstacles and the characters
    * (`solidWhenPut`), but not of the shore: thrown from the bank it overlaps it, as MAPA0000 puts
-   * it, 41 from where the marine stands. INFERRED: the game asks its physics (FUN_00440d90) and
-   * the sector (FUN_006122c0) in ways not read in full.
+   * it, 41 from where the marine stands. `solid` is FUN_00559ed0's last argument: the raft's
+   * action passes 1, the decoy's 0, and the barrel's tries 1 and then 0. INFERRED: the game asks
+   * its physics (FUN_00440d90) and the sector (FUN_006122c0) in ways not read in full.
    */
   private fitsAt(
     u: Unit,
     o: WorldObject,
     angle: number,
+    solid = solidWhenPut(o),
   ): { point: [number, number, number]; sector: number } | null {
     const [x, y] = dropPoint(u, o, angle)
     const water = onWater(o)
@@ -1067,7 +1172,7 @@ export class World {
     const z = sectorZ(s, x, y)
     if (Math.abs(z - u.z) >= 20) return null
     if (!water && wallContact(mesh, x, y, z, o.radius, sector, sector)) return null
-    if (solidWhenPut(o)) {
+    if (solid) {
       if (this.obstacles?.contact(x, y, z, o)) return null
       for (const other of this.units) {
         const reach = other.radius + o.radius
@@ -1308,48 +1413,71 @@ export class World {
    * Returns whether it is over.
    */
   private stepHand(u: Unit, action: VerbAction): boolean {
-    const o = action.object ? this.object(action.object) : undefined
-    if (action.state === 2) {
-      if (!o || o.holder !== null) {
-        this.endOrder(u)
-        endVerbAction(action)
-        return true
-      }
-      if (inReach(u, o)) {
-        this.endOrder(u)
-        action.angle = this.angleTo(u, o.x, o.y)
-        u.turnTo = action.angle
-        action.ticks = 3
-        action.state = 5
-      } else if (u.path.length === 0) {
-        endVerbAction(action)
-        return true
-      }
-      return false
-    }
-    if (Math.abs(u.angle - action.angle) >= 5 && action.ticks-- >= 1) return false
+    const step = this.stepReach(u, action)
+    if (step === 'busy') return false
     endVerbAction(action)
-    if (o) this.handOver(u, o)
+    const o = action.object ? this.object(action.object) : undefined
+    if (step === 'there' && o) this.handOver(u, o)
     return true
   }
 
   /**
-   * FUN_00424ea0: the hand gives the element to the commando's action for what it is
-   * (`elemento+0x238 & comando+0x308`, then FUN_00560bf0 turns each MSG_SOY_* into that action):
-   * - a decoy (bit 4, MSG_SOY_UN_SEGNUELO): AuManejaSegnuelo, which takes it if it is one of its
-   *   own and within reach (FUN_00431270);
-   * - the raft (bit 2, MSG_SOY_LA_ZODIAK): ClassAUManejaItem, if its `.OTOK` names it, which
-   *   starts as its verb does (FUN_0042e5c0): it picks it up.
+   * One tick of the way the hand and auUsar get to their element (FUN_004253e0, FUN_00432c60), by
+   * the state:
+   * - 2: walking to it. Gone or carried by someone, it gives up. Within reach (FUN_0055aca0), it
+   *   stops and turns to it (FUN_00424cd0: MSGO_MOTOR_SETANG, the angle kept, a counter of 3);
+   *   then 5. The walk over without getting there, it gives up (OURS: the end of its "ir a",
+   *   FUN_0041e4e0, has not been read).
+   * - 5: facing it within 5°, or once the counter has gone below 0 (4 ticks at most), it is
+   *   there.
+   *
+   * Returns 'busy', 'lost' (it gave up) or 'there'.
+   */
+  private stepReach(u: Unit, reach: Reach): 'busy' | 'lost' | 'there' {
+    const o = reach.object ? this.object(reach.object) : undefined
+    if (reach.state === 2) {
+      if (!o || o.holder !== null) {
+        this.endOrder(u)
+        return 'lost'
+      }
+      if (inReach(u, o)) {
+        this.endOrder(u)
+        reach.angle = this.angleTo(u, o.x, o.y)
+        u.turnTo = reach.angle
+        reach.ticks = 3
+        reach.state = 5
+      } else if (u.path.length === 0) return 'lost'
+      return 'busy'
+    }
+    if (Math.abs(u.angle - reach.angle) >= 5 && reach.ticks-- >= 1) return 'busy'
+    return 'there'
+  }
+
+  /**
+   * FUN_00424ea0: the hand, there, says NM and gives the element to the commando's action for what
+   * it is: `elemento+0x238 & comando+0x308` (`masks.pick`), then FUN_00560bf0 turns each
+   * MSG_SOY_* into that action.
+   * - 4, a decoy (MSG_SOY_UN_SEGNUELO): AuManejaSegnuelo, which takes it if it is one of its own
+   *   and within reach (FUN_00431270);
+   * - 2, the raft (MSG_SOY_LA_ZODIAK): ClassAUManejaItem, if its `.OTOK` names it, which starts as
+   *   its verb does (FUN_0042e5c0): it picks it up;
+   * - 8 to 0x80: MSG_ACTUASOBRE to the element, which answers for itself (`actOn`): the barrel.
    *
    * The new action becomes the commando's (FUN_00560100); the hand's, the interface's running
-   * verb, is over. A commando without that action does nothing.
+   * verb, is over. Anything else (a commando without the action): nothing.
    */
   private handOver(u: Unit, o: WorldObject): void {
+    this.say(u, 'NM')
+    const bits = o.masks.pick & u.masks.pick
+    if (bits >= 0x8 && bits <= 0x80 && (bits & (bits - 1)) === 0) {
+      this.actOn(u, o)
+      return
+    }
     let action: VerbAction | null = null
-    if (o.kind === 'decoy' && u.decoys?.tokens.includes(o.id)) {
+    if (bits === PICK.decoy && u.decoys?.tokens.includes(o.id)) {
       action = startVerbAction('SEGNUELO', null, this.tick)
       if (!this.takeDecoy(u, action)) return
-    } else if (o.kind === 'raft' && u.items && namedLike(o, u.items.object)) {
+    } else if (bits === PICK.raft && u.items && namedLike(o, u.items.object)) {
       action = startVerbAction(u.items.verb, null, this.tick)
       this.startItem(u, action)
       if (action.phase === 'end') return
@@ -1359,6 +1487,171 @@ export class World {
     u.arbiter?.claim(this.verbClaim(u, action.verb))
     u.verb = action
     if (u.kit) u.kit.running = null
+  }
+
+  /**
+   * MSG_ACTUASOBRE: a commando touches the element (the hand, auUsar), and the element answers.
+   * The barrel (FUN_004e3ed0) sends MSG_SOY_UN_BARRIL back, and the commando (FUN_00560bf0) turns
+   * it into its AuCogeBarril, if it has one: `startBarrel`. The others are not modelled.
+   */
+  private actOn(u: Unit, o: WorldObject): void {
+    if (o.kind === 'barrel') this.startBarrel(u, o)
+  }
+
+  /** auUsar's claim on the motor: its `.CARISMA`. */
+  private useClaim(u: Unit): MotorClaim {
+    return this.claim(u, 'auUsar', u.kit?.charisma.AUUSAR ?? CHARISMA.player)
+  }
+
+  /** AuCogeBarril's claim on the motor: its `.CARISMA`. */
+  private barrelClaim(u: Unit): MotorClaim {
+    return this.claim(u, 'auCogeBarril', u.kit?.charisma.AUCOGEBARRIL ?? CHARISMA.player)
+  }
+
+  /**
+   * A new action takes the commando's place (FUN_00560100, FUN_005de4d0: the current one gets
+   * methods 10 and 13). auUsar on its way stops; AuCogeBarril puts the barrel down
+   * (`putDownBarrel`). Returns false if the barrel could not be put down: the commando says IM,
+   * keeps it, and the new action does not start (OURS, decided: the game starts it anyway and
+   * leaves the barrel in the container, with no action to carry it).
+   */
+  private takeOver(u: Unit): boolean {
+    if (u.use) {
+      this.endOrder(u)
+      u.use = null
+      u.arbiter?.release(this.useClaim(u))
+    }
+    return this.putDownBarrel(u)
+  }
+
+  /**
+   * A plain tap on an element the commando can use (FUN_005e0570 → FUN_005de4d0): its current
+   * action is replaced by auUsar (action 44), which walks to it, turns to it and touches it
+   * (FUN_00432c60: MSG_ACTUASOBRE), as the hand does. It says MV as it starts walking (method 23).
+   */
+  private startUse(u: Unit, objectId: string): void {
+    const o = this.object(objectId)
+    if (!o || !this.canUse(u.id, o.id) || !u.arbiter) return
+    if (u.verb && u.verb.phase !== 'end' && !this.cancelVerb(u)) return
+    if (!this.takeOver(u)) return
+    const claim = this.useClaim(u)
+    if (!u.arbiter.claim(claim)) {
+      u.arbiter.release(claim)
+      return
+    }
+    u.use = { state: 2, object: o.id, ticks: 0, angle: 0 }
+    if (inReach(u, o)) return
+    this.say(u, 'MV')
+    this.walkTo(u, o.x, o.y, false)
+  }
+
+  /** One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is over. */
+  private stepUse(u: Unit, use: UseAction): boolean {
+    const step = this.stepReach(u, use)
+    if (step === 'busy') return false
+    const o = this.object(use.object)
+    if (step === 'there' && o) this.actOn(u, o)
+    return true
+  }
+
+  /**
+   * MSG_SOY_UN_BARRIL reaches the commando: FUN_00560100 makes AuCogeBarril its action (method 12,
+   * FUN_00423740: state 1) and passes it the message (FUN_00423fa0): the barrel in `+0x170`, state
+   * 2. Its first tick is the next one. Without AuCogeBarril, nothing.
+   */
+  private startBarrel(u: Unit, o: WorldObject): void {
+    const carry = u.barrel
+    if (!carry || !u.arbiter || o.holder !== null) return
+    u.arbiter.claim(this.barrelClaim(u))
+    carry.state = BARREL.lift
+    carry.ticks = 0
+    carry.object = o.id
+  }
+
+  /**
+   * One tick of AuCogeBarril (method 3, FUN_004237a0), by its state; the walk it is on goes on
+   * (its "ir a", FUN_0041e4e0):
+   * - 2: asks for COGEBARRIL at speed 1 (once, `b` = 3: 3 ticks), counter at 0; then 3.
+   * - 3: one more; once they are as many as the animation's (`bicho+0x3d0`), it asks for
+   *   LLEVABARRIL, puts the barrel in its container (FUN_00559d60: no longer drawn) and lifts it
+   *   with RABC (ESFUERZO.WAV); then 4.
+   * - 4: carrying it. A tap on the map walks it there (`apply`); a new action puts it down
+   *   (`putDownBarrel`). Going to an element to put it down by it (`+0x174`) is not modelled.
+   */
+  private stepBarrel(u: Unit, carry: BarrelCarry): void {
+    const o = carry.object ? this.object(carry.object) : undefined
+    if (carry.state === BARREL.lift) {
+      this.requestPose(u, SEQ.liftBarrel, 1)
+      carry.ticks = 0
+      carry.state = BARREL.lifting
+    } else if (carry.state === BARREL.lifting) {
+      if (!o || o.holder !== null) {
+        this.endBarrel(u, carry)
+        return
+      }
+      carry.ticks++
+      if (carry.ticks < Math.trunc(Math.abs(u.sequences[SEQ.liftBarrel]?.duration ?? 0))) return
+      this.requestPose(u, SEQ.carryBarrel, 1)
+      enterContainer(o, u.id)
+      this.sounds.push(BARREL_LIFT_SOUND)
+      carry.state = BARREL.carrying
+    }
+  }
+
+  /**
+   * AuCogeBarril's cancel (method 13, FUN_00423ed0), when another action takes its place: it stops
+   * walking and, carrying the barrel, puts it down (FUN_00423bd0): first where the obstacles and
+   * the characters let it, then where only the ground and the walls do. Nowhere: it says IM and
+   * keeps it (returns false). Otherwise (or still lifting it, the barrel not moved from the map)
+   * it says NM, lets the animation go and is idle. Returns true when it is not carrying anything.
+   */
+  private putDownBarrel(u: Unit): boolean {
+    const carry = u.barrel
+    if (!carry || carry.state === BARREL.idle) return true
+    this.endOrder(u)
+    const o = carry.object ? this.object(carry.object) : undefined
+    if (carry.state === BARREL.carrying && o && o.holder === u.id) {
+      if (!this.placeBarrel(u, o, true) && !this.placeBarrel(u, o, false)) {
+        this.say(u, 'IM')
+        return false
+      }
+    }
+    this.say(u, 'NM')
+    this.endBarrel(u, carry)
+    return true
+  }
+
+  /** AuCogeBarril idle again (state 0): its animation and its claim go. */
+  private endBarrel(u: Unit, carry: BarrelCarry): void {
+    carry.state = BARREL.idle
+    carry.object = null
+    carry.ticks = 0
+    u.pose = null
+    u.arbiter?.release(this.barrelClaim(u))
+  }
+
+  /**
+   * FUN_00423bd0: for k = 0…31, +11.25°·k and then −11.25°·k from where the commando faces, the
+   * first place where the barrel fits (FUN_00559ed0, `solid`: the obstacles and the characters
+   * count too). It leaves the container there, shown (FUN_00559ed0 does not hide it); the
+   * commando turns by that angle at once (FUN_00616ef0), and RABS (BARRIL.WAV) plays. The motor's
+   * MSGO_MOTOR_BORRAFISICA has nothing to clear here. Returns whether it fitted.
+   */
+  private placeBarrel(u: Unit, o: WorldObject, solid: boolean): boolean {
+    for (let k = 0; k < 32; k++) {
+      for (const turn of [k * 11.25, -k * 11.25]) {
+        const angle = (((u.angle + turn) % 360) + 360) % 360
+        const place = this.fitsAt(u, o, angle, solid)
+        if (!place) continue
+        this.putAt(o, place)
+        o.shown = true
+        u.angle = u.heading = angle
+        u.turnTo = null
+        this.sounds.push(BARREL_PUT_SOUND)
+        return true
+      }
+    }
+    return false
   }
 
   /** The facing from the unit to a point, degrees. */
@@ -1401,6 +1694,10 @@ export class World {
       this.startVerb(u, command.verb, command.target ?? null)
       return
     }
+    if (command.type === 'use') {
+      this.startUse(u, command.object)
+      return
+    }
     u.turnTo = null
     if (u.vehicle) {
       this.driveOrder(u, u.vehicle, command)
@@ -1425,6 +1722,17 @@ export class World {
       u.orderSpeed = command.speed ?? null
     } else {
       if (u.sector < 0) return
+      // Lifting or carrying the barrel, the tap is AuCogeBarril's (its method 4, FUN_00423fa0,
+      // takes MSGA_ACTUASOBREPUNTO): it walks there with it, saying MV (method 24), always walking
+      // (it passes the point's sector where a run would go: the double tap walks too).
+      if (u.barrel && u.barrel.state !== BARREL.idle) {
+        this.say(u, 'MV')
+        this.walkTo(u, command.x, command.y, false)
+        return
+      }
+      // auUsar on its way: the tap stops it and the commando walks (INFERRED: the interface
+      // cancels its pseudo-verb, FUN_005e0570 state 4).
+      if (u.use) this.takeOver(u)
       // While a verb runs, the interface gives the tap to its action (FUN_005e0570: the running
       // verb's action takes MSGA_ACTUASOBREPUNTO). Only the dive walks with it (FUN_004222a0, its
       // "ir a"); the others ignore it: a camouflaged commando stays where it is.
@@ -1777,13 +2085,14 @@ export class World {
     const clamped = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, turn))
     u.angle = (((u.angle + clamped) % 360) + 360) % 360
 
-    if (u.pose) this.playPose(u)
+    // The game advances the clock by the displacement projected on the facing (FUN_00582d50).
+    const facing = radians(u.angle)
+    const travelled = dx * Math.cos(facing) + dy * Math.sin(facing)
+    if (u.pose) this.playPose(u, travelled)
     else {
       const name = u.crouched ? SEQ.crawl : u.running ? SEQ.run : SEQ.walk
       if (u.sequence !== name) this.setSequence(u, name)
-      // The game advances the clock by the displacement projected on the facing (FUN_00582d50).
-      const facing = radians(u.angle)
-      u.distancePos += dx * Math.cos(facing) + dy * Math.sin(facing)
+      u.distancePos += travelled
       const seq = u.sequences[name]
       u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
     }
@@ -2153,8 +2462,12 @@ export class World {
     return !u.diving && u.sector >= 0 && this.mesh.sectors[u.sector]!.water
   }
 
-  /** One tick of the animation an action asked for (`pose`), moving or not. */
-  private playPose(u: Unit): void {
+  /**
+   * One tick of the animation an action asked for (`pose`), moving or not. As every sequence
+   * (FUN_005546b0, FUN_00582d50), it advances with the distance `travelled` along the facing if it
+   * has an `a` (LLEVABARRIL), and with the ticks otherwise (CAMUFLARSE, BUCEAR, LANZABARCA).
+   */
+  private playPose(u: Unit, travelled = 0): void {
     const { name, speed } = u.pose!
     if (u.sequence !== name) {
       this.setSequence(u, name)
@@ -2162,7 +2475,10 @@ export class World {
       if (speed < 0) u.timePos = Math.abs(u.sequences[name]?.duration ?? 0)
     }
     u.timePos += speed
+    u.distancePos += travelled * speed
     const seq = u.sequences[name]
-    u.frame = seq ? frameAt(u.timePos, seq.duration, seq.frames, seq.loop) : 0
+    if (!seq) u.frame = 0
+    else if (seq.distance > 0) u.frame = frameAt(u.distancePos, seq.distance, seq.frames, seq.loop)
+    else u.frame = frameAt(u.timePos, seq.duration, seq.frames, seq.loop)
   }
 }

@@ -16,3 +16,11 @@ export const DIVE_SOUND: AttachedSound = { effect: 'BUCE', volume: 0.75 }
  * 0.75).
  */
 export const DECOY_SOUND: AttachedSound = { effect: 'DCOY', volume: 0.75 }
+
+/**
+ * The barrel's sounds (AuCogeBarril, FUN_005d7290 with 0.75): RABC (ESFUERZO.WAV, "aliado: coge
+ * barril") when it is lifted, RABS (BARRIL.WAV, "aliado: suelta barril") when it is put down.
+ * Played once, with no place (FUN_005d6e70): the distance does not change them.
+ */
+export const BARREL_LIFT_SOUND: AttachedSound = { effect: 'RABC', volume: 0.75 }
+export const BARREL_PUT_SOUND: AttachedSound = { effect: 'RABS', volume: 0.75 }
