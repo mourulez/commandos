@@ -7,10 +7,10 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 - se mueve arrastrando y se hace zoom pellizcando con dos dedos (el zoom no es del original);
 - el agua se ondula;
 - los soldados hacen su vida en calma: fumar, recorrer rutas y patrullar en formación;
-- en la 2, la lancha patrullera recorre su ruta río arriba y abajo, en bucle, con el motor, la inercia y el casco contra las orillas del original, y con su cono girando ([docs/motor/vehiculos.md](docs/motor/vehiculos.md));
+- en la 2, la lancha patrullera recorre su ruta río arriba y abajo, en bucle, con el motor (y su sonido), la inercia y el casco contra las orillas del original, y con su cono girando ([docs/motor/vehiculos.md](docs/motor/vehiculos.md));
 - todos los que llevan `AcPisar` dejan pisadas en la nieve;
 - al tocar a un soldado se ve su cono de visión (el ojo del original), sin detección;
-- los comandos hablan como en el original al seleccionarlos solos, al mandarlos andar, al camuflarse o bucear y con el señuelo; los únicos efectos de sonido son el del buzo y el del señuelo encendido.
+- los comandos hablan como en el original al seleccionarlos solos, al mandarlos andar, al camuflarse o bucear y con el señuelo; los únicos efectos de sonido son el del buzo, el del señuelo encendido y el del motor de la lancha.
 
 Aún no hay detección, alarma ni disparos.
 

@@ -69,6 +69,19 @@ La física de cada bicho (`FUN_004406a0`) es la misma para todos ([obstaculos-ch
 
   La fase falla y se reintenta con el paso corregido.
 
+## El sonido del motor (observado)
+
+El lector común (método 1, `FUN_004587b0`) pasa el código de `.WAV` (`CAMN` en la lancha, y también en el camión y el coche de `CAMION.MAC` y `COCHE_V.MAC`) a `FUN_005d72c0`, que lo guarda en el objeto de sonido del motor (`motor+0x6c`, su código en `+0x18`). En la tabla de efectos (`0x770c00`), `CAMN` es `CAMION.WAV`, «vehicu: camión en marcha». El constructor de `MotorVehiculo` crea ese objeto a **0,75** y apagado.
+
+- **Cada tick** (método 16, al final): pone el sonido en la posición del bicho (`FUN_005d7300`, que lo hace posicional) y llama al método 38. Antes, el estado deja en `motor+0x1c` el bit 2: puesto en los estados 2 y 3 (adelante y atrás), quitado en el 0, también en el tick en que llega al punto y se para. Si se para por no tener objetivo, el tick acaba ahí sin el método 38.
+- **Método 38** (`FUN_00457f10`), común a todos los motores de vehículo salvo la balsa (`MotorVehiculoAuto`, `Ciclo`, `Lancha`, `Sub` y `Tanque` lo heredan):
+  - con el bit 2: volumen **0,75** (el float de `0x6dc8b8`), o 0 si `motor+0x20` ≤ 2; se enciende (`FUN_005d8570(1)`) y `motor+0x8c` = 8;
+  - sin él: `motor+0x8c` se queda en 8 como mucho. Si `motor+0x20` > 2 y queda al menos 1, le resta 1 y el volumen es `+0x8c · 0,75 · 0,125`: se apaga poco a poco en **8 ticks**. Si no, `+0x8c` = 0 y se apaga (`FUN_005d8570(0)`).
+- `motor+0x20` es la cuenta de ticks del órgano: `OrganoMotor` método 4 (`FUN_0045b5a0`) le suma 1 después de cada tick del motor. Los tres primeros ticks suena a volumen 0.
+- Sin `.WAV`, el objeto no tiene código y `FUN_005d8570(1)` no hace nada: no suena.
+
+Lo demás (la atenuación con la distancia y el panorama) es lo de todos los sonidos unidos ([voces.md](voces.md#efectos)). En MAPA0001 la lancha suena del tick 1203 al 2078 (sube y llega al punto 7, más los 8 ticks del final), calla mientras espera, y del 3272 al 4339.
+
 ## La vista: `acLVigilar` (observado)
 
 `ClassAcLVigilar` (vtable `0x6edd6c`; tick `FUN_0050ebe0`; constructor `FUN_0050e8f0`, que deja el ángulo en 0) no lee nada del MIS salvo el carisma. En calma (`+0x28 = 0`, `FUN_0050e350`) suma **15°** cada tick (el double de `0x6de000`), lo lleva a [0, 360) y se lo manda a la vista con **`MSGO_VISTA_SETANGCABEZA`** (id `0x13ae`). La vista lo toma como objetivo de la cabeza y vuelve al rango base (`FUN_005b7730`); con `.PASO 90` la cabeza lo sigue sin retraso. **El cono da una vuelta entera cada 24 ticks (1,2 s)**, con rango 600 y apertura 70°. Con un enemigo a la vista (`+0x28 = 1`) lo sigue; eso es detección.
@@ -77,7 +90,7 @@ La física de cada bicho (`FUN_004406a0`) es la misma para todos ([obstaculos-ch
 
 ## En el port
 
-- [vehicle.ts](../../src/sim/vehicle.ts): el motor común y `SimLancha` (`vehicleGoTo`, `vehicleSetSpeed`, `vehicleStop`, `stepVehicle` y `settleVehicle`, el final del tick: el paso que queda y las vueltas atrás). `vehicleKind` dice qué `.MOTOR` está modelado: solo `MotorLancha`. Lo de cada tipo de vehículo con las paredes (métodos 17 y 19 del simulador, método 3 del parachoques y la tolerancia del motor) va en sus `VehicleRules` (`vehicleRules`); otro vehículo es otra entrada de esa tabla.
+- [vehicle.ts](../../src/sim/vehicle.ts): el motor común y `SimLancha` (`vehicleGoTo`, `vehicleSetSpeed`, `vehicleStop`, `stepVehicle` y `settleVehicle`, el final del tick: el paso que queda y las vueltas atrás). El sonido del motor es `vehicleSound`, que el mundo pone en `Unit.sound` cada tick. `vehicleKind` dice qué `.MOTOR` está modelado: solo `MotorLancha`. Lo de cada tipo de vehículo con las paredes (métodos 17 y 19 del simulador, método 3 del parachoques y la tolerancia del motor) va en sus `VehicleRules` (`vehicleRules`); otro vehículo es otra entrada de esa tabla.
 - [hull.ts](../../src/sim/nav/hull.ts): el casco contra una arista (`hullEdgeContact`, `FUN_0043a460` con un polígono) y la corrección del paso (`hullWallStep`, `FUN_0043c720`).
 - [navMesh.ts](../../src/sim/nav/navMesh.ts): `traceCentre` (fase 1 con la regla del simulador) y `bodyWallContact` (fase 4 para cualquier forma, con el parachoques y el aviso como funciones); `walkerWall` es esa fase con el cuerpo y el parachoques del peatón.
 - [world.ts](../../src/sim/world.ts): `World.move` es la física de cualquier cuerpo, con sus piezas en `BodyPhysics` (`walkerPhysics`, `vehiclePhysics`). Un `Unit` con `vehicle` conduce con su motor en lugar de andar, con su casco (el polígono de `.VOLCOLISION`, girado por su ángulo), con su propia secuencia (`LANCHA`). Las órdenes `moveTo` son `GOTO` + `SETVEL`; `stop` y `face`, `PARAR`. `World.arrivedAt` es el `PUNTOALCANZADO` de cada motor: el de la lancha y el de los que andan, que [patrol.ts](../../src/sim/patrol.ts) usa para acabar el tramo.
@@ -99,8 +112,7 @@ Con todo ello, en MAPA0001 la lancha espera 1200 ticks, sube el río (puntos 1 a
 
 ## Pendiente
 
-1. **El sonido de la lancha.** `.WAV CAMN` del motor, que el lector común manda a `FUN_005d72c0`. Falta leer cómo suena: si en bucle mientras se mueve, si por distancia, y su código en la tabla de efectos (`0x770c00`), y copiarlo con `pnpm convert:audio` ([voces.md](voces.md) y [effects.ts](../../src/audio/effects.ts) tienen los del buzo y el señuelo).
-2. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
-3. Lo demás de la lancha: la estela (`AcPSTail`, partículas con `.FIXEDANGLES` por rumbo), la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
-4. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono; arriba).
-5. Los otros motores de vehículo (`MotorAuto`, `MotorTanque`…) y los vehículos con piloto: el camión de MAPA0001 (`.PILOTO COND_CAMION`), que empieza fuera del mapa, se queda cocido y su conductor se pinta de pie en su sitio.
+1. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
+2. Lo demás de la lancha: la estela (`AcPSTail`, partículas con `.FIXEDANGLES` por rumbo), la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
+3. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono; arriba).
+4. Los otros motores de vehículo (`MotorAuto`, `MotorTanque`…) y los vehículos con piloto: el camión de MAPA0001 (`.PILOTO COND_CAMION`), que empieza fuera del mapa, se queda cocido y su conductor se pinta de pie en su sitio.
