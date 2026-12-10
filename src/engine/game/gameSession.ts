@@ -24,6 +24,7 @@ import { locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
 import type { ObjectInit } from '@/sim/objects'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
+import type { WakeState } from '@/sim/wake'
 import { waterDrift, type WaterParams } from '@/sim/water'
 import { World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
@@ -37,6 +38,7 @@ import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
 import { OBJECT_PICK_HEIGHT, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
+import { WakeLayer } from './wakeLayer'
 
 /** A second tap within this time and distance (CSS px) of the first is a double tap: run. */
 const DOUBLE_TAP_MS = 350
@@ -160,6 +162,8 @@ export function createGameSession(
     live: Container
     route: RouteOverlay
     footprints: FootprintLayer
+    /** The boats' wakes, and the systems it draws. */
+    wakes: { layer: WakeLayer; systems: WakeState[] }
     vision: VisionLayer
     /**
      * Whose cone is shown: one soldier at most, as the game's ClassVisionVista keeps a single
@@ -297,6 +301,7 @@ export function createGameSession(
     const unit = primary()
     if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
+    state.wakes.layer.update(state.wakes.systems)
     state.vision.update(state.watched)
     sendStatus(false)
     sendSquad(false)
@@ -502,6 +507,9 @@ export function createGameSession(
       const vision = new VisionLayer(app.renderer, mesh, context.occluders)
       vision.setVisible(settings.othersVisible)
       context.addToGround(footprints.view)
+      const wakeSystems = sim.units.flatMap((u) => (u.wake ? [u.wake] : []))
+      const wakes = { layer: new WakeLayer(wakeSystems), systems: wakeSystems }
+      context.addToGround(wakes.layer.view)
       context.addToMap(route.view)
       context.addToMap(live)
       // Each layer goes right over the baked map, under the ones added before.
@@ -519,6 +527,7 @@ export function createGameSession(
         live,
         route,
         footprints,
+        wakes,
         vision,
         watched: null,
       }
@@ -661,6 +670,7 @@ export function createGameSession(
       state.live.destroy()
       state.route.view.destroy()
       state.footprints.destroy()
+      state.wakes.layer.destroy()
       state.vision.destroy()
       state = null
     },
