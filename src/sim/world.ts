@@ -23,7 +23,9 @@ import {
   WATER_SPEED_FACTOR,
 } from './constants'
 import { backToPathSectors, seekBackToPath, seekToPoint } from './nav/gridSeek'
+import { hullWallStep, type BodyStep } from './nav/hull'
 import {
+  bodyWallContact,
   containsPoint,
   fitBody,
   locate,
@@ -31,10 +33,15 @@ import {
   nearestWalkablePoint,
   sectorZ,
   sectorsUnder,
+  traceCentre,
   traceSegment,
+  walkerWall,
   wallContact,
+  type BodyShape,
   type NavMesh,
   type Point,
+  type WallHit,
+  type WallTouch,
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
@@ -81,8 +88,10 @@ import { createVision, type VisionParams, type VisionState } from './vision'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import {
   createVehicle,
+  settleVehicle,
   stepVehicle,
   vehicleGoTo,
+  vehicleRules,
   vehicleSetSpeed,
   vehicleStop,
   type VehicleParams,
@@ -429,6 +438,23 @@ export interface WorldOptions {
   water?: WaterParams | null
   /** The objects the commandos carry, drop and pick up (the decoys). */
   objects?: readonly ObjectInit[]
+}
+
+/**
+ * What a body brings to the physics' phases (FUN_00440270): its shape, its simulator's answers
+ * (the longest step, method 16; crossing sectors, method 17) and its bumper's (at the walls,
+ * method 3), and whether the CHOQ elements are run for it.
+ */
+interface BodyPhysics {
+  shape: BodyShape
+  /** The longest step; null, none. */
+  maxStep: number | null
+  /** Phase 1: where the centre's step from `a` to `b` runs into a wall, if it does. */
+  cross(a: Point, b: Point): WallHit | null | undefined
+  /** Phase 4: the first wall the body touches and stops at, at (x, y) turned by `angle`. */
+  wall(x: number, y: number, angle: number): WallTouch | null
+  /** Phase 8. */
+  obstacles: boolean
 }
 
 export class World {
@@ -1406,19 +1432,73 @@ export class World {
   }
 
   /**
-   * One tick of a vehicle: its motor and its simulator (`stepVehicle`) move and turn it. Nothing
-   * stops it but the motor (OURS: the physics' phases against walls, obstacles and the others are
-   * not run for it).
+   * One tick of a vehicle: its motor and its simulator (`stepVehicle`) give the step and the
+   * turn, the physics moves it (`move`, with its kind's rules), and the motor keeps count of how
+   * it went (`settleVehicle`).
    */
   private drive(u: Unit, v: VehicleState): void {
     const step = stepVehicle(v, u)
-    u.x += step.dx
-    u.y += step.dy
-    u.angle = (((u.angle + step.turn) % 360) + 360) % 360
+    const x0 = u.x
+    const y0 = u.y
+    const moved = this.move(u, step, this.vehiclePhysics(u, v))
     u.heading = u.angle
-    u.stepDistance = Math.hypot(step.dx, step.dy)
+    u.stepDistance = Math.hypot(u.x - x0, u.y - y0)
     if (v.drive === 0) u.destination = null
     this.updateSector(u)
+    settleVehicle(v, u, moved.step)
+  }
+
+  /**
+   * How a vehicle goes through the physics' phases (`vehicleRules`): its hull (the `.VOLCOLISION`
+   * polygon, turned by its angle), no limit to its step (SimLancha method 16, FUN_0045ec80, does
+   * nothing), its centre crossing sectors by its simulator's method 17, and its bumper and
+   * method 19 at the walls. OURS: phase 8 (the CHOQ elements) is not run for a hull, as the
+   * game's contact of a polygon with a circle or a polygon (FUN_0043db30, FUN_0043ac60) and its
+   * correction for a polygonal body (FUN_0043e9d0) have not been read; nor phase 0x10, the others.
+   */
+  private vehiclePhysics(u: Unit, v: VehicleState): BodyPhysics {
+    const rules = vehicleRules(v.kind)
+    const mesh = this.mesh
+    const shape: BodyShape =
+      v.hull.length >= 3
+        ? { kind: 'polygon', radius: v.radius, vertices: v.hull }
+        : { kind: 'circle', radius: v.radius }
+    const behind = (t: WallTouch) => (t.neighbour >= 0 ? mesh.sectors[t.neighbour]! : null)
+    return {
+      shape,
+      maxStep: null,
+      cross: (a, b) => traceCentre(mesh, a, b, u.sector, rules.enters),
+      wall: (x, y, angle) =>
+        bodyWallContact(
+          mesh,
+          x,
+          y,
+          angle,
+          shape,
+          locate(mesh, x, y, u.z),
+          (t) => rules.stops(behind(t)),
+          (t) => {
+            if (rules.touchesLand(mesh.sectors[t.sector]!, behind(t))) v.landTouched = true
+          },
+        ),
+      obstacles: false,
+    }
+  }
+
+  /**
+   * How a walker goes through the physics' phases: a round body of its radius, a step no longer
+   * than that (SimPeaton method 16), its centre crossing only where it can step
+   * (`traceSegment`), the walker's bumper at the walls (`walkerWall`) and the CHOQ elements.
+   */
+  private walkerPhysics(u: Unit): BodyPhysics {
+    const mesh = this.meshOf(u)
+    return {
+      shape: { kind: 'circle', radius: u.radius },
+      maxStep: u.radius,
+      cross: (a, b) => traceSegment(mesh, a, b, u.z),
+      wall: (x, y) => walkerWall(mesh, x, y, u.z, u.radius, locate(mesh, x, y, u.z), u.sector),
+      obstacles: true,
+    }
   }
 
   /**
@@ -1651,7 +1731,8 @@ export class World {
   private stepBy(u: Unit, sx: number, sy: number, turn: number): boolean {
     const x0 = u.x
     const y0 = u.y
-    const step = this.move(u, sx, sy)
+    // The walker's turn is the simulator's own (below): the walls never change it.
+    const step = this.move(u, { dx: sx, dy: sy, turn: 0 }, this.walkerPhysics(u))
     this.updateSector(u)
     for (const obstacle of step.contacts) this.bumped(u, `choq:${obstacle}`)
 
@@ -1677,47 +1758,64 @@ export class World {
   }
 
   /**
-   * One step of the character's physics (FUN_00440430 with FUN_00440270). The step is at most
-   * the body's radius long (SimPeaton method 16). Up to three attempts, each checked in the
-   * game's order: a step whose centre crosses a wall is cut where it meets it, plus 0.01 back in
-   * (phase 1, FUN_00439030); one that ends with the body against a wall slides along it at the
-   * radius + 0.1 or goes round its corner at the radius + 0.01 (phase 4, FUN_0043d3d0 →
-   * FUN_0043c720 / FUN_0043d110); one that ends touching an obstacle is bent round it (phase 8,
-   * FUN_0043ec10 → FUN_0043e9d0). The first valid attempt is taken; with none, the unit stays
-   * where it is this tick (SimPeaton method 12). Only the obstacles are reported: the route
-   * follower never hears of walls (MSGA_COLISION_MURO is dropped by the go-to order).
+   * One step of a body's physics (FUN_00440430 with FUN_00440270): the step and the turn, tried
+   * up to three times, each attempt checked in the game's order and corrected by the phase that
+   * rejects it. The step is at most `maxStep` long (the simulator's method 16). A step whose
+   * centre crosses a wall is cut where it meets it, plus 0.01 back in (phase 1, FUN_00439030). One
+   * that ends with the body against a wall that stops it is bent (phase 4, FUN_0043d3d0): a round
+   * body slides along it at the radius + 0.1 or goes round its corner at the radius + 0.01
+   * (FUN_0043c720 / FUN_0043d110); a hull, as `hullWallStep` says. One that ends touching an
+   * obstacle is bent round it (phase 8, FUN_0043ec10 → FUN_0043e9d0). The first valid attempt is
+   * taken, its turn too; with none, the body stays where it is this tick (the simulator's method
+   * 12). Only the obstacles are reported: the route follower never hears of walls
+   * (MSGA_COLISION_MURO is dropped by the go-to order). Returns them, and the step the simulator
+   * is left with: the corrected one that moved it, or the one asked if none did.
    */
-  private move(u: Unit, dx: number, dy: number): { contacts: number[] } {
+  private move(
+    u: Unit,
+    step: BodyStep,
+    physics: BodyPhysics,
+  ): { contacts: number[]; step: BodyStep } {
     const contacts: number[] = []
-    const mesh = this.meshOf(u)
-    let vx = dx
-    let vy = dy
+    let { dx: vx, dy: vy, turn } = step
     for (let attempt = 0; attempt < 3; attempt++) {
       const len = Math.hypot(vx, vy)
-      if (len > u.radius) {
-        vx *= u.radius / len
-        vy *= u.radius / len
+      if (physics.maxStep !== null && len > physics.maxStep) {
+        vx *= physics.maxStep / len
+        vy *= physics.maxStep / len
       }
       const cx = u.x + vx
       const cy = u.y + vy
-      const wall = traceSegment(mesh, [u.x, u.y], [cx, cy], u.z)
+      const angle = u.angle + turn
+      const wall = physics.cross([u.x, u.y], [cx, cy])
       if (wall) {
         vx = vx * wall.t + wall.nx * 0.01
         vy = vy * wall.t + wall.ny * 0.01
         continue
       }
-      const start = locate(mesh, cx, cy, u.z)
-      const touched = wallContact(mesh, cx, cy, u.z, u.radius, start, u.sector)
+      const touched = physics.wall(cx, cy, angle)
       if (touched) {
-        const bent =
-          touched.kind === 'edge'
-            ? slide([u.x, u.y], vx, vy, touched, u.radius)
-            : orbit([u.x, u.y], vx, vy, touched.x, touched.y, u.radius + 0.01)
-        vx = bent[0]
-        vy = bent[1]
+        const { contact } = touched
+        if (contact.kind === 'edge' || contact.kind === 'vertex') {
+          const radius = physics.shape.radius
+          const bent =
+            contact.kind === 'edge'
+              ? slide([u.x, u.y], vx, vy, contact, radius)
+              : orbit([u.x, u.y], vx, vy, contact.x, contact.y, radius + 0.01)
+          vx = bent[0]
+          vy = bent[1]
+        } else {
+          const bent = hullWallStep(contact, [cx, cy], { dx: vx, dy: vy, turn }, touched.p, [
+            touched.nx,
+            touched.ny,
+          ])
+          vx = bent.dx
+          vy = bent.dy
+          turn = bent.turn
+        }
         continue
       }
-      const contact = this.obstacles?.contact(cx, cy, u.z, u)
+      const contact = physics.obstacles ? this.obstacles?.contact(cx, cy, u.z, u) : null
       if (contact) {
         contacts.push(contact.obstacle)
         const bent = deflect(contact, [u.x, u.y], vx, vy, u)
@@ -1727,11 +1825,12 @@ export class World {
       }
       u.x = cx
       u.y = cy
+      u.angle = ((angle % 360) + 360) % 360
       u.blocked = false
-      return { contacts }
+      return { contacts, step: { dx: vx, dy: vy, turn } }
     }
     u.blocked = true
-    return { contacts }
+    return { contacts, step }
   }
 
   /**

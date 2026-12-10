@@ -25,7 +25,7 @@ import { patrolRoute } from '@/sim/patrol'
 import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
 import { squadBehaviours } from '@/sim/squad'
 import type { KitInput } from '@/sim/verbs'
-import { vehicleKind, type VehicleParams } from '@/sim/vehicle'
+import { DEFAULT_MAX_SPEED, vehicleKind, type VehicleParams } from '@/sim/vehicle'
 import { SOLDIER_EYES, type VisionParams } from '@/sim/vision'
 import type { WaterParams } from '@/sim/water'
 import { World, type Behaviour, type Unit } from '@/sim/world'
@@ -77,9 +77,10 @@ function vehicleOf(entity: MissionEntity): VehicleParams | null {
   if (!motor || !kind) return null
   return {
     kind,
-    // ASSUMPTION: without `.VELMAX` the reader leaves the constructor's value, which is not known.
-    maxSpeed: motor.maxSpeed ?? 0,
+    // Without `.VELMAX` the reader leaves MotorVehiculo's constructor's value.
+    maxSpeed: motor.maxSpeed ?? DEFAULT_MAX_SPEED,
     radius: shapeRadius(entity.collision) ?? entity.collisionRadius,
+    hull: entity.collision?.kind === 'poly' ? entity.collision.vertices : [],
     sequence: entity.graphics[0]!.sequence ?? '',
   }
 }

@@ -61,8 +61,8 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
 
 /**
  * The characters that walk a route of their own: acPatrulla, or a patrol's corporal. Not the
- * vehicles: without the hull's collisions the boat cannot finish its route (docs/motor/vehiculos.md,
- * pending); its own test checks what it does.
+ * vehicles: a motor's point is reached within √(v² + its tolerance), not on it, so the boat has
+ * its own test.
  */
 const routeWalkers = (characters: readonly MissionEntity[]) =>
   characters.filter(
@@ -258,30 +258,42 @@ describe('level 2 (MAPA0001)', () => {
 })
 
 describe('the patrol boat of level 2 (LANCHA)', () => {
-  /** Ticks until the boat reports points 0–5 of its route reached, and when it first moves. */
+  /**
+   * `ticks` ticks of the mission: each MSGA_MOTOR_PUNTOALCANZADO the boat sends (the point's index
+   * in its route and the tick), when it first moves, its fastest step and sharpest turn, the
+   * first heads of its cone, and whether it ever gave up or left the navmesh.
+   */
   function sail(ticks: number) {
     const { sim, cast } = mission('0001')
     const boat = sim.unit('LANCHA')!
     const route = cast.characters.find((c) => c.token === 'LANCHA')!.routes[0]!
     const reached: [number, number][] = []
+    let last: readonly number[] | null = null
     let firstMove = -1
     let fastest = 0
     let sharpest = 0
+    let gaveUp = false
+    let offMesh = false
     const heads: number[] = []
     for (let t = 1; t <= ticks; t++) {
       const angle = boat.angle
       sim.step()
       const r = boat.vehicle!.reached
-      const i = r
-        ? route.points.findIndex((p) => p.position[0] === r[0] && p.position[1] === r[1])
-        : -1
-      if (i >= 0 && !reached.some(([index]) => index === i)) reached.push([i, t])
+      if (r && r !== last) {
+        reached.push([
+          route.points.findIndex((p) => p.position[0] === r[0] && p.position[1] === r[1]),
+          t,
+        ])
+      }
+      last = r
       if (firstMove < 0 && boat.stepDistance > 0) firstMove = t
       fastest = Math.max(fastest, boat.stepDistance)
       sharpest = Math.max(sharpest, Math.abs(wrap180(boat.angle - angle)))
+      gaveUp ||= boat.vehicle!.gaveUp || boat.vehicle!.unreachable !== null
+      offMesh ||= boat.sector < 0
       if (t <= 3) heads.push(boat.vision!.head)
     }
-    return { sim, boat, reached, firstMove, fastest, sharpest, heads }
+    return { sim, boat, route, reached, firstMove, fastest, sharpest, gaveUp, offMesh, heads }
   }
   const wrap180 = (deg: number) => deg - 360 * Math.floor(deg / 360 + 0.5)
 
@@ -296,18 +308,30 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     expect(boat.vision).toMatchObject({ range: 600, aperture: 70, eyes: 4 })
   })
 
-  it('waits 1200 ticks at its first point, then sails upriver to the far end', () => {
-    const { reached, firstMove, fastest, sharpest, heads } = sail(1910)
-    // MSGA_MOTOR_PUNTOALCANZADO for each point, in order, and the tick it came.
+  it('waits 1200 ticks at its first point, sails upriver and back, and goes round again', () => {
+    const { route, reached, firstMove, fastest, sharpest, gaveUp, offMesh, heads } = sail(4500)
+    // MSGA_MOTOR_PUNTOALCANZADO for each point, in order, and the tick it came: up the river to
+    // point 7, a wait there, and down again, its hull against the banks; then point 0 again.
+    expect(route.points).toHaveLength(13)
     expect(reached).toEqual([
       [0, 1],
-      [1, 1342],
-      [2, 1704],
-      [3, 1808],
-      [4, 1858],
-      [5, 1907],
+      [1, 1348],
+      [2, 1711],
+      [3, 1814],
+      [4, 1865],
+      [5, 1916],
+      [6, 2041],
+      [7, 2070],
+      [8, 3338],
+      [9, 3387],
+      [10, 3733],
+      [11, 4009],
+      [12, 4168],
+      [0, 4331],
     ])
+    expect([gaveUp, offMesh]).toEqual([false, false])
     expect(firstMove).toBe(1203)
+    // Nine tenths of the last step and a tenth of the new one: it gets to VELMAX, no faster.
     expect(fastest).toBeCloseTo(4, 9)
     expect(sharpest).toBeLessThan(1.9)
     // acLVigilar: the cone goes round, 15° a tick.

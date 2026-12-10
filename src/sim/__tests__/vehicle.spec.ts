@@ -4,9 +4,11 @@ import {
   BOAT_MAX_RUDDER,
   BOAT_RUDDER_RATE,
   createVehicle,
+  settleVehicle,
   stepVehicle,
   vehicleGoTo,
   vehicleKind,
+  vehicleRules,
   vehicleSetSpeed,
   vehicleStop,
   wrap180,
@@ -16,15 +18,22 @@ import {
 
 /** MAPA0001's patrol boat: VELMAX 4, a hull whose farthest vertex is (240, 40). */
 const boat = (): VehicleState =>
-  createVehicle({ kind: 'boat', maxSpeed: 4, radius: Math.hypot(240, 40), sequence: 'LANCHA' })
+  createVehicle({
+    kind: 'boat',
+    maxSpeed: 4,
+    radius: Math.hypot(240, 40),
+    hull: [],
+    sequence: 'LANCHA',
+  })
 
-/** Runs `ticks` ticks, moving the pose as the world does. */
+/** Runs `ticks` ticks, moving the pose as the world does when nothing is in the way. */
 function run(v: VehicleState, pose: Pose, ticks: number): Pose {
   for (let t = 0; t < ticks; t++) {
     const step = stepVehicle(v, pose)
     pose.x += step.dx
     pose.y += step.dy
     pose.angle = (((pose.angle + step.turn) % 360) + 360) % 360
+    settleVehicle(v, pose, step)
   }
   return pose
 }
@@ -46,17 +55,55 @@ describe('wrap180', () => {
   })
 })
 
+describe("the boat's rules (SimLancha, ParachoquesDuroLancha)", () => {
+  const rules = vehicleRules('boat')
+  const water = { typeId: 1, flags: 0 }
+  const deep = { typeId: 3, flags: 0 }
+  const land = { typeId: 0, flags: 0 }
+  const closed = { typeId: 1, flags: 4 }
+
+  it('its centre crosses into any sector without flag 4', () => {
+    expect([water, land, closed].map(rules.enters)).toEqual([true, true, false])
+  })
+
+  it('its hull stops at any edge but one into open water', () => {
+    expect([water, deep, land, closed, null].map(rules.stops)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+    ])
+  })
+
+  it('touches land at an edge with land on either side', () => {
+    expect(rules.touchesLand(water, deep)).toBe(false)
+    expect(rules.touchesLand(water, land)).toBe(true)
+    expect(rules.touchesLand(land, water)).toBe(true)
+    expect(rules.touchesLand(water, null)).toBe(false)
+  })
+})
+
 describe('the motor (MotorVehiculo)', () => {
-  it('starts a new point at VELMAX, forwards; the same point again changes nothing', () => {
+  it('starts a new point at VELMAX, forwards', () => {
+    const v = boat()
+    vehicleSetSpeed(v, 2)
+    vehicleGoTo(v, { x: 0, y: 0, angle: 0 }, 500, 0)
+    expect(v).toMatchObject({ drive: 2, hasGoal: true, goal: [500, 0], target: [500, 0], speed: 4 })
+  })
+
+  it('the same goal again changes nothing; after MSGO_MOTOR_PARAR it starts again', () => {
     const v = boat()
     const pose = { x: 0, y: 0, angle: 0 }
-    vehicleSetSpeed(v, 2)
-    vehicleGoTo(v, pose, 500, 0)
-    expect(v).toMatchObject({ drive: 2, target: [500, 0], speed: 4 })
-    vehicleSetSpeed(v, 3)
+    vehicleGoTo(v, pose, 3, 0)
+    stepVehicle(v, pose)
+    expect(v).toMatchObject({ drive: 0, reached: [3, 0] })
+    vehicleGoTo(v, pose, 3, 0)
+    expect(v).toMatchObject({ drive: 0, reached: [3, 0] })
     vehicleStop(v)
-    vehicleGoTo(v, pose, 500, 0)
-    expect(v).toMatchObject({ drive: 0, speed: 3 })
+    expect(v.hasGoal).toBe(false)
+    vehicleGoTo(v, pose, 3, 0)
+    expect(v).toMatchObject({ drive: 2, reached: null })
   })
 
   it('goes backwards to a point more than 135° behind and nearer than 3 radii', () => {
@@ -69,23 +116,71 @@ describe('the motor (MotorVehiculo)', () => {
     expect(v.drive).toBe(2)
   })
 
-  it('reports the point reached nearer than its speed, and stops', () => {
+  it('reports the point reached nearer than √(v² + 256), and stops', () => {
     const v = boat()
     const pose = { x: 0, y: 0, angle: 0 }
-    vehicleGoTo(v, pose, 3.9, 0)
+    vehicleGoTo(v, pose, 17, 0)
+    stepVehicle(v, pose)
+    expect(v).toMatchObject({ drive: 2, reached: null })
+    vehicleGoTo(v, pose, 16, 0)
     expect(stepVehicle(v, pose)).toEqual({ dx: 0, dy: 0, turn: 0 })
-    expect(v).toMatchObject({ drive: 0, reached: [3.9, 0] })
+    expect(v).toMatchObject({ drive: 0, reached: [16, 0] })
+  })
+
+  it('stops, with no message, when its goal is taken away', () => {
+    const v = boat()
+    vehicleGoTo(v, { x: 0, y: 0, angle: 0 }, 500, 0)
+    vehicleStop(v)
+    expect(v).toMatchObject({ drive: 0, hasGoal: false, reached: null, unreachable: null })
+  })
+
+  it('gives up after three reversals in 8 ticks, and reports its goal unreachable', () => {
+    const v = boat()
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 500, 0)
+    // Back and forth: each step goes the opposite way to the one before.
+    for (let t = 0; t < 4; t++) {
+      stepVehicle(v, pose)
+      pose.x = t % 2 ? 0 : 1
+      settleVehicle(v, pose, { dx: 0, dy: 0 })
+    }
+    expect(v.reversals & 0xff).toBe(0b111)
+    stepVehicle(v, pose)
+    expect(v).toMatchObject({ gaveUp: true, target: [pose.x, pose.y] })
+    stepVehicle(v, pose)
+    expect(v).toMatchObject({ drive: 0, reached: null, unreachable: [500, 0] })
+  })
+
+  it('counts a turn across 0° as a turn the other way, as the folded angles say', () => {
+    const v = boat()
+    const angles = [358, 359, 1]
+    const pose = { x: 0, y: 0, angle: angles[0]! }
+    for (const angle of angles.slice(1)) {
+      stepVehicle(v, pose)
+      pose.angle = angle
+      settleVehicle(v, pose, { dx: 0, dy: 0 })
+    }
+    expect(v.turnReversals & 1).toBe(1)
   })
 })
 
 describe('the simulator (SimLancha)', () => {
-  it('goes straight at the speed asked, and stops when nothing asks', () => {
+  it('takes a tenth of the step asked and nine of the last one', () => {
     const v = boat()
     const pose = { x: 0, y: 0, angle: 0 }
-    vehicleGoTo(v, pose, 100, 0)
-    expect(stepVehicle(v, pose)).toEqual({ dx: 4, dy: 0, turn: 0 })
-    vehicleStop(v)
-    expect(stepVehicle(v, pose)).toEqual({ dx: 0, dy: 0, turn: 0 })
+    vehicleGoTo(v, pose, 1000, 0)
+    const first = stepVehicle(v, pose)
+    expect(first).toEqual({ dx: 0.4, dy: 0, turn: 0 })
+    settleVehicle(v, pose, first)
+    expect(stepVehicle(v, pose).dx).toBeCloseTo(0.9 * 0.4 + 0.4, 12)
+    expect(run(v, pose, 100) && stepVehicle(v, pose).dx).toBeCloseTo(4, 3)
+  })
+
+  it('keeps drifting when nothing asks', () => {
+    const v = boat()
+    const pose = { x: 0, y: 0, angle: 0 }
+    v.lastStep = { dx: 4, dy: 0 }
+    expect(stepVehicle(v, pose)).toEqual({ dx: 3.6, dy: 0, turn: 0 })
   })
 
   it('turns the rudder 22.5° a tick at most, up to 50°', () => {
@@ -106,25 +201,42 @@ describe('the simulator (SimLancha)', () => {
     const wheelbase = Math.hypot(240, 40) / 4
     const turn = ((4 * Math.sin(d) * Math.cos(d)) / wheelbase) * (180 / Math.PI)
     expect(step.turn).toBeCloseTo(turn, 9)
-    expect(Math.hypot(step.dx, step.dy)).toBeCloseTo(4 * Math.cos(d) ** 2, 9)
+    // A tenth of it, as nothing moved it the tick before.
+    expect(Math.hypot(step.dx, step.dy)).toBeCloseTo(0.4 * Math.cos(d) ** 2, 9)
     // Along its facing turned by half the turn.
     expect((Math.atan2(step.dy, step.dx) * 180) / Math.PI).toBeCloseTo(turn / 2, 9)
   })
 
-  it('sails to a point ahead and turns towards one to a side', () => {
+  it('does not turn the step after touching land', () => {
     const v = boat()
-    const pose = run(
-      v,
-      (vehicleGoTo(v, { x: 0, y: 0, angle: 0 }, 400, 0), { x: 0, y: 0, angle: 0 }),
-      200,
-    )
-    expect(v.reached).toEqual([400, 0])
-    expect(Math.hypot(pose.x - 400, pose.y)).toBeLessThan(4)
-    const w = boat()
-    const start = { x: 0, y: 0, angle: 0 }
-    vehicleGoTo(w, start, 600, 600)
-    const after = run(w, start, 300)
-    expect(w.reached).toEqual([600, 600])
-    expect(Math.hypot(after.x - 600, after.y - 600)).toBeLessThan(4)
+    v.rudder = BOAT_MAX_RUDDER
+    v.rudderAsked = BOAT_MAX_RUDDER
+    v.speedAsked = 4
+    v.landTouched = true
+    expect(stepVehicle(v, { x: 0, y: 0, angle: 0 }).turn).toBe(0)
+    expect(v.landTouched).toBe(false)
+  })
+
+  it('sails to a point ahead and turns towards one to a side, then drifts to a stop', () => {
+    const near = Math.sqrt(16 + 256)
+    for (const [x, y] of [
+      [400, 0],
+      [600, 600],
+    ] as const) {
+      const v = boat()
+      const pose = { x: 0, y: 0, angle: 0 }
+      vehicleGoTo(v, pose, x, y)
+      let ticks = 0
+      while (!v.reached && ticks++ < 600) run(v, pose, 1)
+      expect(v.reached).toEqual([x, y])
+      expect(Math.hypot(pose.x - x, pose.y - y)).toBeLessThan(near)
+      const at = { ...pose }
+      run(v, pose, 200)
+      // Nine tenths of the step a tick: at most ten steps on.
+      expect(Math.hypot(pose.x - at.x, pose.y - at.y)).toBeLessThan(10 * 4)
+      // Asymptotically: the 0.01 floor is on the step asked, not on the one taken.
+      const drift = stepVehicle(v, pose)
+      expect(Math.hypot(drift.dx, drift.dy)).toBeLessThan(1e-6)
+    }
   })
 })
