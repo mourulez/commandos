@@ -1,0 +1,170 @@
+// A small world for the knife, death and bodies' tests: the green beret, the marine and soldiers on
+// ten cells of 100 × 100 by three rows.
+
+import type { SequenceInfo } from '../animation'
+import { buildNavMesh } from '../nav/navMesh'
+import { gridSec } from '../nav/__tests__/fixtures'
+import type { ObjectInit } from '../objects'
+import type { KitInput } from '../verbs'
+import { World, type Behaviour, type UnitInit } from '../world'
+
+export const seq = (name: string, frames: number, distance: number, duration: number, loop = true) =>
+  ({ name, frames, directions: 8, distance, duration, loop }) satisfies SequenceInfo
+
+const WALKING: Record<string, SequenceInfo> = {
+  ANDAR: seq('ANDAR', 8, 33, 0),
+  CORRE: seq('CORRE', 8, 75, 0),
+  REPOSO: seq('REPOSO', 1, 0, 2, false),
+}
+
+/** COMANDO.ANM, as far as the knife, death and bodies go. */
+export const COMANDO: Record<string, SequenceInfo> = {
+  ...WALKING,
+  SACACUCHILLO: seq('SACACUCHILLO', 4, 0, 13, false),
+  MUERTE1: seq('MUERTE1', 6, 0, 14, false),
+  MUERTE2: seq('MUERTE2', 6, 0, 14, false),
+  HERIDO1: seq('HERIDO1', 1, 0, 5, false),
+  LLEVARMUERTO: seq('LLEVARMUERTO', 8, 33, 0),
+  COGEBARRIL: seq('COGEBARRIL', 1, 0, 3, false),
+  LLEVABARRIL: seq('LLEVABARRIL', 8, 33, 0),
+}
+
+/** LANCHIST.ANM: the marine's knife. */
+export const LANCHIST: Record<string, SequenceInfo> = {
+  ...WALKING,
+  SACACUCHILLO: seq('SACACUCHILLO', 4, 0, 13, false),
+  MUERTE1: seq('MUERTE1', 7, 0, 14, false),
+  MUERTE2: seq('MUERTE2', 6, 0, 14, false),
+}
+
+/** ALEMAN2.ANM: a soldier who dies. */
+export const ALEMAN2: Record<string, SequenceInfo> = {
+  ...WALKING,
+  FUMAR: seq('FUMAR', 20, 0, 80),
+  MUERTE1: seq('MUERTE1', 6, 0, 14, false),
+  MUERTE2: seq('MUERTE2', 5, 0, 14, false),
+  HERIDO1: seq('HERIDO1', 1, 0, 5, false),
+}
+
+const DEATH = { charisma: 999 }
+
+/** The green beret of MAPA0000, as far as the knife, the hand, the barrel and bodies go. */
+export const BERET: KitInput = {
+  items: [
+    { token: 'IT_CUCHILLO', available: true },
+    { token: 'IT_MANO', available: true },
+  ],
+  actions: [
+    { name: 'acMuerte', charisma: 999 },
+    { name: 'auAcuchillar', charisma: 200 },
+    { name: 'auGoto', charisma: 200 },
+    { name: 'auCoger', charisma: 200 },
+    { name: 'auUsar', charisma: 200 },
+    { name: 'auCogeBarril', charisma: 200 },
+    { name: 'AuGarfio', charisma: 200 },
+  ],
+}
+
+/** The marine: the knife and the hand, and no AuGarfio. */
+export const MARINE: KitInput = {
+  items: [
+    { token: 'IT_CUCHILLO', available: true },
+    { token: 'IT_MANO', available: true },
+  ],
+  actions: [
+    { name: 'acMuerte', charisma: 999 },
+    { name: 'auAcuchillar', charisma: 200 },
+    { name: 'auGoto', charisma: 200 },
+    { name: 'auCoger', charisma: 200 },
+  ],
+}
+
+export const beret = (x: number, y = 150, id = 'A'): UnitInit => ({
+  id,
+  anim: 'COMANDO',
+  x,
+  y,
+  angle: 0,
+  sequences: COMANDO,
+  leavesFootprints: false,
+  kit: BERET,
+  death: DEATH,
+})
+
+export const marine = (x: number, y = 150, id = 'B'): UnitInit => ({
+  id,
+  anim: 'LANCHIST',
+  x,
+  y,
+  angle: 0,
+  sequences: LANCHIST,
+  leavesFootprints: false,
+  kit: MARINE,
+  death: DEATH,
+})
+
+export const soldier = (
+  id: string,
+  x: number,
+  y = 150,
+  extra: Partial<UnitInit> & { behaviour?: Behaviour } = {},
+): UnitInit => ({
+  id,
+  anim: 'ALEMAN2',
+  x,
+  y,
+  angle: 180,
+  sequences: ALEMAN2,
+  leavesFootprints: false,
+  death: DEATH,
+  ...extra,
+})
+
+export const barrel = (id: string, x: number, y = 150): ObjectInit => ({
+  id,
+  kind: 'barrel',
+  macro: 'BARRIL',
+  actions: ['acBarrilExpl'],
+  anim: 'BARRIL',
+  radius: 10,
+  height: 20,
+  holder: null,
+  x,
+  y,
+})
+
+/** Ten cells of 100 × 100 by three rows, all ground (`typeId` of cell `c`, `r` by `types`). */
+export function world(
+  units: UnitInit[],
+  objects: ObjectInit[] = [],
+  types: (c: number, r: number) => number = () => 0,
+) {
+  const cells = Array.from({ length: 30 }, (_, i) => {
+    const c = i % 10
+    const r = Math.floor(i / 10)
+    return { c, r, typeId: types(c, r) }
+  })
+  return new World(buildNavMesh(gridSec(cells, 10, 3)), units, { objects })
+}
+
+export const run = (w: World, ticks: number) => {
+  for (let i = 0; i < ticks; i++) w.step()
+}
+
+export const lines = (w: World) => w.takeSaid().map((s) => s.line)
+
+/** Steps until `done`, `max` ticks at most; returns how many it took. */
+export function until(w: World, done: () => boolean, max = 400) {
+  let ticks = 0
+  while (!done() && ticks < max) {
+    w.step()
+    ticks++
+  }
+  return ticks
+}
+
+/** A verb with a target at the unit `target`'s feet (the tap on its body). */
+export function aim(w: World, unit: string, verb: 'CUCHILLO' | 'MANO', target: string) {
+  const t = w.unit(target)!
+  w.command({ type: 'verb', unit, verb, target: { x: t.x, y: t.y, unit: t.id, object: null } })
+}

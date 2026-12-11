@@ -154,6 +154,11 @@ export function swapRows(order: string[], columns: number): void {
  *   swap places (FUN_00549430): left and right of the corporal swap when it faces the other way, so
  *   this keeps every soldier on its side of the march instead of crossing over.
  *
+ * - **The dead** (acMuerte): a soldier that dies leaves the formation (the others close up: they
+ *   all get a new order, and nobody waits for it or walks behind it). The corporal dead, its
+ *   soldiers stop where they are (OURS: the game sends MSG_DESORGANIZAR, and what the corporal's
+ *   soldiers do with it has not been read). The dead's own behaviour no longer runs (`World`).
+ *
  * ASSUMPTIONS: the counter of the corporal (`+0x18`) starts again when it sets off, and so does
  * its remembered facing; before its first leg the corporal's speed is that of the leg to its
  * first point (acPatrulla sends it when it starts); the motor goes straight to the place;
@@ -223,8 +228,17 @@ export function squadBehaviours(
     state.changed = false
   }
 
+  /** The dead leave the formation, and the rest get their new places. */
+  const closeUp = (world: World) => {
+    const alive = order.filter((id) => !world.unit(id)?.death)
+    if (alive.length === order.length) return
+    order.splice(0, order.length, ...alive)
+    for (const id of order) flagged.add(id)
+  }
+
   const corporal: Behaviour = {
     tick(u, world) {
+      closeUp(world)
       state.ticks++
       if (!state.marching) {
         u.held = true
@@ -283,6 +297,11 @@ export function squadBehaviours(
     }
     return {
       tick(u, world) {
+        // Without the corporal, it stays where it is.
+        if (world.unit(members[0]!)?.death) {
+          stop(u, world)
+          return
+        }
         const f = follows.get(id)
         const ref = f && world.unit(f.ref)
         if (!f || !ref) return

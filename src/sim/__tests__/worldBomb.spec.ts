@@ -55,8 +55,11 @@ const bomb = (id: string): ObjectInit => ({
   delay: 200,
 })
 
-/** Ten cells of 100 × 100 by three rows, all ground; the sapper at (x, 150) facing east. */
-function world(x = 150) {
+/**
+ * Ten cells of 100 × 100 by three rows, all ground; the sapper at (x, 150) facing east, and maybe
+ * others and more objects.
+ */
+function world(x = 150, others: UnitInit[] = [], objects: ObjectInit[] = [], death = false) {
   const cells = Array.from({ length: 30 }, (_, i) => ({ c: i % 10, r: Math.floor(i / 10) }))
   const mesh = buildNavMesh(gridSec(cells, 10, 3))
   const unit: UnitInit = {
@@ -68,14 +71,32 @@ function world(x = 150) {
     sequences: SEQUENCES,
     leavesFootprints: false,
     kit: SAPPER,
+    death: death ? { charisma: 999 } : null,
   }
-  return new World(mesh, [unit], { objects: [bomb('BOMBA1'), bomb('BOMBA2')] })
+  return new World(mesh, [unit, ...others], {
+    objects: [bomb('BOMBA1'), bomb('BOMBA2'), ...objects],
+  })
 }
+
+/** A soldier with acMuerte standing at (x, y). */
+const soldier = (id: string, x: number, y = 150): UnitInit => ({
+  id,
+  anim: 'ALEMAN2',
+  x,
+  y,
+  angle: 0,
+  sequences: SEQUENCES,
+  leavesFootprints: false,
+  death: { charisma: 999 },
+})
 
 const run = (w: World, ticks: number) => {
   for (let i = 0; i < ticks; i++) w.step()
 }
 const lines = (w: World) => w.takeSaid().map((s) => s.line)
+function until(w: World, done: () => boolean, max = 400) {
+  for (let t = 0; t < max && !done(); t++) w.step()
+}
 const stack = (u: Unit) => verbStack([u.kit!]).map((e) => e.id)
 
 /** Drops a bomb straight ahead and lets the action end: 15 ticks. */
@@ -153,8 +174,8 @@ describe('the time bomb', () => {
     expect(b.sequence).toBe(EXPLOSION.sequence)
     expect(w.takeSounds()).toEqual([{ ...EXPLOSION_SOUND, at: [171, 150] }])
     expect(w.craters).toEqual([{ id: 'BOMBA1:crater', x: 171, y: 150, z: 0, sequence: 'GRANDE' }])
-    // The damage around it is combat's: a stub.
-    expect(w.stubbed).toEqual({ tick: w.tick - 1, effect: 'blast', object: 'BOMBA1', unit: null })
+    // Nothing is left out: no barrel around it.
+    expect(w.stubbed).toBeNull()
     run(w, 19)
     expect(b.removed).toBe(false)
     expect(b.frame).toBe(13)
@@ -272,5 +293,55 @@ describe('the time bomb', () => {
     dropped(w)
     run(w, 199)
     expect(w.craters.map((c) => c.sequence)).toEqual(['NADA'])
+  })
+})
+
+describe('the explosion', () => {
+  it('kills whoever stands 200 or less from the bomb, commandos too, and not at 201; they say nothing', () => {
+    // The bomb goes down at (171, 150).
+    const w = world(150, [soldier('S1', 371), soldier('S2', 372), soldier('S3', 171, 250)], [], true)
+    dropped(w)
+    run(w, 199)
+    expect(w.object('BOMBA1')!.exploded).toBe(true)
+    expect(w.unit('A')!.death?.phase).toBe('dying')
+    expect(w.unit('S1')!.death?.phase).toBe('dying')
+    expect(w.unit('S3')!.death?.phase).toBe('dying')
+    expect(w.unit('S2')!.death).toBeNull()
+    expect(lines(w)).toEqual([])
+    // The sapper falls, and takes no more orders: its other bomb stays with it.
+    w.step()
+    expect(w.unit('A')!.death?.phase).toBe('falling')
+    w.command({ type: 'verb', unit: 'A', verb: 'BOMBATIEMPO' })
+    run(w, 20)
+    expect(w.object('BOMBA2')!.holder).toBe('A')
+  })
+
+  it('another bomb within its reach explodes on the next tick', () => {
+    const w = dropped(world(150))
+    dropped(w)
+    const first = w.object('BOMBA1')!
+    const second = w.object('BOMBA2')!
+    until(w, () => first.exploded)
+    expect(second).toMatchObject({ exploded: false, state: BOMB.counting })
+    w.step()
+    expect(second.exploded).toBe(true)
+  })
+
+  it('a barrel within its reach is left as it is, in the debug panel', () => {
+    const barrel: ObjectInit = {
+      id: 'BARRIL1',
+      kind: 'barrel',
+      macro: 'BARRIL',
+      actions: ['acBarrilExpl'],
+      anim: 'BARRIL',
+      radius: 10,
+      height: 20,
+      holder: null,
+      x: 250,
+      y: 250,
+    }
+    const w = dropped(world(150, [], [barrel]))
+    run(w, 199)
+    expect(w.stubbed).toEqual({ tick: w.tick - 1, effect: 'barrel', object: 'BARRIL1' })
   })
 })

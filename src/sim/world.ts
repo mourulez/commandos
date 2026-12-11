@@ -51,7 +51,9 @@ import {
   BARREL_PUT_SOUND,
   DIVE_SOUND,
   EXPLOSION_SOUND,
+  KNIFE_SOUND,
   TRAP_SOUND,
+  WOUND_SOUND,
   type AttachedSound,
   type PlayedSound,
 } from './sound'
@@ -65,6 +67,7 @@ import {
   dropPoint,
   enterContainer,
   handleBomb,
+  impactBomb,
   inReach,
   leaveContainer,
   lying,
@@ -76,6 +79,8 @@ import {
   springTrap,
   stepObject,
   USE_BARREL,
+  USE_BODY,
+  type Body,
   type ObjectInit,
   type WorldObject,
 } from './objects'
@@ -150,6 +155,13 @@ export const SEQ = {
    * (forwards) and picking it up (backwards); once, 4 frames in 14 ticks.
    */
   placeBomb: 'PONEBOMBA',
+  /** ClassAUAcuchillar's (COMANDO.ANM, LANCHIST.ANM): once, 4 frames in 13 ticks. */
+  knife: 'SACACUCHILLO',
+  /** ClassAcMuerte's: hurt (once, 1 frame in 5 ticks) and dying (MUERTE1 or MUERTE2, once). */
+  hurt: 'HERIDO1',
+  death: 'MUERTE',
+  /** ClassAUGarfio's (COMANDO.ANM): carrying a body, by distance. */
+  carryBody: 'LLEVARMUERTO',
 } as const
 
 /** Sector types (SEC) the verbs look at: shallow water (diving), snow or sand (camouflage). */
@@ -159,8 +171,11 @@ const SNOW_OR_SAND = 2
 /** A line the world asks a commando to say (the game's FUN_0055f9a0), for the engine's voices. */
 export interface Said {
   unit: string
-  /** `MV` when a walk starts; `NM` and `IM` for the actions' starts, ends and failures. */
-  line: 'MV' | Exclude<VerbResult, 'done'>
+  /**
+   * `MV` when a walk starts; `NM` and `IM` for the actions' starts, ends and failures; `SD` when it
+   * is hurt and `DI` when it dies of it (FUN_00513210).
+   */
+  line: 'MV' | 'SD' | 'DI' | Exclude<VerbResult, 'done'>
 }
 
 /**
@@ -177,6 +192,8 @@ const HANDLED_USE = USE_BARREL
 interface Reach {
   state: number
   object: string | null
+  /** A body instead of an object (the hand's `+0x17c`). */
+  unit: string | null
   ticks: number
   angle: number
 }
@@ -198,6 +215,82 @@ export interface BarrelCarry {
 
 /** AuCogeBarril's states. */
 export const BARREL = { idle: 0, lift: 2, lifting: 3, carrying: 4 } as const
+
+/**
+ * AuGarfio (ClassAUGarfio, vtable `0x6dd0ac`): its state (`+0x160`: 0 idle, 2 to take the body, 3
+ * carrying it) and its body (`+0x170`).
+ */
+export interface GrappleCarry {
+  state: number
+  body: string | null
+}
+
+/** AuGarfio's states. */
+export const GRAPPLE = { idle: 0, take: 2, carrying: 3 } as const
+
+/**
+ * ClassAUAcuchillar's states (`+0x160`): 1 idle, 3 going for the soldier, 5 stabbing. (2, walking
+ * to a point with the knife out, is not used: OURS, a tap with the knife on no soldier is a walk.)
+ */
+export const KNIFE = { idle: 1, chase: 3, stab: 5 } as const
+
+/**
+ * ClassAcMuerte's state (`+0x28`, the names of its MSG_GETDEBUGINFO), once the character has been
+ * hit to death: `dying` (3, EMPIEZOMURIENDO: hit, it falls on its next tick), `falling` (2,
+ * MURIENDO: playing MUERTE<n>), `dead` (0, MUERTO) and `body` (1, PODRIDO: a body on the ground).
+ * While it lives it is SANO (6) or TOCADO (5), which the world keeps as `Unit.hurt`.
+ */
+export type DeathPhase = 'dying' | 'falling' | 'dead' | 'body'
+
+export interface DeathState {
+  phase: DeathPhase
+  /** Ticks counted in `falling` (`+0x30`). */
+  ticks: number
+  /** MUERTE1 or MUERTE2, chosen when it starts to fall; '' before. */
+  sequence: string
+  /** Where the impact caught it (`bicho+0x184`). */
+  at: readonly [number, number, number]
+}
+
+/** A pool of blood under a body (FUN_005129d0): SANGRE.ANM, CHARCOSANGRE once. */
+export interface BloodPool {
+  readonly id: string
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly sequence: string
+  /** The world's tick it appeared in: its animation plays from there. */
+  readonly tick: number
+}
+
+/** SANGRE.ANM: CHARCOSANGRE, once, 3 frames in 10 ticks. */
+export const BLOOD = { anim: 'SANGRE', sequence: 'CHARCOSANGRE' } as const
+
+/**
+ * MSGA_IMPACTO (FUN_00587990): its type (1 an explosion, 7 the knife, `0xe` the trap…), its power
+ * and who sent it.
+ */
+export interface Impact {
+  type: number
+  power: number
+  from: string | null
+}
+
+/** The impact types ClassAcMuerte takes as a death on the spot (FUN_005135c0 → FUN_00512790). */
+const INSTANT_DEATH = new Set([1, 9, 0xa, 0xd, 0xe])
+/** The knife's impact (ClassAUAcuchillar, FUN_0041edc0): type 7, power 120. */
+export const KNIFE_IMPACT = { type: 7, power: 120 } as const
+/** The trap's (FUN_004f35d0): type `0xe`. */
+const TRAP_IMPACT_TYPE = 0xe
+/** The explosion's (FUN_005754e0): type 1. */
+const BLAST_IMPACT_TYPE = 1
+/**
+ * OURS: how far above and below the bomb its explosion reaches. The game looks for the elements
+ * up to `z + 40` (FUN_0043f300, not read in full).
+ */
+const BLAST_HEIGHT = 40
+/** The tick of ClassAUAcuchillar's animation that strikes (FUN_0041f570: the counter at 6). */
+const KNIFE_STRIKE_TICK = 6
 
 /**
  * Whether the character is drawn half see-through: the parameter FUN_0055c370 gives its graphic
@@ -249,6 +342,11 @@ export interface UnitInit {
   vehicle?: VehicleParams | null
   /** Its `AcPSTail`: the wake it leaves on deep water. None: no wake. */
   wake?: WakeParams | null
+  /**
+   * Its acMuerte, with its `.CARISMA`: it can die, and has energy (100 if it is not a commando).
+   * None: it cannot die.
+   */
+  death?: { charisma: number } | null
 }
 
 /**
@@ -273,10 +371,22 @@ export interface Unit {
   readonly name: string
   readonly runSpeed: number
   /**
-   * A commando's energy, full at the start (FUN_005ab7e0). Null for the others: the game gives
-   * them energy too, but nothing here uses it yet. Nothing takes it away yet either.
+   * Its energy: a commando's from the game's table, full at the start (FUN_005ab7e0); 100 for
+   * anyone else with acMuerte (the bicho's constructor, FUN_0055ca10). Null for those that cannot
+   * die. Impacts take it away (`World.impact`).
    */
   readonly energy: Energy | null
+  /** Its acMuerte's `.CARISMA`; null without one: it cannot die. */
+  readonly deathCharisma: number | null
+  /** ClassAcMuerte once it has been hit to death; null while it lives. */
+  death: DeathState | null
+  /** TOCADO: hurt and alive, playing HERIDO1 for this many ticks more; 0 while SANO. */
+  hurt: number
+  /**
+   * The commando whose container it is in (`bicho+0x134`): a body carried with AuGarfio. Not
+   * drawn, nobody bumps into it. Null: on the map.
+   */
+  holder: string | null
   /**
    * Speed of the current order (u/tick) when it gives one (a patrol leg, a soldier catching up
    * with its place in the formation); null: WALK_SPEED, or the running speed on a run order.
@@ -410,6 +520,8 @@ export interface Unit {
   masks: Masks
   /** Its AuCogeBarril, if its MIS gives it one: only the green beret's does. */
   barrel: BarrelCarry | null
+  /** Its AuGarfio, if its MIS gives it one: only the green beret's does. */
+  grapple: GrappleCarry | null
   /** auUsar on its way to an element (a plain tap on it), or null. */
   use: UseAction | null
   /** Its AuManejaBomba, if it has one: the bombs it drops and picks up. */
@@ -484,17 +596,14 @@ export interface Crater {
 }
 
 /**
- * An effect of the world that is not modelled yet, for the debug panel: a bomb's damage around it
- * (FUN_00575670, the radius and the power of its `acBomba`) or the trap's MSGA_IMPACTO on whoever
- * stepped on it (type `0xe`). Both are combat's: nobody is hurt yet.
+ * An effect of the world that is not modelled yet, for the debug panel: a barrel an explosion
+ * reaches (its MSGA_IMPACTO, which would make it explode) stays as it is.
  */
 export interface StubbedEffect {
   tick: number
-  effect: 'blast' | 'trap'
-  /** The bomb or the trap. */
+  effect: 'barrel'
+  /** The barrel. */
   object: string
-  /** Who stepped on the trap; null for a blast. */
-  unit: string | null
 }
 
 /** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
@@ -617,6 +726,8 @@ export class World {
   private sounds: PlayedSound[] = []
   /** The holes the explosions have left, in order. */
   readonly craters: Crater[] = []
+  /** The pools of blood under the bodies, in order. */
+  readonly bloodPools: BloodPool[] = []
   /** The last effect the world did not carry out because it is not modelled yet; null for none. */
   stubbed: StubbedEffect | null = null
   /** For a local search on a map without CHOQ obstacles. */
@@ -653,6 +764,7 @@ export class World {
         u.items = { object: item.object, verb, release: item.release }
       if (u.kit.charisma.AUCOGEBARRIL !== undefined)
         u.barrel = { state: BARREL.idle, ticks: 0, object: null }
+      if (u.kit.charisma.AUGARFIO !== undefined) u.grapple = { state: GRAPPLE.idle, body: null }
       // AuManejaBomba's entries: the bombs of its `.OBJETOS`, carried if they start in its
       // container.
       if (u.kit.charisma.AUMANEJABOMBA !== undefined) {
@@ -706,7 +818,7 @@ export class World {
   canUse(unitId: string, objectId: string): boolean {
     const u = this.unit(unitId)
     const o = this.object(objectId)
-    if (!u?.kit || !o || !lying(o)) return false
+    if (!u?.kit || u.death || !o || !lying(o)) return false
     if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') return false
     return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
   }
@@ -741,7 +853,10 @@ export class World {
     const queue = this.queue
     this.queue = []
     for (const command of queue) this.apply(command)
-    for (const u of this.units) u.behaviour?.tick(u, this)
+    // ClassAcMuerte's tick: whoever was hit to death falls, the hurt get over it.
+    for (const u of this.units) this.stepDeath(u)
+    // The dead do nothing of their own.
+    for (const u of this.units) if (!u.death) u.behaviour?.tick(u, this)
     // AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION:
     // the organs' tick comes after the actions').
     for (const u of this.units) {
@@ -758,10 +873,14 @@ export class World {
     }
     this.touchOthers()
     this.springTraps()
+    // The bombs that explode hit what is around them once every object has had its tick: a bomb
+    // they reach explodes on the next one.
+    const exploded: WorldObject[] = []
     for (const o of this.objects) {
       const event = stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
-      if (event === 'exploded') this.exploded(o)
+      if (event === 'exploded') exploded.push(o)
     }
+    for (const o of exploded) this.exploded(o)
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
@@ -807,7 +926,15 @@ export class World {
       anim: init.anim,
       name,
       runSpeed: stats?.runSpeed ?? DEFAULT_RUN_SPEED,
-      energy: stats ? { current: stats.energy, max: stats.energy } : null,
+      energy: stats
+        ? { current: stats.energy, max: stats.energy }
+        : init.death
+          ? { current: 100, max: 100 }
+          : null,
+      deathCharisma: init.death?.charisma ?? null,
+      death: null,
+      hurt: 0,
+      holder: null,
       orderSpeed: null,
       held: false,
       sequences: init.sequences,
@@ -864,6 +991,7 @@ export class World {
         ? commandoMasks((init.kit.actions ?? []).map((a) => a.name))
         : { pick: 0, use: 0 },
       barrel: null,
+      grapple: null,
       use: null,
       bombs: null,
       trap: null,
@@ -948,7 +1076,9 @@ export class World {
       arbiter.release(claim)
       return
     }
-    const action = startVerbAction(verb, target, this.tick)
+    // The hand does something on an object, or on a body.
+    const body = verb === 'MANO' && !target?.object && this.lyingBody(target?.unit ?? null, u)
+    const action = startVerbAction(verb, target, this.tick, !!body)
     u.verb = action
     if (verbDef(verb).slotGroup === 'posture') this.setCrouched(u, verb === 'AGACHARSE')
     else if (verb === 'CAMUFLARSE') this.startCamouflage(u, action)
@@ -959,8 +1089,11 @@ export class World {
     else if (verb === u.items?.verb) this.startItem(u, action)
     else if (verb === 'BOMBATIEMPO') this.startBomb(u, action)
     else if (verb === 'CEPO') this.startTrap(u, action)
+    else if (verb === 'CUCHILLO') this.startKnife(u, action)
     if (action.phase === 'end') arbiter.release(claim)
     else kit.running = verb
+    // The knife on no soldier: the tap is a point to walk to (OURS).
+    if (verb === 'CUCHILLO' && action.phase === 'end' && target) this.walkOrder(u, target.x, target.y)
   }
 
   /**
@@ -973,8 +1106,9 @@ export class World {
     if (!u.arbiter) return
     if (u.path.length === 0) u.arbiter.release(this.gotoClaim(u))
     // The actions started by another one this tick (the hand's or auUsar's MSG_ACTUASOBRE) take
-    // their first step on the next: AuCogeBarril first, then auUsar, then the verb.
+    // their first step on the next: AuCogeBarril and AuGarfio first, then auUsar, then the verb.
     if (u.barrel && u.barrel.state !== BARREL.idle) this.stepBarrel(u, u.barrel)
+    if (u.grapple && u.grapple.state !== GRAPPLE.idle) this.stepGrapple(u, u.grapple)
     if (u.use && this.stepUse(u, u.use)) {
       u.use = null
       u.arbiter.release(this.useClaim(u))
@@ -988,6 +1122,7 @@ export class World {
       else if (action.verb === u.items?.verb) over = this.stepItem(u, action)
       else if (action.verb === 'BOMBATIEMPO') over = this.stepBomb(u, action)
       else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
+      else if (action.verb === 'CUCHILLO') over = this.stepKnife(u, action)
       else if (action.verb !== 'TRAJEBUZO') over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
     }
@@ -1040,7 +1175,8 @@ export class World {
   /**
    * The running verb's action is cancelled (methods 10 and 13). Camouflage stops, and the commando
    * is back on its feet at once; diving ends; AuManejaSegnuelo only goes back to its state 0
-   * (method 13, FUN_00430a90: a decoy placed and not shown yet stays so); the hand stops walking.
+   * (method 13, FUN_00430a90: a decoy placed and not shown yet stays so); the hand stops walking;
+   * the knife stops and puts its animation away (FUN_0041f080), before it strikes with no blow.
    * ClassAUManejaItem refuses (its method 10, FUN_0042d860, answers 0): returns false. The posture
    * and the stubs are left alone.
    */
@@ -1059,7 +1195,10 @@ export class World {
     else if (isDecoyVerb(action.verb)) action.state = 0
     else if (action.verb === 'MANO' && !action.stub) this.endOrder(u)
     else if (action.verb === 'CEPO') this.resetTrap(u, action)
-    else return true
+    else if (action.verb === 'CUCHILLO') {
+      this.endOrder(u)
+      this.endKnife(u, action)
+    } else return true
     endVerbAction(action)
     u.arbiter?.release(this.verbClaim(u, action.verb))
     return true
@@ -1272,7 +1411,7 @@ export class World {
    */
   private placeAhead(u: Unit, o: WorldObject, turn: number): number | null {
     const angle = (((u.angle + turn) % 360) + 360) % 360
-    const place = this.fitsAt(u, o, angle)
+    const place = this.fitsAt(u, o, angle, solidWhenPut(o), onWater(o))
     if (!place) return null
     this.putAt(o, place)
     o.shown = false
@@ -1296,17 +1435,18 @@ export class World {
    * under its centre, and its body clear of the CHOQ obstacles and the characters
    * (`solidWhenPut`), but not of the shore: thrown from the bank it overlaps it, as MAPA0000 puts
    * it, 41 from where the marine stands. `solid` is FUN_00559ed0's last argument: the raft's
-   * action passes 1, the decoy's 0, and the barrel's tries 1 and then 0. INFERRED: the game asks
-   * its physics (FUN_00440d90) and the sector (FUN_006122c0) in ways not read in full.
+   * action passes 1, the decoy's 0, and the barrel's tries 1 and then 0; AuGarfio's, 0, for a
+   * body. `water`: it goes on water (`onWater`). INFERRED: the game asks its physics
+   * (FUN_00440d90) and the sector (FUN_006122c0) in ways not read in full.
    */
   private fitsAt(
     u: Unit,
-    o: WorldObject,
+    o: Body,
     angle: number,
-    solid = solidWhenPut(o),
+    solid: boolean,
+    water: boolean,
   ): { point: [number, number, number]; sector: number } | null {
     const [x, y] = dropPoint(u, o, angle)
-    const water = onWater(o)
     const mesh = water ? this.waterMesh() : this.mesh
     const sector = locate(mesh, x, y, u.z)
     const s = mesh.sectors[sector]
@@ -1317,6 +1457,7 @@ export class World {
     if (solid) {
       if (this.obstacles?.contact(x, y, z, o)) return null
       for (const other of this.units) {
+        if (!this.solid(other)) continue
         const reach = other.radius + o.radius
         if ((other.x - x) ** 2 + (other.y - y) ** 2 >= reach * reach) continue
         if (other.z <= z + o.height && z < other.z + other.height) return null
@@ -1750,29 +1891,35 @@ export class World {
    * MSGA_COLISION_DINAMICA on the armed traps (FUN_004f35d0): a character whose cylinder overlaps
    * the trap's, at the same height, after the move. ASSUMPTION: the physics' contact, which has
    * not been read. INFERRED: the commandos (type 2, method 8) do not spring it, and
-   * FUN_0040893b, not read, lets everyone else through. It springs and SWCH sounds at its place;
-   * the MSGA_IMPACTO of type `0xe` that would catch whoever stepped on it is combat's: a stub.
+   * FUN_0040893b, not read, lets everyone else through. The dead and the dying, who do not move,
+   * do not spring it (the game only does with a moving one's contact). It springs, SWCH sounds at
+   * its place, and whoever stepped on it gets MSGA_IMPACTO of type `0xe`: it dies.
    */
   private springTraps(): void {
     for (const o of this.objects) {
       if (o.kind !== 'trap' || !lying(o)) continue
       const u = this.units.find((u) => {
-        if (u.kit) return false
+        if (u.kit || u.death || u.holder !== null) return false
         const reach = u.radius + o.radius
         if ((u.x - o.x) ** 2 + (u.y - o.y) ** 2 >= reach * reach) return false
         return u.z <= o.z + o.height && o.z < u.z + u.height
       })
       if (!u || !springTrap(o)) continue
       this.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
-      this.stubbed = { tick: this.tick, effect: 'trap', object: o.id, unit: u.id }
+      this.impact(u, { type: TRAP_IMPACT_TYPE, power: 0, from: o.id })
     }
   }
 
   /**
    * A bomb has exploded (FUN_004e5480): XPLO sounds at its place, it leaves a hole (GRANDE, or
-   * NADA on water, types 1 and 3, or with `.SINSOCAVON`). The camera's shake (FUN_0062e540(10,
-   * 1.0), not read) is left out; the damage around it (FUN_00575670) is combat's: a stub, and
-   * nobody, no barrel and no other bomb, gets its MSGA_IMPACTO.
+   * NADA on water, types 1 and 3, or with `.SINSOCAVON`), and its damage reaches what is around
+   * it (FUN_00575670 → FUN_005754e0): every element but itself within its `.RADIO` gets
+   * MSGA_IMPACTO of type 1 and its `.POTENCIA`. A character with acMuerte dies, commandos too; a
+   * bomb that has not exploded explodes on its next tick (`impactBomb`); a barrel would explode,
+   * which is not modelled (`stubbed`). OURS: the zone is the radius across and BLAST_HEIGHT above
+   * and below (FUN_0043f300 has not been read in full), with no line of sight (FUN_00612840, not
+   * read). The camera's shake (FUN_0062e540(10, 1.0)) and the push after it (FUN_005752c0,
+   * FUN_00598140, not read) are left out.
    */
   private exploded(o: WorldObject): void {
     this.sounds.push({ ...EXPLOSION_SOUND, at: [o.x, o.y] })
@@ -1785,7 +1932,407 @@ export class World {
       z: o.z,
       sequence: o.crater && !water ? CRATER.big : CRATER.none,
     })
-    this.stubbed = { tick: this.tick, effect: 'blast', object: o.id, unit: null }
+    const { radius, power } = o.blast
+    if (radius <= 0) return
+    const reached = (b: Body) =>
+      (b.x - o.x) ** 2 + (b.y - o.y) ** 2 <= radius * radius && Math.abs(b.z - o.z) <= BLAST_HEIGHT
+    for (const u of this.units)
+      if (u.holder === null && reached(u))
+        this.impact(u, { type: BLAST_IMPACT_TYPE, power, from: o.id })
+    for (const other of this.objects) {
+      if (other === o || other.holder !== null || other.removed || !reached(other)) continue
+      if (other.kind === 'bomb') impactBomb(other)
+      else if (other.kind === 'barrel')
+        this.stubbed = { tick: this.tick, effect: 'barrel', object: other.id }
+    }
+  }
+
+  /**
+   * MSGA_IMPACTO on a character (ClassAcMuerte method 4, FUN_005135c0). Only while it lives (SANO
+   * or TOCADO) and if it has acMuerte; a body carried is in a container and gets nothing. By the
+   * impact's type:
+   * - 1, 9, `0xa`, `0xd`, `0xe` (FUN_00512790): it dies on the spot, whatever the power: energy 0,
+   *   `dying`, the point of the impact kept. Nothing sounds, it says nothing.
+   * - any other, the knife's 7 among them (FUN_00513210): with the power at least its energy, it
+   *   dies the same way; a commando says DI, and a knife's CUCH sounds at its place. Otherwise the
+   *   energy goes down by the power, it plays HERIDO1 (not in a vehicle) and is TOCADO until it is
+   *   over; a commando says SD, and HERI sounds for anyone else.
+   *
+   * The invincible and the tutorial's (`+0x34`, `+0x2c`) are not modelled; nor type 8, the death
+   * that waits 100 ticks (FUN_005126d0), which nothing sends yet and is taken as the 7.
+   */
+  impact(u: Unit, hit: Impact): void {
+    const energy = u.energy
+    if (u.deathCharisma === null || !energy || u.death || u.holder !== null) return
+    const instant = INSTANT_DEATH.has(hit.type)
+    if (instant || hit.power >= energy.current) {
+      energy.current = 0
+      u.death = { phase: 'dying', ticks: 0, sequence: '', at: [u.x, u.y, u.z] }
+      if (instant) return
+      if (u.kit) this.say(u, 'DI')
+      if (hit.type === KNIFE_IMPACT.type) this.sounds.push({ ...KNIFE_SOUND, at: [u.x, u.y] })
+      return
+    }
+    energy.current -= hit.power
+    if (!u.vehicle) {
+      this.requestPose(u, SEQ.hurt, 1)
+      u.hurt = Math.max(1, Math.trunc(Math.abs(u.sequences[SEQ.hurt]?.duration ?? 0)))
+    }
+    if (u.kit) this.say(u, 'SD')
+    else this.sounds.push({ ...WOUND_SOUND, at: [u.x, u.y] })
+  }
+
+  /**
+   * ClassAcMuerte's tick (method 3, FUN_005129d0), once a tick for every character, before what
+   * drives them. TOCADO, HERIDO1 plays out and it is SANO again. Hit to death, by its state:
+   * - `dying` (3): it falls (`die`); `falling`.
+   * - `falling` (2): once MUERTE<n> has played (`+0x88`), `dead`.
+   * - `dead` (0): the game tells someone (FUN_00465300, INFERRED: the interface or the mission's
+   *   record); then a body (`becomeBody`).
+   * - `body` (1): it stays on the last frame of MUERTE<n>.
+   */
+  private stepDeath(u: Unit): void {
+    const d = u.death
+    if (!d) {
+      if (u.hurt > 0 && --u.hurt === 0 && u.pose?.name === SEQ.hurt) u.pose = null
+      return
+    }
+    switch (d.phase) {
+      case 'dying':
+        this.die(u, d)
+        break
+      case 'falling':
+        if (++d.ticks >= Math.trunc(Math.abs(u.sequences[d.sequence]?.duration ?? 0)))
+          d.phase = 'dead'
+        break
+      case 'dead':
+        this.becomeBody(u, d)
+        break
+    }
+  }
+
+  /**
+   * ClassAcMuerte's state 3 (FUN_005129d0): `bicho+0x228 |= 0x1000` (dying or dead: the knife
+   * leaves it alone), out of one of the world's lists, the motor stopped and the organs off (its
+   * vision, its marks in the snow), and MUERTE<n>: MUERTE1, or with a MUERTE2 in its ANM,
+   * `((last character of its name + [0x7812b8]+0x60) & 1) + 1` (OURS: the world's tick as that
+   * global counter). Its actions stop: what drives it, and a commando's verb, its walk and its
+   * auUsar; acMuerte takes its motor (`.CARISMA` 999). OURS: what a commando was carrying is put
+   * down as when its action is cancelled, with nothing said, or left where it stands if it does
+   * not fit; what it was putting down hidden is shown.
+   */
+  private die(u: Unit, d: DeathState): void {
+    if (u.arbiter) this.dropAll(u, u.arbiter)
+    this.endOrder(u)
+    u.turnTo = null
+    u.transition = null
+    u.held = false
+    u.hurt = 0
+    u.vision = null
+    u.watch = null
+    u.lookout = null
+    u.footprints = null
+    u.sound = null
+    u.ambient = null
+    u.camouflaged = false
+    u.diving = false
+    const last = u.name.charCodeAt(u.name.length - 1) || 0
+    const n = u.sequences[`${SEQ.death}2`] ? ((last + this.tick) & 1) + 1 : 1
+    d.sequence = `${SEQ.death}${n}`
+    u.pose = null
+    this.requestPose(u, d.sequence, 1)
+    d.phase = 'falling'
+    d.ticks = 0
+  }
+
+  /** A dying commando's actions stop, and what it carries goes down (`die`). */
+  private dropAll(u: Unit, arbiter: MotorArbiter): void {
+    const action = u.verb
+    if (action && action.phase !== 'end') {
+      const o = action.object ? this.object(action.object) : undefined
+      if (o && o.holder === null && !o.shown) o.shown = true
+      endVerbAction(action)
+    }
+    if (u.kit) u.kit.running = null
+    u.use = null
+    const here = { point: [u.x, u.y, u.z] as [number, number, number], sector: u.sector }
+    const carry = u.barrel
+    if (carry && carry.state !== BARREL.idle) {
+      const o = carry.object ? this.object(carry.object) : undefined
+      if (carry.state === BARREL.carrying && o && o.holder === u.id) {
+        if (!this.placeBarrel(u, o, true) && !this.placeBarrel(u, o, false)) {
+          this.putAt(o, here)
+          o.shown = true
+        }
+      }
+      this.endBarrel(u, carry)
+    }
+    const grapple = u.grapple
+    if (grapple && grapple.state !== GRAPPLE.idle) {
+      const body = grapple.body ? this.unit(grapple.body) : undefined
+      if (grapple.state === GRAPPLE.carrying && body && body.holder === u.id && !this.placeBody(u, body))
+        this.putBodyAt(body, here)
+      this.endGrapple(u, grapple)
+    }
+    arbiter.claim(this.claim(u, 'acMuerte', u.deathCharisma ?? CHARISMA.death))
+  }
+
+  /**
+   * ClassAcMuerte's state 1 (FUN_005129d0): out of more of the world's lists (nobody bumps into
+   * it), its other actions stopped (MSG_DESORGANIZAR, MSG_DESACTUAR), its masks a body's
+   * (`bicho+0x23c` = USE_BODY: AuGarfio takes it) and, if it is not in the water (sector types 1
+   * and 3) nor in a vehicle, a pool of blood where it lies (SANGRE, CHARCOSANGRE once).
+   */
+  private becomeBody(u: Unit, d: DeathState): void {
+    d.phase = 'body'
+    u.masks.use |= USE_BODY
+    const type = this.mesh.sectors[u.sector]?.typeId
+    if (type === SHALLOW_WATER || type === DEEP_WATER || u.vehicle) return
+    this.bloodPools.push({
+      id: `${u.id}:blood`,
+      x: u.x,
+      y: u.y,
+      z: u.z,
+      sequence: BLOOD.sequence,
+      tick: this.tick,
+    })
+  }
+
+  /**
+   * Whether others bump into it: not a body (out of the world's lists once it is one, INFERRED
+   * from FUN_00619940 and FUN_006197b0) and not in a container.
+   */
+  private solid(u: Unit): boolean {
+    return u.holder === null && u.death?.phase !== 'body'
+  }
+
+  /**
+   * A soldier the knife can go for (OURS): alive, on foot and on the map, and not a commando nor
+   * a vehicle. The game does not look at who it is.
+   */
+  private knifeTarget(id: string | null | undefined, u: Unit): Unit | null {
+    const s = id ? this.unit(id) : undefined
+    if (!s || s === u || s.kit || s.vehicle || s.deathCharisma === null) return null
+    return s.death || s.holder !== null ? null : s
+  }
+
+  /**
+   * ClassAUAcuchillar's start on a soldier (its method 4 with MSGA_ACTUASOBREELEMENTO,
+   * FUN_0041f180): the knife out (MSGA_ARMA_DESENFUNDADA), it goes for him (method 25,
+   * FUN_0041eab0), saying MV as it does not run (OURS: the double tap does not reach an armed
+   * verb), and state 3. On no soldier, it is over: the world walks it to the point (`startVerb`).
+   */
+  private startKnife(u: Unit, action: VerbAction): void {
+    const s = this.knifeTarget(action.target?.unit, u)
+    if (!s) {
+      endVerbAction(action)
+      return
+    }
+    action.unit = s.id
+    action.state = KNIFE.chase
+    this.say(u, 'MV')
+    if (!inReach(u, s)) this.chase(u, s)
+  }
+
+  /**
+   * The "ir a un elemento" of the walking actions, every tick (FUN_0041e4e0 → FUN_0041e240): the
+   * destination is where the element is now. In its sector, straight to it (`+0x40` = 0); with a
+   * route to its sector, the route's end moves with it; once it has changed sector, a new route
+   * to it (FUN_00404c46).
+   */
+  private chase(u: Unit, s: Unit): void {
+    const goal: Point = [s.x, s.y]
+    if (u.sector >= 0 && u.sector === s.sector) {
+      u.route = null
+      u.path = [goal]
+      u.destination = goal
+      u.leg = -1
+      u.grid = null
+      u.running = false
+      u.orderSpeed = null
+      return
+    }
+    const route = u.route
+    if (!route || u.path.length === 0 || route.sectors[route.sectors.length - 1] !== s.sector) {
+      this.walkTo(u, s.x, s.y, false)
+      return
+    }
+    u.route = { ...route, points: [...route.points.slice(0, -1), goal], goal }
+    u.destination = goal
+    if (!u.grid && u.routeIndex >= route.sectors.length - 1) u.path = [goal]
+  }
+
+  /**
+   * One tick of ClassAUAcuchillar (method 3, FUN_0041f570), by its state:
+   * - 3, going for him: dying or dead (`bicho+0x228 & 0x1000`), or gone, it is over. Within reach
+   *   of the hand (FUN_0055aca0), it turns to him at once (FUN_00616ef0), stops, plays
+   *   SACACUCHILLO forwards (priority 6, once), counter 0, state 5. Otherwise it goes on after him
+   *   (`chase`); the walk over without getting there, it says NM and is over (INFERRED: the bit
+   *   `0x20` of FUN_0041e4e0).
+   * - 5, stabbing: the counter goes up; at 6 it stabs (FUN_0041edc0: MSGA_IMPACTO of type 7 and
+   *   power 120, KNIFE_IMPACT); once it has counted as many as SACACUCHILLO lasts (`bicho+0x3d0`, 13
+   *   ticks: 14 in all), it stabs if it had not, and is over.
+   *
+   * Over (FUN_0041ed10), it is idle and lets the animation go. Returns whether it is over.
+   */
+  private stepKnife(u: Unit, action: VerbAction): boolean {
+    const s = action.unit ? this.unit(action.unit) : undefined
+    if (action.state === KNIFE.chase) {
+      if (!s || s.death || s.holder !== null) return this.overKnife(u, action)
+      if (inReach(u, s)) {
+        const angle = this.angleTo(u, s.x, s.y)
+        u.angle = u.heading = angle
+        u.turnTo = angle
+        this.endOrder(u)
+        this.requestPose(u, SEQ.knife, 1)
+        action.ticks = 0
+        action.state = KNIFE.stab
+        return false
+      }
+      if (u.path.length === 0) {
+        this.say(u, 'NM')
+        return this.overKnife(u, action, 'NM')
+      }
+      this.chase(u, s)
+      return false
+    }
+    if (action.state !== KNIFE.stab) return this.overKnife(u, action)
+    const counted = action.ticks++
+    const duration = Math.trunc(Math.abs(u.sequences[SEQ.knife]?.duration ?? 0))
+    if (counted < duration) {
+      if (action.ticks === KNIFE_STRIKE_TICK) this.stab(u, action)
+      return false
+    }
+    this.stab(u, action)
+    return this.overKnife(u, action)
+  }
+
+  /** FUN_0041edc0: the knife's impact on its soldier, and no soldier any more. */
+  private stab(u: Unit, action: VerbAction): void {
+    const s = action.unit ? this.unit(action.unit) : undefined
+    action.unit = null
+    if (s) this.impact(s, { ...KNIFE_IMPACT, from: u.id })
+  }
+
+  /**
+   * ClassAUAcuchillar is over (FUN_0041ed10): FUN_00403ea4 on the motor (INFERRED: it stops and
+   * stands), `endKnife`, and the verb ends.
+   */
+  private overKnife(u: Unit, action: VerbAction, result: VerbResult = 'done'): boolean {
+    this.endOrder(u)
+    this.endKnife(u, action)
+    endVerbAction(action, result)
+    return true
+  }
+
+  /** ClassAUAcuchillar idle (state 1): no soldier, its animation let go. */
+  private endKnife(u: Unit, action: VerbAction): void {
+    u.pose = null
+    action.unit = null
+    action.ticks = 0
+    action.state = KNIFE.idle
+  }
+
+  /** AuGarfio's claim on the motor: its `.CARISMA`. */
+  private grappleClaim(u: Unit): MotorClaim {
+    return this.claim(u, 'auGarfio', u.kit?.charisma.AUGARFIO ?? CHARISMA.player)
+  }
+
+  /**
+   * MSG_SOY_UN_MUERTO reaches the commando: FUN_00560100 makes AuGarfio its action (method 12,
+   * FUN_00429920) and passes it the message (FUN_00429e40): the body in `+0x170`, state 2. Its
+   * first tick is the next one.
+   */
+  private startGrapple(u: Unit, body: Unit): void {
+    const carry = u.grapple
+    if (!carry || !u.arbiter) return
+    u.arbiter.claim(this.grappleClaim(u))
+    carry.state = GRAPPLE.take
+    carry.body = body.id
+  }
+
+  /**
+   * One tick of AuGarfio (method 3, FUN_0042a290), by its state; the walk it is on goes on:
+   * - 2: the body within reach (FUN_0055aca0) and nobody carrying it (`cuerpo+0x134`): it asks
+   *   for LLEVARMUERTO (looping, by distance), puts the body in its container (FUN_00559d60: not
+   *   drawn) and carries it on its back (the sprite the engine draws, `BODY_ON_BACK`); then 3.
+   *   Somebody carries it: it cancels itself (method 13). OURS: out of reach too.
+   * - 3: carrying it, the body goes with it and takes its facing (`+0x1a8`).
+   */
+  private stepGrapple(u: Unit, carry: GrappleCarry): void {
+    const body = carry.body ? this.unit(carry.body) : undefined
+    if (carry.state === GRAPPLE.take) {
+      if (!body || body.holder !== null || body.death?.phase !== 'body' || !inReach(u, body)) {
+        this.say(u, 'NM')
+        this.endGrapple(u, carry)
+        return
+      }
+      this.requestPose(u, SEQ.carryBody, 1)
+      body.holder = u.id
+      carry.state = GRAPPLE.carrying
+    }
+    if (!body) return
+    body.x = body.prevX = u.x
+    body.y = body.prevY = u.y
+    body.z = body.prevZ = u.z
+    body.angle = u.angle
+  }
+
+  /**
+   * AuGarfio's cancel (method 13, FUN_0042a950), when another action takes its place: carrying
+   * the body, it puts it down (`placeBody`); if it does not fit, the game does nothing more and
+   * keeps it (OURS, as the barrel: it says IM and returns false). Put down, or not taken yet, it
+   * stops, says NM, lets the animation go and is idle. Returns true when it carries nothing.
+   */
+  private putDownBody(u: Unit): boolean {
+    const carry = u.grapple
+    if (!carry || carry.state === GRAPPLE.idle) return true
+    const body = carry.body ? this.unit(carry.body) : undefined
+    if (carry.state === GRAPPLE.carrying && body && body.holder === u.id && !this.placeBody(u, body)) {
+      this.say(u, 'IM')
+      return false
+    }
+    this.endOrder(u)
+    this.say(u, 'NM')
+    this.endGrapple(u, carry)
+    return true
+  }
+
+  /** AuGarfio idle again (state 0): its animation and its claim go. */
+  private endGrapple(u: Unit, carry: GrappleCarry): void {
+    carry.state = GRAPPLE.idle
+    carry.body = null
+    u.pose = null
+    u.arbiter?.release(this.grappleClaim(u))
+  }
+
+  /**
+   * FUN_0042a490: for k = 0…7, at `k · 45°` (absolute angles, not from where the commando faces),
+   * the first place where the body fits (FUN_00559ed0 with 0: only the ground and the walls). It
+   * leaves the container there, shown, with the facing it had (MSGO_MOTOR_BORRAFISICA has
+   * nothing to clear here). Returns whether it fitted.
+   */
+  private placeBody(u: Unit, body: Unit): boolean {
+    for (let k = 0; k < 8; k++) {
+      const place = this.fitsAt(u, body, k * 45, false, false)
+      if (!place) continue
+      this.putBodyAt(body, place)
+      return true
+    }
+    return false
+  }
+
+  /** The body out of its container, lying at `place`. */
+  private putBodyAt(
+    body: Unit,
+    place: { point: [number, number, number]; sector: number },
+  ): void {
+    const [x, y, z] = place.point
+    body.x = body.prevX = x
+    body.y = body.prevY = y
+    body.z = body.prevZ = z
+    body.sector = place.sector
+    body.holder = null
   }
 
   /**
@@ -1798,21 +2345,34 @@ export class World {
   }
 
   /**
-   * ClassAUCoger's start, on an object of the map: an "ir a" to it (INFERRED: to its place), and
-   * MV as any walk (FUN_0041e7d0, method 24 of the walking actions). Already within reach, it
-   * turns to it on its first tick.
+   * ClassAUCoger's start, on an object of the map or on a body (`+0x178`, `+0x17c`): an "ir a" to
+   * it (INFERRED: to its place), and MV as any walk (FUN_0041e7d0, method 24 of the walking
+   * actions). Already within reach, it turns to it on its first tick.
    */
   private startHand(u: Unit, action: VerbAction): void {
-    const o = action.target?.object ? this.object(action.target.object) : undefined
-    if (!o || !lying(o)) {
+    const target = action.target
+    const o = target?.object ? this.object(target.object) : undefined
+    const there: Body | null = o && lying(o) ? o : this.lyingBody(target?.unit ?? null, u)
+    if (!there) {
       endVerbAction(action)
       return
     }
-    action.object = o.id
+    if (there === o) action.object = o.id
+    else action.unit = (there as Unit).id
     action.state = 2
-    if (inReach(u, o)) return
+    if (inReach(u, there)) return
     this.say(u, 'MV')
-    this.walkTo(u, o.x, o.y, false)
+    this.walkTo(u, there.x, there.y, false)
+  }
+
+  /**
+   * The character `id` if it is a body on the map (acMuerte's last state, not carried) that is not
+   * `u` itself; null otherwise.
+   */
+  private lyingBody(id: string | null, u?: Unit): Unit | null {
+    const body = id === null ? undefined : this.unit(id)
+    if (!body || body === u || body.death?.phase !== 'body' || body.holder !== null) return null
+    return body
   }
 
   /**
@@ -1831,7 +2391,9 @@ export class World {
     if (step === 'busy') return false
     endVerbAction(action)
     const o = action.object ? this.object(action.object) : undefined
+    const body = this.lyingBody(action.unit)
     if (step === 'there' && o) this.handOver(u, o)
+    else if (step === 'there' && body) this.handBody(u, body)
     return true
   }
 
@@ -1848,9 +2410,14 @@ export class World {
    * Returns 'busy', 'lost' (it gave up) or 'there'.
    */
   private stepReach(u: Unit, reach: Reach): 'busy' | 'lost' | 'there' {
-    const o = reach.object ? this.object(reach.object) : undefined
+    const object = reach.object ? this.object(reach.object) : undefined
+    const o: Body | null = object
+      ? lying(object)
+        ? object
+        : null
+      : this.lyingBody(reach.unit, u)
     if (reach.state === 2) {
-      if (!o || !lying(o)) {
+      if (!o) {
         this.endOrder(u)
         return 'lost'
       }
@@ -1906,6 +2473,16 @@ export class World {
   }
 
   /**
+   * The hand, there, on a body (FUN_004253e0): it says NM and, if the commando carries bodies
+   * (`comando+0x304 & 0x20`, AuGarfio's), MSG_SOY_UN_MUERTO makes AuGarfio its action
+   * (FUN_00560bf0): `startGrapple`. Otherwise nothing (searching a body is not modelled).
+   */
+  private handBody(u: Unit, body: Unit): void {
+    this.say(u, 'NM')
+    if (u.masks.use & USE_BODY) this.startGrapple(u, body)
+  }
+
+  /**
    * An action started outside the interface (by the hand, or by an element's answer) becomes the
    * commando's (FUN_00560100): it takes the motor from the hand's, and no verb of the interface is
    * running.
@@ -1942,9 +2519,10 @@ export class World {
   /**
    * A new action takes the commando's place (FUN_00560100, FUN_005de4d0: the current one gets
    * methods 10 and 13). auUsar on its way stops; AuCogeBarril puts the barrel down
-   * (`putDownBarrel`). Returns false if the barrel could not be put down: the commando says IM,
-   * keeps it, and the new action does not start (OURS, decided: the game starts it anyway and
-   * leaves the barrel in the container, with no action to carry it).
+   * (`putDownBarrel`), AuGarfio the body (`putDownBody`). Returns false if what it carries could
+   * not be put down: the commando says IM, keeps it, and the new action does not start (OURS,
+   * decided: the game starts it anyway and leaves it in the container, with no action to carry
+   * it; AuGarfio's method 13 does nothing more and keeps it).
    */
   private takeOver(u: Unit): boolean {
     if (u.use) {
@@ -1952,7 +2530,7 @@ export class World {
       u.use = null
       u.arbiter?.release(this.useClaim(u))
     }
-    return this.putDownBarrel(u)
+    return this.putDownBarrel(u) && this.putDownBody(u)
   }
 
   /**
@@ -1970,7 +2548,7 @@ export class World {
       u.arbiter.release(claim)
       return
     }
-    u.use = { state: 2, object: o.id, ticks: 0, angle: 0 }
+    u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0 }
     if (inReach(u, o)) return
     this.say(u, 'MV')
     this.walkTo(u, o.x, o.y, false)
@@ -2072,7 +2650,7 @@ export class World {
     for (let k = 0; k < 32; k++) {
       for (const turn of [k * 11.25, -k * 11.25]) {
         const angle = (((u.angle + turn) % 360) + 360) % 360
-        const place = this.fitsAt(u, o, angle, solid)
+        const place = this.fitsAt(u, o, angle, solid, false)
         if (!place) continue
         this.putAt(o, place)
         o.shown = true
@@ -2120,7 +2698,8 @@ export class World {
 
   private apply(command: Command): void {
     const u = this.unit(command.unit)
-    if (!u) return
+    // The dead take no orders (acMuerte has the motor, with nothing to do with it).
+    if (!u || u.death) return
     if (command.type === 'verb') {
       this.startVerb(u, command.verb, command.target ?? null)
       return
@@ -2155,8 +2734,13 @@ export class World {
       if (u.sector < 0) return
       // Lifting or carrying the barrel, the tap is AuCogeBarril's (its method 4, FUN_00423fa0,
       // takes MSGA_ACTUASOBREPUNTO): it walks there with it, saying MV (method 24), always walking
-      // (it passes the point's sector where a run would go: the double tap walks too).
-      if (u.barrel && u.barrel.state !== BARREL.idle) {
+      // (it passes the point's sector where a run would go: the double tap walks too). Taking or
+      // carrying a body, AuGarfio's (FUN_00429e40), which does not run with it either (OURS: nor
+      // in the tick before it has it).
+      if (
+        (u.barrel && u.barrel.state !== BARREL.idle) ||
+        (u.grapple && u.grapple.state !== GRAPPLE.idle)
+      ) {
         this.say(u, 'MV')
         this.walkTo(u, command.x, command.y, false)
         return
@@ -2168,8 +2752,11 @@ export class World {
       // verb's action takes MSGA_ACTUASOBREPUNTO). Only the dive walks with it (FUN_004222a0, its
       // "ir a"); the others ignore it: a camouflaged commando stays where it is.
       // The hand walking to its object is cancelled, and the commando walks (OURS: what its
-      // method 4 does with the tap has not been read).
+      // method 4 does with the tap has not been read). So is the knife going for its soldier
+      // (OURS: ClassAUAcuchillar walks to the point with the knife out, state 2); stabbing (state
+      // 5), it ignores the tap.
       if (u.kit?.running === 'MANO') this.cancelVerb(u)
+      if (u.kit?.running === 'CUCHILLO' && u.verb?.state !== KNIFE.stab) this.cancelVerb(u)
       // ClassAUManejaItem and AuManejaBomba cannot be cancelled (nor AuManejaCepo turning to its
       // trap): while they run the tap does nothing (OURS: also when the hand started them, outside
       // the interface).
@@ -2185,6 +2772,19 @@ export class World {
       if (u.kit && !command.run) this.say(u, 'MV')
       this.walkTo(u, command.x, command.y, command.run, command.speed)
     }
+  }
+
+  /**
+   * A commando walks to the point with its auGoto, saying MV, as a tap on the map sends it
+   * (`apply`). Nothing if a higher action has the motor.
+   */
+  private walkOrder(u: Unit, x: number, y: number): void {
+    if (u.arbiter && !u.arbiter.claim(this.gotoClaim(u))) {
+      u.arbiter.release(this.gotoClaim(u))
+      return
+    }
+    this.say(u, 'MV')
+    this.walkTo(u, x, y, false)
   }
 
   /**
@@ -2692,7 +3292,7 @@ export class World {
   private searchField(u: Unit): ObstacleField {
     const others: Obstacle[] = []
     for (const o of this.units) {
-      if (o === u) continue
+      if (o === u || !this.solid(o)) continue
       others.push({
         id: `unit:${o.id}`,
         dynamic: true,
@@ -2725,7 +3325,7 @@ export class World {
     for (const u of this.units) {
       if (!u.route || u.path.length === 0) continue
       for (const o of this.units) {
-        if (o === u || u.path.length === 0 || o.priority <= 1) continue
+        if (o === u || u.path.length === 0 || o.priority <= 1 || !this.solid(o)) continue
         const nx = u.x - o.x
         const ny = u.y - o.y
         const dist2 = nx * nx + ny * ny

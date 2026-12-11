@@ -85,6 +85,12 @@ export const ACTION_MASKS: Readonly<Record<string, Masks>> = {
 export const PICK = { bomb: 0x1, raft: 0x2, decoy: 0x4, trap: 0x40, barrel: 0x80 } as const
 /** The bit a plain tap uses the barrel by (FUN_005de3f0, auUsar). */
 export const USE_BARREL = 0x80
+/**
+ * The bit of a body (`bicho+0x23c`, set by acMuerte once it is one, FUN_005129d0) and of the
+ * commando that carries bodies (`comando+0x304`, AuGarfio's): the hand hands a body over with it
+ * (MSG_SOY_UN_MUERTO).
+ */
+export const USE_BODY = 0x20
 
 /** The masks a bicho with these actions has: theirs, or-ed. */
 export function masksOf(actions: readonly string[]): Masks {
@@ -135,6 +141,12 @@ export const CRATER = { anim: 'BOQUETET', big: 'GRANDE', none: 'NADA' } as const
 
 /** ClassAcBomba's `.RETARDO` when the MIS gives none (the factory's argument, `0x5c19b6`). */
 export const DEFAULT_BOMB_DELAY = 150
+
+/**
+ * ClassAcBomba's `.RADIO` and `.POTENCIA` when the MIS gives none (the factory's values,
+ * docs/motor/verbos.md §1.13): how far its explosion reaches (FUN_00575670) and how hard.
+ */
+export const DEFAULT_BLAST = { radius: 200, power: 250 } as const
 
 /** ClassAcBomba's states (`+0x24`): 1 still, 2 counting. */
 export const BOMB = { still: 1, counting: 2 } as const
@@ -206,6 +218,9 @@ export interface ObjectInit {
   delay?: number
   /** A bomb leaves a hole (`+0x44`, 1 unless `.SINSOCAVON`). Default true. */
   crater?: boolean
+  /** A bomb's `.RADIO` and `.POTENCIA`: DEFAULT_BLAST if none. */
+  blastRadius?: number
+  blastPower?: number
 }
 
 export interface WorldObject extends Body {
@@ -251,6 +266,8 @@ export interface WorldObject extends Body {
   readonly delay: number
   /** A bomb leaves a hole when it explodes. */
   readonly crater: boolean
+  /** A bomb's explosion: how far it reaches (`.RADIO`) and how hard (`.POTENCIA`); 0 for the others. */
+  readonly blast: { readonly radius: number; readonly power: number }
   /**
    * The bomb has exploded (`+0x3c`, and `bicho+0x228 |= 0x1001`): it plays the explosion and can
    * no longer be taken.
@@ -323,6 +340,13 @@ export function createObject(init: ObjectInit): WorldObject {
     ticks: 0,
     delay: kind === 'bomb' ? (init.delay ?? DEFAULT_BOMB_DELAY) : 0,
     crater: init.crater ?? true,
+    blast:
+      kind === 'bomb'
+        ? {
+            radius: init.blastRadius ?? DEFAULT_BLAST.radius,
+            power: init.blastPower ?? DEFAULT_BLAST.power,
+          }
+        : { radius: 0, power: 0 },
     exploded: false,
     removed: false,
     freed: false,
@@ -423,6 +447,17 @@ export function handleBomb(o: WorldObject): void {
     o.state = BOMB.counting
     o.ticks = 0
   } else o.state = BOMB.still
+}
+
+/**
+ * MSGA_IMPACTO on a bomb that has not exploded (FUN_004e4e60): counting (state 2), its counter at
+ * its delay: it explodes on its next tick, a chain. Returns whether it took it.
+ */
+export function impactBomb(o: WorldObject): boolean {
+  if (o.kind !== 'bomb' || o.exploded) return false
+  o.state = BOMB.counting
+  o.ticks = o.delay
+  return true
 }
 
 /**

@@ -46,3 +46,15 @@ export const TRAP_SOUND: AttachedSound = { effect: 'SWCH', volume: 0.75 }
 export interface PlayedSound extends AttachedSound {
   at?: readonly [number, number]
 }
+
+/**
+ * A character killed by a knife (ClassAcMuerte's damage, FUN_00513210, with an impact of type 7):
+ * CUCH (CUCHI.WAV, "alemán: acuchillado") at its place (FUN_0040d535), 0.75.
+ */
+export const KNIFE_SOUND: AttachedSound = { effect: 'CUCH', volume: 0.75 }
+
+/**
+ * A character that is not a commando hurt and still alive (FUN_00513210): HERI (HERIDO.WAV,
+ * "alemán: herido"). INFERRED: at its place and at 0.75, as the knife's.
+ */
+export const WOUND_SOUND: AttachedSound = { effect: 'HERI', volume: 0.75 }

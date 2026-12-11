@@ -48,13 +48,18 @@ export interface VerbAction {
   ticks: number
   /** The object it handles: AuManejaSegnuelo's entry (`+0x30`), ClassAUCoger's element (`+0x178`). */
   object: string | null
+  /**
+   * The character it goes for: ClassAUAcuchillar's soldier (`+0x174`), ClassAUCoger's body
+   * (`+0x17c`).
+   */
+  unit: string | null
   /** The facing it waits for, degrees (AuManejaSegnuelo `+0x48`, ClassAUCoger `+0x170`). */
   angle: number
 }
 
 /**
  * The verbs that do something: the posture, camouflage, the diving suit, the decoy, the raft, the
- * time bomb and the trap.
+ * time bomb, the trap and the knife.
  */
 export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'AGACHARSE',
@@ -67,6 +72,7 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'BALSA',
   'BOMBATIEMPO',
   'CEPO',
+  'CUCHILLO',
 ])
 
 /** The posture's verbs. */
@@ -76,20 +82,26 @@ export const isPostureVerb = (verb: VerbId) => verbDef(verb).slotGroup === 'post
 export const isDecoyVerb = (verb: VerbId) => verbDef(verb).action === 'auManejaSegnuelo'
 
 /**
- * A new action. The hand does something only on an object (it goes and picks it up); on anything
- * else it is a stub.
+ * A new action. The hand does something only on an object (it goes and picks it up) or on a body,
+ * which the world tells (`body`); on anything else it is a stub.
  */
-export function startVerbAction(verb: VerbId, target: VerbTarget | null, tick: number): VerbAction {
+export function startVerbAction(
+  verb: VerbId,
+  target: VerbTarget | null,
+  tick: number,
+  body = false,
+): VerbAction {
   return {
     verb,
     target,
     tick,
     phase: 'act',
     result: null,
-    stub: !MODELLED_VERBS.has(verb) && !(verb === 'MANO' && target?.object),
+    stub: !MODELLED_VERBS.has(verb) && !(verb === 'MANO' && (target?.object || body)),
     state: 0,
     ticks: 0,
     object: null,
+    unit: null,
     angle: 0,
   }
 }

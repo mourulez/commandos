@@ -69,6 +69,8 @@ const unit = (id: string, x: number, y: number, kit: KitInput | null): UnitInit 
   sequences: SEQUENCES,
   leavesFootprints: false,
   kit,
+  // The soldier dies; the commandos are left out of it.
+  death: kit ? null : { charisma: 999 },
 })
 
 /**
@@ -203,17 +205,30 @@ describe('the trap', () => {
     expect(w.takeSounds()).toEqual([])
   })
 
-  it('springs under a soldier: it shuts, SWCH sounds, and the soldier walks on', () => {
+  it('springs under a soldier: it shuts, SWCH sounds, and the soldier dies there', () => {
     const w = dropped()
     const trap = w.object('CEPO1')!
     const s = w.unit('S')!
     walkThrough(w, 'S')
-    expect(s.x).toBeLessThan(100)
-    // It sprang on the way, and the soldier walked on.
+    run(w, 5)
+    // It sprang on the way, and caught the soldier: MSGA_IMPACTO of type 0xe.
     expect(trap).toMatchObject({ state: TRAP.sprung, frame: 2, playback: 1 })
+    expect(s.death).not.toBeNull()
+    expect(Math.hypot(s.x - trap.x, s.y - trap.y)).toBeLessThan(s.radius + trap.radius)
     // Sprung once: one sound.
     expect(w.takeSounds()).toEqual([{ ...TRAP_SOUND, at: [171, 150] }])
-    expect(w.stubbed).toMatchObject({ effect: 'trap', object: 'CEPO1', unit: 'S' })
+    expect(w.stubbed).toBeNull()
+  })
+
+  it('is not sprung by a soldier who is dead already', () => {
+    const w = dropped()
+    const trap = w.object('CEPO1')!
+    const s = w.unit('S')!
+    w.impact(s, { type: 1, power: 0, from: null })
+    s.x = s.prevX = trap.x
+    s.y = s.prevY = trap.y
+    run(w, 3)
+    expect(trap.state).toBe(TRAP.armed)
   })
 
   it('springs as soon as a soldier cylinder touches it, and shuts in 4 ticks', () => {
@@ -233,12 +248,10 @@ describe('the trap', () => {
     const w = dropped()
     const trap = w.object('CEPO1')!
     const s = w.unit('S')!
-    s.x = s.prevX = trap.x
-    s.y = s.prevY = trap.y
+    s.x = s.prevX = trap.x + 10
+    s.y = s.prevY = trap.y + 10
     w.step()
     expect(trap.state).toBe(TRAP.sprung)
-    s.x = s.prevX = 850
-    s.y = s.prevY = 250
     run(w, 5)
     pickUp(w)
     run(w, 17)

@@ -81,11 +81,11 @@ describe('verbs in the world', () => {
     const w = world()
     run(w, 3)
     const target = { x: 300, y: 50, unit: 'B' }
-    w.command({ type: 'verb', unit: 'A', verb: 'CUCHILLO', target })
+    w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA', target })
     w.step()
     const a = w.unit('A')!
     expect(a.verb).toEqual({
-      verb: 'CUCHILLO',
+      verb: 'PISTOLA',
       target,
       tick: 3,
       phase: 'end',
@@ -94,6 +94,7 @@ describe('verbs in the world', () => {
       state: 0,
       ticks: 0,
       object: null,
+      unit: null,
       angle: 0,
     })
     expect(a.arbiter?.owner).toBeNull()
