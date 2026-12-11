@@ -151,6 +151,37 @@ export function carriesAcPisar(entity: MissionEntity): boolean {
   return entity.origin === 'patrol' || entity.actions.some((a) => sameKey(a.name, 'AcPisar'))
 }
 
+/** `acMuerte`'s `.CARISMA` when nothing gives it: the commandos' and the soldiers' macros' 999. */
+export const DEATH_CHARISMA = 999
+
+/**
+ * The character's `acMuerte` (ClassAcMuerte, docs/motor/muerte.md): what makes it die. An element
+ * when its actions say so, with its `.CARISMA` (999 in the commandos' MIS and the soldiers'
+ * macros, 600 in `BAP1_MURO`); every member of a patrol, which the game gives it when it creates
+ * them (FUN_004684d0, FUN_00468da0), with DEATH_CHARISMA (ASSUMPTION: its value there has not
+ * been read). Null: it cannot die (the boat, the vehicles, the barrels).
+ */
+export function entityDeath(entity: MissionEntity): { charisma: number } | null {
+  if (entity.origin === 'patrol') return { charisma: DEATH_CHARISMA }
+  const action = entity.actions.find((a) => sameKey(a.name, 'acMuerte'))
+  if (!action) return null
+  const charisma = misGet(action.params, 'CARISMA')
+  return { charisma: typeof charisma === 'number' ? charisma : DEATH_CHARISMA }
+}
+
+/**
+ * The table at `0x750898` (records of `0x40`): the graphic of a body on the back of a commando
+ * with `AuGarfio`, by the commando's graphic (ClassAUGarfio's tick, FUN_0042a290). A disguised spy
+ * looks for ESPIADES.
+ */
+export const BODY_ON_BACK: Readonly<Record<string, string>> = {
+  ESPIA: 'MUERTO',
+  ESPIAA: 'MUERTO',
+  ESPIADES: 'MUERT-ED',
+  COMANDO: 'MUERTO-C',
+  COMADES: 'MUERT-CD',
+}
+
 /**
  * The `.VISTA` organ of a character, as `Vista01` keeps it (reader FUN_005b6150). See
  * docs/motor/vision.md.

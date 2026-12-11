@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest'
 
 import {
   carriesAcPisar,
+  DEATH_CHARISMA,
+  entityDeath,
   entityVision,
   entityWake,
   entityWatch,
@@ -162,6 +164,27 @@ describe('resolveEntities', () => {
       ['G', false],
       ['P#0', true],
       ['P#1', true],
+    ])
+  })
+
+  it('knows who carries acMuerte, with its .CARISMA: an element if it says so, every patrol member', () => {
+    const { entities } = resolveEntities(
+      missionPhase(
+        parseMis(
+          '.FASE0000 [ .ELEMENTOS [ [ .CLASS BICHO .TOKEN S .ACCIONES [ [ AcMuerte [ .CARISMA 600 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN T .ACCIONES [ [ acMuerte [ ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN L .ACCIONES [ [ acLVigilar [ ] ] ] ] ]' +
+            ' .PATRULLAS [ [ .TOKEN P .NSOLDIERS 1 ] ] ]',
+        ),
+      )!,
+      () => undefined,
+    )
+    expect(entities.map((e) => [e.token, entityDeath(e)])).toEqual([
+      ['S', { charisma: 600 }],
+      ['T', { charisma: DEATH_CHARISMA }],
+      ['L', null],
+      ['P#0', { charisma: DEATH_CHARISMA }],
+      ['P#1', { charisma: DEATH_CHARISMA }],
     ])
   })
 

@@ -9,7 +9,7 @@
 //   the table, so the sniper never says it; TENS*.WAV are not voices of the commandos.
 //   source-data/original/DATOS/RECURSOS/SONIDO/WAVE/<FILE>.WAV
 //     the effects the port plays (src/audio/effects.ts): BUZO, SEGNUELO, CAMION, ESFUERZO, BARRIL,
-//     TICTAC, EXPLOSI, SWITCH
+//     TICTAC, EXPLOSI, SWITCH, CUCHI, HERIDO
 //
 // Output:
 //   voices/<VOICE><TYPE><NN>.wav   the same WAV, untouched (PCM mono at 11 025 Hz, 8 or 16 bits):

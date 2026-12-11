@@ -6,7 +6,9 @@ import { join } from 'node:path'
 
 import { anmSpriteNames, initialSequence, parseAnm, type AnmFile } from '../src/formats/anm.ts'
 import {
+  BODY_ON_BACK,
   elemFrameName,
+  entityDeath,
   missionPhase,
   resolveEntities,
   type MissionEntity,
@@ -40,11 +42,26 @@ function finder(dir: string) {
 
 /**
  * The ANMs a mission needs that no entity names: a bomb (`acBomba`) explodes with EXPLOS1 and
- * leaves a hole of BOQUETET (FUN_004e5480, FUN_004e4c10).
+ * leaves a hole of BOQUETET (FUN_004e5480, FUN_004e4c10); whoever dies (`acMuerte`) leaves a pool
+ * of SANGRE (FUN_005129d0); a commando with `AuGarfio` carries a body drawn with the graphic of
+ * the table at `0x750898` for its own (`BODY_ON_BACK`: COMANDO → MUERTO-C), and the spy also the
+ * one of its disguise (ESPIADES → MUERT-ED), which it looks up while disguised.
  */
 export function extraAnims(entities: readonly MissionEntity[]): string[] {
-  const bomb = entities.some((e) => e.actions.some((a) => a.name.toUpperCase() === 'ACBOMBA'))
-  return bomb ? ['EXPLOS1', 'BOQUETET'] : []
+  const has = (e: MissionEntity, action: string) =>
+    e.actions.some((a) => a.name.toUpperCase() === action)
+  const out: string[] = []
+  if (entities.some((e) => has(e, 'ACBOMBA'))) out.push('EXPLOS1', 'BOQUETET')
+  if (entities.some((e) => entityDeath(e) !== null)) out.push('SANGRE')
+  for (const e of entities) {
+    if (!has(e, 'AUGARFIO')) continue
+    for (const { anim } of e.graphics) {
+      const name = anim.toUpperCase()
+      const bodies = [BODY_ON_BACK[name], name === 'ESPIA' ? BODY_ON_BACK.ESPIADES : undefined]
+      for (const body of bodies) if (body && !out.includes(body)) out.push(body)
+    }
+  }
+  return out
 }
 
 export function convertElements(
