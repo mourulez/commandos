@@ -143,21 +143,31 @@ export interface UnitStatus {
   routeSectors: number
   /** Its last verb, or null before the first. */
   verb: VerbReport | null
+  /** The body it carries on its back (AuGarfio), or null. */
+  carrying: string | null
+  /** The soldier whose vision cone is shown (the eye), with its energy and acMuerte; or null. */
+  watched: WatchedReport | null
   /** The world's last effect left as a stub, whoever caused it; null for none yet. */
   stubbed: StubbedReport | null
 }
 
+/** The soldier the eye shows, for the debug panel. Plain data. */
+export interface WatchedReport {
+  token: string
+  energy: number
+  /** Its acMuerte's state once hit to death (`dying`, `falling`, `dead`, `body`); null alive. */
+  death: string | null
+}
+
 /**
- * An effect of the world that is not modelled yet (combat's): a bomb's blast hurts nobody, a trap
- * that springs catches nobody. Plain data.
+ * An effect of the world that is not modelled yet: a barrel an explosion reaches does not explode.
+ * Plain data.
  */
 export interface StubbedReport {
   tick: number
-  effect: 'blast' | 'trap'
-  /** The bomb or the trap. */
+  effect: 'barrel'
+  /** The barrel. */
   object: string
-  /** Who stepped on the trap. */
-  unit: string | null
 }
 
 /**

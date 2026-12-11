@@ -5,6 +5,7 @@
 import type { AnmFile } from '@/formats/anm'
 import {
   carriesAcPisar,
+  entityDeath,
   entityMotor,
   entityVision,
   entityWake,
@@ -127,14 +128,27 @@ export function commandoKit(
   return { items: ally?.items ?? [], ...commandoLoadout(commando, entities) }
 }
 
-/** The `acBomba` parameters the world uses: `.RETARDO`, and `.SINSOCAVON` (no hole). */
-function bombParams(entity: MissionEntity): Pick<ObjectInit, 'delay' | 'crater'> {
+/**
+ * The `acBomba` parameters the world uses: `.RETARDO`, `.SINSOCAVON` (no hole), and its
+ * explosion's `.RADIO` and `.POTENCIA` (the factory's when the MIS gives none, as in BOMBARET).
+ */
+function bombParams(
+  entity: MissionEntity,
+): Pick<ObjectInit, 'delay' | 'crater' | 'blastRadius' | 'blastPower'> {
   const bomb = entity.actions.find((a) => a.name.toUpperCase() === 'ACBOMBA')
   if (!bomb) return {}
-  const delay = misGet(bomb.params, 'RETARDO')
+  const number = (key: string) => {
+    const v = misGet(bomb.params, key)
+    return typeof v === 'number' ? v : undefined
+  }
+  const delay = number('RETARDO')
+  const blastRadius = number('RADIO')
+  const blastPower = number('POTENCIA')
   return {
-    ...(typeof delay === 'number' ? { delay } : {}),
+    ...(delay !== undefined ? { delay } : {}),
     crater: misGet(bomb.params, 'SINSOCAVON') === undefined,
+    ...(blastRadius !== undefined ? { blastRadius } : {}),
+    ...(blastPower !== undefined ? { blastPower } : {}),
   }
 }
 
@@ -355,6 +369,7 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         vehicle: vehicleOf(character),
         kit: input.kits.get(character.token) ?? null,
         wake: entityWake(character),
+        death: entityDeath(character),
       }
     }),
     {

@@ -14,6 +14,9 @@ export const OBJECT_PICK_HEIGHT = 16
 /** The same for a barrel: its sprite is 24 pixels high, 22 of them above its feet (BARRIL.ANM). */
 export const BARREL_PICK_HEIGHT = 24
 
+/** The same for a body on the ground: lying, it is about as high as a barrel (MUERTE1). */
+export const BODY_PICK_HEIGHT = 24
+
 /** What can be tapped: a body standing on the map. */
 export interface Pickable {
   x: number
@@ -60,4 +63,35 @@ export function objectAt(objects: readonly WorldObject[], mx: number, my: number
   return unitAt(objects, mx, my, lying, (o) =>
     o.kind === 'barrel' ? BARREL_PICK_HEIGHT : OBJECT_PICK_HEIGHT,
   )
+}
+
+/** How high a character takes a tap: standing, or lying on the ground once it has fallen. */
+export function characterPickHeight(unit: Unit): number {
+  return unit.death && unit.death.phase !== 'dying' ? BODY_PICK_HEIGHT : PICK_HEIGHT
+}
+
+/**
+ * The character under the map pixel that a verb aims at: alive or dead (the hand takes the
+ * bodies; the knife leaves them out in the world), but not a body carried on somebody's back.
+ */
+export function targetAt(
+  units: readonly Unit[],
+  mx: number,
+  my: number,
+  accept: (unit: Unit) => boolean = () => true,
+): Unit | null {
+  return unitAt(units, mx, my, (u) => u.holder === null && accept(u), characterPickHeight)
+}
+
+/**
+ * The soldier the eye shows under the map pixel: one that sees and is alive (a dead one has no
+ * vision), never a commando.
+ */
+export function eyeAt(
+  units: readonly Unit[],
+  commandos: readonly Unit[],
+  mx: number,
+  my: number,
+): Unit | null {
+  return unitAt(units, mx, my, (u) => u.vision !== null && !u.death && !commandos.includes(u))
 }

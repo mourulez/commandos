@@ -1,5 +1,6 @@
-// A character drawn live over the baked map: selection ring, sprite, the map items in front of it
-// drawn again (clipped to its rectangle) and the destination marker. An object of the world (the
+// A character drawn live over the baked map: selection ring, sprite (and the body it carries on its
+// back), the map items in front of it drawn again (clipped to its rectangle) and the destination
+// marker. An object of the world (the
 // decoy) and animated scenery (a flag) are drawn the same way, never selected. Reads the
 // simulation, never changes it.
 
@@ -41,6 +42,22 @@ export interface LiveScenery {
 const RING_RADIUS = 12
 /** Height of a character as a volume for the draw order (`.VOLCOLISION .H`). */
 const UNIT_HEIGHT = 40
+/** The body on the back (MUERTO-C.ANM): its one frame of ANDAR, by the carrier's direction. */
+const RIDER_SEQUENCE = 'ANDAR'
+
+/** The ANM of the body a character can carry on its back (`BODY_ON_BACK`). */
+export interface RiderAnim {
+  anim: string
+  anm: AnmFile | undefined
+}
+
+/** A box on the screen, in map pixels. */
+interface Rect {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
 
 export class LiveUnitView {
   readonly root = new Container({ label: 'live-unit' })
@@ -49,6 +66,9 @@ export class LiveUnitView {
   /** The ring again, faint, over the occluders: the selected unit never gets lost behind a tree. */
   private readonly ringOver = new Graphics()
   private readonly sprite = new Sprite()
+  /** The body carried on the back, over the sprite. */
+  private readonly riderSprite = new Sprite()
+  private riding = false
   private readonly occluders = new Container({ label: 'occluders' })
   private readonly clip = new Graphics()
   private items: OccluderItem[] | null = null
@@ -71,6 +91,8 @@ export class LiveUnitView {
      * with it, turned by its facing, as the baked entities are (`entitySortable`). Empty: a circle.
      */
     private readonly footprint: readonly (readonly [number, number])[] = [],
+    /** The body it draws on its back while it carries one; null if it never does. */
+    private readonly rider: RiderAnim | null = null,
   ) {
     for (const [ring, alpha] of [
       [this.ring, 0.9],
@@ -93,11 +115,13 @@ export class LiveUnitView {
     this.destination.visible = false
     this.ringOver.visible = false
     this.ring.visible = selected
+    this.riderSprite.visible = false
     this.occluders.mask = this.clip
     this.root.addChild(
       this.destination,
       this.ring,
       this.sprite,
+      this.riderSprite,
       this.occluders,
       this.clip,
       this.ringOver,
@@ -123,6 +147,12 @@ export class LiveUnitView {
       this.ringOver.visible = false
       this.destination.visible = false
     }
+  }
+
+  /** Whether it carries a body on its back (AuGarfio): drawn over it, if it has one to draw. */
+  setRiding(riding: boolean): void {
+    this.riding = riding && this.rider !== null
+    if (!this.riding) this.riderSprite.visible = false
   }
 
   /** The baked map changed (layers, hidden tiles): rebuild the occluder data and clones. */
@@ -164,6 +194,7 @@ export class LiveUnitView {
     )
     if (!placement) {
       this.sprite.visible = false
+      this.riderSprite.visible = false
       return
     }
     this.sprite.visible = true
@@ -174,13 +205,17 @@ export class LiveUnitView {
     this.sprite.scale.x = placement.mirror ? -1 : 1
     this.sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
 
-    // Clip rectangle: the sprite and the ring.
+    // Clip rectangle: the sprite, the body on its back and the ring.
     const rx = RING_RADIUS + 2
     const ry = rx * PROJECTION_Y_SCALE
-    const x0 = Math.min(placement.x, anchor[0] - rx)
-    const y0 = Math.min(placement.y, anchor[1] - ry)
-    const x1 = Math.max(placement.x + placement.width, anchor[0] + rx)
-    const y1 = Math.max(placement.y + placement.height, anchor[1] + ry)
+    const box: Rect = {
+      x0: Math.min(placement.x, anchor[0] - rx),
+      y0: Math.min(placement.y, anchor[1] - ry),
+      x1: Math.max(placement.x + placement.width, anchor[0] + rx),
+      y1: Math.max(placement.y + placement.height, anchor[1] + ry),
+    }
+    this.drawRider(unit.angle, anchor, frameSize, box)
+    const { x0, y0, x1, y1 } = box
     this.volume = {
       name: unit.id,
       cx: x,
@@ -193,6 +228,34 @@ export class LiveUnitView {
       tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],
     }
     this.updateOccluders(this.volume, { x0, y0, x1, y1 })
+  }
+
+  /**
+   * The body on the back, on the carrier's point and direction (offset 0, as the game's sprite
+   * over the commando); grows `box` to take it in.
+   */
+  private drawRider(
+    angle: number,
+    anchor: readonly [number, number],
+    frameSize: (frame: string) => { width: number; height: number } | undefined,
+    box: Rect,
+  ): void {
+    const placement =
+      this.riding && this.rider
+        ? framePlacement(this.rider.anim, this.rider.anm, RIDER_SEQUENCE, 0, angle, anchor, frameSize)
+        : null
+    this.riderSprite.visible = placement !== null
+    if (!placement) return
+    this.riderSprite.texture = this.sheet.textures[placement.frame]!
+    this.riderSprite.scale.x = placement.mirror ? -1 : 1
+    this.riderSprite.position.set(
+      placement.x + (placement.mirror ? placement.width : 0),
+      placement.y,
+    )
+    box.x0 = Math.min(box.x0, placement.x)
+    box.y0 = Math.min(box.y0, placement.y)
+    box.x1 = Math.max(box.x1, placement.x + placement.width)
+    box.y1 = Math.max(box.y1, placement.y + placement.height)
   }
 
   /** The footprint turned by `angle` (degrees, clockwise), as `entitySortable` turns it. */

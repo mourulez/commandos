@@ -12,6 +12,7 @@ import type { MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { COMMANDOS } from '@/sim/constants'
+import { findPath } from '@/sim/nav/path'
 import { verbStack, type VerbId } from '@/sim/verbs'
 import { forEachWakeDot } from '@/sim/wake'
 import { LEVELS } from '../../map/missionAssets'
@@ -122,6 +123,50 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
         return [u.id, { current: energy, max: energy }, runSpeed]
       }),
     )
+  })
+
+  it('gives everyone with acMuerte 100 of energy, the soldiers of the patrols too; nobody else any', () => {
+    const { sim, commandos } = mission(id)
+    const others = sim.units.filter((u) => !commandos.includes(u))
+    const mortal = others.filter((u) => u.deathCharisma !== null)
+    expect(mortal.length).toBeGreaterThan(5)
+    expect(mortal.every((u) => u.energy?.current === 100 && u.energy.max === 100)).toBe(true)
+    expect(others.filter((u) => u.deathCharisma === null).map((u) => [u.id, u.energy])).toEqual(
+      others.filter((u) => u.vehicle).map((u) => [u.id, null]),
+    )
+    expect(commandos.every((u) => u.deathCharisma === 999)).toBe(true)
+  })
+
+  it('the green beret stabs the nearest soldier it can walk to, and carries his body away', () => {
+    const { sim, commandos } = mission(id)
+    const beret = commandos.find((u) => u.id === 'COMANDO')!
+    const mesh = sim.meshOf(beret)
+    const near = sim.units
+      .filter((u) => !u.kit && !u.vehicle && u.deathCharisma !== null)
+      .filter((u) => findPath(mesh, [beret.x, beret.y], beret.sector, [u.x, u.y]))
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - beret.x, a.y - beret.y) - Math.hypot(b.x - beret.x, b.y - beret.y),
+      )[0]!
+    sim.command({
+      type: 'verb',
+      unit: beret.id,
+      verb: 'CUCHILLO',
+      target: { x: near.x, y: near.y, unit: near.id },
+    })
+    for (let t = 0; t < 2000 && near.death?.phase !== 'body'; t++) sim.step()
+    expect(near.death?.phase).toBe('body')
+    expect(sim.bloodPools.map((p) => p.id)).toEqual([`${near.id}:blood`])
+    sim.command({
+      type: 'verb',
+      unit: beret.id,
+      verb: 'MANO',
+      target: { x: near.x, y: near.y, unit: near.id },
+    })
+    for (let t = 0; t < 200 && near.holder === null; t++) sim.step()
+    expect(near.holder).toBe(beret.id)
+    sim.step()
+    expect(beret.sequence).toBe('LLEVARMUERTO')
   })
 
   it('puts the objects it models in their holders or on the map', () => {
@@ -263,7 +308,13 @@ describe('level 2 (MAPA0001)', () => {
     const { sim, commandos } = mission('0001')
     const sapper = commandos.find((u) => u.id === 'ARTIFIC')!
     const bomb = sim.object('BOMBA1')!
-    expect(bomb).toMatchObject({ kind: 'bomb', delay: 200, crater: true, macro: 'BOMBARET' })
+    expect(bomb).toMatchObject({
+      kind: 'bomb',
+      delay: 200,
+      crater: true,
+      macro: 'BOMBARET',
+      blast: { radius: 200, power: 250 },
+    })
     expect(sapper.bombs?.entries.map((e) => [e.token, e.activable])).toEqual([
       ['BOMBA1', false],
       ['BOMBA2', false],
@@ -279,6 +330,8 @@ describe('level 2 (MAPA0001)', () => {
     expect(bomb.exploded).toBe(true)
     expect(bomb.sequences.EXPLOSION1).toMatchObject({ frames: 14, duration: 20, loop: false })
     expect(sim.craters).toHaveLength(1)
+    // The sapper stood by it: the explosion kills him.
+    expect(sapper.death?.phase).toBe('dying')
     for (let t = 0; t < 20; t++) sim.step()
     expect(bomb.removed).toBe(true)
   })

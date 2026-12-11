@@ -39,6 +39,14 @@ const OUTCOMES: Record<VerbOutcome, string> = {
   IM: 'fallo IM',
 }
 
+/** acMuerte's states, as the panel names them. */
+const DEATH: Record<string, string> = {
+  dying: 'herido de muerte',
+  falling: 'cayendo',
+  dead: 'muerto',
+  body: 'cuerpo',
+}
+
 const SECTOR_TYPES: Record<string, string> = {
   ground: 'tierra',
   shallowWater: 'agua poco profunda',
@@ -121,12 +129,19 @@ function onDirection(event: Event) {
           <template v-if="game.unit.stubbed">
             <dt>Pendiente</dt>
             <dd>
-              {{
-                game.unit.stubbed.effect === 'blast'
-                  ? `${game.unit.stubbed.object} explota sin daño`
-                  : `${game.unit.stubbed.object} salta sin atrapar a ${game.unit.stubbed.unit}`
-              }}
-              · tick {{ game.unit.stubbed.tick }}
+              {{ game.unit.stubbed.object }} no estalla con la explosión · tick
+              {{ game.unit.stubbed.tick }}
+            </dd>
+          </template>
+          <template v-if="game.unit.carrying">
+            <dt>A cuestas</dt>
+            <dd>{{ game.unit.carrying }}</dd>
+          </template>
+          <template v-if="game.unit.watched">
+            <dt>Vigilado</dt>
+            <dd>
+              {{ game.unit.watched.token }} · energía {{ game.unit.watched.energy }}
+              {{ game.unit.watched.death ? `· ${DEATH[game.unit.watched.death] ?? game.unit.watched.death}` : '' }}
             </dd>
           </template>
           <template v-if="game.unit.verb">

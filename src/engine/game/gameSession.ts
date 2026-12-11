@@ -14,7 +14,7 @@ import {
   type VerbReport,
 } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
-import type { MissionEntity } from '@/formats/entities'
+import { BODY_ON_BACK, type MissionEntity } from '@/formats/entities'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { TICKS_PER_SECOND } from '@/sim/constants'
@@ -26,18 +26,18 @@ import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
 import { waterDrift, type WaterParams } from '@/sim/water'
-import { World, type Unit } from '@/sim/world'
+import { BLOOD, GRAPPLE, World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
-import { CraterLayer } from './craterLayer'
 import { FootprintLayer } from './footprintLayer'
+import { GroundMarkLayer } from './groundMarkLayer'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
-import { objectAt, unitAt } from './unitPick'
+import { eyeAt, objectAt, targetAt, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 import { WakeLayer } from './wakeLayer'
 
@@ -164,7 +164,9 @@ export function createGameSession(
     route: RouteOverlay
     footprints: FootprintLayer
     /** The holes the explosions leave. */
-    craters: CraterLayer
+    craters: GroundMarkLayer
+    /** The pools of blood under the bodies. */
+    blood: GroundMarkLayer
     /** The boats' wakes, and the systems it draws. */
     wakes: { layer: WakeLayer; systems: WakeState[] }
     vision: VisionLayer
@@ -253,7 +255,8 @@ export function createGameSession(
   function select(token: string, add: boolean) {
     if (!state) return
     const unit = state.commandos.find((u) => u.id === token)
-    if (!unit) return
+    // A dead commando cannot be selected.
+    if (!unit || unit.death) return
     const selected = nextSelection(state.selected, token, add)
     // A new selection starts with nothing armed.
     armed.clear()
@@ -301,9 +304,11 @@ export function createGameSession(
       state.context.water.layer.draw(water.phase, drift.x, drift.y)
     }
     const { sim, views, objectViews, scenery, live, loop } = state
-    sim.units.forEach((unit, i) => views[i]!.update(unit, loop.alpha))
+    dropTheDead()
+    updateUnits(sim, views, loop.alpha)
     updateObjects(sim, objectViews, loop.alpha, state.context.anims)
-    state.craters.update(sim.craters)
+    state.craters.update(sim.craters, loop.tick)
+    state.blood.update(sim.bloodPools, loop.tick)
     updateScenery(scenery, loop.tick, state.context.anims)
     sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
     const unit = primary()
@@ -314,6 +319,39 @@ export function createGameSession(
     sendStatus(false)
     sendSquad(false)
     sendVerbs(false)
+  }
+
+  /**
+   * The commandos that have started to die leave the selection; a dead commando gets no orders,
+   * and its verbs go with it.
+   */
+  function dropTheDead() {
+    if (!state) return
+    const alive = state.selected.filter((id) => !state!.sim.unit(id)?.death)
+    if (alive.length === state.selected.length) return
+    state.selected = alive
+    armed.clear()
+    state.sim.units.forEach((u, i) => state!.views[i]!.setSelected(alive.includes(u.id)))
+    sendSquad(true)
+    sendVerbs(true)
+  }
+
+  /**
+   * The characters: a body carried on a back is not drawn by itself (it is in its holder's
+   * container); the one carrying it draws it on its back.
+   */
+  function updateUnits(sim: World, views: readonly LiveUnitView[], alpha: number) {
+    sim.units.forEach((unit, i) => {
+      const view = views[i]!
+      if (unit.holder !== null) {
+        view.root.visible = false
+        return
+      }
+      if (!view.root.visible && (state!.commandos.includes(unit) || settings.othersVisible))
+        view.root.visible = true
+      view.setRiding(unit.grapple?.state === GRAPPLE.carrying)
+      view.update(unit, alpha)
+    })
   }
 
   /** The selection's verb stack: sent when it changes (selection, posture, counters, armed). */
@@ -419,7 +457,14 @@ export function createGameSession(
     const mode = World.mode(unit)
     const moving = unit.path.length > 0 || unit.transition !== null
     const verb = verbReport(unit.verb)
-    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}|${state.sim.stubbed?.tick}`
+    const carrying = unit.grapple?.state === GRAPPLE.carrying ? unit.grapple.body : null
+    const seen = state.watched
+    const watched = seen && {
+      token: seen.id,
+      energy: seen.energy?.current ?? 0,
+      death: seen.death?.phase ?? null,
+    }
+    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}|${state.sim.stubbed?.tick}|${carrying}|${JSON.stringify(watched)}`
     if (!force && key === lastStatusKey && now - lastStatus < STATUS_INTERVAL_MS) return
     lastStatus = now
     lastStatusKey = key
@@ -438,6 +483,8 @@ export function createGameSession(
       sectorType: sector ? (SECTOR_TYPES[sector.typeId] ?? 'unknown') : null,
       routeSectors: moving && unit.route ? unit.route.sectors.length : 0,
       verb,
+      carrying,
+      watched,
       stubbed: state.sim.stubbed && { ...state.sim.stubbed },
     }
     bus.emit('engine:unit-status', status)
@@ -458,6 +505,8 @@ export function createGameSession(
       loop.speed = settings.speed
       const views = characters.map((character, i) => {
         const anim = characterAnim(character, anims)
+        // The body it carries on its back, by its graphic (the game's table at 0x750898).
+        const rider = BODY_ON_BACK[anim]
         const view = new LiveUnitView(
           anim,
           anims[anim],
@@ -469,6 +518,7 @@ export function createGameSession(
           sim.units[i]!.vehicle && character.collision?.kind === 'poly'
             ? character.collision.vertices
             : [],
+          rider && anims[rider] ? { anim: rider, anm: anims[rider] } : null,
         )
         if (!commandos.includes(sim.units[i]!)) view.root.visible = settings.othersVisible
         return view
@@ -526,8 +576,10 @@ export function createGameSession(
       const vision = new VisionLayer(app.renderer, mesh, context.occluders)
       vision.setVisible(settings.othersVisible)
       context.addToGround(footprints.view)
-      const craters = new CraterLayer(anims[CRATER.anim], context.elemSheet)
+      const craters = new GroundMarkLayer(CRATER.anim, anims[CRATER.anim], context.elemSheet)
       context.addToGround(craters.view)
+      const blood = new GroundMarkLayer(BLOOD.anim, anims[BLOOD.anim], context.elemSheet)
+      context.addToGround(blood.view)
       const wakeSystems = sim.units.flatMap((u) => (u.wake ? [u.wake] : []))
       const wakes = { layer: new WakeLayer(wakeSystems), systems: wakeSystems }
       context.addToGround(wakes.layer.view)
@@ -549,11 +601,12 @@ export function createGameSession(
         route,
         footprints,
         craters,
+        blood,
         wakes,
         vision,
         watched: null,
       }
-      sim.units.forEach((u, i) => views[i]!.update(u, 1))
+      updateUnits(sim, views, 1)
       updateObjects(sim, objectViews, 1, anims)
       updateScenery(scenery, loop.tick, anims)
       sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
@@ -577,7 +630,7 @@ export function createGameSession(
         lastTap = null
         armed.delete(interfaceKey())
         const [wx, wy] = groundPoint(mx, my)
-        const hit = unitAt(
+        const hit = targetAt(
           state.sim.units,
           mx,
           my,
@@ -591,8 +644,9 @@ export function createGameSession(
         return
       }
 
-      // A commando: selects only that one. Not an order, nor half a double tap.
-      const commando = unitAt(commandos, mx, my)
+      // A commando: selects only that one. Not an order, nor half a double tap. A dead one is
+      // not a commando any more: the tap goes on.
+      const commando = unitAt(commandos, mx, my, (u) => !u.death)
       if (commando) {
         lastTap = null
         select(commando.id, false)
@@ -601,9 +655,7 @@ export function createGameSession(
 
       // The eye: a soldier that sees, shown on the map. The same one again hides its cone,
       // another one takes its place (the game keeps one). Not an order, nor half a double tap.
-      const seer = settings.othersVisible
-        ? unitAt(state.sim.units, mx, my, (u) => u.vision !== null && !commandos.includes(u))
-        : null
+      const seer = settings.othersVisible ? eyeAt(state.sim.units, commandos, mx, my) : null
       if (seer) {
         state.watched = state.watched === seer ? null : seer
         lastTap = null
@@ -641,7 +693,7 @@ export function createGameSession(
     longPress(x, y) {
       if (!state) return
       const [mx, my] = state.context.camera.screenToWorld(x, y)
-      const commando = unitAt(state.commandos, mx, my)
+      const commando = unitAt(state.commandos, mx, my, (u) => !u.death)
       if (!commando) return
       lastTap = null
       select(commando.id, true)
@@ -660,7 +712,8 @@ export function createGameSession(
     setOthersVisible(visible) {
       settings.othersVisible = visible
       state?.views.forEach((view, i) => {
-        if (!state!.commandos.includes(state!.sim.units[i]!)) view.root.visible = visible
+        const unit = state!.sim.units[i]!
+        if (!state!.commandos.includes(unit)) view.root.visible = visible && unit.holder === null
       })
       // The scenery is an entity too: it goes with the baked ones.
       state?.scenery.forEach(({ drawn, view }) => {
@@ -699,6 +752,7 @@ export function createGameSession(
       state.route.view.destroy()
       state.footprints.destroy()
       state.craters.destroy()
+      state.blood.destroy()
       state.wakes.layer.destroy()
       state.vision.destroy()
       state = null
