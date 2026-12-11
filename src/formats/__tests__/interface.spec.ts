@@ -138,7 +138,7 @@ describe('commandoLoadout', () => {
     const tree = parseMis(`.FASE0004 [ .ELEMENTOS [ [ .CLASS BICHOALIADO .TOKEN ARTIFIC
       .ACCIONES [
         [ auDisparar [ .CARISMA 200 .GRANADAS 4 .MUNFUSIL 10 .ARMAS [ PISTOLA GRANADA ] ] ]
-        [ auManejaBomba [ .CARISMA 200 .OBJETOS [ [ .TOKEN BOMBA .ACTIVABLE NO ] ] ] ]
+        [ auManejaBomba [ .CARISMA 200 .OBJETOS [ [ .TOKEN BOMBA .ACTIVABLE NO ] [ .TOKEN CARGA .ACTIVABLE SI ] ] ] ]
         [ AuManejacepo [ .CARISMA 200 .TOKENCEPO CEPO ] ]
         [ auInsignia [ .CARISMA 200 .USOS 5 ] ]
       ] ] ] ]`)
@@ -149,7 +149,10 @@ describe('commandoLoadout', () => {
     expect(sapper.weapons).toEqual(['PISTOLA', 'GRANADA'])
     // MUNFUSIL is read by nobody.
     expect(sapper.ammo).toEqual({ GRANADA: 4 })
-    expect(sapper.handles).toEqual(['BOMBA', 'CEPO'])
+    expect(sapper.handles).toEqual(['BOMBA', 'CARGA', 'CEPO'])
+    // Only the charge waits for the detonator; the trap's token is the start of its name.
+    expect(sapper.activable).toEqual(['CARGA'])
+    expect(sapper.trap).toBe('CEPO')
     expect(sapper.uses).toBe(5)
   })
 })

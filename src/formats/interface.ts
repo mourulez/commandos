@@ -141,6 +141,13 @@ export interface CommandoLoadout {
    * decoy and the bombs, `.TOKENCEPO` of the trap.
    */
   handles: string[]
+  /**
+   * The bombs of its `auManejaBomba .OBJETOS` with `.ACTIVABLE SI` (FUN_0042f750, `+0x30` of the
+   * entry): charges that wait for the detonator. The others are time bombs, armed when dropped.
+   */
+  activable: string[]
+  /** `AuManejacepo .TOKENCEPO`: the start of its trap's name, or null without the action. */
+  trap: string | null
   /** `auInsignia .USOS`, or null. */
   uses: number | null
   /** Its `.ELEMENTOS`: what it carries, with the macro each one is made from. */
@@ -177,14 +184,21 @@ export function commandoLoadout(
     if (weapon && typeof value === 'number') ammo[weapon] = value
   }
   const handles: string[] = []
+  const activable: string[] = []
+  let trap: string | null = null
   for (const a of commando.actions) {
     if (!/^auManeja/i.test(a.name)) continue
     const objects = misGet(a.params, 'OBJETOS')
     for (const o of Array.isArray(objects) ? objects : []) {
       const token = Array.isArray(o) ? asString(misGet(o, 'TOKEN')) : null
-      if (token) handles.push(token)
+      if (!token) continue
+      handles.push(token)
+      const flag = asString(misGet(o as MisList, 'ACTIVABLE'))
+      if (sameKey(a.name, 'auManejaBomba') && flag?.toUpperCase() === 'SI') activable.push(token)
     }
-    handles.push(...words(misGet(a.params, 'TOKENCEPO')))
+    const tokens = words(misGet(a.params, 'TOKENCEPO'))
+    handles.push(...tokens)
+    if (sameKey(a.name, 'auManejacepo')) trap ??= tokens[0] ?? null
   }
   const uses = param(action('auInsignia'), 'USOS')
   let item: ItemHandling | null = null
@@ -192,7 +206,12 @@ export function commandoLoadout(
     const object = asString(misGet(a.params, 'OTOK'))
     const verb = asString(misGet(a.params, 'ITTOK'))
     if (!object || !verb) continue
-    item = { action: a.name, object, verb, release: asString(misGet(a.params, 'BICHOSOLTAR')) ?? '' }
+    item = {
+      action: a.name,
+      object,
+      verb,
+      release: asString(misGet(a.params, 'BICHOSOLTAR')) ?? '',
+    }
     break
   }
   return {
@@ -204,6 +223,8 @@ export function commandoLoadout(
     weapons: words(param(fire, 'ARMAS')).map((w) => w.toUpperCase()),
     ammo,
     handles,
+    activable,
+    trap,
     uses: typeof uses === 'number' ? uses : null,
     carried: entities
       .filter((e) => e.carried && e.parent === commando.token)
