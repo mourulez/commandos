@@ -306,7 +306,7 @@ La acción, `ClassAUManejaCepo` (vtable `0x6dd78c`, `AuManejacepo .TOKENCEPO` de
 ### Datos
 
 - `resolveInterface` lee `.SUBINTERFACES` (`.ITEMS` con `.DISPONIBLE`, `.ACCION` y `.CURSOR`; `.ELEMUSABLES`) e `.INFOCARAS`. `pnpm convert:mission` lo deja en `interface.json`.
-- `commandoLoadout` lee de cada comando sus acciones con su `CARISMA`, las armas de `auDisparar .ARMAS`, su munición (`MUN*`, `GRANADAS`, `FLECHAS`; `PETARDOS` no se sabe de qué arma es), los objetos que manejan sus `auManeja*` (`.OBJETOS`, `.TOKENCEPO`), los `USOS` de `auInsignia` y lo que lleva en `.ELEMENTOS`.
+- `commandoLoadout` lee de cada comando sus acciones con su `CARISMA`, las armas de `auDisparar .ARMAS`, su munición (`MUN*`, `GRANADAS`, `FLECHAS`; `PETARDOS` no se sabe de qué arma es), los objetos que manejan sus `auManeja*` (`.OBJETOS`, `.TOKENCEPO`), las bombas de `auManejaBomba` con `.ACTIVABLE SI` (`activable`), el `.TOKENCEPO` de `AuManejacepo` (`trap`), los `USOS` de `auInsignia` y lo que lleva en `.ELEMENTOS`.
 
 ### Catálogo (nuestro)
 
@@ -319,8 +319,8 @@ Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que 
 | 3 | `MANO` |
 | 4 | `CUCHILLO`, `JERINGUILLALETAL` |
 | 5 | `MIRILLA`, `ARPON` (infinito), `METRALLETA` (munición / 5), `GRANADA` |
-| 6 | `SEGNUELO` (inmediato, como en el original), `BALSA` (inmediato), `BOMBATIEMPO` (suelta), `CARTUCHO` (suelta), `BOTIQUIN` (dosis), `UNIFORME` (inmediato) |
-| 7 | `ACTSENUELOOFF` / `ON` (inmediatos, grupo señuelo), `ACTIVADOR`, `CEPO` (suelta), `CAMUFLARSE`, `TRAJEBUZO`, `PIOLET` (inmediatos), `INSIGNIA` (usos), `ALICATE` |
+| 6 | `SEGNUELO` (inmediato, como en el original), `BALSA` (inmediato), `BOMBATIEMPO` (inmediato, como en el original), `CARTUCHO` (suelta), `BOTIQUIN` (dosis), `UNIFORME` (inmediato) |
+| 7 | `ACTSENUELOOFF` / `ON` (inmediatos, grupo señuelo), `ACTIVADOR`, `CEPO` (inmediato, como en el original), `CAMUFLARSE`, `TRAJEBUZO`, `PIOLET` (inmediatos), `INSIGNIA` (usos), `ALICATE` |
 
 Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se mueven al cambiar de comando. Los `IT_…` que no están en el catálogo (`LLAVE`, `LANZALLAMAS`, `BALLESTA`, `FUSIL`; ningún MIS los pone en `.ITEMS`) se ignoran.
 
@@ -344,6 +344,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
   - **camuflarse** y **traje de buzo:** §2.1;
   - **el señuelo** (soltarlo, encenderlo y apagarlo) y **la mano sobre un señuelo:** §2.2;
   - **la balsa:** §2.3; **la mano sobre un barril:** §2.4;
+  - **la bomba de tiempo** (soltarla) y **la mano sobre una bomba:** §2.5; **el cepo** (soltarlo) y **la mano sobre un cepo:** §2.6;
   - **los demás** (y la mano sobre cualquier otra cosa): un *stub* que termina en el mismo tick sin efecto. El panel de depuración lo enseña como «pendiente». Un *stub* no para una marcha: el `auGoto` recupera el motor.
 - Otro verbo mientras corre uno lo cancela antes (`FUN_005de2b0`, estado 5). Tocar otra vez el que corre lo deshace; uno con objetivo se vuelve a apuntar.
 
@@ -389,6 +390,24 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **La animación de una acción por distancia:** `Unit.pose` avanza con lo andado si su secuencia tiene `a` (como `FUN_00582d50` con todas); si no, por tiempo. Afecta a `LLEVABARRIL`.
 - **Sonidos de una vez:** `World.takeSounds()` da `{ effect, volume }` y el motor los toca sin posición (`Speech.effect`, `WebVoicePlayer.once`). `EFFECTS` añade `RABC` (`ESFUERZO`) y `RABS` (`BARRIL`).
 - **En el mapa:** en MAPA0000 y MAPA0001 los barriles están al otro lado del agua del boina verde: hasta que cruce, tocarlos no lo mueve (no hay camino), como un punto inalcanzable.
+
+### 2.5 La bomba de tiempo
+
+- **Objetos** ([src/sim/objects.ts](../../src/sim/objects.ts)): `objectKind` da `bomb` para `acBomba`. Cada bomba lleva su `delay` (`.RETARDO`; 150 si falta), si deja boquete (`crater`, `.SINSOCAVON`), su estado (`BOMB`: 1 quieta, 2 contando), su contador (`ticks`), `exploded` y `removed` (fuera de las listas del mundo). Entrar o salir de un contenedor la para (contador 0, quieta, sin tic-tac): **recogerla mientras cuenta la desarma**. `handleBomb` es `MSG_MANIPULA_BOMBA`. Su tick (`stepObject`): contando en el mapa suena `TKTK` en bucle en su sitio y, al llegar al retardo, explota.
+- **`AuManejaBomba`** (`Unit.bombs`: sus entradas de `.OBJETOS`, con `activable` y `carried`, el `+0x2c` del original, que no es lo mismo que estar en el contenedor; el orden de soltado es `WorldObject.dropped`): `BOMBATIEMPO` la arranca con `SUELTA` y sigue los estados 4 y 5 de §1.13; la mano, con el bit `1`, le pasa `MSG_SOY_UNA_BOMBA` y recoge la primera bomba suya que tenga al alcance, no necesariamente la tocada (estados 2 y 3). Al terminar de soltar una bomba de tiempo, `MSG_MANIPULA_BOMBA`: empieza a contar en ese mismo tick. **No se puede cancelar**: ni el verbo otra vez, ni otro verbo, ni un toque en el mapa, tampoco cuando la arrancó la mano.
+- **Dónde cae** (`putAhead`, común con el cepo): las 16 direcciones del señuelo, sin obstáculos ni personajes (tampoco otros objetos: la segunda bomba puede caer encima de la primera), oculta hasta que acaba `PONEBOMBA`. El comando gira hacia ella y la marcha se para. Si no cabe en ninguna, no hace nada ni dice nada.
+- **La animación del comando:** `PONEBOMBA` (14 ticks en `ARTIFIC.ANM`) hacia delante al soltar y hacia atrás al recoger (`requestPose`). Al terminar, la acción la suelta.
+- **Verbo vivo** (`askActions`, el método 17): `BOMBATIEMPO` y `CARTUCHO` se ven si alguna entrada está llevada; `ACTIVADOR`, si alguna tiene orden de soltado y no ha explotado. El contador (`verbCount`) baja de 2 a 1 al acabar de soltar y el verbo desaparece con la última; vuelve al recogerla. `CARTUCHO` y `ACTIVADOR` siguen siendo *stubs*.
+- **La explosión:** en el tick 200 después de empezar a contar (contando ese), `stepObject` la marca `exploded`, la pasa a dibujarse con `EXPLOS1` (`EXPLOSION1`, 14 fotogramas en 20 ticks) y el mundo (`World.exploded`) toca `XPLO` en su sitio, deja un boquete (`World.craters`: `GRANDE`, o `NADA` en agua o con `.SINSOCAVON`) y apunta el daño como pendiente (`World.stubbed`, que el panel de depuración enseña). Al acabar la animación sale del mundo: no se dibuja, no se toca ni se recoge. **Nuestro, decidido:** sin daño en área (es del grupo 4): ni heridas, ni barriles ni otras bombas que exploten en cadena. Sin la sacudida de la cámara ni el reloj de `.RELOJ` (no leídos).
+- **En el motor:** `missionObjects` pasa el `.RETARDO` y `.SINSOCAVON` del `acBomba`, y a las bombas les añade las secuencias de `EXPLOS1`. `tools/elements.ts` convierte `EXPLOS1` y `BOQUETET` cuando la misión tiene `acBomba`, aunque ninguna entidad los nombre; con ellos, el atlas de elementos de `MAPA0001` pasa de 2048 px de alto y se le deja llegar a 4096. La vista de la bomba (`LiveUnitView.setAnim`) cambia de ANM al explotar; los boquetes se pintan en el suelo, bajo los objetos (`CraterLayer`).
+- **Sonidos con sitio:** `World.takeSounds()` da `PlayedSound` (`{ effect, volume, at? }`); con `at`, el motor les aplica la atenuación y el paneo de los sonidos unidos (`attachedLevel`) desde el centro de la pantalla. `EFFECTS` añade `TKTK` (`TICTAC`), `XPLO` (`EXPLOSI`) y `SWCH` (`SWITCH`).
+
+### 2.6 El cepo
+
+- **Objetos:** `objectKind` da `trap` para `acCepo`. Estado `TRAP` (3 armado, 4 saltado) y la animación `PILLAR` parada en su primer fotograma (abierto) mientras está armado (`playback` 0, **inf.**: el `+0x74` del original). Salir de un contenedor lo arma; uno en el mapa al empezar, armado (**supuesto**).
+- **`AuManejaCepo`** (`Unit.trap`, de `KitInput.trap`, el `.TOKENCEPO`): `CEPO` la arranca con `SUELTA` y sigue los estados 2, 5 y 6 de §1.14, con el límite de 4 ticks del 5; la mano, con el bit `0x40`, pasa por `actOn` (`MSG_ACTUASOBRE` → `MSG_SOY_UN_CEPO`): el comando dice `NM` (la mano ya lo había dicho) y lo recoge por los estados 3 y 4. Se cancela salvo en el estado 5. Dónde cae, la animación del comando y la marcha, como la bomba.
+- **Verbo vivo:** `CEPO` se ve mientras el contenedor tenga un objeto de `.TOKENCEPO`. Así desaparece en cuanto sale (también mientras lo suelta: la pila queda vacía, como en el original) y vuelve al recogerlo.
+- **Salta** (`World.springTraps`, después de mover a todos): un personaje que no es un comando cuyo cilindro toca el del cepo, a la misma altura (**supuesto**: la física del original no se ha leído; **inf.**: los aliados, tipo 2, no lo disparan). `PILLAR` hacia delante (se cierra en 4 ticks), `SWCH` en su sitio y estado saltado. **Nuestro, decidido:** el `MSGA_IMPACTO` que atraparía al soldado es del grupo 4: queda como pendiente (`World.stubbed`) y el soldado sigue andando. Saltado se puede recoger y, al soltarlo, vuelve a estar armado.
 
 ### Interfaz (nuestro)
 

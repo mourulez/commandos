@@ -8,7 +8,7 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 - **Hacen algo la postura, camuflarse y el traje de buzo** (grupo 1, hecho: [verbos.md §1.8 y §2.1](docs/motor/verbos.md)). Los demás verbos son *stubs* (`VerbAction` con `stub: true`): terminan en el mismo tick sin efecto y el panel de depuración los apunta como «pendiente».
 - Las acciones que duran (camuflado, buceando) tienen la fase `hold`; una orden nueva las cancela antes, como el cambio de acción del original (`FUN_00560100`). La simulación apunta las frases que piden las acciones (`World.takeSaid`).
 - Ya existen y tienen tests, pero nadie los llama todavía: `spend`, `refill`, `pickWeapon` y `applyDose` ([src/sim/verbs.ts](src/sim/verbs.ts)).
-- Aún no hay detección, alarma, daño, muerte ni vehículos que se conduzcan. Se cogen el señuelo, la balsa y los barriles.
+- Aún no hay detección, alarma, daño, muerte ni vehículos que se conduzcan. Se cogen el señuelo, la balsa, los barriles, las bombas de tiempo y el cepo. La explosión y el cepo que salta quedan apuntados como pendientes en el panel de depuración (`World.stubbed`): el daño es del grupo 4.
 
 ## Verbos por lo que necesitan
 
@@ -19,14 +19,14 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 | **3. Ir hasta el objetivo y actuar** | todos los de objetivo | La máquina común de `ClassAUDisparar` (`+0x28`): andar hasta el sitio, desenfundar, apuntar, actuar. Se hace una vez y la usan todos. Aquí entran los fallos `NM` / `IM` y sus voces (ya en `voices.ts`) |
 | **4. Combate** | cuchillo, pistola, metralleta, arpón, granada, mirilla | Daño, muerte y la reacción de los soldados (alarma, detección). Es un bloque grande |
 | **5. Curar** | botiquín | Que haya heridas: va después del combate. Las reglas de la dosis ya están (`applyDose`) |
-| **6. Vehículos y otras misiones** | balsa desplegada, bombas, detonador, cepo, alicates, piolet, espía (jeringuilla, insignia, uniforme) | El sistema de vehículos, y misiones distintas de la 1 |
+| **6. Vehículos y otras misiones** | balsa desplegada, bombas (las de tiempo, hechas), detonador, cepo (hecho), alicates, piolet, espía (jeringuilla, insignia, uniforme) | El sistema de vehículos, y misiones distintas de la 1 |
 
 ## Orden propuesto
 
 1. ~~**Grupo 1:** traje de buzo y camuflarse.~~ Hecho.
 2. ~~**Señuelo** (grupo 2): dejarlo a los pies, encenderlo y apagarlo, con el cambio de hueco.~~ Hecho, también recogerlo con la mano ([verbos.md §1.10 y §2.2](docs/motor/verbos.md#110-el-señuelo-obs)).
 3. **Grupo 3:** la máquina de ir hasta el objetivo y actuar.
-4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000. Hecho para los objetos que se manejan con una acción (señuelo y balsa: [verbos.md §2.3](docs/motor/verbos.md#23-la-balsa)) y para los barriles, que se cogen también con un toque sin verbo y reparten con las máscaras del original ([verbos.md §2.4](docs/motor/verbos.md#24-el-barril)); faltan las bombas, el cepo, las cajas y los cuerpos. **Siguiente: la bomba de tiempo y el cepo del zapador**, validados en el nivel 2: lo observado está en [verbos.md §1.13 y §1.14](docs/motor/verbos.md#113-la-bomba-obs) y la spec aprobada, en [prompt-bomba-cepo.md](prompt-bomba-cepo.md).
+4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000. Hecho para los objetos que se manejan con una acción (señuelo y balsa: [verbos.md §2.3](docs/motor/verbos.md#23-la-balsa)) y para los barriles, que se cogen también con un toque sin verbo y reparten con las máscaras del original ([verbos.md §2.4](docs/motor/verbos.md#24-el-barril)); y para la bomba de tiempo y el cepo del zapador, validados en el nivel 2 ([verbos.md §2.5 y §2.6](docs/motor/verbos.md#25-la-bomba-de-tiempo)); faltan las cargas con su detonador (`CARTUCHO`, `ACTIVADOR`), la caja de bombas, las cajas y los cuerpos.
 5. **Grupo 4**, con el daño y la muerte, y luego el **grupo 5**.
 6. **Grupo 6**, cuando haya vehículos o se carguen otras misiones.
 
