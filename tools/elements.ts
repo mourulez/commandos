@@ -38,6 +38,15 @@ function finder(dir: string) {
   }
 }
 
+/**
+ * The ANMs a mission needs that no entity names: a bomb (`acBomba`) explodes with EXPLOS1 and
+ * leaves a hole of BOQUETET (FUN_004e5480, FUN_004e4c10).
+ */
+export function extraAnims(entities: readonly MissionEntity[]): string[] {
+  const bomb = entities.some((e) => e.actions.some((a) => a.name.toUpperCase() === 'ACBOMBA'))
+  return bomb ? ['EXPLOS1', 'BOQUETET'] : []
+}
+
 export function convertElements(
   misTree: MisList,
   missionsDir: string,
@@ -76,7 +85,12 @@ export function convertElements(
     return elemIndex.get(sprite.toUpperCase())
   }
 
-  const animNames = [...new Set(resolved.entities.flatMap((e) => e.graphics.map((g) => g.anim)))]
+  const animNames = [
+    ...new Set([
+      ...resolved.entities.flatMap((e) => e.graphics.map((g) => g.anim)),
+      ...extraAnims(resolved.entities),
+    ]),
+  ]
   animNames.sort()
   const anims: Record<string, AnmFile> = {}
   const atlasInputs: AtlasInput[] = []
@@ -100,6 +114,8 @@ export function convertElements(
     const lost: string[] = []
     const borrowed = new Map<string, string[]>()
     for (const sprite of anmSpriteNames(anm)) {
+      // An empty sprite draws nothing (BOQUETET's NADA).
+      if (sprite === '') continue
       const own = images.get(sprite.toUpperCase())
       const found = own
         ? { image: own, palette: wad.palettes[own.paletteId]! }

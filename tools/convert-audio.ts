@@ -8,7 +8,8 @@
 //   Only the lines of the game's table (src/audio/voices.ts): SNMV04 is in the folder but not in
 //   the table, so the sniper never says it; TENS*.WAV are not voices of the commandos.
 //   source-data/original/DATOS/RECURSOS/SONIDO/WAVE/<FILE>.WAV
-//     the effects the port plays (src/audio/effects.ts): BUZO, SEGNUELO, CAMION, ESFUERZO, BARRIL
+//     the effects the port plays (src/audio/effects.ts): BUZO, SEGNUELO, CAMION, ESFUERZO, BARRIL,
+//     TICTAC, EXPLOSI, SWITCH
 //
 // Output:
 //   voices/<VOICE><TYPE><NN>.wav   the same WAV, untouched (PCM mono at 11 025 Hz, 8 or 16 bits):

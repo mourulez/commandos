@@ -37,6 +37,8 @@ const DATA = join(ROOT, 'source-data', 'original', 'DATOS')
 const MISSIONS_DIR = join(DATA, 'MISIONES')
 const WAD_DIR = join(DATA, 'RECURSOS', 'BMPS', 'MAP')
 const ELEM_DIR = join(DATA, 'RECURSOS', 'ELEM')
+/** The elements' atlas may be taller than the map's (`packAtlas`, 2048). */
+const ELEM_ATLAS_MAX_HEIGHT = 4096
 
 /** The game's names are upper case, but the copy on disk may not be: match case-insensitively. */
 function findFile(dir: string, name: string): string {
@@ -95,7 +97,9 @@ function main(id: string | undefined) {
 
   // 6. Entities and their graphics. Missing files are reported, not fatal.
   const elements = convertElements(misTree, MISSIONS_DIR, ELEM_DIR)
-  const elemAtlas = packAtlas(elements.atlasInputs)
+  // Up to 4096 high: MAPA0001's characters, with a bomb's explosion (EXPLOS1), do not fit in 2048.
+  // 2048 × 4096 is within what every WebGL device takes.
+  const elemAtlas = packAtlas(elements.atlasInputs, 2048, ELEM_ATLAS_MAX_HEIGHT)
 
   rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'sprites'), { recursive: true })
