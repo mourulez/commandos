@@ -5,7 +5,7 @@
  * The effects the port plays, by their code in the game's table (0x770c00: `{code, WAV,
  * description}`), with the WAV of `DATOS/RECURSOS/SONIDO/WAVE/` they play. The volume is the
  * sound object's, which its owner sets (the simulation's `AttachedSound`). Attached in a loop, or
- * once (the barrel's, with no place; the explosion's and the trap's, at a place).
+ * once (the barrel's, with no place; the explosion's, the trap's and the knife's, at a place).
  */
 export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   /** "intfaz: buzo buceando": ClassAuBucear's sound. */
@@ -27,6 +27,10 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   XPLO: { file: 'EXPLOSI' },
   /** "clak interruptor": once, where a trap springs (FUN_004f35d0). */
   SWCH: { file: 'SWITCH' },
+  /** "alemán: acuchillado": once, where a character dies of a knife (FUN_00513210, type 7). */
+  CUCH: { file: 'CUCHI' },
+  /** "alemán: herido": once, where a character that is not a commando is hurt and lives. */
+  HERI: { file: 'HERIDO' },
 }
 
 /** Farther than this from the listener, an attached sound is not heard (FUN_005d7ca0). */
