@@ -19,6 +19,7 @@ const status: UnitStatus = {
   sectorType: 'ground',
   routeSectors: 4,
   verb: { verb: 'CUCHILLO', target: [10, 20], targetUnit: null, tick: 11, outcome: 'pending' },
+  stubbed: null,
 }
 
 describe('game store', () => {

@@ -21,7 +21,7 @@ import { TICKS_PER_SECOND } from '@/sim/constants'
 import type { GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
 import { locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
-import type { ObjectInit } from '@/sim/objects'
+import { CRATER, type ObjectInit, type WorldObject } from '@/sim/objects'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
@@ -31,6 +31,7 @@ import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
+import { CraterLayer } from './craterLayer'
 import { FootprintLayer } from './footprintLayer'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
@@ -162,6 +163,8 @@ export function createGameSession(
     live: Container
     route: RouteOverlay
     footprints: FootprintLayer
+    /** The holes the explosions leave. */
+    craters: CraterLayer
     /** The boats' wakes, and the systems it draws. */
     wakes: { layer: WakeLayer; systems: WakeState[] }
     vision: VisionLayer
@@ -274,15 +277,17 @@ export function createGameSession(
       const said = state.sim.unit(unit)
       if (said) speech?.say(said.id, said.name, line)
     }
-    // The sounds played once (the barrel lifted and put down), with no place.
-    for (const { effect, volume } of state.sim.takeSounds()) speech?.effect(effect, volume)
-    // The attached sounds (the diver's, the decoy's, the vehicles' motors), heard from the middle
-    // of the screen.
+    // The sounds the world plays (the barrel's, with no place; an explosion, a trap, at theirs)
+    // and the attached ones (the diver's, the decoy's, a bomb's tick-tock, the vehicles' motors),
+    // heard from the middle of the screen.
+    const played = state.sim.takeSounds()
     if (speech) {
       const { camera } = state.context
       const [lx, ly] = screenToWorld(
         ...camera.screenToWorld(camera.viewWidth / 2, camera.viewHeight / 2),
       )
+      for (const { effect, volume, at } of played)
+        speech.effect(effect, volume, at && { dx: at[0] - lx, dy: at[1] - ly })
       speech.attach(
         [...state.sim.units, ...state.sim.objects].flatMap((u) =>
           u.sound ? [{ id: u.id, ...u.sound, dx: u.x - lx, dy: u.y - ly }] : [],
@@ -297,7 +302,8 @@ export function createGameSession(
     }
     const { sim, views, objectViews, scenery, live, loop } = state
     sim.units.forEach((unit, i) => views[i]!.update(unit, loop.alpha))
-    updateObjects(sim, objectViews, loop.alpha)
+    updateObjects(sim, objectViews, loop.alpha, state.context.anims)
+    state.craters.update(sim.craters)
     updateScenery(scenery, loop.tick, state.context.anims)
     sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
     const unit = primary()
@@ -359,12 +365,22 @@ export function createGameSession(
     return [wx, wy]
   }
 
-  /** The objects on the map are drawn; the carried ones, and the ones not shown yet, are not. */
-  function updateObjects(sim: World, objectViews: readonly LiveUnitView[], alpha: number) {
-    sim.objects.forEach((o, i) => {
+  /**
+   * The objects on the map are drawn; the carried ones, the ones not shown yet and the bombs whose
+   * explosion is over are not. An exploding bomb is drawn with its explosion's ANM.
+   */
+  function updateObjects(
+    sim: World,
+    objectViews: readonly LiveUnitView[],
+    alpha: number,
+    anims: GameSessionContext['anims'],
+  ) {
+    sim.objects.forEach((o: WorldObject, i) => {
       const view = objectViews[i]!
-      view.root.visible = o.shown && o.holder === null
-      if (view.root.visible) view.update(o, alpha)
+      view.root.visible = o.shown && o.holder === null && !o.removed
+      if (!view.root.visible) return
+      if (view.animName !== o.anim) view.setAnim(o.anim, anims[o.anim])
+      view.update(o, alpha)
     })
   }
 
@@ -403,7 +419,7 @@ export function createGameSession(
     const mode = World.mode(unit)
     const moving = unit.path.length > 0 || unit.transition !== null
     const verb = verbReport(unit.verb)
-    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}`
+    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}|${state.sim.stubbed?.tick}`
     if (!force && key === lastStatusKey && now - lastStatus < STATUS_INTERVAL_MS) return
     lastStatus = now
     lastStatusKey = key
@@ -422,6 +438,7 @@ export function createGameSession(
       sectorType: sector ? (SECTOR_TYPES[sector.typeId] ?? 'unknown') : null,
       routeSectors: moving && unit.route ? unit.route.sectors.length : 0,
       verb,
+      stubbed: state.sim.stubbed && { ...state.sim.stubbed },
     }
     bus.emit('engine:unit-status', status)
   }
@@ -509,6 +526,8 @@ export function createGameSession(
       const vision = new VisionLayer(app.renderer, mesh, context.occluders)
       vision.setVisible(settings.othersVisible)
       context.addToGround(footprints.view)
+      const craters = new CraterLayer(anims[CRATER.anim], context.elemSheet)
+      context.addToGround(craters.view)
       const wakeSystems = sim.units.flatMap((u) => (u.wake ? [u.wake] : []))
       const wakes = { layer: new WakeLayer(wakeSystems), systems: wakeSystems }
       context.addToGround(wakes.layer.view)
@@ -529,12 +548,13 @@ export function createGameSession(
         live,
         route,
         footprints,
+        craters,
         wakes,
         vision,
         watched: null,
       }
       sim.units.forEach((u, i) => views[i]!.update(u, 1))
-      updateObjects(sim, objectViews, 1)
+      updateObjects(sim, objectViews, 1, anims)
       updateScenery(scenery, loop.tick, anims)
       sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
       app.ticker.add(onTick)
@@ -678,6 +698,7 @@ export function createGameSession(
       state.live.destroy()
       state.route.view.destroy()
       state.footprints.destroy()
+      state.craters.destroy()
       state.wakes.layer.destroy()
       state.vision.destroy()
       state = null

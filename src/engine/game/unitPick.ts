@@ -1,7 +1,7 @@
 // Which character or object a tap lands on: the body drawn on the screen, not only the point under
 // its feet, so a finger on a soldier's head picks it too.
 
-import type { WorldObject } from '@/sim/objects'
+import { lying, type WorldObject } from '@/sim/objects'
 import type { Unit } from '@/sim/world'
 import { PROJECTION_Y_SCALE, worldToScreen } from '../map/projection'
 
@@ -52,13 +52,12 @@ export function unitAt<T extends Pickable = Unit>(
   return best
 }
 
-/** The object lying on the map under the map pixel (`mx`, `my`): shown and not carried. */
+/**
+ * The object lying on the map under the map pixel (`mx`, `my`): shown, not carried and not a bomb
+ * that has exploded.
+ */
 export function objectAt(objects: readonly WorldObject[], mx: number, my: number) {
-  return unitAt(
-    objects,
-    mx,
-    my,
-    (o) => o.shown && o.holder === null,
-    (o) => (o.kind === 'barrel' ? BARREL_PICK_HEIGHT : OBJECT_PICK_HEIGHT),
+  return unitAt(objects, mx, my, lying, (o) =>
+    o.kind === 'barrel' ? BARREL_PICK_HEIGHT : OBJECT_PICK_HEIGHT,
   )
 }

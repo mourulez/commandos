@@ -14,6 +14,7 @@ import {
   type MissionEntity,
 } from '@/formats/entities'
 import { commandoLoadout, type MissionInterface } from '@/formats/interface'
+import { misGet } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolPoly } from '@/formats/vol'
 import { frameAt, sequenceTable } from '@/sim/animation'
@@ -21,7 +22,7 @@ import { COMMANDOS } from '@/sim/constants'
 import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
 import { buildNavMesh, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
-import { objectKind, type ObjectInit } from '@/sim/objects'
+import { EXPLOSION, objectKind, type ObjectInit } from '@/sim/objects'
 import { patrolRoute } from '@/sim/patrol'
 import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
 import { squadBehaviours } from '@/sim/squad'
@@ -126,10 +127,22 @@ export function commandoKit(
   return { items: ally?.items ?? [], ...commandoLoadout(commando, entities) }
 }
 
+/** The `acBomba` parameters the world uses: `.RETARDO`, and `.SINSOCAVON` (no hole). */
+function bombParams(entity: MissionEntity): Pick<ObjectInit, 'delay' | 'crater'> {
+  const bomb = entity.actions.find((a) => a.name.toUpperCase() === 'ACBOMBA')
+  if (!bomb) return {}
+  const delay = misGet(bomb.params, 'RETARDO')
+  return {
+    ...(typeof delay === 'number' ? { delay } : {}),
+    crater: misGet(bomb.params, 'SINSOCAVON') === undefined,
+  }
+}
+
 /**
- * The objects the world models (`objectKind`: the decoys, the rafts, the barrels): the ones a commando carries
- * (its `.ELEMENTOS`, in its container) and the ones standing on the map. They are drawn live, not
- * baked. Without their sequences: `createMissionWorld` adds them from the ANM.
+ * The objects the world models (`objectKind`: the decoys, the rafts, the barrels, the bombs, the
+ * traps): the ones a commando carries (its `.ELEMENTOS`, in its container) and the ones standing
+ * on the map. They are drawn live, not baked. Without their sequences: `createMissionWorld` adds
+ * them from the ANM.
  */
 export function missionObjects(
   entities: readonly MissionEntity[],
@@ -158,6 +171,7 @@ export function missionObjects(
         x: e.position?.[0],
         y: e.position?.[1],
         angle: e.angle,
+        ...bombParams(e),
       },
     ]
   })
@@ -350,7 +364,15 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
       project: worldToScreen,
       objects: input.objects.map((o) => {
         const anm = anims[o.anim]
-        return { ...o, sequences: anm ? sequenceTable(anm) : {} }
+        // A bomb plays its explosion with EXPLOS1 (`tools/elements.ts` converts it).
+        const blast = o.kind === 'bomb' ? anims[EXPLOSION.anim] : undefined
+        return {
+          ...o,
+          sequences: {
+            ...(anm ? sequenceTable(anm) : {}),
+            ...(blast ? sequenceTable(blast) : {}),
+          },
+        }
       }),
     },
   )

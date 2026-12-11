@@ -143,6 +143,21 @@ export interface UnitStatus {
   routeSectors: number
   /** Its last verb, or null before the first. */
   verb: VerbReport | null
+  /** The world's last effect left as a stub, whoever caused it; null for none yet. */
+  stubbed: StubbedReport | null
+}
+
+/**
+ * An effect of the world that is not modelled yet (combat's): a bomb's blast hurts nobody, a trap
+ * that springs catches nobody. Plain data.
+ */
+export interface StubbedReport {
+  tick: number
+  effect: 'blast' | 'trap'
+  /** The bomb or the trap. */
+  object: string
+  /** Who stepped on the trap. */
+  unit: string | null
 }
 
 /**

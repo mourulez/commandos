@@ -59,8 +59,8 @@ export class LiveUnitView {
   private volume: SortablePoly | null = null
 
   constructor(
-    private readonly anim: string,
-    private readonly anm: AnmFile | undefined,
+    private anim: string,
+    private anm: AnmFile | undefined,
     private readonly sheet: Spritesheet,
     private readonly source: OccluderSource,
     private readonly radius: number,
@@ -102,6 +102,17 @@ export class LiveUnitView {
       this.clip,
       this.ringOver,
     )
+  }
+
+  /** The ANM it is drawn with now: an exploding bomb's changes to EXPLOS1. */
+  get animName(): string {
+    return this.anim
+  }
+
+  /** Draws it with another ANM from now on (the bomb's explosion). */
+  setAnim(anim: string, anm: AnmFile | undefined): void {
+    this.anim = anim
+    this.anm = anm
   }
 
   /** Selects or deselects it: the ring and the destination marker show only on the selected. */

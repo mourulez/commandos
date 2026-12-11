@@ -118,6 +118,17 @@ function onDirection(event: Event) {
           <dd>{{ game.unit.routeSectors }} sectores</dd>
           <dt>XYZ</dt>
           <dd>{{ game.unit.position.map((v) => Math.round(v)).join(' ') }}</dd>
+          <template v-if="game.unit.stubbed">
+            <dt>Pendiente</dt>
+            <dd>
+              {{
+                game.unit.stubbed.effect === 'blast'
+                  ? `${game.unit.stubbed.object} explota sin daño`
+                  : `${game.unit.stubbed.object} salta sin atrapar a ${game.unit.stubbed.unit}`
+              }}
+              · tick {{ game.unit.stubbed.tick }}
+            </dd>
+          </template>
           <template v-if="game.unit.verb">
             <dt>Verbo</dt>
             <dd>

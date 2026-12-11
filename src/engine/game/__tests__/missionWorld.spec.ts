@@ -62,6 +62,9 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
     objects: [
       'SEGNUELOUNO in COMANDO',
       'BALSA in LANCHERO',
+      'BOMBA1 in ARTIFIC',
+      'BOMBA2 in ARTIFIC',
+      'CEPO1 in ARTIFIC',
       ...[1, 2, 3, 4].map((n) => `BARRIL${n} on the map`),
     ],
     // The barrier (BARR) and the ladder (ESCALERA) play once: they stay baked.
@@ -243,13 +246,9 @@ describe('level 2 (MAPA0001)', () => {
     ])
   })
 
-  it("runs the sniper's and the sapper's verbs as stubs that end with no effect", () => {
+  it("runs the sniper's verb as a stub that ends with no effect", () => {
     const { sim, commandos } = mission('0001')
-    const orders: [string, VerbId][] = [
-      ['FRANCOT', 'MIRILLA'],
-      ['ARTIFIC', 'BOMBATIEMPO'],
-      ['ARTIFIC', 'CEPO'],
-    ]
+    const orders: [string, VerbId][] = [['FRANCOT', 'MIRILLA']]
     for (const [token, verb] of orders) {
       const u = commandos.find((c) => c.id === token)!
       const before = verbStack([u.kit!])
@@ -258,6 +257,49 @@ describe('level 2 (MAPA0001)', () => {
       expect(u.verb).toMatchObject({ verb, stub: true, phase: 'end' })
       expect(verbStack([u.kit!])).toEqual(before)
     }
+  })
+
+  it("drops the sapper's time bomb, which explodes 200 ticks later with EXPLOS1", () => {
+    const { sim, commandos } = mission('0001')
+    const sapper = commandos.find((u) => u.id === 'ARTIFIC')!
+    const bomb = sim.object('BOMBA1')!
+    expect(bomb).toMatchObject({ kind: 'bomb', delay: 200, crater: true, macro: 'BOMBARET' })
+    expect(sapper.bombs?.entries.map((e) => [e.token, e.activable])).toEqual([
+      ['BOMBA1', false],
+      ['BOMBA2', false],
+    ])
+    expect(sapper.trap).toEqual({ token: 'CEPO' })
+    sim.command({ type: 'verb', unit: 'ARTIFIC', verb: 'BOMBATIEMPO' })
+    let ticks = 0
+    while (!bomb.shown && ticks++ < 100) sim.step()
+    // PONEBOMBA lasts 14 ticks in ARTIFIC.ANM; the sapper turned first.
+    expect(ticks).toBeGreaterThanOrEqual(14)
+    expect(bomb).toMatchObject({ holder: null, state: 2, ticks: 1 })
+    for (let t = 0; t < 199; t++) sim.step()
+    expect(bomb.exploded).toBe(true)
+    expect(bomb.sequences.EXPLOSION1).toMatchObject({ frames: 14, duration: 20, loop: false })
+    expect(sim.craters).toHaveLength(1)
+    for (let t = 0; t < 20; t++) sim.step()
+    expect(bomb.removed).toBe(true)
+  })
+
+  it("drops the sapper's trap and picks it up with the hand", () => {
+    const { sim, commandos } = mission('0001')
+    const sapper = commandos.find((u) => u.id === 'ARTIFIC')!
+    const trap = sim.object('CEPO1')!
+    sim.command({ type: 'verb', unit: 'ARTIFIC', verb: 'CEPO' })
+    for (let t = 0; t < 30; t++) sim.step()
+    expect(trap).toMatchObject({ holder: null, shown: true, state: 3 })
+    expect(verbStack([sapper.kit!]).map((e) => e.id)).not.toContain('CEPO')
+    sim.command({
+      type: 'verb',
+      unit: 'ARTIFIC',
+      verb: 'MANO',
+      target: { x: trap.x, y: trap.y, unit: null, object: trap.id },
+    })
+    for (let t = 0; t < 30; t++) sim.step()
+    expect(trap.holder).toBe('ARTIFIC')
+    expect(verbStack([sapper.kit!]).map((e) => e.id)).toContain('CEPO')
   })
 
   it('starts the five commandos together: each walks to where the next one stood', () => {
