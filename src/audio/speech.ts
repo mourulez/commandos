@@ -18,8 +18,11 @@ export interface Speech {
   attach(
     sounds: readonly { id: string; effect: string; volume: number; dx: number; dy: number }[],
   ): void
-  /** Plays `effect` (a code of EFFECTS) once at `volume`, with no place (FUN_005d6e70). */
-  effect(effect: string, volume: number): void
+  /**
+   * Plays `effect` (a code of EFFECTS) once at `volume`: with no place (FUN_005d6e70), or at (dx,
+   * dy) world units from the listener, faded and panned as an attached sound is (FUN_005d8520).
+   */
+  effect(effect: string, volume: number, at?: { dx: number; dy: number }): void
   /** Stops and frees everything. Idempotent. */
   destroy(): void
 }
@@ -60,9 +63,11 @@ export function createSpeech(): Speech {
         loops.delete(id)
       }
     },
-    effect(effect, volume) {
+    effect(effect, volume, at) {
       const def = EFFECTS[effect]
-      if (def) player.once(def.file, volume)
+      if (!def) return
+      const level = at ? attachedLevel(volume, at.dx, at.dy) : { volume, pan: 0 }
+      if (level.volume > 0) player.once(def.file, level.volume, level.pan)
     },
     destroy() {
       voices.silence()
