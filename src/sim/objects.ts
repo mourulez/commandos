@@ -1,24 +1,28 @@
 // The objects the commandos carry, put down and pick up (docs/motor/objetos.md): the decoy, which
-// the green beret drops and switches on and off; the raft, which the marine deploys and folds; and
-// the barrel, which the green beret carries. Each kind keeps the state of its game action
-// (ClassAcSegnuelo, ClassAcZodiac, ClassAcBarrilExpl), plays its own animation and answers the
-// messages a commando sends it. Pure: the world owns them and moves them.
+// the green beret drops and switches on and off; the raft, which the marine deploys and folds; the
+// barrel, which the green beret carries; and the sapper's time bomb and trap. Each kind keeps the
+// state of its game action (ClassAcSegnuelo, ClassAcZodiac, ClassAcBarrilExpl, ClassAcBomba,
+// ClassAcCepo), plays its own animation and answers the messages a commando sends it. Pure: the
+// world owns them and moves them.
 
-import { frameAt, type SequenceInfo } from './animation'
-import { DECOY_SOUND, type AttachedSound } from './sound'
+import { finished, frameAt, type SequenceInfo } from './animation'
+import { DECOY_SOUND, TICKTOCK_SOUND, type AttachedSound } from './sound'
 
 /**
  * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO),
- * `acZodiac` (the raft, ZODIAC) or `acBarrilExpl` (the barrel, BARRIL). Who may handle it is a
- * matter of masks (`ACTION_MASKS`), not of kinds.
+ * `acZodiac` (the raft, ZODIAC), `acBarrilExpl` (the barrel, BARRIL), `acBomba` (the bombs,
+ * BOMBARET and BOMBAACT) or `acCepo` (the trap, CEPO). Who may handle it is a matter of masks
+ * (`ACTION_MASKS`), not of kinds.
  */
-export type ObjectKind = 'decoy' | 'raft' | 'barrel'
+export type ObjectKind = 'decoy' | 'raft' | 'barrel' | 'bomb' | 'trap'
 
 /** The game action that makes each kind. */
 const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
   decoy: 'ACSEGNUELO',
   raft: 'ACZODIAC',
   barrel: 'ACBARRILEXPL',
+  bomb: 'ACBOMBA',
+  trap: 'ACCEPO',
 }
 
 /** The kind an entity's actions make it, or null: not an object the world models. */
@@ -78,7 +82,7 @@ export const ACTION_MASKS: Readonly<Record<string, Masks>> = {
 }
 
 /** The bits the hand hands over by (FUN_00424ea0). */
-export const PICK = { bomb: 0x1, raft: 0x2, decoy: 0x4, barrel: 0x80 } as const
+export const PICK = { bomb: 0x1, raft: 0x2, decoy: 0x4, trap: 0x40, barrel: 0x80 } as const
 /** The bit a plain tap uses the barrel by (FUN_005de3f0, auUsar). */
 export const USE_BARREL = 0x80
 
@@ -113,6 +117,42 @@ export const DECOY_SEQUENCE = 'SEGNUELO'
 
 /** BARRIL.ANM: the barrel on the ground, one frame. */
 export const BARREL_SEQUENCE = 'BARRIL'
+
+/** ARTEFACT.ANM: DEJABOMBA chains at once (no duration) to ARTEFACTO, one frame. */
+export const BOMB_SEQUENCE = 'ARTEFACTO'
+
+/**
+ * The explosion (FUN_004e5480): the bomb is drawn with EXPLOS1 and plays EXPLOSION1 once (14
+ * frames in 20 ticks); then it leaves the world.
+ */
+export const EXPLOSION = { anim: 'EXPLOS1', sequence: 'EXPLOSION1' } as const
+
+/**
+ * The hole an explosion leaves (FUN_004e4c10): BOQUETET.ANM, GRANDE, or NADA (an empty sprite)
+ * when the bomb leaves none (`.SINSOCAVON`) or stands on water (sector types 1 and 3).
+ */
+export const CRATER = { anim: 'BOQUETET', big: 'GRANDE', none: 'NADA' } as const
+
+/** ClassAcBomba's `.RETARDO` when the MIS gives none (the factory's argument, `0x5c19b6`). */
+export const DEFAULT_BOMB_DELAY = 150
+
+/** ClassAcBomba's states (`+0x24`): 1 still, 2 counting. */
+export const BOMB = { still: 1, counting: 2 } as const
+
+/** CEPO.ANM: PILLAR, once, 3 frames in 4 ticks, from open (ZEPO0002) to shut (ZEPO0000). */
+export const TRAP_SEQUENCE = 'PILLAR'
+
+/** ClassAcCepo's states (`+0x24`): 3 armed (out of a container), 4 sprung. */
+export const TRAP = { armed: 3, sprung: 4 } as const
+
+/** The sequence each kind stands with. */
+const KIND_SEQUENCE: Readonly<Record<ObjectKind, string>> = {
+  decoy: DECOY_SEQUENCE,
+  raft: 'ANDAR',
+  barrel: BARREL_SEQUENCE,
+  bomb: BOMB_SEQUENCE,
+  trap: TRAP_SEQUENCE,
+}
 
 /** BARCA.ANM: the raft afloat, and inflating (forwards) or folding (backwards). */
 export const RAFT_SEQUENCE = { afloat: 'ANDAR', inflate: 'INFLAR' } as const
@@ -162,6 +202,10 @@ export interface ObjectInit {
   x?: number
   y?: number
   angle?: number
+  /** A bomb's `.RETARDO` (`+0x28`), ticks from armed to the explosion: DEFAULT_BOMB_DELAY if none. */
+  delay?: number
+  /** A bomb leaves a hole (`+0x44`, 1 unless `.SINSOCAVON`). Default true. */
+  crater?: boolean
 }
 
 export interface WorldObject extends Body {
@@ -171,7 +215,8 @@ export interface WorldObject extends Body {
   readonly macro: string
   /** What it is taken (`+0x238`) and used (`+0x23c`) as. */
   readonly masks: Readonly<Masks>
-  readonly anim: string
+  /** The ANM it is drawn with: an exploded bomb's changes to EXPLOS1. */
+  anim: string
   readonly sequences: Readonly<Record<string, SequenceInfo>>
   /** Position at the start of the last tick, for the render to interpolate. */
   prevX: number
@@ -195,10 +240,24 @@ export interface WorldObject extends Body {
   frame: number
   timePos: number
   playback: number
-  /** Its game action's state (ClassAcZodiac `+0x24`, RAFT); 0 for the decoy. */
+  /**
+   * Its game action's state: ClassAcZodiac `+0x24` (RAFT), ClassAcBomba `+0x24` (BOMB),
+   * ClassAcCepo `+0x24` (TRAP); 0 for the decoy and the barrel.
+   */
   state: number
-  /** Ticks counted in its state (ClassAcZodiac `+0x28`). */
+  /** Ticks counted in its state (ClassAcZodiac `+0x28`, ClassAcBomba `+0x18`). */
   ticks: number
+  /** A bomb's `.RETARDO`; 0 for the others. */
+  readonly delay: number
+  /** A bomb leaves a hole when it explodes. */
+  readonly crater: boolean
+  /**
+   * The bomb has exploded (`+0x3c`, and `bicho+0x228 |= 0x1001`): it plays the explosion and can
+   * no longer be taken.
+   */
+  exploded: boolean
+  /** Out of the world's lists (the explosion over): not drawn, not touched, not ticked. */
+  removed: boolean
   /**
    * It has just left a container or been touched (ClassAcZodiac `+0x38`): a folded raft inflates
    * on its next tick. Cleared after every tick.
@@ -224,6 +283,7 @@ export function createObject(init: ObjectInit): WorldObject {
   const y = init.y ?? 0
   const carried = init.holder !== null
   const raft = init.kind === 'raft'
+  const kind = init.kind
   return {
     id: init.id,
     name: init.name ?? init.id,
@@ -244,17 +304,27 @@ export function createObject(init: ObjectInit): WorldObject {
     sector: -1,
     holder: init.holder,
     shown: !carried,
-    sequence: raft
-      ? RAFT_SEQUENCE.afloat
-      : init.kind === 'barrel'
-        ? BARREL_SEQUENCE
-        : DECOY_SEQUENCE,
+    sequence: KIND_SEQUENCE[kind],
     frame: 0,
     timePos: 0,
-    playback: 1,
-    // ASSUMPTION: a raft on the map starts afloat, one in a container folded.
-    state: raft ? (carried ? RAFT.folded : RAFT.afloat) : 0,
+    // The trap's animation stands still while it is armed (`+0x74` = 0, INFERRED).
+    playback: kind === 'trap' ? 0 : 1,
+    // ASSUMPTION: a raft on the map starts afloat, one in a container folded; a bomb still; a
+    // trap armed (out of a container it would be).
+    state: raft
+      ? carried
+        ? RAFT.folded
+        : RAFT.afloat
+      : kind === 'bomb'
+        ? BOMB.still
+        : kind === 'trap'
+          ? TRAP.armed
+          : 0,
     ticks: 0,
+    delay: kind === 'bomb' ? (init.delay ?? DEFAULT_BOMB_DELAY) : 0,
+    crater: init.crater ?? true,
+    exploded: false,
+    removed: false,
     freed: false,
     on: false,
     dropped: 0,
@@ -275,6 +345,12 @@ export const onWater = (o: WorldObject) => o.kind === 'raft'
  * the decoy (FUN_00431430, only the walls).
  */
 export const solidWhenPut = (o: WorldObject) => o.kind === 'raft'
+
+/**
+ * On the map for whoever looks at it: not carried, shown, and not a bomb that has exploded (it is
+ * out of the world's lists).
+ */
+export const lying = (o: WorldObject) => o.holder === null && o.shown && !o.exploded
 
 /** The game's name starts with `prefix` (FUN_00557c40 and FUN_0042e380 compare with strncmp). */
 export const namedLike = (o: WorldObject, prefix: string) =>
@@ -300,23 +376,65 @@ function waitTicks(o: WorldObject): number {
 
 /**
  * The object leaves a container (MSGA_SALIDADECONTENEDOR): the decoy goes off (FUN_005289d0); the
- * raft is freed (`+0x38`), and folded it will inflate.
+ * raft is freed (`+0x38`), and folded it will inflate; a bomb stops counting (FUN_004e4e60: counter
+ * 0, its tick-tock off, still); the trap is armed (FUN_004f35d0: state 3, its animation stopped on
+ * its first frame, open).
  */
 export function leaveContainer(o: WorldObject): void {
   o.holder = null
   o.on = false
   o.freed = true
+  if (o.kind === 'bomb') stopBomb(o)
+  if (o.kind === 'trap') {
+    o.state = TRAP.armed
+    playObject(o, TRAP_SEQUENCE, 0)
+  }
 }
 
 /**
  * The object goes into `holder`'s container (FUN_00559d60, MSGA_ENTRADAENCONTENEDOR): carried and
- * not drawn; the decoy's sound stops, the raft is folded (state 7).
+ * not drawn; the decoy's sound stops, the raft is folded (state 7), a bomb stops counting: picking
+ * up a bomb that counts disarms it.
  */
 export function enterContainer(o: WorldObject, holder: string): void {
   o.holder = holder
   o.shown = false
   o.sound = null
   if (o.kind === 'raft') o.state = RAFT.folded
+  if (o.kind === 'bomb') stopBomb(o)
+}
+
+/** ClassAcBomba in or out of a container: counter 0, the tick-tock off, still. */
+function stopBomb(o: WorldObject): void {
+  o.ticks = 0
+  o.sound = null
+  o.state = BOMB.still
+}
+
+/**
+ * MSG_MANIPULA_BOMBA (FUN_004e4e60), what AuManejaBomba sends a time bomb it has just put down.
+ * Not exploded: still (or with its delay already run out), it starts counting from 0, and its
+ * tick-tock sounds on it if the delay is not 0; counting, it stops (nobody sends it then in
+ * MAPA0001). It also goes into one of the world's lists (FUN_006195e0): nothing to do here.
+ */
+export function handleBomb(o: WorldObject): void {
+  if (o.kind !== 'bomb' || o.exploded) return
+  if (o.state !== BOMB.counting || o.ticks >= o.delay) {
+    o.state = BOMB.counting
+    o.ticks = 0
+  } else o.state = BOMB.still
+}
+
+/**
+ * MSGA_COLISION_DINAMICA on an armed trap (FUN_004f35d0): it springs (state 4) and PILLAR plays
+ * forwards (`+0x74` = 1): it shuts. Returns whether it sprang. The MSGA_IMPACTO it sends whoever
+ * stepped on it is the world's to deal with.
+ */
+export function springTrap(o: WorldObject): boolean {
+  if (o.kind !== 'trap' || o.state !== TRAP.armed) return false
+  o.state = TRAP.sprung
+  playObject(o, TRAP_SEQUENCE, 1)
+  return true
 }
 
 /**
@@ -333,24 +451,36 @@ export function askToPickUp(o: WorldObject): boolean {
   return o.state === RAFT.folded
 }
 
+/** What happened to an object in its tick, for the world to answer: a bomb exploded. */
+export type ObjectEvent = 'exploded' | null
+
 /**
  * One tick of the object, after the characters. Carried, it goes with its holder. The barrel does
- * nothing else (its explosion is not modelled). A decoy on the map and on plays its sound (ClassAcSegnuelo's tick FUN_00528700 keeps it on the decoy). The raft
+ * nothing else (its explosion is not modelled). A decoy on the map and on plays its sound
+ * (ClassAcSegnuelo's tick FUN_00528700 keeps it on the decoy). A trap plays PILLAR at its speed
+ * (still while armed). A bomb runs ClassAcBomba's tick (FUN_004e55b0, `bombTick`). The raft
  * runs ClassAcZodiac's tick (FUN_0053e790), by its state:
  * - 7, folded: freed (it left a container), it inflates: INFLAR forwards; 4.
  * - 4, inflating: once INFLAR is over (FUN_0053e6b0, at most 40 ticks), afloat (ANDAR); 3.
  * - 5, asked to fold: INFLAR backwards; 6. (With somebody on board it would go back to 3.)
  * - 6, folding: once INFLAR is over, folded; 7.
  */
-export function stepObject(o: WorldObject, holder: Body | null): void {
+export function stepObject(o: WorldObject, holder: Body | null): ObjectEvent {
+  if (o.removed) return null
   if (holder) {
     o.x = holder.x
     o.y = holder.y
     o.z = holder.z
     o.sector = -1
   }
+  let event: ObjectEvent = null
   if (o.kind === 'decoy') {
     o.sound = o.on && o.holder === null ? DECOY_SOUND : null
+  } else if (o.kind === 'bomb') {
+    event = bombTick(o)
+  } else if (o.kind === 'trap') {
+    o.timePos += o.playback
+    setObjectFrame(o)
   } else if (o.kind === 'raft') {
     o.timePos += o.playback
     setObjectFrame(o)
@@ -383,6 +513,37 @@ export function stepObject(o: WorldObject, holder: Body | null): void {
     }
   }
   o.freed = false
+  return event
+}
+
+/**
+ * ClassAcBomba's tick (FUN_004e55b0). Exploded, it plays EXPLOSION1 and, once it is over
+ * (FUN_00553d00), leaves the world's lists: removed. Counting, the counter goes up (the clock of
+ * `.RELOJ`, FUN_00592930, is not modelled) and, at the delay, the tick-tock stops and it explodes
+ * (FUN_004e5480): drawn with EXPLOS1 from now on. Its tick-tock (TKTK) sounds while it counts on
+ * the map, if the delay is not 0.
+ */
+function bombTick(o: WorldObject): ObjectEvent {
+  if (o.exploded) {
+    o.timePos += 1
+    setObjectFrame(o)
+    const seq = o.sequences[o.sequence]
+    if (!seq || finished(seq, 0, o.timePos)) o.removed = true
+    return null
+  }
+  if (o.state !== BOMB.counting || o.holder !== null) {
+    o.sound = null
+    return null
+  }
+  if (++o.ticks < o.delay) {
+    o.sound = o.delay > 0 ? TICKTOCK_SOUND : null
+    return null
+  }
+  o.sound = null
+  o.exploded = true
+  o.anim = EXPLOSION.anim
+  playObject(o, EXPLOSION.sequence, 1)
+  return 'exploded'
 }
 
 /**

@@ -142,14 +142,16 @@ export const VERBS: readonly VerbDef[] = [
   verb('SEGNUELO', 37, 6, 'immediate', 'auManejaSegnuelo', objects('SEGNUELO')),
   // Immediate (OURS on a touch screen): ClassAUManejaItem puts it in front, wherever a tap is.
   verb('BALSA', 3, 6, 'immediate', 'auManejaBalsa'),
-  verb('BOMBATIEMPO', 73, 6, 'drop', 'auManejaBomba', objects('BOMBARET')),
+  // Immediate, as in the game (`+0x74` = 1): AuManejaBomba puts it in front, wherever a tap is.
+  verb('BOMBATIEMPO', 73, 6, 'immediate', 'auManejaBomba', objects('BOMBARET')),
   verb('CARTUCHO', 4, 6, 'drop', 'auManejaBomba', objects('BOMBAACT')),
   verb('BOTIQUIN', 69, 6, 'target', 'AuBotiquin', { kind: 'doses' }),
   verb('UNIFORME', 30, 6, 'immediate', 'auDisfraz'),
   verb('ACTSENUELOOFF', 38, 7, 'immediate', 'auManejaSegnuelo', NONE, 'decoy'),
   verb('ACTSENUELOON', 39, 7, 'immediate', 'auManejaSegnuelo', NONE, 'decoy'),
   verb('ACTIVADOR', 13, 7, 'immediate', 'auManejaBomba'),
-  verb('CEPO', 5, 7, 'drop', 'AuManejacepo', objects('CEPO')),
+  // Immediate, as in the game (`+0x74` = 1): AuManejaCepo puts it in front, wherever a tap is.
+  verb('CEPO', 5, 7, 'immediate', 'AuManejacepo', objects('CEPO')),
   verb('CAMUFLARSE', 33, 7, 'immediate', 'AuCamuflarse'),
   verb('TRAJEBUZO', 14, 7, 'immediate', 'AuBucear'),
   verb('INSIGNIA', 36, 7, 'target', 'auInsignia', { kind: 'uses' }),
@@ -212,6 +214,10 @@ export interface KitInput {
   carried?: readonly { token: string; macro: string | null }[]
   /** The objects its `auManeja*` actions handle (`.OBJETOS`, `.TOKENCEPO`), by token. */
   handles?: readonly string[]
+  /** The bombs of its `auManejaBomba` with `.ACTIVABLE SI` (charges), by token. */
+  activable?: readonly string[]
+  /** `AuManejacepo .TOKENCEPO`: the start of its trap's name. */
+  trap?: string | null
   /** Its ClassAUManejaItem (`auManejaBalsa`): `.OTOK`, `.ITTOK`, `.BICHOSOLTAR`. */
   item?: { object: string; verb: string; release: string } | null
 }

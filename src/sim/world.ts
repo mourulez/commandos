@@ -46,22 +46,34 @@ import {
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
 import { findPath, type Route } from './nav/path'
-import { BARREL_LIFT_SOUND, BARREL_PUT_SOUND, DIVE_SOUND, type AttachedSound } from './sound'
+import {
+  BARREL_LIFT_SOUND,
+  BARREL_PUT_SOUND,
+  DIVE_SOUND,
+  EXPLOSION_SOUND,
+  TRAP_SOUND,
+  type AttachedSound,
+  type PlayedSound,
+} from './sound'
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
   askToPickUp,
   commandoMasks,
+  CRATER,
   createObject,
   DROP_ANGLES,
   dropPoint,
   enterContainer,
+  handleBomb,
   inReach,
   leaveContainer,
+  lying,
   type Masks,
   namedLike,
   onWater,
   PICK,
   solidWhenPut,
+  springTrap,
   stepObject,
   USE_BARREL,
   type ObjectInit,
@@ -133,6 +145,11 @@ export const SEQ = {
   /** AuCogeBarril's (COMANDO.ANM): lifting it (once, 3 ticks) and carrying it (by distance). */
   liftBarrel: 'COGEBARRIL',
   carryBarrel: 'LLEVABARRIL',
+  /**
+   * AuManejaBomba's and AuManejaCepo's (ARTIFIC.ANM): putting the bomb or the trap down
+   * (forwards) and picking it up (backwards); once, 4 frames in 14 ticks.
+   */
+  placeBomb: 'PONEBOMBA',
 } as const
 
 /** Sector types (SEC) the verbs look at: shallow water (diving), snow or sand (camouflage). */
@@ -395,6 +412,10 @@ export interface Unit {
   barrel: BarrelCarry | null
   /** auUsar on its way to an element (a plain tap on it), or null. */
   use: UseAction | null
+  /** Its AuManejaBomba, if it has one: the bombs it drops and picks up. */
+  bombs: BombHandler | null
+  /** Its AuManejaCepo, if it has one: the start of its trap's name. */
+  trap: TrapHandler | null
   /** AcPSTail's particles, null without one. */
   wake: WakeState | null
 }
@@ -420,6 +441,60 @@ export interface DecoyHandler {
   lit: boolean
   /** How many times it has dropped one (`+0x34`): each dropped decoy takes the next number. */
   drops: number
+}
+
+/** One entry of AuManejaBomba (`+0x28`, records of `0x40` bytes, read by FUN_0042f750). */
+export interface BombEntry {
+  /** The bomb's token (`+0`, the object bound to it). */
+  readonly token: string
+  /**
+   * `.ACTIVABLE SI` (`+0x30`): a charge, which waits for the detonator. Without it (`+0x34` = 1)
+   * the bomb is armed when it is put down: MSG_MANIPULA_BOMBA.
+   */
+  readonly activable: boolean
+  /**
+   * Carried (`+0x2c`): set when it goes into the container, cleared once it has been put down and
+   * shown, not when it leaves the container.
+   */
+  carried: boolean
+}
+
+/** What ClassAUManejaBomba keeps between its orders. */
+export interface BombHandler {
+  /** Its `.OBJETOS`, in order. Each bomb's drop number (`+0x3c`) is its `WorldObject.dropped`. */
+  readonly entries: BombEntry[]
+  /** How many it has dropped (`+0x34`): each dropped bomb takes the next number. */
+  drops: number
+}
+
+/** What ClassAUManejaCepo reads from the MIS. */
+export interface TrapHandler {
+  /** `.TOKENCEPO` (`+0x30`): the start of its trap's name (CEPO). */
+  readonly token: string
+}
+
+/** A hole an explosion left in the ground (FUN_004e4c10): BOQUETET.ANM, one frame. */
+export interface Crater {
+  readonly id: string
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  /** GRANDE, or NADA on water or when the bomb leaves none. */
+  readonly sequence: string
+}
+
+/**
+ * An effect of the world that is not modelled yet, for the debug panel: a bomb's damage around it
+ * (FUN_00575670, the radius and the power of its `acBomba`) or the trap's MSGA_IMPACTO on whoever
+ * stepped on it (type `0xe`). Both are combat's: nobody is hurt yet.
+ */
+export interface StubbedEffect {
+  tick: number
+  effect: 'blast' | 'trap'
+  /** The bomb or the trap. */
+  object: string
+  /** Who stepped on the trap; null for a blast. */
+  unit: string | null
 }
 
 /** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
@@ -539,7 +614,11 @@ export class World {
   /** Lines to say since the engine last took them. */
   private said: Said[] = []
   /** The sounds played once in this tick (FUN_005d7290): the engine takes them. */
-  private sounds: AttachedSound[] = []
+  private sounds: PlayedSound[] = []
+  /** The holes the explosions have left, in order. */
+  readonly craters: Crater[] = []
+  /** The last effect the world did not carry out because it is not modelled yet; null for none. */
+  stubbed: StubbedEffect | null = null
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
   /** Particles made so far: the game's counter that seeds their colour (`0x77c8e4`). */
@@ -574,6 +653,19 @@ export class World {
         u.items = { object: item.object, verb, release: item.release }
       if (u.kit.charisma.AUCOGEBARRIL !== undefined)
         u.barrel = { state: BARREL.idle, ticks: 0, object: null }
+      // AuManejaBomba's entries: the bombs of its `.OBJETOS`, carried if they start in its
+      // container.
+      if (u.kit.charisma.AUMANEJABOMBA !== undefined) {
+        const entries = (init.kit?.handles ?? []).flatMap((token) => {
+          const o = this.object(token)
+          if (o?.kind !== 'bomb') return []
+          const activable = init.kit?.activable?.includes(token) ?? false
+          return [{ token, activable, carried: o.holder === u.id }]
+        })
+        if (entries.length > 0) u.bombs = { entries, drops: 0 }
+      }
+      const trap = init.kit?.trap
+      if (u.kit.charisma.AUMANEJACEPO !== undefined && trap) u.trap = { token: trap }
     })
     for (const u of this.units) this.askActions(u)
     this.footprints = options.footprints ?? null
@@ -595,8 +687,11 @@ export class World {
     return said
   }
 
-  /** The sounds played once since the last call (the barrel's), in order, and forgets them. */
-  takeSounds(): AttachedSound[] {
+  /**
+   * The sounds played once since the last call (the barrel's, the explosions', the traps'), in
+   * order, and forgets them.
+   */
+  takeSounds(): PlayedSound[] {
     const sounds = this.sounds
     this.sounds = []
     return sounds
@@ -611,7 +706,7 @@ export class World {
   canUse(unitId: string, objectId: string): boolean {
     const u = this.unit(unitId)
     const o = this.object(objectId)
-    if (!u?.kit || !o || o.holder !== null || !o.shown) return false
+    if (!u?.kit || !o || !lying(o)) return false
     if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') return false
     return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
   }
@@ -662,8 +757,11 @@ export class World {
       this.settle(u)
     }
     this.touchOthers()
-    for (const o of this.objects)
-      stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
+    this.springTraps()
+    for (const o of this.objects) {
+      const event = stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
+      if (event === 'exploded') this.exploded(o)
+    }
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
@@ -767,6 +865,8 @@ export class World {
         : { pick: 0, use: 0 },
       barrel: null,
       use: null,
+      bombs: null,
+      trap: null,
       wake: init.wake ? this.createWake(init.wake) : null,
     }
   }
@@ -830,6 +930,9 @@ export class World {
   private startVerb(u: Unit, verb: VerbId, target: VerbTarget | null): void {
     const { kit, arbiter } = u
     if (!kit || !arbiter || !verbShown(kit, verb)) return
+    // An action the hand started, outside the interface, that cannot be cancelled: the new verb
+    // is dropped, as when it runs from the interface.
+    if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
     if (kit.running !== null && u.verb && u.verb.phase !== 'end') {
       // The running verb touched again is undone; a verb with a target is aimed anew (OURS: on a
       // touch screen it is armed first, so the touch is not on the stack).
@@ -854,6 +957,8 @@ export class World {
       this.startDecoy(u, action, DECOY_SUBCOMMAND[verb])
     else if (verb === 'MANO' && !action.stub) this.startHand(u, action)
     else if (verb === u.items?.verb) this.startItem(u, action)
+    else if (verb === 'BOMBATIEMPO') this.startBomb(u, action)
+    else if (verb === 'CEPO') this.startTrap(u, action)
     if (action.phase === 'end') arbiter.release(claim)
     else kit.running = verb
   }
@@ -881,6 +986,8 @@ export class World {
       else if (isDecoyVerb(action.verb)) over = this.stepDecoy(u, action)
       else if (action.verb === 'MANO' && !action.stub) over = this.stepHand(u, action)
       else if (action.verb === u.items?.verb) over = this.stepItem(u, action)
+      else if (action.verb === 'BOMBATIEMPO') over = this.stepBomb(u, action)
+      else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
       else if (action.verb !== 'TRAJEBUZO') over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
     }
@@ -891,11 +998,34 @@ export class World {
 
   /**
    * The interface asks each live verb's action whether it can run now (method 17, FUN_005def30).
-   * The diving suit's (FUN_00422880) answers whether it could dive here (`canDive`); the others'
-   * are not modelled and stay allowed.
+   * The diving suit's (FUN_00422880) answers whether it could dive here (`canDive`).
+   * AuManejaBomba's (FUN_0042f4b0): BOMBATIEMPO and CARTUCHO while one of its entries is carried,
+   * ACTIVADOR while one has a drop number and has not exploded. AuManejaCepo's (FUN_004305e0):
+   * CEPO while its container holds an object named like its `.TOKENCEPO`. The others' are not
+   * modelled and stay allowed.
    */
   private askActions(u: Unit): void {
-    if (u.kit && slotOf(u.kit, 'TRAJEBUZO')) setAllowed(u.kit, 'TRAJEBUZO', this.canDive(u))
+    const kit = u.kit
+    if (!kit) return
+    if (slotOf(kit, 'TRAJEBUZO')) setAllowed(kit, 'TRAJEBUZO', this.canDive(u))
+    if (u.bombs) {
+      const entries = u.bombs.entries
+      const carried = entries.some((e) => e.carried)
+      setAllowed(kit, 'BOMBATIEMPO', carried)
+      setAllowed(kit, 'CARTUCHO', carried)
+      const armed = entries.some((e) => {
+        const o = this.object(e.token)
+        return o !== undefined && o.dropped !== 0 && !o.exploded
+      })
+      setAllowed(kit, 'ACTIVADOR', armed)
+    }
+    const trap = u.trap
+    if (trap)
+      setAllowed(
+        kit,
+        'CEPO',
+        this.trapsOf(u).some((o) => o.holder === u.id),
+      )
   }
 
   /**
@@ -917,7 +1047,7 @@ export class World {
   private cancelVerb(u: Unit): boolean {
     const action = u.verb
     if (!action || action.phase === 'end') return true
-    if (action.verb === u.items?.verb) return false
+    if (!this.cancellable(u, action)) return false
     if (action.verb === 'CAMUFLARSE') {
       // Method 10 (FUN_00423090) says NM; method 13 (FUN_00423010) says it again if it was
       // hidden, but only one line sounds at a time.
@@ -928,10 +1058,22 @@ export class World {
     } else if (action.verb === 'TRAJEBUZO') this.surface(u)
     else if (isDecoyVerb(action.verb)) action.state = 0
     else if (action.verb === 'MANO' && !action.stub) this.endOrder(u)
+    else if (action.verb === 'CEPO') this.resetTrap(u, action)
     else return true
     endVerbAction(action)
     u.arbiter?.release(this.verbClaim(u, action.verb))
     return true
+  }
+
+  /**
+   * Method 10 of the action under way: whether it lets itself be cancelled. ClassAUManejaItem's
+   * (FUN_0042d860) and AuManejaBomba's (FUN_0042e660) answer 0, never; AuManejaCepo's
+   * (FUN_0042ffb0), not in its state 5 (the trap put down, the commando turning to it). The
+   * others do.
+   */
+  private cancellable(u: Unit, action: VerbAction): boolean {
+    if (action.verb === u.items?.verb || action.verb === 'BOMBATIEMPO') return false
+    return !(action.verb === 'CEPO' && action.state === 5)
   }
 
   /**
@@ -1374,6 +1516,278 @@ export class World {
     return true
   }
 
+  /** How long PONEBOMBA lasts (`bicho+0x3d0`): 14 ticks in ARTIFIC.ANM, 0 without it. */
+  private placeTicks(u: Unit): number {
+    return Math.trunc(Math.abs(u.sequences[SEQ.placeBomb]?.duration ?? 0))
+  }
+
+  /**
+   * FUN_0042e820 and FUN_004303b0: `o`, in the commando's container, put down in the first of the
+   * 16 directions of the decoy where it fits (FUN_00559ed0 with its last argument 0: only the
+   * ground and the walls), hidden. The commando turns to it (MSGO_MOTOR_SETANG) and its walk
+   * stops; the object's motor gets MSGO_MOTOR_BORRAFISICA, which has nothing to clear here.
+   * Returns the angle it went to, or null.
+   */
+  private putAhead(u: Unit, o: WorldObject): number | null {
+    for (const turn of DROP_ANGLES) {
+      const angle = this.placeAhead(u, o, turn)
+      if (angle === null) continue
+      this.endOrder(u)
+      u.turnTo = angle
+      return angle
+    }
+    return null
+  }
+
+  /** The bombs of its AuManejaBomba, with their entries, in the order of its `.OBJETOS`. */
+  private bombsOf(u: Unit): { entry: BombEntry; o: WorldObject }[] {
+    return (u.bombs?.entries ?? []).flatMap((entry) => {
+      const o = this.object(entry.token)
+      return o ? [{ entry, o }] : []
+    })
+  }
+
+  /**
+   * AuManejaBomba's start (method 12, FUN_0042fed0) with BOMBATIEMPO's subcommand, SUELTA
+   * (FUN_0042f030): the first bomb it carries that fits ahead (`putAhead`). It says NM, the bomb
+   * takes the next drop number (`+0x34`) and the action waits in state 4 to face it. With none
+   * that fits, it is over and says nothing.
+   */
+  private startBomb(u: Unit, action: VerbAction): void {
+    const handler = u.bombs
+    for (const { entry, o } of this.bombsOf(u)) {
+      if (!handler || !entry.carried || o.holder !== u.id) continue
+      const angle = this.putAhead(u, o)
+      if (angle === null) continue
+      action.angle = angle
+      action.object = o.id
+      handler.drops++
+      o.dropped = handler.drops
+      this.say(u, 'NM')
+      action.state = 4
+      return
+    }
+    endVerbAction(action)
+  }
+
+  /**
+   * FUN_0042ee40 (also AuManejaBomba's answer to MSG_SOY_UNA_BOMBA, from the hand): the first of
+   * its bombs not carried that lies within reach of the hand (FUN_0055aca0). It says NM, turns to
+   * it (MSGO_MOTOR_SETANG), plays PONEBOMBA backwards (priority 10, once), counter 0, state 2.
+   * Returns whether there was one.
+   */
+  private takeBomb(u: Unit, action: VerbAction): boolean {
+    const found = this.bombsOf(u).find(
+      ({ entry, o }) => !entry.carried && lying(o) && inReach(u, o),
+    )
+    if (!found) return false
+    const { o } = found
+    this.endOrder(u)
+    this.say(u, 'NM')
+    u.turnTo = this.angleTo(u, o.x, o.y)
+    this.requestPose(u, SEQ.placeBomb, -1)
+    action.object = o.id
+    action.ticks = 0
+    action.state = 2
+    return true
+  }
+
+  /**
+   * One tick of AuManejaBomba (method 3, FUN_0042ebe0), by its state (`+0x38`):
+   * - 2: the bomb goes into its container (FUN_00559d60: a counting bomb stops); carried, drop
+   *   number 0; then 3.
+   * - 3: once PONEBOMBA has played (the counter up to `bicho+0x3d0`), over.
+   * - 4: once the commando faces the bomb (within 5° of `+0x44`, with no limit of ticks),
+   *   PONEBOMBA forwards (priority 6, once), counter 0; then 5.
+   * - 5: once PONEBOMBA has played, the bomb shows (FUN_00559340(1)), it is no longer carried and,
+   *   a time bomb (`+0x34`), it gets MSG_MANIPULA_BOMBA: it starts counting. Over.
+   *
+   * Over, it lets the animation go and is in state 0 (method 11). Returns whether it is over.
+   */
+  private stepBomb(u: Unit, action: VerbAction): boolean {
+    const kit = u.kit!
+    const found = this.bombsOf(u).find(({ o }) => o.id === action.object)
+    switch (action.state) {
+      case 2:
+        if (found && found.o.holder === null) {
+          enterContainer(found.o, u.id)
+          found.entry.carried = true
+          found.o.dropped = 0
+          kit.carried.push({ token: found.o.id, macro: found.o.macro })
+        }
+        action.state = 3
+        return false
+      case 3:
+        if (++action.ticks < this.placeTicks(u)) return false
+        break
+      case 4:
+        // The game compares the angles as they are, without wrapping them.
+        if (Math.abs(u.angle - action.angle) < 5) {
+          this.requestPose(u, SEQ.placeBomb, 1)
+          action.ticks = 0
+          action.state = 5
+        }
+        return false
+      case 5:
+        if (++action.ticks < this.placeTicks(u)) return false
+        if (found) {
+          found.o.shown = true
+          found.entry.carried = false
+          kit.carried = kit.carried.filter((c) => c.token !== found.o.id)
+          if (!found.entry.activable) handleBomb(found.o)
+        }
+        break
+    }
+    u.pose = null
+    action.object = null
+    action.state = 0
+    endVerbAction(action)
+    return true
+  }
+
+  /** The objects named like its AuManejaCepo's `.TOKENCEPO`. */
+  private trapsOf(u: Unit): WorldObject[] {
+    const trap = u.trap
+    return trap ? this.objects.filter((o) => namedLike(o, trap.token)) : []
+  }
+
+  /** AuManejaCepo's start (method 12, FUN_0042ff50) with CEPO's subcommand, SUELTA: state 2. */
+  private startTrap(u: Unit, action: VerbAction): void {
+    if (!u.trap) {
+      endVerbAction(action)
+      return
+    }
+    action.state = 2
+  }
+
+  /**
+   * MSG_SOY_UN_CEPO reaches the commando (the trap's answer to the hand): AuManejaCepo's method 4
+   * (FUN_004306e0) says NM and picks it up (FUN_00430200), as the commando's action. With a trap
+   * already under way (`+0x54`) or out of reach (FUN_0055aca0), nothing (state 0). Otherwise it
+   * turns to it (MSGO_MOTOR_SETANG), plays PONEBOMBA backwards (priority 10), counter 0, state 3.
+   */
+  private takeTrap(u: Unit, o: WorldObject): void {
+    if (!u.trap) return
+    this.say(u, 'NM')
+    const busy = u.verb?.verb === 'CEPO' && u.verb.phase !== 'end' && u.verb.object !== null
+    if (busy || !lying(o) || !inReach(u, o)) return
+    const action = startVerbAction('CEPO', null, this.tick)
+    this.endOrder(u)
+    u.turnTo = this.angleTo(u, o.x, o.y)
+    this.requestPose(u, SEQ.placeBomb, -1)
+    action.object = o.id
+    action.ticks = 0
+    action.state = 3
+    this.becomeAction(u, action)
+  }
+
+  /**
+   * One tick of AuManejaCepo (method 3, FUN_00430830), by its state (`+0x28`):
+   * - 2: the trap in its container (FUN_00557c40, by the start of its name), put down ahead
+   *   (`putAhead`): it says NM; 5, counter 4. With none, or nowhere to put it, it cancels itself
+   *   (method 13) and says nothing.
+   * - 5: once the commando faces it (within 5° of `+0x50`), or once the counter is down to 0 (4
+   *   ticks at most), PONEBOMBA forwards (priority 6), counter 0; then 6.
+   * - 6: once PONEBOMBA has played, the trap shows (FUN_00559340(1)). Over.
+   * - 3: the trap goes into its container (FUN_00559d60); then 4.
+   * - 4: once PONEBOMBA has played, over.
+   *
+   * Returns whether it is over.
+   */
+  private stepTrap(u: Unit, action: VerbAction): boolean {
+    const kit = u.kit!
+    const o = action.object ? this.object(action.object) : undefined
+    switch (action.state) {
+      case 2: {
+        const carried = this.trapsOf(u).find((t) => t.holder === u.id)
+        const angle = carried ? this.putAhead(u, carried) : null
+        if (!carried || angle === null) break
+        this.say(u, 'NM')
+        action.object = carried.id
+        action.angle = angle
+        action.ticks = 4
+        action.state = 5
+        return false
+      }
+      case 5:
+        if (Math.abs(u.angle - action.angle) < 5 || --action.ticks <= 0) {
+          this.requestPose(u, SEQ.placeBomb, 1)
+          action.ticks = 0
+          action.state = 6
+        }
+        return false
+      case 6:
+        if (++action.ticks < this.placeTicks(u)) return false
+        if (o) {
+          o.shown = true
+          kit.carried = kit.carried.filter((c) => c.token !== o.id)
+        }
+        break
+      case 3:
+        if (o && o.holder === null) {
+          enterContainer(o, u.id)
+          kit.carried.push({ token: o.id, macro: o.macro })
+        }
+        action.state = 4
+        return false
+      case 4:
+        if (++action.ticks < this.placeTicks(u)) return false
+        break
+    }
+    this.resetTrap(u, action)
+    endVerbAction(action)
+    return true
+  }
+
+  /** AuManejaCepo's method 13 (FUN_0042ff80): the animation goes, no trap under way, state 0. */
+  private resetTrap(u: Unit, action: VerbAction): void {
+    u.pose = null
+    action.object = null
+    action.state = 0
+  }
+
+  /**
+   * MSGA_COLISION_DINAMICA on the armed traps (FUN_004f35d0): a character whose cylinder overlaps
+   * the trap's, at the same height, after the move. ASSUMPTION: the physics' contact, which has
+   * not been read. INFERRED: the commandos (type 2, method 8) do not spring it, and
+   * FUN_0040893b, not read, lets everyone else through. It springs and SWCH sounds at its place;
+   * the MSGA_IMPACTO of type `0xe` that would catch whoever stepped on it is combat's: a stub.
+   */
+  private springTraps(): void {
+    for (const o of this.objects) {
+      if (o.kind !== 'trap' || !lying(o)) continue
+      const u = this.units.find((u) => {
+        if (u.kit) return false
+        const reach = u.radius + o.radius
+        if ((u.x - o.x) ** 2 + (u.y - o.y) ** 2 >= reach * reach) return false
+        return u.z <= o.z + o.height && o.z < u.z + u.height
+      })
+      if (!u || !springTrap(o)) continue
+      this.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
+      this.stubbed = { tick: this.tick, effect: 'trap', object: o.id, unit: u.id }
+    }
+  }
+
+  /**
+   * A bomb has exploded (FUN_004e5480): XPLO sounds at its place, it leaves a hole (GRANDE, or
+   * NADA on water, types 1 and 3, or with `.SINSOCAVON`). The camera's shake (FUN_0062e540(10,
+   * 1.0), not read) is left out; the damage around it (FUN_00575670) is combat's: a stub, and
+   * nobody, no barrel and no other bomb, gets its MSGA_IMPACTO.
+   */
+  private exploded(o: WorldObject): void {
+    this.sounds.push({ ...EXPLOSION_SOUND, at: [o.x, o.y] })
+    const type = this.mesh.sectors[o.sector]?.typeId
+    const water = type === SHALLOW_WATER || type === DEEP_WATER
+    this.craters.push({
+      id: `${o.id}:crater`,
+      x: o.x,
+      y: o.y,
+      z: o.z,
+      sequence: o.crater && !water ? CRATER.big : CRATER.none,
+    })
+    this.stubbed = { tick: this.tick, effect: 'blast', object: o.id, unit: null }
+  }
+
   /**
    * An action asks for one of the commando's animations (FUN_0055fde0), forwards or backwards:
    * played over the moving and standing ones until the action lets it go. Nothing if its ANM has
@@ -1390,7 +1804,7 @@ export class World {
    */
   private startHand(u: Unit, action: VerbAction): void {
     const o = action.target?.object ? this.object(action.target.object) : undefined
-    if (!o || o.holder !== null || !o.shown) {
+    if (!o || !lying(o)) {
       endVerbAction(action)
       return
     }
@@ -1436,7 +1850,7 @@ export class World {
   private stepReach(u: Unit, reach: Reach): 'busy' | 'lost' | 'there' {
     const o = reach.object ? this.object(reach.object) : undefined
     if (reach.state === 2) {
-      if (!o || o.holder !== null) {
+      if (!o || !lying(o)) {
         this.endOrder(u)
         return 'lost'
       }
@@ -1461,7 +1875,10 @@ export class World {
    *   and within reach (FUN_00431270);
    * - 2, the raft (MSG_SOY_LA_ZODIAK): ClassAUManejaItem, if its `.OTOK` names it, which starts as
    *   its verb does (FUN_0042e5c0): it picks it up;
-   * - 8 to 0x80: MSG_ACTUASOBRE to the element, which answers for itself (`actOn`): the barrel.
+   * - 1, a bomb (MSG_SOY_UNA_BOMBA, sent to the commando itself): AuManejaBomba, which picks up the
+   *   first of its bombs within reach (FUN_0042ee40), not necessarily the one touched;
+   * - 8 to 0x80: MSG_ACTUASOBRE to the element, which answers for itself (`actOn`): the trap, the
+   *   barrel.
    *
    * The new action becomes the commando's (FUN_00560100); the hand's, the interface's running
    * verb, is over. Anything else (a commando without the action): nothing.
@@ -1481,8 +1898,19 @@ export class World {
       action = startVerbAction(u.items.verb, null, this.tick)
       this.startItem(u, action)
       if (action.phase === 'end') return
+    } else if (bits === PICK.bomb && u.bombs) {
+      action = startVerbAction('BOMBATIEMPO', null, this.tick)
+      if (!this.takeBomb(u, action)) return
     }
-    if (!action) return
+    if (action) this.becomeAction(u, action)
+  }
+
+  /**
+   * An action started outside the interface (by the hand, or by an element's answer) becomes the
+   * commando's (FUN_00560100): it takes the motor from the hand's, and no verb of the interface is
+   * running.
+   */
+  private becomeAction(u: Unit, action: VerbAction): void {
     u.arbiter?.release(this.verbClaim(u, 'MANO'))
     u.arbiter?.claim(this.verbClaim(u, action.verb))
     u.verb = action
@@ -1492,10 +1920,13 @@ export class World {
   /**
    * MSG_ACTUASOBRE: a commando touches the element (the hand, auUsar), and the element answers.
    * The barrel (FUN_004e3ed0) sends MSG_SOY_UN_BARRIL back, and the commando (FUN_00560bf0) turns
-   * it into its AuCogeBarril, if it has one: `startBarrel`. The others are not modelled.
+   * it into its AuCogeBarril, if it has one: `startBarrel`. The trap (FUN_004f35d0) sends
+   * MSG_SOY_UN_CEPO back, always, and the commando's AuManejaCepo picks it up (`takeTrap`). The
+   * others are not modelled.
    */
   private actOn(u: Unit, o: WorldObject): void {
     if (o.kind === 'barrel') this.startBarrel(u, o)
+    else if (o.kind === 'trap') this.takeTrap(u, o)
   }
 
   /** auUsar's claim on the motor: its `.CARISMA`. */
@@ -1739,9 +2170,10 @@ export class World {
       // The hand walking to its object is cancelled, and the commando walks (OURS: what its
       // method 4 does with the tap has not been read).
       if (u.kit?.running === 'MANO') this.cancelVerb(u)
-      // ClassAUManejaItem cannot be cancelled: while it runs the tap does nothing (OURS: also
-      // when the hand started it, outside the interface).
-      if (u.verb && u.verb.phase !== 'end' && u.verb.verb === u.items?.verb) return
+      // ClassAUManejaItem and AuManejaBomba cannot be cancelled (nor AuManejaCepo turning to its
+      // trap): while they run the tap does nothing (OURS: also when the hand started them, outside
+      // the interface).
+      if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
       const running = u.verb?.phase === 'end' ? null : (u.kit?.running ?? null)
       if (running !== null && running !== 'TRAJEBUZO') return
       // A commando walks with its auGoto (ASSUMPTION: dropped if a higher action has the motor).

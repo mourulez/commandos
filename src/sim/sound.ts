@@ -24,3 +24,25 @@ export const DECOY_SOUND: AttachedSound = { effect: 'DCOY', volume: 0.75 }
  */
 export const BARREL_LIFT_SOUND: AttachedSound = { effect: 'RABC', volume: 0.75 }
 export const BARREL_PUT_SOUND: AttachedSound = { effect: 'RABS', volume: 0.75 }
+
+/**
+ * ClassAcBomba's sound, made by its constructor (FUN_004e49e0): TKTK (TICTAC.WAV, "máquina:
+ * tic-tac bomba"), which loops on the bomb while it counts (FUN_005d7300, FUN_005d8570(1)).
+ * INFERRED: at 0.75, as the other sounds attached to an object.
+ */
+export const TICKTOCK_SOUND: AttachedSound = { effect: 'TKTK', volume: 0.75 }
+
+/** The explosion (FUN_004e5480 → FUN_005da680): XPLO (EXPLOSI.WAV, "explosión normal"), 0.75. */
+export const EXPLOSION_SOUND: AttachedSound = { effect: 'XPLO', volume: 0.75 }
+
+/** The trap springing (FUN_004f35d0 → FUN_005d8520): SWCH (SWITCH.WAV, "clak interruptor"), 0.75. */
+export const TRAP_SOUND: AttachedSound = { effect: 'SWCH', volume: 0.75 }
+
+/**
+ * A sound played once (World.takeSounds): with no place (FUN_005d6e70, the barrel's), or at a
+ * place of the world (`at`, FUN_005d8520, FUN_005da680), where the distance to the listener fades
+ * it as it does the attached ones.
+ */
+export interface PlayedSound extends AttachedSound {
+  at?: readonly [number, number]
+}

@@ -52,7 +52,10 @@ export interface VerbAction {
   angle: number
 }
 
-/** The verbs that do something: the posture, camouflage, the diving suit, the decoy and the raft. */
+/**
+ * The verbs that do something: the posture, camouflage, the diving suit, the decoy, the raft, the
+ * time bomb and the trap.
+ */
 export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'AGACHARSE',
   'LEVANTARSE',
@@ -62,6 +65,8 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'ACTSENUELOOFF',
   'ACTSENUELOON',
   'BALSA',
+  'BOMBATIEMPO',
+  'CEPO',
 ])
 
 /** The posture's verbs. */
