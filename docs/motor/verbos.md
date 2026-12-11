@@ -264,7 +264,7 @@ Dos piezas: la acción del zapador, `ClassAUManejaBomba` (vtable `0x6dd6b4`, `au
 - Entrar o salir de un contenedor: contador 0, tic-tac apagado, estado 1. **Recoger una bomba que cuenta la desactiva**; soltada otra vez, cuenta desde 0.
 - `MSGA_IMPACTO`, sin explotar: estado 2 y contador = retardo: explota en el tick siguiente (en cadena).
 - Tick: contando, contador + 1 y, con `.RELOJ`, `FUN_00592930((retardo − contador) · 60 / retardo)`, un reloj de 60 pasos; al llegar al retardo apaga el tic-tac y **explota**. Explotada, espera a que acabe su animación (`FUN_00553d00`) y sale de las listas del mundo (`FUN_006197f0`, `FUN_006197b0`, `FUN_00619940`): desaparece.
-- **Explotar** (`FUN_004e5480`): `FUN_0062e540(10, 1.0)` (no leída); un boquete `BOQUETET` (`FUN_004e4c10`): `GRANDE`, o `NADA` si no deja boquete o el sector bajo ella es de tipo 1 o 3 (agua); la bomba pasa a `EXPLOS1`, secuencia `EXPLOSION1`; suena `XPLO` (`EXPLOSI.WAV`, «explosión normal») a 0,75 (`FUN_005da680`); `bicho+0x228 |= 0x1001`; y el daño en área, `FUN_00575670(bomba, 1, RADIO, POTENCIA)`.
+- **Explotar** (`FUN_004e5480`): `FUN_0062e540(10, 1.0)` (no leída); un boquete `BOQUETET` (`FUN_004e4c10`): `GRANDE`, o `NADA` si no deja boquete o el sector bajo ella es de tipo 1 o 3 (agua); la bomba pasa a `EXPLOS1`, secuencia `EXPLOSION1`; suena `XPLO` (`EXPLOSI.WAV`, «explosión normal») a 0,75 (`FUN_005da680`); `bicho+0x228 |= 0x1001`; y el daño en área, `FUN_00575670(bomba, 1, RADIO, POTENCIA)`: `MSGA_IMPACTO` de tipo 1 (muerte instantánea) a todo lo que haya en el radio, comandos incluidos, y a las otras bombas y los barriles ([muerte.md §1.4](muerte.md#14-la-explosión-y-el-cepo-obs)).
 
 **Animaciones:** `PONEBOMBA` (`ARTIFIC.ANM`), de una vez, 4 fotogramas en 14 ticks, la de soltar y recoger la bomba y el cepo. `ARTEFACT.ANM`: `DEJABOMBA` encadena enseguida a `ARTEFACTO` (un fotograma). `EXPLOS1.ANM`: `EXPLOSION1`, de una vez, 14 fotogramas en 20 ticks. `BOQUETET.ANM`: `GRANDE`, `PEQUE` y `NADA`, de un fotograma.
 
@@ -295,11 +295,69 @@ La acción, `ClassAUManejaCepo` (vtable `0x6dd78c`, `AuManejacepo .TOKENCEPO` de
 
 - `MSG_ACTUASOBRE` (la mano, con el bit `0x40`): contesta `MSG_SOY_UN_CEPO` a quien lo toca, siempre.
 - `MSGA_SALIDADECONTENEDOR`: estado 3 (**armado**), `+0x74` = 0, `+0x30` = 1. `MSGA_ENTRADAENCONTENEDOR`: quita el bit 1 de `bicho+0x228`.
-- `MSGA_COLISION_DINAMICA`, armado: si quien choca no es de tipo 2 (su método 8; **inf.**: los aliados no lo disparan) y pasa `FUN_0040893b` (no leída), le manda `MSGA_IMPACTO` de tipo `0xe` (`FUN_00587990`), `+0x74` = 1, estado 4 (**saltado**) y suena `SWCH` (`SWITCH.WAV`, «clak interruptor») en su sitio a 0,75 (`FUN_005d8520`).
+- `MSGA_COLISION_DINAMICA`, armado: si quien choca no es de tipo 2 (su método 8; **inf.**: los aliados no lo disparan) y pasa `FUN_0040893b` (no leída), le manda `MSGA_IMPACTO` de tipo `0xe` (`FUN_00587990`: **muerte instantánea**, [muerte.md §1.2](muerte.md#12-classacmuerte-obs)), `+0x74` = 1, estado 4 (**saltado**) y suena `SWCH` (`SWITCH.WAV`, «clak interruptor») en su sitio a 0,75 (`FUN_005d8520`).
 - Animación (`CEPO.ANM`): solo `PILLAR`, de una vez, 3 fotogramas en 4 ticks (`ZEPO0002` → `ZEPO0000`). **Inf.:** `+0x74` es su velocidad; armado se queda abierto en el primer fotograma y al saltar se cierra.
 - Un cepo saltado se puede recoger, y al soltarlo vuelve a estar armado.
 
 **En `MAPA0001`:** el zapador lleva `CEPO1` (con `.XYZ [208 2220 0]` aunque va en el contenedor; la posición no se usa, **inf.**).
+
+### 1.15 El cuchillo (obs.)
+
+`IT_CUCHILLO` ejecuta `auAcuchillar`, `ClassAUAcuchillar` (vtable `0x6dc40c`, hija de `ClassAcUsuarioGoto`, la base de las acciones de usuario que andan). Lo tienen el boina verde y el marine. Campos: estado `+0x160`, correr `+0x164` (doble toque), `+0x168` (sin uso visto), apuñalado ya `+0x16c`, objetivo `+0x174`; contador `+0x18`.
+
+| Método | Función | Qué hace |
+| --- | --- | --- |
+| 1 (leer MIS) | `FUN_0041ed00` | nada: `auAcuchillar` solo trae `.CARISMA` |
+| 3 (tick) | `FUN_0041f570` | abajo |
+| 4 (mensajes) | `FUN_0041f180` | abajo |
+| 10 (¿se puede cancelar?) | `FUN_0041eda0` | siempre 1 |
+| 12 (empezar) | `FUN_0041ed50` | objetivo, correr, `+0x168` y `+0x16c` a 0; estado 1 |
+| 13 (parar) | `FUN_0041f080` | manda `MSGA_ARMA_ENFUNDADA`, objetivo 0, estado 0, suelta la animación (`FUN_0055f9a0(2)`) y para el motor (método 26, `+0x68`) |
+| 24 / 25 | `FUN_0041e7d0` / `FUN_0041eab0` | "ir a un punto" / "ir a un elemento" de la base |
+
+**Mensajes** (`FUN_0041f180`):
+
+- `MSGA_ACTUASOBREELEMENTO` (o `…DBLCLK`) con un elemento, **si no está en el estado 5**: manda `MSGA_ARMA_DESENFUNDADA` (a su propio motor, `bicho+4`), correr = doble toque, **va hacia el elemento** (método 25 con `(elemento, correr, 1, 0)`), objetivo = elemento, apuñalado = 0, **estado 3**.
+- `MSGA_ACTUASOBREPUNTO` (o `…DBLCLK`), si no está en el 5: objetivo 0, estado 2, va al punto (método 24). En el estado 2 no hace nada más que andar.
+- En el estado 5 (apuñalando) ignora toques nuevos.
+
+**Ir hacia un elemento** (método 25, `FUN_0041eab0`), común a todas las acciones de usuario:
+
+- Sin correr, dice `MV` (`FUN_0055f9a0(1)`, [voces.md](voces.md)). Corriendo, nada.
+- Guarda el elemento (`+0x9c`), el destino es **su posición de ese momento** (`+0x30..+0x38`) y su sector (`+0xa0`); pide ruta (`FUN_0048d910`). Pose de la marcha: `ANDAR`, `CORRE` o, tumbado (`bicho+0x228 & 0x10000`), `ARRASTRARSE` (y entonces no corre).
+- **Cada tick** (en la base, `FUN_0041e4e0` → `FUN_0041e240`): el destino pasa a ser **la posición actual del elemento**; si el elemento ha cambiado de sector, pide ruta nueva hasta él (`FUN_00404c46`); si el comando ya está en el mismo sector que el elemento, va directo (`+0x40` = 0). **Lo persigue.**
+- Si la marcha acaba sin llegar (bits de `+0x2c` en `FUN_0041e4e0`): con el bit `0x20` dice `NM`; con el bit 2, `IM` ([voces.md](voces.md)).
+
+**Tick** (`FUN_0041f570`), con la base (`FUN_0041e4e0`) al final, que es la que anda:
+
+- **3, yendo a por él:** si hay objetivo, **lo tiene al alcance de la mano** (`FUN_0055aca0`: los volúmenes a 2 o menos, el mismo de la mano) y **no está muriendo ni muerto** (`objetivo+0x228 & 0x1000` = 0): gira **de golpe** hacia él (`FUN_00616ef0` con el ángulo de `FUN_0041efc0`, un `atan2` en grados), para el motor (método 26), pide `SACACUCHILLO` hacia delante (velocidad 1), prioridad 6, de una vez (`FUN_0055fde0`), contador 0, **estado 5**. Si el objetivo ya está muriendo o muerto, termina (`FUN_0041ed10`). Si aún no está al alcance, sigue andando.
+- **5, apuñalando:** `c` = contador; contador + 1. Mientras `c` < lo que dura la animación (`bicho+0x3d0`): si el contador **llega a 6** y hay objetivo, **apuñala** (`FUN_0041edc0`) y marca apuñalado. Cuando `c` llega a la duración: si no había apuñalado, apuñala ahora; y termina.
+- **Terminar** (`FUN_0041ed10`): objetivo, correr, `+0x168` y apuñalado a 0, **estado 1** y `FUN_00403ea4` sobre el motor (**inf.**: vuelve al reposo). El verbo queda como estaba antes del toque.
+
+**Apuñalar** (`FUN_0041edc0`): `FUN_00587990(comando, objetivo, 7, 0x78)` y objetivo = 0: **`MSGA_IMPACTO` de tipo 7 y potencia 120** ([muerte.md](muerte.md)). Un soldado tiene 100: muere de una cuchillada, y suena `CUCH` en su sitio.
+
+**Animación:** `SACACUCHILLO` (`COMANDO.ANM`, `LANCHIST.ANM`), de una vez, 4 fotogramas en 13 ticks: **el golpe en el tick 6**, 14 ticks en total.
+
+### 1.16 Los cuerpos (obs.)
+
+Un muerto queda como cuerpo con la máscara de uso `0x20` ([muerte.md §1.2](muerte.md#12-classacmuerte-obs)). **Quién lo carga:** quien tenga `AuGarfio` en el MIS; en `MAPA0000` y `MAPA0001`, solo el boina verde (`COMANDO`), con la máscara de uso `0x20` ([objetos.md §1.4](objetos.md#14-las-máscaras-de-cada-acción-obs)).
+
+**Llegar:** con la mano (`ClassAUCoger`, `FUN_004253e0`): anda hasta el cuerpo (`+0x17c`) y, al llegar, si el comando tiene el bit `0x20` de `comando+0x304`, se manda `MSG_SOY_UN_MUERTO` con el cuerpo, que `FUN_00560bf0` convierte en `AuGarfio` ([objetos.md §1.1 y §1.2](objetos.md#11-la-mano-decide-por-el-tipo-del-objeto-obs)).
+
+`ClassAUGarfio` (vtable `0x6dd0ac`, hija de `ClassAcUsuarioGoto`; estado `+0x160`, cuerpo `+0x170`, llevándolo `+0x174`, ángulo del cuerpo `+0x1a8`):
+
+- **Empezar** (método 12, `FUN_00429920`): estado 1, cuerpo 0.
+- **`MSG_SOY_UN_MUERTO`** (método 4, `FUN_00429e40`), si no está en el 3: cuerpo = el del mensaje, **estado 2**.
+- **Tick** (método 3, `FUN_0042a290`), con la base al final:
+  - **2:** si el cuerpo está al alcance de la mano (`FUN_0055aca0`) y **nadie lo lleva** (`cuerpo+0x134` = 0): pide `LLEVARMUERTO` (velocidad 0, prioridad 2, en bucle), **mete el cuerpo en su contenedor** (`FUN_00559d60`: deja de dibujarse), manda `MSGA_ARMA_DESENFUNDADA` y **le pone encima un sprite** (`FUN_005ed070` y compañía, el "bicho añadido" del comando): el ANM que da la tabla de `0x750898` para su gráfico, secuencia `ANDAR`, desplazamiento (0, 0, 0), visible. Llevándolo = 1, **estado 3**. Si alguien lo lleva, se cancela (método 13).
+  - **3, llevándolo:** cada tick el sprite del cuerpo toma el ángulo del comando (`FUN_00616ee0` → `+0x1a8`) y se actualiza.
+- **Tabla de `0x750898`** (registros de `0x40`: gráfico del comando, gráfico del cuerpo a cuestas): `ESPIA` → `MUERTO`, `ESPIAA` → `MUERTO`, `ESPIADES` → `MUERT-ED`, **`COMANDO` → `MUERTO-C`**, `COMADES` → `MUERT-CD`. Un espía disfrazado (`+0x168`) busca `ESPIADES`.
+- **Toques mientras lo lleva** (método 4): en un punto, anda hasta él (método 24); en un elemento, va hacia él (método 23); **el correr solo se pide si no está en el 3: con el cuerpo no se corre**. Un `MSGA_IMPACTO` mientras lo lleva lo cancela (método 13).
+- **Soltar = parar** (método 13, `FUN_0042a950`): si lo lleva (3), intenta soltarlo (`FUN_0042a490`); **si no cabe, no hace nada más** (sigue en el 3, con el cuerpo). Si cabe, o si aún no lo había cogido: `FUN_005ed720(0)` (quita el sprite), suelta la animación, para el motor, cuerpo 0, estado 0, y dice `NM` (`FUN_0055f9a0(2)`).
+- **Dónde cae** (`FUN_0042a490`): para k = 0…7, el ángulo `k · 45°` (**ángulos absolutos**, no respecto a donde mira) con `FUN_00559ed0(cuerpo, ángulo, 0)` (el mismo que el señuelo y el barril: delante del comando, a radio + radio + 1; con 0, sin contar obstáculos ni personajes). En el primero que cabe: el motor del cuerpo recibe `MSGO_MOTOR_BORRAFISICA`, deja de llevarlo y manda `MSGA_ARMA_ENFUNDADA`.
+- Método 10 (`FUN_00429940`): siempre 1. Método 9 (`FUN_0042aa00`): guardar y cargar partida.
+
+**Animaciones** (`COMANDO.ANM`): `LLEVARMUERTO`, en bucle **por distancia** (8 fotogramas, `a` = 33, como `ANDAR` y `LLEVABARRIL`). `MUERTO-C.ANM`: `ANDAR`, 1 fotograma (por dirección), `b` = 2.
 
 ## 2. Lo que hace el port
 
@@ -345,6 +403,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
   - **el señuelo** (soltarlo, encenderlo y apagarlo) y **la mano sobre un señuelo:** §2.2;
   - **la balsa:** §2.3; **la mano sobre un barril:** §2.4;
   - **la bomba de tiempo** (soltarla) y **la mano sobre una bomba:** §2.5; **el cepo** (soltarlo) y **la mano sobre un cepo:** §2.6;
+  - **el cuchillo:** §2.7; **la mano sobre un cuerpo:** §2.8;
   - **los demás** (y la mano sobre cualquier otra cosa): un *stub* que termina en el mismo tick sin efecto. El panel de depuración lo enseña como «pendiente». Un *stub* no para una marcha: el `auGoto` recupera el motor.
 - Otro verbo mientras corre uno lo cancela antes (`FUN_005de2b0`, estado 5). Tocar otra vez el que corre lo deshace; uno con objetivo se vuelve a apuntar.
 
@@ -398,8 +457,8 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **Dónde cae** (`putAhead`, común con el cepo): las 16 direcciones del señuelo, sin obstáculos ni personajes (tampoco otros objetos: la segunda bomba puede caer encima de la primera), oculta hasta que acaba `PONEBOMBA`. El comando gira hacia ella y la marcha se para. Si no cabe en ninguna, no hace nada ni dice nada.
 - **La animación del comando:** `PONEBOMBA` (14 ticks en `ARTIFIC.ANM`) hacia delante al soltar y hacia atrás al recoger (`requestPose`). Al terminar, la acción la suelta.
 - **Verbo vivo** (`askActions`, el método 17): `BOMBATIEMPO` y `CARTUCHO` se ven si alguna entrada está llevada; `ACTIVADOR`, si alguna tiene orden de soltado y no ha explotado. El contador (`verbCount`) baja de 2 a 1 al acabar de soltar y el verbo desaparece con la última; vuelve al recogerla. `CARTUCHO` y `ACTIVADOR` siguen siendo *stubs*.
-- **La explosión:** en el tick 200 después de empezar a contar (contando ese), `stepObject` la marca `exploded`, la pasa a dibujarse con `EXPLOS1` (`EXPLOSION1`, 14 fotogramas en 20 ticks) y el mundo (`World.exploded`) toca `XPLO` en su sitio, deja un boquete (`World.craters`: `GRANDE`, o `NADA` en agua o con `.SINSOCAVON`) y apunta el daño como pendiente (`World.stubbed`, que el panel de depuración enseña). Al acabar la animación sale del mundo: no se dibuja, no se toca ni se recoge. **Nuestro, decidido:** sin daño en área (es del grupo 4): ni heridas, ni barriles ni otras bombas que exploten en cadena. Sin la sacudida de la cámara ni el reloj de `.RELOJ` (no leídos).
-- **En el motor:** `missionObjects` pasa el `.RETARDO` y `.SINSOCAVON` del `acBomba`, y a las bombas les añade las secuencias de `EXPLOS1`. `tools/elements.ts` convierte `EXPLOS1` y `BOQUETET` cuando la misión tiene `acBomba`, aunque ninguna entidad los nombre; con ellos, el atlas de elementos de `MAPA0001` pasa de 2048 px de alto y se le deja llegar a 4096. La vista de la bomba (`LiveUnitView.setAnim`) cambia de ANM al explotar; los boquetes se pintan en el suelo, bajo los objetos (`CraterLayer`).
+- **La explosión:** en el tick 200 después de empezar a contar (contando ese), `stepObject` la marca `exploded`, la pasa a dibujarse con `EXPLOS1` (`EXPLOSION1`, 14 fotogramas en 20 ticks) y el mundo (`World.exploded`) toca `XPLO` en su sitio, deja un boquete (`World.craters`: `GRANDE`, o `NADA` en agua o con `.SINSOCAVON`) y hace el daño en área: **mata a todo el que tenga `acMuerte` a 200 o menos** (`.RADIO`) en horizontal y ±40 de alto, **comandos incluidos** (el zapador, si no se aleja); las otras bombas del radio explotan en el tick siguiente; los barriles del radio no estallan y quedan en `World.stubbed` (`effect: 'barrel'`), que enseña el panel de depuración ([muerte.md §2](muerte.md#2-lo-que-hace-el-port)). Al acabar la animación sale del mundo: no se dibuja, no se toca ni se recoge. Sin la sacudida de la cámara ni el reloj de `.RELOJ` (no leídos).
+- **En el motor:** `missionObjects` pasa el `.RETARDO`, `.SINSOCAVON`, `.RADIO` y `.POTENCIA` del `acBomba`, y a las bombas les añade las secuencias de `EXPLOS1`. `tools/elements.ts` convierte `EXPLOS1` y `BOQUETET` cuando la misión tiene `acBomba`, aunque ninguna entidad los nombre; con ellos, el atlas de elementos de `MAPA0001` pasa de 2048 px de alto y se le deja llegar a 4096. La vista de la bomba (`LiveUnitView.setAnim`) cambia de ANM al explotar; los boquetes se pintan en el suelo, bajo los objetos (`GroundMarkLayer`, la misma capa que los charcos de sangre).
 - **Sonidos con sitio:** `World.takeSounds()` da `PlayedSound` (`{ effect, volume, at? }`); con `at`, el motor les aplica la atenuación y el paneo de los sonidos unidos (`attachedLevel`) desde el centro de la pantalla. `EFFECTS` añade `TKTK` (`TICTAC`), `XPLO` (`EXPLOSI`) y `SWCH` (`SWITCH`).
 
 ### 2.6 El cepo
@@ -407,7 +466,36 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **Objetos:** `objectKind` da `trap` para `acCepo`. Estado `TRAP` (3 armado, 4 saltado) y la animación `PILLAR` parada en su primer fotograma (abierto) mientras está armado (`playback` 0, **inf.**: el `+0x74` del original). Salir de un contenedor lo arma; uno en el mapa al empezar, armado (**supuesto**).
 - **`AuManejaCepo`** (`Unit.trap`, de `KitInput.trap`, el `.TOKENCEPO`): `CEPO` la arranca con `SUELTA` y sigue los estados 2, 5 y 6 de §1.14, con el límite de 4 ticks del 5; la mano, con el bit `0x40`, pasa por `actOn` (`MSG_ACTUASOBRE` → `MSG_SOY_UN_CEPO`): el comando dice `NM` (la mano ya lo había dicho) y lo recoge por los estados 3 y 4. Se cancela salvo en el estado 5. Dónde cae, la animación del comando y la marcha, como la bomba.
 - **Verbo vivo:** `CEPO` se ve mientras el contenedor tenga un objeto de `.TOKENCEPO`. Así desaparece en cuanto sale (también mientras lo suelta: la pila queda vacía, como en el original) y vuelve al recogerlo.
-- **Salta** (`World.springTraps`, después de mover a todos): un personaje que no es un comando cuyo cilindro toca el del cepo, a la misma altura (**supuesto**: la física del original no se ha leído; **inf.**: los aliados, tipo 2, no lo disparan). `PILLAR` hacia delante (se cierra en 4 ticks), `SWCH` en su sitio y estado saltado. **Nuestro, decidido:** el `MSGA_IMPACTO` que atraparía al soldado es del grupo 4: queda como pendiente (`World.stubbed`) y el soldado sigue andando. Saltado se puede recoger y, al soltarlo, vuelve a estar armado.
+- **Salta** (`World.springTraps`, después de mover a todos): un personaje que no es un comando cuyo cilindro toca el del cepo, a la misma altura (**supuesto**: la física del original no se ha leído; **inf.**: los aliados, tipo 2, no lo disparan). `PILLAR` hacia delante (se cierra en 4 ticks), `SWCH` en su sitio, estado saltado y `MSGA_IMPACTO` de tipo `0xe` al soldado: **cae muerto** ([muerte.md](muerte.md)). Un muerto, uno que muere o un cuerpo llevado no lo disparan. Saltado se puede recoger y, al soltarlo, vuelve a estar armado.
+
+### 2.7 El cuchillo
+
+- **El verbo** `CUCHILLO` (objetivo) ya no es un *stub*. Lo tienen el boina verde y el marine. El toque con él armado lleva el soldado que haya debajo (`target.unit`).
+- **A quién** (`knifeTarget`): **nuestro**, solo a un soldado vivo, de pie en el suelo: no a un comando, ni a un vehículo, ni a quien vaya en uno, ni a un muerto o uno que muere. El original no filtra.
+- **Sin soldado** (o con uno que no vale): **nuestro**, el toque es un punto: el comando anda hasta allí (`MV`) y el cuchillo termina. En el original se queda en el estado 2, andando con el cuchillo en la mano.
+- **La acción** (`VerbAction` del `CUCHILLO`, `state` como `+0x160`, `KNIFE`):
+  - **Empezar** (`startKnife`): dice `MV` (**nuestro**: el doble toque no llega a un verbo armado; nunca corre) y va a por el soldado; estado 3.
+  - **3, cada tick** (`chase`, el "ir a un elemento" de §1.15): el destino es la posición actual del soldado; en su mismo sector va recto; si tiene ruta a su sector, el final de la ruta se mueve con él; **solo pide ruta nueva cuando el soldado cambia de sector**. Si la marcha se acaba sin llegar (sin ruta o atascado): dice `NM` y termina (**inf.**, el bit `0x20` de la base). Así termina en `MAPA0000` con los soldados del otro lado del agua.
+  - **Al alcance** (`inReach`, 2 entre cilindros) y el soldado sin `death`: gira de golpe, para, `SACACUCHILLO` (`requestPose`), contador 0, estado 5. Si ha muerto mientras tanto, termina sin más.
+  - **5:** el contador del original: el golpe (`impact` de tipo 7 y potencia 120) en el 6.º tick y el final en el 14.º. El soldado empieza a caer el tick siguiente al golpe.
+  - **Terminar** (`overKnife`): para la marcha (`FUN_00403ea4`, **inf.**), suelta la animación y el verbo acaba con `done` (o `NM`).
+  - **Cancelar:** siempre, con otro verbo o con el mismo otra vez; antes del tick 6, sin golpe. Un toque en el mapa mientras va a por él lo cancela y lo manda andar (**nuestro**: en el original sigue en el estado 2, andando con el cuchillo en la mano); apuñalando (estado 5), el toque no hace nada, como en el original.
+- **El soldado mientras lo persiguen** sigue con su vida: no hay detección.
+
+### 2.8 Los cuerpos
+
+- **El cuerpo es la misma `Unit`** (**nuestro**), con `death.phase` = `body`: no es un `WorldObject`. Al quedar cuerpo gana `masks.use |= 0x20`; un comando con `AUGARFIO` en el kit tiene `use & 0x20` (`ACTION_MASKS`).
+- **La mano sobre un cuerpo:** con la mano armada, el toque lleva el cuerpo (`target.unit`); `startHand` acepta un objeto o un cuerpo en el suelo que nadie lleva (`lyingBody`). Anda hasta él (`stepReach`, común con los objetos), dice `NM` al llegar y, si el comando tiene `use & 0x20`, empieza `AuGarfio` (`handBody`); si no (el marine), nada: registrar cuerpos queda fuera.
+- **El toque sin verbo sobre un cuerpo** es un punto (**nuestro**: `acMuerte` no contesta a `MSG_ACTUASOBRE`, §3).
+- **`AuGarfio`** (`Unit.grapple`, solo con `AUGARFIO` en el kit; el patrón del barril, fuera de la pila, con el motor por su `.CARISMA`):
+  - **2** (el tick siguiente a llegar): con el cuerpo al alcance y sin que nadie lo lleve, `LLEVARMUERTO`, el cuerpo **al contenedor** (`holder` = el comando: no se dibuja, no choca, no se toca) y estado 3. Si no (lo lleva otro, ya no está al alcance), `NM` y termina. **Nuestro:** `LLEVARMUERTO` con velocidad 1, porque en el port la velocidad de una petición también multiplica lo andado (el 0 del original la pararía; **inf.**: allí avanza por distancia igual).
+  - **3, llevándolo:** el cuerpo sigue al comando (`x`, `y`, `z` y `angle`). Un toque en el mapa o sobre un elemento lo hace andar llevándolo, con `MV`, **sin correr** (también con doble toque).
+  - **Soltarlo:** cualquier verbo, la mano o un toque sobre algo que se usa (`takeOver` → `putDownBody`). Las 8 direcciones **absolutas** de §1.16 (`placeBody`), con `fitsAt` sin obstáculos ni personajes, con el suelo de un peatón y a menos de 20 de altura. En la primera que cabe, el cuerpo sale del contenedor, visible, con el ángulo que tenía; dice `NM`; suelta la pose; fin.
+  - **Si no cabe:** como el barril (**nuestro**): dice `IM`, lo sigue llevando y **la orden nueva se descarta**.
+  - Un comando no lleva a la vez un barril y un cuerpo: coger uno pasa por `takeOver`, que suelta el otro.
+  - Si el comando muere llevándolo, lo suelta sin decir nada ([muerte.md §2](muerte.md#2-lo-que-hace-el-port)).
+- **En el motor:** mientras lo lleva, `LiveUnitView` pinta encima del comando `MUERTO-C.ANM` (`ANDAR`, la dirección de su ángulo, desplazamiento 0; `BODY_ON_BACK` es la tabla de `0x750898`) y el cuerpo llevado no se pinta por su cuenta. `tools/elements.ts` convierte el ANM del cuerpo a cuestas de cada comando con `AuGarfio`, según su gráfico. El panel de depuración enseña el cuerpo que lleva.
+- **El charco no se mueve** con el cuerpo: es otro elemento.
 
 ### Interfaz (nuestro)
 
@@ -425,7 +513,9 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 
 - Qué es exactamente el campo `+0x74` de un verbo (inmediato o no) y los dos cursores `+0x78` / `+0x7c`.
 - Dónde y cómo pintaba el original el contador (`ClassVentanaBalas`, vtable `0x6fb574`).
-- La bomba y el cepo: qué hacen `FUN_0062e540` (¿la sacudida de la cámara?), el reloj de `.RELOJ` (`FUN_00592930`), el boquete (`FUN_004e4c10`), el daño en área (`FUN_00575670`), el detonador (`FUN_0042fa50`) y de dónde sale `MSGA_COLISION_DINAMICA` (quién pisa el cepo; `FUN_0040893b`).
+- La bomba y el cepo: qué hacen `FUN_0062e540` (¿la sacudida de la cámara?), el reloj de `.RELOJ` (`FUN_00592930`), el boquete (`FUN_004e4c10`), el detonador (`FUN_0042fa50`) y de dónde sale `MSGA_COLISION_DINAMICA` (quién pisa el cepo; `FUN_0040893b`). Del daño en área quedan por leer la prueba de línea (`FUN_00612840`), la zona (`FUN_0043f300`) y lo de después (`FUN_005752c0`, `FUN_00598140`): [muerte.md §3](muerte.md#3-abierto).
+- El cuchillo: qué hace en el estado 2 (andando a un punto con el cuchillo en la mano) y si el original deja apuñalar a un compañero o a un vehículo (no filtra).
+- Los cuerpos: qué contesta `acMuerte` a `MSG_ACTUASOBRE` (`FUN_0053eba0`; el toque sin verbo sobre un cuerpo), registrarlos sin `AuGarfio` y el espía (`MUERT-ED`, `ESPIADES`).
 - Qué hace la mano con un toque en el mapa mientras anda (su método 4, `0x4248a0`) y cómo termina su "ir a" sin llegar (`FUN_0041e4e0`).
 - Quién lee los contadores del señuelo (`+0x2c`, `+0x30`, `.INTERVALOSND`) y su lista del mundo (bit 4 de `entidad+0x38`): será el oído de los soldados.
 - El camino exacto del interfaz cuando se toca el verbo en marcha (`+0xf84` en `FUN_005dfeb0`), y qué acción es la 35, a la que no se le pasan los toques.

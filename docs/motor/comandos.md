@@ -30,7 +30,7 @@ bicho+0x324 = velocidad   // correr, u/tick
 | `PILOTO` | 100 | 5,0 |
 | `PRESO` | 100 | 5,0 |
 
-Cada comando empieza con la energía al máximo. En la simulación es `Unit.energy = { current, max }` (enteros), `null` para los que no están en la tabla. Todavía nada la quita: no hay daño ni muerte.
+Cada comando empieza con la energía al máximo. En la simulación es `Unit.energy = { current, max }` (enteros). Los demás personajes con `acMuerte` tienen 100 (el constructor del bicho); sin ella, `null`. La quitan los impactos ([muerte.md](muerte.md)): el cuchillo, la bomba y el cepo.
 
 Antes se buscaba la velocidad de correr por el nombre del ANM, y el conductor (`MECANIC`) corría a 5 en vez de a 6. Ahora se busca por el nombre, como el juego.
 
@@ -95,6 +95,15 @@ El original pinta las caras en la banda de arriba, fuera del mapa, con más boto
 - el marco es el del juego, `MARC0000.RLE` (62 × 44), con un cambio. El juego lo pegaba al borde de arriba de la pantalla: arriba solo tiene una fila y abajo una franja biselada de 5 (la 39 y el bisel de las 40–43). Flotando sobre el mapa se veía cortado, así que `pnpm convert:ui` (`mirrorBottomStrip`, [tools/frame.ts](../../tools/frame.ts)) cambia la fila de arriba por esa franja en espejo: queda de 62 × 48 y simétrico. El retrato llena exactamente su ventana de 38 × 38, en (6, 5), y la barra va en (47, 6) con 9 × 37: el mismo sitio que la pinta `FUN_0060c670` (6, 2 en el original), bajado con la ventana;
 - las tarjetas van pegadas, sin hueco: el marco ya hace de borde. El original las separaba 3 px en horizontal (65 − 62);
 - el tamaño (`stackScale`, [src/components/stackLayout.ts](../../src/components/stackLayout.ts)): el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS por píxel del marco en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), justo la escala que los llena, aunque sea fraccionaria: 48 px en un Android de 360 px de alto, 57 en uno de 423. El pixel art (marcos, retratos y barra) se pinta entonces con *sharp bilinear*, como el mapa ([src/components/sharp.ts](../../src/components/sharp.ts)): una copia ampliada por bloques al número entero siguiente que el navegador reduce con filtrado lineal, así que cada píxel es un bloque igual y nítido. No depende de cuántos verbos tenga el seleccionado. Los márgenes son de 12 px, o los seguros si son mayores.
+
+## Muerte
+
+Un comando muere como cualquiera con `acMuerte` ([muerte.md](muerte.md)): en el port, solo con la explosión de una bomba (el zapador que no se aleja), que es muerte instantánea y no dice nada; `DI` sale con la muerte por daño. **Nuestro**, lo mínimo:
+
+- sale de la selección en cuanto empieza a morir, y no se puede volver a seleccionar (ni con el retrato ni tocándolo); la simulación ignora sus órdenes;
+- su retrato es el de muerto (`0010`, energía 0) y su barra queda vacía; su pila de verbos, vacía (ya no está seleccionado);
+- sus sonidos unidos (el buzo, el señuelo encendido que lleve) se apagan, y lo que llevaba (barril, cuerpo) cae a su lado;
+- no hay fin de misión.
 
 ## Voces
 

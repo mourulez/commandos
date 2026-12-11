@@ -1,6 +1,6 @@
 # Las voces de los comandos
 
-Las frases que dice un comando al seleccionarlo o al mandarlo andar. Es la primera parte del audio: de momento no suenan efectos, ni música, ni las demás frases (fallos, heridas, muerte).
+Las frases que dice un comando al seleccionarlo, al mandarlo andar, al fallar una acción, herido o al morir, y los efectos de sonido. No hay música.
 
 Código: [src/audio/voices.ts](../../src/audio/voices.ts) (tabla y reglas, puro), [src/audio/webVoicePlayer.ts](../../src/audio/webVoicePlayer.ts) (Web Audio), [src/audio/speech.ts](../../src/audio/speech.ts) y [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts) (cuándo). Los WAV los copia `pnpm convert:audio` ([tools/README.md](../../tools/README.md)).
 
@@ -31,8 +31,8 @@ Qué es cada tipo, por quién lo pide:
 | 1 | `MV` | métodos 23–25 de las acciones de usuario (`FUN_0041e960`, `FUN_0041e7d0`, `FUN_0041eab0`: ir a un punto, a un elemento, a un bicho), al empezar |
 | 2 | `NM` | muchas acciones al terminar sin conseguirlo (p. ej. `AcUsuarioGoto`, método 3, `FUN_0041e4e0`, con el bit `0x20`); también al empezar y al cancelar camuflarse y bucear |
 | 3 | `IM` | otras salidas con fallo de las acciones (el mismo método 3, con el bit 2); camuflarse donde no se puede o si le ven |
-| 4 | `SD` | `FUN_00513210` (daño) |
-| 5 | `DI` | `FUN_00513210` (inferido: la muerte, porque es la única que corta la frase anterior) |
+| 4 | `SD` | `FUN_00513210`: el daño que no mata (`FUN_0040a466(4)`, [muerte.md §1.2](muerte.md#12-classacmuerte-obs)) |
+| 5 | `DI` | `FUN_00513210`: el daño que mata (`FUN_0040a466(5)`), y es la única que corta la frase anterior. La muerte instantánea (`FUN_00512790`: la explosión, el cepo) no dice nada |
 
 Los nombres de los tipos son los de los ficheros. Qué significan las siglas es supuesto; lo observado es quién los pide.
 
@@ -70,6 +70,8 @@ Aquí: cuando una pulsación deja seleccionado a **un solo** comando (corta, o l
 
 **Al camuflarse y al bucear (observado).** Las dos acciones dicen `NM` al empezar y al cancelarse, y camuflarse dice `IM` si no puede (fuera de la nieve o la arena, o visto). Bucear donde no se puede no dice nada. Aquí la simulación apunta la frase (`World.takeSaid`) y el motor la dice en el siguiente fotograma ([verbos.md](verbos.md)).
 
+**Herido o muerto (observado).** Un comando dice `SD` con un impacto que no le mata y `DI` con uno de daño que le mata (`FUN_00513210`); la muerte instantánea (tipos 1, 9, 0xa, 0xd, 0xe: la explosión, el cepo) no dice nada. Aquí, igual (`World.impact`); hoy solo la bomba mata a un comando, y calla.
+
 **Al mandarlo andar (observado).** `FUN_0041e7d0` (ir a, con sus hermanas `FUN_0041e960` y `FUN_0041eab0`) dice `MV` si su argumento de correr es 0: **andar habla, correr no**. El doble clic manda primero andar (frase) y luego correr (sin frase). Con varios seleccionados, `FUN_005e40f0` manda la orden a cada uno y cada uno intenta su `MV`; como solo suena una voz, habla el primero y a los demás se les pierde.
 
 Aquí: la simulación la pide al aceptar cada orden de andar (`World.takeSaid`), en el orden de la selección, y no si la orden es correr; con el doble toque, la del primer toque. Una orden que va a una acción en marcha que la ignora (camuflado) no dice nada; el buceo, que anda con su propio «ir a», sí. Qué comando va primero en la lista del juego (`this+0xd80`) no se ha comprobado (supuesto: el orden en que se seleccionaron).
@@ -82,6 +84,8 @@ Además de las voces, el juego tiene una tabla de efectos en `0x770c00`: registr
 
 Aquí: [src/audio/effects.ts](../../src/audio/effects.ts) (tabla y atenuación, puro). `BUCE`, el del buzo, `DCOY`, el del señuelo encendido (`SEGNUELO.WAV`, 0,75; [verbos.md §1.10](verbos.md#110-el-señuelo-obs)), y `CAMN`, el del motor de los vehículos (`CAMION.WAV`, «vehicu: camión en marcha»; [vehiculos.md](vehiculos.md#el-sonido-del-motor-observado)). El volumen es del objeto de sonido (`+0`), que pone su dueño: la simulación lo lleva con el código ([src/sim/sound.ts](../../src/sim/sound.ts), `AttachedSound`). El del señuelo lo crea otra clase de sonido, unida al bicho (`FUN_005da6d0`, que toma su posición cada tick con `FUN_005da490` y se enciende con `FUN_005d9840`); que suene en bucle es igual de **inf.** La simulación dice qué sonido lleva cada personaje y cada objeto, y a qué volumen (`Unit.sound`, `WorldObject.sound`); el motor lo toca en bucle con un `GainNode` y un `StereoPannerNode` y le pone el nivel cada fotograma, con el oyente en el centro de la pantalla (**supuesto**: no se ha visto quién rellena `0x7b168c`). `pnpm convert:audio` copia los WAV a `assets/audio/effects/`.
 
+**Sonidos de una vez:** los del barril (`RABC`, `RABS`), la bomba (`XPLO`), el cepo (`SWCH`) y los de los impactos: `CUCH` (`CUCHI.WAV`, el que muere acuchillado) y `HERI` (`HERIDO.WAV`, el soldado herido que no muere), los dos a 0,75 en el sitio del que lo recibe ([muerte.md](muerte.md)).
+
 ## Navegador (nuestro)
 
 - Los WAV se cargan tal cual (Vite los sirve como URL; los de menos de 4 KB van incrustados) y se decodifican con `decodeAudioData`. Al empezar la misión se cargan los de sus comandos. Una frase que aún no se ha cargado no suena, pero gasta el turno, como en el juego.
@@ -93,5 +97,5 @@ Aquí: [src/audio/effects.ts](../../src/audio/effects.ts) (tabla y atenuación, 
 - Qué es `bicho+0x348`, que debe existir para que hable.
 - Qué orden siguen los seleccionados al recibir una orden en grupo, y por tanto quién habla.
 - Si el juego vuelve a activar el interfaz (y dice `SE`) al pulsar el comando ya seleccionado.
-- Las frases `NM`, `IM`, `SD` y `DI`: quién las pide está anotado arriba, pero aún no hay fallos de acciones, daño ni muerte.
+- Quién pide `ARGH` (`MUERTE.WAV`, «aliado: muerte aliado»): no se ha visto.
 - Volumen y panorámica: `FUN_005f7360` recibe un argumento que aquí siempre es 0 y llama a dos funciones de volumen distintas según él; no se ha mirado.
