@@ -80,7 +80,7 @@ La lista completa de objetos (qué se suelta, se recoge y se usa, y en qué misi
   - **barriles** (`ClassAUCogeBarril`: `COGEBARRIL`, `LLEVABARRIL`): quien tenga `auCogeBarril`, en los datos solo el boina verde. También con un toque sin verbo: §1.12;
   - usar elementos y vehículos (`auUsar`, `auUsarVehiculo`).
 - **Balsa:** `IT_BALSA` la despliega delante, en el agua, y la mano (o el mismo verbo, junto a ella) la pliega y la recoge: §1.11. En MAPA0000 la balsa está en el mapa, en (968, 1339), y `IT_BALSA` empieza no disponible: aparece cuando el marine la recoge (**obs.**: el estado 5 de `ClassAUManejaItem` lo muestra).
-- **Cepo y bombas:** al tocar uno ya colocado, el zapador va hacia él (`FUN_00430200`, `FUN_0042ee40`; **obs.**). Que lo recoja al llegar es **inf.** (los objetos atienden `MSGA_ENTRADAENCONTENEDOR`). `MSGA_RECOGE_BOMBAS` le añade bombas (**obs.**). Hay dos tipos de bomba: de tiempo (`IT_BOMBATIEMPO`, macro `BOMBARET`, `.Retardo`) y por control remoto (`IT_CARTUCHO` + `IT_ACTIVADOR`, macro `BOMBAACT`, `.ACTIVABLE`).
+- **Cepo y bombas:** con la mano, el zapador va hasta uno ya colocado y lo recoge al llegar: vuelve a su contenedor y el verbo vuelve a verse (**obs.**, §1.13 y §1.14). `MSGA_RECOGE_BOMBAS` le añade bombas (**obs.**). Hay dos tipos de bomba: de tiempo (`IT_BOMBATIEMPO`, macro `BOMBARET`, `.Retardo`) y por control remoto (`IT_CARTUCHO` + `IT_ACTIVADOR`, macro `BOMBAACT`, `.ACTIVABLE`).
 - **Señuelo:** `IT_SEGNUELO` lo deja delante, `IT_ACTSENUELOOFF` / `ON` lo encienden y lo apagan (`MSG_SEGNUELO_ONOFF`) y la mano lo recoge: §1.10. No es una radio.
 - **Bucear y camuflarse:** §1.8.
 
@@ -233,6 +233,74 @@ El barril (`FUN_004e3ed0`) contesta a `MSG_ACTUASOBRE` mandando `MSG_SOY_UN_BARR
 - **Sonidos** (`FUN_005d7290` → `FUN_005d6e70`): una vez, sin posición, a 0,75: `RABC` (`ESFUERZO.WAV`, «aliado: coge barril») y `RABS` (`BARRIL.WAV`, «aliado: suelta barril»).
 - **Animaciones** (`COMANDO.ANM`): `COGEBARRIL`, de una vez; `LLEVABARRIL`, en bucle **por distancia** (`a` = 33, 8 fotogramas, como `ANDAR`). Parado, se queda en el fotograma en el que está.
 
+### 1.13 La bomba (obs.)
+
+Dos piezas: la acción del zapador, `ClassAUManejaBomba` (vtable `0x6dd6b4`, `auManejaBomba` del MIS), y el objeto, `ClassAcBomba` (vtable `0x6eb8d0`, macros `BOMBARET` y `BOMBAACT`, gráficos `ARTEFACT` y `CARTUCHO`). La acción guarda sus entradas en `+0x28` (`+0x2c`, cuántas), registros de `0x40` bytes: el objeto (`+0`), `.ACTIVABLE` (`+0x30`, 1 con `SI`), **se arma al soltarla** (`+0x34`, 1 si no es activable), llevada (`+0x2c`) y orden de soltado (`+0x3c`, del contador `+0x34` de la acción). Lector del MIS `FUN_0042f750`. Estado `+0x38`, contador `+0x3c`, entrada en curso `+0x30`, ángulo `+0x44`.
+
+**`.ACTIVABLE NO` es la bomba de tiempo, que se arma sola al soltarla; `SI`, la carga, que espera al detonador.**
+
+**Empezar** (método 12, `FUN_0042fed0`) con el subcomando del verbo: `ACTIVA`, el detonador (`FUN_0042fa50`, no leído); `SUELTA`, soltar; otro, recoger.
+
+- **Soltar** (`FUN_0042f030`): la primera entrada llevada que quepa (`FUN_0042e820`: las 16 direcciones del señuelo, `FUN_00559ed0(…, 0)`, sin obstáculos ni personajes). El comando gira hacia el sitio (`MSGO_MOTOR_SETANG`), el motor de la bomba recibe `MSGO_MOTOR_BORRAFISICA`, la bomba sale del contenedor **oculta** y el ángulo va a `+0x44`. Dice `NM`, la entrada toma el siguiente orden y pasa al estado 4. Si ninguna cabe, nada, sin decir nada.
+- **Recoger** (`FUN_0042ee40`, también su respuesta a `MSG_SOY_UNA_BOMBA`): la primera entrada **no llevada** al alcance de la mano (`FUN_0055aca0`), no necesariamente la que se ha tocado. Dice `NM`, se gira hacia ella, pide `PONEBOMBA` **hacia atrás** (velocidad −1, prioridad 10, una vez), contador 0, estado 2.
+
+**Tick** (método 3, `FUN_0042ebe0`):
+
+- 2: la mete en el contenedor (`FUN_00559d60`); llevada = 1, orden = 0; estado 3.
+- 3: cuenta hasta lo que dura la animación (`bicho+0x3d0`) y termina.
+- 4: cuando mira a menos de 5° de `+0x44` (sin contador que lo limite), `PONEBOMBA` hacia delante (prioridad 6, una vez), contador 0, estado 5.
+- 5: cuenta hasta lo que dura la animación; entonces la muestra (`FUN_00559340(1)`), llevada = 0 y, si se arma al soltarla, le manda `MSG_MANIPULA_BOMBA`. Termina.
+
+**No se puede cancelar:** el método 10 (`FUN_0042e660`) contesta 0. El 11 la da por terminada en el estado 0; el 13 (`FUN_0042e640`) suelta la animación y pone el estado 0.
+
+**Verbo vivo** (método 17, `FUN_0042f4b0`): `BOMBATIEMPO` (73) y `CARTUCHO` (4) se ven si alguna entrada está llevada; `ACTIVADOR` (13), si alguna tiene orden ≠ 0 (la que ha explotado, `bicho+0x228 & 0x1000`, lo pierde).
+
+**La mano** sobre una bomba no pasa por ella: con el bit `1`, `FUN_00424ea0` le manda `MSG_SOY_UNA_BOMBA` **al propio comando**, y su `AuManejaBomba` recoge la primera que tenga al alcance. `MSG_ACTUASOBRE` solo lo contesta la bomba con `.ACTIVABLE 1` en su `acBomba` (`+0x40`), y ninguna macro lo pone.
+
+**El objeto** (`ClassAcBomba`; constructor `FUN_004e49e0`, lector `FUN_004e45a0`, mensajes `FUN_004e4e60`, tick `FUN_004e55b0`):
+
+- Parámetros, con el valor por defecto que le da la fábrica (`0x5c19b6`): `.RETARDO` `+0x28` (150), `.RADIO` `+0x34` (200), `.POTENCIA` `+0x2c` (250), `.FUERZA` `+0x30` (10000), `.RELOJ` `+0x38` (1), `.MASAEXPLOSION` `+0x48` (100000), `.ACTIVABLE` `+0x40` (0); `.SINSOCAVON` pone `+0x44` = 0 (por defecto 1: deja boquete). Estado `+0x24` (1 quieta, 2 contando), contador `+0x18`, explotada `+0x3c`. El constructor crea un sonido unido con el código `TKTK` (`TICTAC.WAV`, «máquina: tic-tac bomba»).
+- `MSG_MANIPULA_BOMBA` o `MSG_ACTIVA_BOMBA`, sin explotar: entra en la lista del mundo (`FUN_006195e0`); con `ACTIVA`, o si estaba quieta, o si ya había agotado el retardo, **empieza a contar**: contador 0, estado 2 y, si el retardo no es 0, el tic-tac suena en su sitio (`FUN_005d7300`, `FUN_005d8570(1)`). Un `MANIPULA` mientras cuenta la para (estado 1).
+- Entrar o salir de un contenedor: contador 0, tic-tac apagado, estado 1. **Recoger una bomba que cuenta la desactiva**; soltada otra vez, cuenta desde 0.
+- `MSGA_IMPACTO`, sin explotar: estado 2 y contador = retardo: explota en el tick siguiente (en cadena).
+- Tick: contando, contador + 1 y, con `.RELOJ`, `FUN_00592930((retardo − contador) · 60 / retardo)`, un reloj de 60 pasos; al llegar al retardo apaga el tic-tac y **explota**. Explotada, espera a que acabe su animación (`FUN_00553d00`) y sale de las listas del mundo (`FUN_006197f0`, `FUN_006197b0`, `FUN_00619940`): desaparece.
+- **Explotar** (`FUN_004e5480`): `FUN_0062e540(10, 1.0)` (no leída); un boquete `BOQUETET` (`FUN_004e4c10`): `GRANDE`, o `NADA` si no deja boquete o el sector bajo ella es de tipo 1 o 3 (agua); la bomba pasa a `EXPLOS1`, secuencia `EXPLOSION1`; suena `XPLO` (`EXPLOSI.WAV`, «explosión normal») a 0,75 (`FUN_005da680`); `bicho+0x228 |= 0x1001`; y el daño en área, `FUN_00575670(bomba, 1, RADIO, POTENCIA)`.
+
+**Animaciones:** `PONEBOMBA` (`ARTIFIC.ANM`), de una vez, 4 fotogramas en 14 ticks, la de soltar y recoger la bomba y el cepo. `ARTEFACT.ANM`: `DEJABOMBA` encadena enseguida a `ARTEFACTO` (un fotograma). `EXPLOS1.ANM`: `EXPLOSION1`, de una vez, 14 fotogramas en 20 ticks. `BOQUETET.ANM`: `GRANDE`, `PEQUE` y `NADA`, de un fotograma.
+
+**En `MAPA0001`:** el zapador lleva `BOMBA1` y `BOMBA2` (`BOMBARET`, `.Retardo 200`, `.ACTIVABLE NO`): dos bombas de tiempo que explotan 200 ticks (10 s) después de terminar de soltarlas.
+
+### 1.14 El cepo (obs.)
+
+La acción, `ClassAUManejaCepo` (vtable `0x6dd78c`, `AuManejacepo .TOKENCEPO` del MIS), y el objeto, `ClassAcCepo` (vtable `0x6ec5ec`, macro `CEPO`). Estado `+0x28`, contador `+0x2c`, `.TOKENCEPO` `+0x30`, ángulo `+0x50`, cepo en curso `+0x54`.
+
+- **Empezar** (método 12, `FUN_0042ff50`): con `SUELTA`, estado 2. Nada más.
+- **Mensajes** (método 4, `FUN_004306e0`): `MSG_SOY_UN_CEPO` → dice `NM` y recoge el cepo que le pasan (`FUN_00430200`).
+- **Recoger** (`FUN_00430200`): si no tiene uno en curso y está al alcance de la mano, se gira hacia él, pide `PONEBOMBA` hacia atrás (prioridad 10), contador 0, estado 3. Si no, estado 0.
+- **Dónde cae** (`FUN_004303b0`): como la bomba (16 direcciones, sin obstáculos ni personajes, oculto, `BORRAFISICA`); el ángulo va a `+0x50`.
+
+**Tick** (método 3, `FUN_00430830`):
+
+- 2: busca en su contenedor un objeto cuyo nombre empiece por `.TOKENCEPO` (`FUN_00557c40`). Si lo hay y cabe, dice `NM`, estado 5, contador 4. Si no, se cancela, sin decir nada.
+- 5: cuando mira a menos de 5° de `+0x50`, o cuando el contador llega a 0 (4 ticks como mucho), `PONEBOMBA` hacia delante (prioridad 6), contador 0, estado 6.
+- 6: cuenta hasta lo que dura la animación; muestra el cepo y termina.
+- 3: lo mete en el contenedor; estado 4.
+- 4: cuenta hasta lo que dura la animación y termina.
+
+**Cancelar:** el método 10 (`FUN_0042ffb0`) acepta salvo en el estado 5; el 11 da la acción por terminada en el 0; el 13 (`FUN_0042ff80`) suelta la animación, `+0x54` = 0 y estado 0.
+
+**Verbo vivo** (método 17, `FUN_004305e0`): `CEPO` se ve si hay en el contenedor un objeto de `.TOKENCEPO`.
+
+**El objeto** (`ClassAcCepo`; mensajes `FUN_004f35d0`, lector `FUN_004f3390`; sin tick propio):
+
+- `MSG_ACTUASOBRE` (la mano, con el bit `0x40`): contesta `MSG_SOY_UN_CEPO` a quien lo toca, siempre.
+- `MSGA_SALIDADECONTENEDOR`: estado 3 (**armado**), `+0x74` = 0, `+0x30` = 1. `MSGA_ENTRADAENCONTENEDOR`: quita el bit 1 de `bicho+0x228`.
+- `MSGA_COLISION_DINAMICA`, armado: si quien choca no es de tipo 2 (su método 8; **inf.**: los aliados no lo disparan) y pasa `FUN_0040893b` (no leída), le manda `MSGA_IMPACTO` de tipo `0xe` (`FUN_00587990`), `+0x74` = 1, estado 4 (**saltado**) y suena `SWCH` (`SWITCH.WAV`, «clak interruptor») en su sitio a 0,75 (`FUN_005d8520`).
+- Animación (`CEPO.ANM`): solo `PILLAR`, de una vez, 3 fotogramas en 4 ticks (`ZEPO0002` → `ZEPO0000`). **Inf.:** `+0x74` es su velocidad; armado se queda abierto en el primer fotograma y al saltar se cierra.
+- Un cepo saltado se puede recoger, y al soltarlo vuelve a estar armado.
+
+**En `MAPA0001`:** el zapador lleva `CEPO1` (con `.XYZ [208 2220 0]` aunque va en el contenedor; la posición no se usa, **inf.**).
+
 ## 2. Lo que hace el port
 
 ### Datos
@@ -338,7 +406,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 
 - Qué es exactamente el campo `+0x74` de un verbo (inmediato o no) y los dos cursores `+0x78` / `+0x7c`.
 - Dónde y cómo pintaba el original el contador (`ClassVentanaBalas`, vtable `0x6fb574`).
-- Si el zapador recoge el cepo o la bomba al llegar: la mano los manda a su `AuManeja*` y atienden la entrada en un contenedor ([objetos.md](objetos.md#13-lo-que-contesta-cada-objeto-obs)), pero falta ver qué hacen esas acciones (el señuelo sí se recoge: §1.10).
+- La bomba y el cepo: qué hacen `FUN_0062e540` (¿la sacudida de la cámara?), el reloj de `.RELOJ` (`FUN_00592930`), el boquete (`FUN_004e4c10`), el daño en área (`FUN_00575670`), el detonador (`FUN_0042fa50`) y de dónde sale `MSGA_COLISION_DINAMICA` (quién pisa el cepo; `FUN_0040893b`).
 - Qué hace la mano con un toque en el mapa mientras anda (su método 4, `0x4248a0`) y cómo termina su "ir a" sin llegar (`FUN_0041e4e0`).
 - Quién lee los contadores del señuelo (`+0x2c`, `+0x30`, `.INTERVALOSND`) y su lista del mundo (bit 4 de `entidad+0x38`): será el oído de los soldados.
 - El camino exacto del interfaz cuando se toca el verbo en marcha (`+0xf84` en `FUN_005dfeb0`), y qué acción es la 35, a la que no se le pasan los toques.

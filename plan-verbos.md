@@ -26,7 +26,7 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 1. ~~**Grupo 1:** traje de buzo y camuflarse.~~ Hecho.
 2. ~~**Señuelo** (grupo 2): dejarlo a los pies, encenderlo y apagarlo, con el cambio de hueco.~~ Hecho, también recogerlo con la mano ([verbos.md §1.10 y §2.2](docs/motor/verbos.md#110-el-señuelo-obs)).
 3. **Grupo 3:** la máquina de ir hasta el objetivo y actuar.
-4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000. Hecho para los objetos que se manejan con una acción (señuelo y balsa: [verbos.md §2.3](docs/motor/verbos.md#23-la-balsa)) y para los barriles, que se cogen también con un toque sin verbo y reparten con las máscaras del original ([verbos.md §2.4](docs/motor/verbos.md#24-el-barril)); faltan las bombas, el cepo, las cajas y los cuerpos.
+4. **Mano** (grupo 2, sobre el grupo 3): coger objetos y la balsa de MAPA0000. Hecho para los objetos que se manejan con una acción (señuelo y balsa: [verbos.md §2.3](docs/motor/verbos.md#23-la-balsa)) y para los barriles, que se cogen también con un toque sin verbo y reparten con las máscaras del original ([verbos.md §2.4](docs/motor/verbos.md#24-el-barril)); faltan las bombas, el cepo, las cajas y los cuerpos. **Siguiente: la bomba de tiempo y el cepo del zapador**, validados en el nivel 2: lo observado está en [verbos.md §1.13 y §1.14](docs/motor/verbos.md#113-la-bomba-obs) y la spec aprobada, en [prompt-bomba-cepo.md](prompt-bomba-cepo.md).
 5. **Grupo 4**, con el daño y la muerte, y luego el **grupo 5**.
 6. **Grupo 6**, cuando haya vehículos o se carguen otras misiones.
 
@@ -40,4 +40,4 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 ## Pendientes pequeños
 
 - Un test que obligue a que el marco del retrato y el del verbo midan lo mismo de alto (`ui.frame.height` y `ui.verbs.frame.height`, hoy 48 los dos), para que las dos pilas no dejen de coincidir sin que nada avise.
-- Los puntos abiertos de [docs/motor/verbos.md](docs/motor/verbos.md#3-abierto): el campo `+0x74` (¿inmediato?) y los cursores, el contador en pantalla del original (`ClassVentanaBalas`), si se recogen el cepo y la bomba, la condición del traje de buzo, el grupo de hueco `+0x70`, los campos de la tabla de armas, de qué arma es `PETARDOS`, qué hace la mano con un toque mientras anda y quién oye el señuelo.
+- Los puntos abiertos de [docs/motor/verbos.md](docs/motor/verbos.md#3-abierto): el campo `+0x74` (¿inmediato?) y los cursores, el contador en pantalla del original (`ClassVentanaBalas`), la condición del traje de buzo, el grupo de hueco `+0x70`, los campos de la tabla de armas, de qué arma es `PETARDOS`, qué hace la mano con un toque mientras anda y quién oye el señuelo.
