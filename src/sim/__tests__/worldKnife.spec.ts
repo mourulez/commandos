@@ -58,11 +58,12 @@ describe('the knife', () => {
     let soldierSector = s.sector
     let routes = 0
     let changes = 0
+    // The sector each new route went to, and the soldier's then.
+    const ends: [number | undefined, number][] = []
     const ticks = until(w, () => {
       if (a.route && a.route.sectors !== sectors) {
         routes++
-        // A new route only once the soldier has left the sector the last one went to.
-        expect(a.route.sectors[a.route.sectors.length - 1]).toBe(s.sector)
+        ends.push([a.route.sectors[a.route.sectors.length - 1], s.sector])
       }
       if (s.sector !== soldierSector) changes++
       sectors = a.route?.sectors
@@ -72,6 +73,8 @@ describe('the knife', () => {
     expect(ticks).toBeLessThan(400)
     expect(routes).toBeGreaterThan(0)
     expect(routes).toBeLessThanOrEqual(changes + 1)
+    // A new route only once the soldier has left the sector the last one went to.
+    expect(ends.filter(([end, at]) => end !== at)).toEqual([])
     run(w, 6)
     expect(s.death).not.toBeNull()
   })
