@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import {
   carriesAcPisar,
   DEATH_CHARISMA,
+  entityBrain,
   entityDeath,
   entityVision,
   entityWake,
@@ -221,7 +222,7 @@ describe('resolveEntities', () => {
         parseMis(
           '.FASE0000 [ .ELEMENTOS [' +
             ' [ .CLASS BICHO .TOKEN S .ACCIONES [ [ AcVigilar [ .CARISMA 400 .ANGBARRIDO $AngBarrido ] ] ] ]' +
-            ' [ .CLASS BICHO .TOKEN G .ACCIONES [ [ AcVigilar [ .ANGBARRIDO 60 .VISTAELIPTICA 0 ] ] ] ]' +
+            ' [ .CLASS BICHO .TOKEN G .ACCIONES [ [ AcVigilar [ .CARISMA 300 .ANGBARRIDO 60 .VISTAELIPTICA 0 ] ] ] ]' +
             ' [ .CLASS BICHO .TOKEN N .ACCIONES [ [ AcBap2 [ ] ] ] ] ]' +
             ' .PATRULLAS [ [ .TOKEN P .NSOLDIERS 1 .VIGILARDEF [ .ANGBARRIDO 50 .DEMORA 50 ] ]' +
             ' [ .TOKEN Q .NSOLDIERS 0 ] ] ]',
@@ -230,12 +231,15 @@ describe('resolveEntities', () => {
       () => undefined,
     )
     const watch = Object.fromEntries(entities.map((e) => [e.token, entityWatch(e)]))
-    expect(watch.S).toEqual({ sweep: 0, period: 100, elliptic: true })
-    expect(watch.G).toEqual({ sweep: 60, period: 100, elliptic: false })
+    expect(watch.S).toEqual({ sweep: 0, period: 100, elliptic: true, charisma: 400 })
+    expect(watch.G).toEqual({ sweep: 60, period: 100, elliptic: false, charisma: 300 })
     expect(watch.N).toBeNull()
-    expect(watch['P#0']).toEqual({ sweep: 50, period: 50, elliptic: true })
-    expect(watch['P#1']).toEqual({ sweep: 50, period: 50, elliptic: true })
-    expect(watch['Q#0']).toEqual({ sweep: 50, period: 100, elliptic: true })
+    expect(watch['P#0']).toEqual({ sweep: 50, period: 50, elliptic: true, charisma: 400 })
+    expect(watch['P#1']).toEqual({ sweep: 50, period: 50, elliptic: true, charisma: 400 })
+    expect(watch['Q#0']).toEqual({ sweep: 50, period: 100, elliptic: true, charisma: 400 })
+    // AcBap2 without `.CARISMA`: the macros' 600.
+    const n = entities.find((e) => e.token === 'N')!
+    expect(entityBrain(n)).toEqual({ kind: 'bap2', nerv: 1, charisma: 600 })
   })
 
   it("reads AcPSTail: decimals like 1.0, and the game's default text for missing keys", () => {

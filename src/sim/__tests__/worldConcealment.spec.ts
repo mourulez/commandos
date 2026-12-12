@@ -185,6 +185,33 @@ describe('the diving suit', () => {
     expect(a.frame).toBe(3)
   })
 
+  it('unseen, leaves the list the soldiers look in; seen, only once nobody sees it', () => {
+    const w = world(450)
+    const a = w.unit('A')!
+    const listed = () => w.sightTargets().some((t) => t.id === 'A')
+    // Seen when it dives (FL_VISTOAUX of the last tick): still there, as a diver.
+    a.seen = true
+    w.command({ type: 'verb', unit: 'A', verb: 'TRAJEBUZO' })
+    w.step()
+    a.seen = true
+    expect(a.diving).toBe(true)
+    expect(a.unlisted).toBe(false)
+    expect(listed()).toBe(true)
+    // Nobody sees it in a tick: out of the list (FUN_00422840), whoever looks next.
+    a.seen = false
+    w.step()
+    expect(a.unlisted).toBe(true)
+    expect(listed()).toBe(false)
+    a.seen = true
+    w.step()
+    expect(listed()).toBe(false)
+    // Out of the water, back in the list (FUN_00422d50).
+    w.command({ type: 'verb', unit: 'A', verb: 'TRAJEBUZO' })
+    w.step()
+    expect(a.diving).toBe(false)
+    expect(listed()).toBe(true)
+  })
+
   it('its verb shows only where it can dive', () => {
     const w = world(305)
     const a = w.unit('A')!

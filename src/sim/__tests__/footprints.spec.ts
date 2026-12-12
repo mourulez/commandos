@@ -114,7 +114,7 @@ describe('World footprints', () => {
       [-200, 50],
     ] as [number, number][],
   }
-  const make = (unit: { name?: string; leavesFootprints?: boolean } = {}) => {
+  const make = (unit: { name?: string; leavesFootprints?: boolean; x?: number } = {}) => {
     const ground = footprintGround(mesh, [base], 5000, (x, y) => [x, y])
     const w = new World(
       mesh,
@@ -154,8 +154,7 @@ describe('World footprints', () => {
 
   it('leaves one mark per tick at most, even running', () => {
     // The green beret runs at 6, more than the 5 between marks.
-    const { w, pool } = make({ name: 'COMANDO' })
-    w.unit('C')!.x = 150
+    const { w, pool } = make({ name: 'COMANDO', x: 150 })
     w.command({ type: 'moveTo', unit: 'C', x: 390, y: 50, run: true })
     let moved = 0
     for (let i = 0; i < 10; i++) {

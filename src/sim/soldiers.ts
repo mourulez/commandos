@@ -1,9 +1,8 @@
 // The German soldiers at ease: what their brain action (AcBap2, AcBanpe2: CARISMA 600 in BAP2.MAC
 // and BANPE2.MAC) does while nothing has alarmed them. See docs/motor/soldados.md.
 //
-// Only the visible part: a BANPE2 soldier smokes now and then (FUN_004de950). The rest of its calm
-// state (watching its companion, sounds, footprints, the vision's head sweep of AcVigilar) needs
-// the vision and the alarms, which are not simulated.
+// A BANPE2 soldier smokes now and then (FUN_004de950). The rest of the brain (seeing, the alert,
+// shooting, the bodies and the footprints) is in brain.ts, which runs this clock in its calm state.
 
 import type { Behaviour, Unit } from './world'
 
@@ -41,51 +40,78 @@ export class SoldierBrains {
 }
 
 /**
- * The calm state of AcBanpe2 (FUN_004dea90): state 3 sets the first wait (FUN_004da900, since the
- * constructor FUN_004d9760 turns smoking on, `+0x180 = 1`) and passes to state 4, which each tick
- * runs the smoking clock (FUN_004de950):
+ * The smoking clock of AcBanpe2's calm state (FUN_004de950), which its brain runs in state 4
+ * (brain.ts) and `banpe2Calm` on its own:
  *
  * - the countdown (`+0x188`) goes down; while above 0, nothing;
  * - smoking (`+0x184`): stop (FUN_004dca30: the FUMAR request is dropped, one smoker less) and a
  *   new wait;
- * - not smoking: if the soldier is calm, faces where it faced when it settled (`+0x6c`) and no more
- *   than 14 are smoking, FUMAR for 500 ticks (one smoker more); otherwise a new wait.
+ * - not smoking: if the soldier is calm (`bicho+0x11c`, its alert, is 0), faces where it faced
+ *   when it settled (`+0x6c`) and no more than 14 are smoking, FUMAR for 500 ticks (one smoker
+ *   more); otherwise a new wait.
  *
+ * State 4 only runs its clocks while the soldier stands (`+0x34 == 0`, inferred).
+ */
+export class SmokeClock {
+  countdown = 0
+  smoking = false
+
+  constructor(private readonly brains: SoldierBrains) {}
+
+  /** State 3 (FUN_004dea90): the first wait (FUN_004da900). */
+  start(): void {
+    this.countdown = this.brains.nextWait()
+  }
+
+  /** One tick of state 4; `home` is `+0x6c`. */
+  tick(u: Unit, home: number): void {
+    if (u.path.length > 0 || u.transition) return
+    this.countdown--
+    if (this.countdown > 0) return
+    if (this.smoking) {
+      this.stop(u)
+      this.countdown = this.brains.nextWait()
+      return
+    }
+    if (u.alert !== 0 || u.angle !== home || this.brains.smoking > MAX_SMOKERS) {
+      this.countdown = this.brains.nextWait()
+      return
+    }
+    this.smoking = true
+    u.ambient = SMOKE_SEQUENCE
+    this.brains.smoking++
+    this.countdown = SMOKE_TICKS
+  }
+
+  /** FUN_004dca30: it stops smoking, if it was (leaving state 4 does it too). */
+  stop(u: Unit): void {
+    if (!this.smoking) return
+    this.smoking = false
+    if (u.ambient === SMOKE_SEQUENCE) u.ambient = null
+    this.brains.smoking--
+  }
+}
+
+/**
+ * The calm state of AcBanpe2 (FUN_004dea90) on its own, without the rest of its brain: state 3
+ * sets the first wait (FUN_004da900, since the constructor FUN_004d9760 turns smoking on,
+ * `+0x180 = 1`) and passes to state 4, which each tick runs the smoking clock (`SmokeClock`).
  * AcBap2 (the soldiers with a route) leaves smoking off. ASSUMPTION: state 3 runs on the first
  * tick, in the order of the units, and `+0x6c` is the angle the unit has then.
  */
 export function banpe2Calm(brains: SoldierBrains): Behaviour {
   let settled = false
   let home = 0
-  let countdown = 0
-  let smoking = false
+  const clock = new SmokeClock(brains)
   return {
     tick(u: Unit) {
       if (!settled) {
         settled = true
         home = u.angle
-        countdown = brains.nextWait()
+        clock.start()
         return
       }
-      // State 4 only runs its clocks while the soldier stands (`+0x34 == 0`, inferred).
-      if (u.path.length > 0 || u.transition) return
-      countdown--
-      if (countdown > 0) return
-      if (smoking) {
-        smoking = false
-        u.ambient = null
-        brains.smoking--
-        countdown = brains.nextWait()
-        return
-      }
-      if (u.angle !== home || brains.smoking > MAX_SMOKERS) {
-        countdown = brains.nextWait()
-        return
-      }
-      smoking = true
-      u.ambient = SMOKE_SEQUENCE
-      brains.smoking++
-      countdown = SMOKE_TICKS
+      clock.tick(u, home)
     },
   }
 }

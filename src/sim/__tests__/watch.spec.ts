@@ -1,18 +1,28 @@
 import { describe, expect, it } from 'vitest'
 
-import { createVision } from '../vision'
+import { createVision, setHead, setHeadRange, zoomIn } from '../vision'
 import {
   createLookout,
   createWatch,
+  fixWatch,
+  footprintNews,
   LOOKOUT_STEP,
   stepLookout,
   stepWatch,
   sweepRange,
   turnHead,
+  watchSaw,
+  type WatchParams,
 } from '../watch'
 
 const vision = () =>
   createVision({ range: 800, aperture: 70, head: 0, height: 150, eyes: 29, turn: 90 })
+
+/** A watch with its clock at `clock`. */
+const watchAt = (params: WatchParams, clock: number) => ({ ...createWatch(params, ''), clock })
+
+/** A soldier at the origin's east, facing south (90°). */
+const viewer = { x: 100, y: 0, z: 0, angle: 90 }
 
 describe('createWatch', () => {
   it('starts the clock from the name: (T[sum & 15] + 20) · 5 (FUN_0053cb90)', () => {
@@ -25,13 +35,13 @@ describe('createWatch', () => {
 
 describe('stepWatch', () => {
   it('aims the head at sin(2π · (clock mod period) / period) · sweep, one tick at a time', () => {
-    const watch = { sweep: 50, period: 40, elliptic: false, clock: 9 }
+    const watch = watchAt({ sweep: 50, period: 40, elliptic: false }, 9)
     const v = vision()
-    stepWatch(watch, v)
+    stepWatch(watch, v, viewer)
     expect(watch.clock).toBe(10)
     // A quarter of the period: the whole sweep to one side.
     expect(v.headTarget).toBeCloseTo(50, 4)
-    for (let i = 0; i < 20; i++) stepWatch(watch, v)
+    for (let i = 0; i < 20; i++) stepWatch(watch, v, viewer)
     // Three quarters: the other side, as an angle in [0, 360).
     expect(v.headTarget).toBeCloseTo(310, 4)
     expect(v.range).toBe(800)
@@ -43,9 +53,106 @@ describe('stepWatch', () => {
       { sweep: 50, period: 0 },
     ]) {
       const v = vision()
-      stepWatch({ ...params, elliptic: true, clock: 9 }, v)
+      stepWatch(watchAt({ ...params, elliptic: true }, 9), v, viewer)
       expect([v.headTarget, v.range]).toEqual([0, 800])
     }
+  })
+
+  it('sweeps from the base range, also zoomed in (MSGA_GETOBJVISTAAMPLITUDQUESITOS)', () => {
+    const v = vision()
+    zoomIn(v)
+    expect(v.range).toBe(1600)
+    stepWatch(watchAt({ sweep: 50, period: 40, elliptic: true }, 39), v, viewer)
+    // The clock at 40: the head ahead, with the base range.
+    expect([v.headTarget, v.range]).toEqual([0, 800])
+  })
+
+  it('fixed, looks at the element where it saw it and zooms to it every 10 ticks', () => {
+    const watch = createWatch({ sweep: 50, period: 40, elliptic: false }, '')
+    const v = vision()
+    fixWatch(watch, 'C', [100, 300, 0])
+    stepWatch(watch, v, viewer)
+    // Straight south of it: the head ahead; the vision zoomed to 300 + 40.
+    expect(watch.head).toBe(0)
+    expect(v.range).toBe(800)
+    expect(v.zoomed).toBe(true)
+    expect(watch.point).toEqual([0, 0, 0])
+    expect(watch.lastPoint).toEqual([100, 300, 0])
+    // Seen to the east of it: the head 90° to the left (from -180 to 180).
+    watchSaw(watch, 'C', [500, 0, 0])
+    watchSaw(watch, 'X', [100, 300, 0])
+    stepWatch(watch, v, viewer)
+    expect(watch.head).toBe(-90)
+    expect(v.headTarget).toBe(270)
+  })
+
+  it('fixed and not seen, looks at (0, 0, 0) for three ticks and lets go on the fourth', () => {
+    const watch = createWatch({ sweep: 50, period: 40, elliptic: false }, '')
+    const v = vision()
+    fixWatch(watch, 'C', [100, 300, 0])
+    stepWatch(watch, v, viewer)
+    for (let i = 1; i <= 3; i++) {
+      stepWatch(watch, v, viewer)
+      expect(watch.fixed).toBe(true)
+      // The origin is west of it (180°): 90° from its facing.
+      expect(watch.head).toBe(90)
+    }
+    stepWatch(watch, v, viewer)
+    expect(watch.fixed).toBe(false)
+  })
+})
+
+describe("footprintNews (AcVigilar's table, FUN_0050e230)", () => {
+  const print = (owner: string, n: number) => ({ owner, n, life: 100, angle: 0 })
+
+  it("lets a footprint through only if it is newer than the entry after its owner's", () => {
+    const watch = createWatch({ sweep: 0, period: 0, elliptic: false }, '')
+    expect(footprintNews(watch, print('A', 5))).toBe(true)
+    // The next entry (empty, 0) is compared and written: the count stays at 1.
+    expect(footprintNews(watch, print('A', 3))).toBe(true)
+    expect(watch.printCount).toBe(1)
+    expect(watch.prints[1]!.n).toBe(3)
+    expect(footprintNews(watch, print('A', 3))).toBe(false)
+    expect(footprintNews(watch, print('A', 4))).toBe(true)
+    // Another owner takes the second entry, over A's last one.
+    expect(footprintNews(watch, print('B', 1))).toBe(true)
+    expect(watch.printCount).toBe(2)
+    expect(footprintNews(watch, print('A', 2))).toBe(true)
+    expect(watch.prints[1]).toMatchObject({ owner: 'A', n: 2 })
+  })
+
+  it('takes no more owners than its 15 entries', () => {
+    const watch = createWatch({ sweep: 0, period: 0, elliptic: false }, '')
+    for (let i = 0; i < 15; i++) expect(footprintNews(watch, print(`O${i}`, 1))).toBe(true)
+    expect(footprintNews(watch, print('X', 1))).toBe(false)
+  })
+})
+
+describe('Vista01 (FUN_005b7730)', () => {
+  it('heeds the head only from an equal or higher charisma until its tick', () => {
+    const v = vision()
+    setHead(v, 30, 600)
+    setHeadRange(v, 50, 400.0019, 400)
+    expect(v.headTarget).toBe(30)
+    // CHANGEMOD gives its range anyway, in thousandths.
+    expect(v.range).toBe(400.001)
+    turnHead(v)
+    setHeadRange(v, 50, 800, 400)
+    expect(v.headTarget).toBe(50)
+  })
+
+  it('zooms in to a range kept between the base one and twice it', () => {
+    const v = vision()
+    zoomIn(v, 1000)
+    expect(v.range).toBe(1000)
+    expect(v.aperture).toBeCloseTo((70 * 1000) / 800.1, 4)
+    zoomIn(v, 100)
+    expect(v.range).toBe(800)
+    zoomIn(v, 5000)
+    expect(v.range).toBe(1600)
+    // Without a range, nothing more once zoomed.
+    zoomIn(v)
+    expect(v.range).toBe(1600)
   })
 })
 

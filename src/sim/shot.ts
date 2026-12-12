@@ -1,11 +1,11 @@
 // The shot, common to every weapon: the record a weapon fills (on the stack, in the game) and
 // resolves (FUN_005d18b0), the line it flies along (FUN_005d04d0) and its range (FUN_005cf680).
-// The pistol fills it now; the other weapons of the commandos and the soldiers' (ClassAcDisparar)
-// will fill it the same way. Pure. See docs/motor/disparo.md.
+// The commandos' pistol and the soldiers' weapons (ClassAcDisparar, soldierGun.ts) fill it.
+// Pure. See docs/motor/disparo.md.
 
 import { containsPoint, exitEdge, locate, sectorZ, type NavMesh } from './nav/navMesh'
 import type { ObstacleField } from './nav/obstacles'
-import { PISTOL_SOUND, type AttachedSound, type PlayedSound } from './sound'
+import { PISTOL_SOUND, RIFLE_SOUND, type AttachedSound, type PlayedSound } from './sound'
 import { sectorVisionFlags } from './visionCone'
 
 export type Vec3 = readonly [number, number, number]
@@ -44,12 +44,17 @@ export interface ShotRecord {
   sound: AttachedSound | null
   /** `+0x44`, `+0x4c`, `+0x50`: missed, the effect left at `to`. */
   missEffect: { anim: string; sequence: string } | null
+  /**
+   * `+0x2c`: the power the miss's dust hits with (ClassAcPuff), the submachine gun's bullet; 0
+   * for none.
+   */
+  puff: number
 }
 
 /** How a weapon shoots: what the game's functions of each weapon write in the record. */
 export interface WeaponShot {
-  /** How far it reaches: past it, the shot is cut and reaches nobody. */
-  range: number
+  /** How far it reaches: past it, the shot is cut and reaches nobody. Null: no limit. */
+  range: number | null
   impact: { type: number; power: number }
   noise: { kind: number; code: string } | null
   sound: AttachedSound | null
@@ -71,16 +76,50 @@ export const PISTOL_FLASH: ShotEffect = { anim: 'DISPARO', sequence: 'DISPAROPIS
 export const MISS_DUST: ShotEffect = { anim: 'DISPFALL', sequence: 'ANDAR', ticks: 8 }
 
 /**
+ * The muzzle flash of a soldier's submachine gun: DISPARO.ANM's DISPAROMETRALLETA (8 directions).
+ * INFERRED: as long as the pistol's; the missions do not convert it yet (no soldier of theirs
+ * carries one), so it is not drawn.
+ */
+export const SMG_FLASH: ShotEffect = { anim: 'DISPARO', sequence: 'DISPAROMETRALLETA', ticks: 4 }
+
+/**
  * The pistol's shot (FUN_005d2c70, FUN_005d2e80): an impact of type 0 and power 40, a noise of
  * type 3 and code PIPA, its sound and the dust where it misses; it reaches 300 (`0x6dceb4`).
  */
+export const PISTOL_RANGE = 300
+
 export const PISTOL_SHOT: WeaponShot = {
-  range: 300,
+  range: PISTOL_RANGE,
   impact: { type: 0, power: 40 },
   noise: { kind: 3, code: 'PIPA' },
   sound: PISTOL_SOUND,
   missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
 }
+
+/**
+ * A soldier's rifle at an element (FUN_005d24b0): an impact of type 0 and power 30, a noise of
+ * type 3 and code FUSL, its sound and the dust where it misses (without the PING), and no range:
+ * the vision is its range (`aimShot` with `sees`).
+ */
+export const RIFLE_SHOT: WeaponShot = {
+  range: null,
+  impact: { type: 0, power: 30 },
+  noise: { kind: 3, code: 'FUSL' },
+  sound: RIFLE_SOUND,
+  missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
+}
+
+/** A soldier's pistol (FUN_005d2110): the rifle's shot with PIPA. */
+export const SOLDIER_PISTOL_SHOT: WeaponShot = {
+  ...RIFLE_SHOT,
+  noise: { kind: 3, code: 'PIPA' },
+  sound: PISTOL_SOUND,
+}
+
+/** The power of a submachine gun bullet's dust (FUN_005d2850, `+0x2c` = 30). */
+export const BULLET_POWER = 30
+/** The dust's collision volume (FUN_005d01a0): 5 × 5. */
+export const PUFF_RADIUS = 5
 
 /** FUN_005cfb20(0, 0): where a shot leaves from or aims at, its place with `z` + its height. */
 export function shotPoint(b: ShotBody): Vec3 {
@@ -183,6 +222,10 @@ export function shotBlocked(
  * the element `target` reached unless the line is cut short (the end moved to where it stops)
  * or it is out of range (the end brought back to the range). A shot at a point (`target` null)
  * reaches nobody: it does not look for elements along the line.
+ *
+ * A soldier's (FUN_005d24b0, FUN_005d2110) passes `sees`, whether it sees the element in this
+ * tick (FUN_005cf5f0, its vision's list): seeing it, it reaches it; not seeing it, the line cuts
+ * the end short where it runs into something (FUN_005cf640) and it reaches nobody.
  */
 export function aimShot(
   mesh: NavMesh,
@@ -192,16 +235,17 @@ export function aimShot(
   from: Vec3,
   to: Vec3,
   target: string | null,
+  sees?: boolean,
 ): ShotRecord {
   let hit = target
   let end = to
-  const line = shotLine(mesh, obstacles, from, end, shooter.sector)
-  if (!line.clear) {
-    end = along(from, end, line.t)
-    hit = null
+  if (sees === undefined || !sees) {
+    const line = shotLine(mesh, obstacles, from, end, shooter.sector)
+    if (!line.clear) end = along(from, end, line.t)
+    if (!line.clear || sees === false) hit = null
   }
-  const ranged = clampToRange(from, end, weapon.range)
-  if (ranged.clamped) {
+  const ranged = weapon.range === null ? null : clampToRange(from, end, weapon.range)
+  if (ranged?.clamped) {
     end = ranged.to
     hit = null
   }
@@ -214,6 +258,44 @@ export function aimShot(
     noise: weapon.noise && { ...weapon.noise },
     sound: weapon.sound,
     missEffect: hit === null ? weapon.missEffect : null,
+    puff: 0,
+  }
+}
+
+/**
+ * A bullet of the submachine gun (FUN_004fd660 → FUN_005d2850): its end `distance` away along
+ * `angle` plus the jitter, at the height `z`, cut short by the line (SEC and CHOQ) with no
+ * element looked for. No element, no power, no noise nor sound (MET0 goes once a burst): the miss
+ * and its dust, which hits with BULLET_POWER (`puff`).
+ */
+export function bulletShot(
+  mesh: NavMesh,
+  obstacles: ObstacleField | null,
+  shooter: { id: string; sector: number },
+  from: Vec3,
+  angle: number,
+  distance: number,
+  jitter: readonly [number, number],
+  z: number,
+): ShotRecord {
+  const rad = (angle * Math.PI) / 180
+  let end: Vec3 = [
+    from[0] + Math.cos(rad) * distance + jitter[0],
+    from[1] + Math.sin(rad) * distance + jitter[1],
+    z,
+  ]
+  const line = shotLine(mesh, obstacles, from, end, shooter.sector)
+  if (!line.clear) end = along(from, end, line.t)
+  return {
+    shooter: shooter.id,
+    from,
+    to: end,
+    hit: null,
+    impact: { type: 0, power: 0 },
+    noise: null,
+    sound: null,
+    missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
+    puff: BULLET_POWER,
   }
 }
 
@@ -221,8 +303,8 @@ export function aimShot(
 export interface ShotSink {
   /** MSGA_IMPACTO to the element (FUN_00587990). */
   impact(target: string, impact: { type: number; power: number; from: string }): void
-  /** An effect played once at a point (FUN_005d1380). */
-  effect(anim: string, sequence: string, at: Vec3): void
+  /** An effect played once at a point (FUN_005d1380), its dust hitting with `puff` if above 0. */
+  effect(anim: string, sequence: string, at: Vec3, puff: number): void
   /** A sound played once (FUN_005d8520). */
   sound(sound: PlayedSound): void
 }
@@ -231,7 +313,8 @@ export interface ShotSink {
  * FUN_005d18b0, the steps the port carries out:
  * 1. with an element and a power, MSGA_IMPACTO to it (without one, the noise PING at the end: for
  *    the ears, which nobody has yet);
- * 2. missed, the effect at the end (the dust of DISPFALL; OURS: without its particles);
+ * 2. missed, the effect at the end (the dust of DISPFALL; OURS: without its particles), which
+ *    hits whom it touches with the record's `+0x2c` (the submachine gun's bullet);
  * 4. its sound at the origin.
  * Step 3, the noise of the shot (FUN_005da150), stays in the record: nobody hears it yet.
  */
@@ -239,6 +322,6 @@ export function resolveShot(sink: ShotSink, record: ShotRecord): void {
   if (record.hit !== null && record.impact.power !== 0)
     sink.impact(record.hit, { ...record.impact, from: record.shooter })
   if (record.hit === null && record.missEffect)
-    sink.effect(record.missEffect.anim, record.missEffect.sequence, record.to)
+    sink.effect(record.missEffect.anim, record.missEffect.sequence, record.to, record.puff)
   if (record.sound) sink.sound({ ...record.sound, at: [record.from[0], record.from[1]] })
 }

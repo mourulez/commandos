@@ -50,13 +50,15 @@ export const LANCHIST: Record<string, SequenceInfo> = {
   DISPARAPISTOLA: seq('DISPARAPISTOLA', 1, 0, 2, false),
 }
 
-/** ALEMAN2.ANM: a soldier who dies. */
+/** ALEMAN2.ANM: a soldier who dies, draws its rifle and fires. */
 export const ALEMAN2: Record<string, SequenceInfo> = {
   ...WALKING,
   FUMAR: seq('FUMAR', 20, 0, 80),
   MUERTE1: seq('MUERTE1', 6, 0, 14, false),
   MUERTE2: seq('MUERTE2', 5, 0, 14, false),
   HERIDO1: seq('HERIDO1', 1, 0, 5, false),
+  DESENFUNDAR: seq('DESENFUNDAR', 1, 0, 2, false),
+  DISPARAR: seq('DISPARAR', 2, 0, 6, false),
 }
 
 const DEATH = { charisma: 999 }
@@ -140,6 +142,27 @@ export const soldier = (
   death: DEATH,
   ...extra,
 })
+
+/** Vista01 with no keys (FUN_005b6820): 800 long, 70° wide, `.ALT` 150, `.PASO` 90; eyes at 29. */
+export const SOLDIER_VISION = { range: 800, aperture: 70, head: 0, height: 150, turn: 90, eyes: 29 }
+
+/**
+ * A BAP2 soldier of MAPA0000 standing guard (facing west): Vista01, AcVigilar with no sweep,
+ * AcBap2 with NERVIOSISMO 1 and AcDisparar with the rifle.
+ */
+export const sentry = (
+  id: string,
+  x: number,
+  y = 150,
+  extra: Partial<UnitInit> & { behaviour?: Behaviour } = {},
+): UnitInit =>
+  soldier(id, x, y, {
+    vision: SOLDIER_VISION,
+    watch: { sweep: 0, period: 100, elliptic: true },
+    brain: { kind: 'bap2', nerv: 1 },
+    gun: { weapon: 0, reload: 15 },
+    ...extra,
+  })
 
 export const barrel = (id: string, x: number, y = 150): ObjectInit => ({
   id,

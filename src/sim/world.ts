@@ -4,7 +4,20 @@
 
 import { finished, frameAt, type SequenceInfo } from './animation'
 import {
+  brainDies,
+  brainHit,
+  createBrain,
+  isCalm,
+  perceive,
+  stepBrain,
+  type BrainHost,
+  type BrainParams,
+  type BrainState,
+  type Seen,
+} from './brain'
+import {
   createFootprintWalker,
+  footprintSeed,
   leaveFootprint,
   type FootprintGround,
   type FootprintWalker,
@@ -52,6 +65,7 @@ import {
   DIVE_SOUND,
   EXPLOSION_SOUND,
   KNIFE_SOUND,
+  SMG_SOUND,
   TRAP_SOUND,
   WOUND_SOUND,
   type AttachedSound,
@@ -60,8 +74,14 @@ import {
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
   aimShot,
+  bulletShot,
   MISS_DUST,
   PISTOL_FLASH,
+  PUFF_RADIUS,
+  RIFLE_SHOT,
+  SMG_FLASH,
+  SOLDIER_PISTOL_SHOT,
+  PISTOL_RANGE,
   PISTOL_SHOT,
   resolveShot,
   shotBlocked,
@@ -118,7 +138,35 @@ import {
   type KitInput,
   type VerbId,
 } from './verbs'
-import { createVision, type VisionParams, type VisionState } from './vision'
+import {
+  canSee,
+  classify,
+  FL,
+  sightPass,
+  type Side,
+  type Sight,
+  type SightResult,
+  type SightTarget,
+} from './sight'
+import {
+  createGun,
+  GUN_SEQ,
+  stepGun,
+  WEAPON,
+  type GunHost,
+  type GunParams,
+  type GunState,
+} from './soldierGun'
+import { SmokeClock, SoldierBrains } from './soldiers'
+import {
+  ageTrail,
+  createTrailWalker,
+  leaveTrail,
+  TRAIL_SIZE,
+  type TrailPrint,
+  type TrailWalker,
+} from './trail'
+import { createVision, visionCone, type VisionParams, type VisionState } from './vision'
 import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import {
@@ -136,9 +184,11 @@ import {
 import {
   createLookout,
   createWatch,
+  footprintNews,
   stepLookout,
   stepWatch,
   turnHead,
+  watchSaw,
   type LookoutState,
   type WatchParams,
   type WatchState,
@@ -366,6 +416,14 @@ export interface UnitInit {
    * None: it cannot die.
    */
   death?: { charisma: number } | null
+  /** Its side (`.BANDO`): 0 neutral, 1 German, 2 allied. Default: 2 with a kit, 1 without. */
+  side?: Side
+  /** Its AcBap2 or AcBanpe2: it reacts to what it sees (brain.ts). None: it does not. */
+  brain?: BrainParams | null
+  /** Its AcDisparar: the brain fires with it. None: it does not fire. */
+  gun?: GunParams | null
+  /** It carries AcDejarRastro: it leaves logical footprints the soldiers see. Default false. */
+  leavesTrail?: boolean
 }
 
 /**
@@ -375,6 +433,11 @@ export interface UnitInit {
  */
 export interface Behaviour {
   tick(unit: Unit, world: World): void
+  /**
+   * MSGA_PATRULLA_GETNEXTPOINT: the point it walks to (acPatrulla's `+0x6c`, FUN_00517cd0); left
+   * out by the ones that do not answer it.
+   */
+  nextPoint?(): [number, number, number]
 }
 
 /** A character's energy (`bicho+0x1f0`) and its most (`bicho+0x1f4`), whole numbers. */
@@ -507,12 +570,18 @@ export interface Unit {
   /** The verb under way, or the last one (`phase` 'end'); null before the first. */
   verb: VerbAction | null
   /**
-   * Seen by an enemy in the last tick (`bicho+0x230`, the FL_VISTOAUX flag of the tick before,
-   * FUN_0055c0a0). Nothing sets it yet: there is no detection.
+   * Seen by a German in the last tick (`bicho+0x230`, the FL_VISTOAUX flag of the tick before,
+   * FUN_0055c0a0): the soldiers' vision sets it (`World.step`).
    */
   seen: boolean
   /** Camouflaged (`bicho+0x21c`): buried in snow or sand, the end of ClassAUCamuflarse. */
   camouflaged: boolean
+  /**
+   * Out of the world's list the soldiers' eyes look in (`[0x7b72f0]+0x260`, bit `0x10` of
+   * `entidad+0x38` clear, FUN_006199d0): the vision's box, rebuilt from that list every tick
+   * (FUN_005fdff0), does not find it. Camouflage and diving take the commando out of it.
+   */
+  unlisted: boolean
   /**
    * Diving (the motor's `+0x98`, MSGO_MOTOR_SETBUCEAR): it walks the water's sectors only
    * (`World.meshOf`), and the water does not slow it down.
@@ -549,6 +618,26 @@ export interface Unit {
   trap: TrapHandler | null
   /** AcPSTail's particles, null without one. */
   wake: WakeState | null
+  /** Its side (FUN_00559320): 0 neutral, 1 German, 2 allied. */
+  readonly side: Side
+  /**
+   * `bicho+0x11c`: the alert. The brain raises it at what it sees, an impact on it puts it at
+   * NERVIOSISMO·20, and it goes down 1 a tick (FUN_0055c0a0).
+   */
+  alert: number
+  /** Its AcBap2 / AcBanpe2, null without one. */
+  brain: BrainState | null
+  /** Its AcDisparar, null without one. */
+  gun: GunState | null
+  /** What its vision saw in its last pass (a soldier's); null before the first, or without one. */
+  sight: Sight | null
+  /**
+   * MSGA_PATRULLA_SETVEL from its brain: the speed its acPatrulla walks at instead of its leg's;
+   * null: the leg's (MSGA_PATRULLA_VELNORMAL).
+   */
+  patrolSpeed: number | null
+  /** Its AcDejarRastro, null without one. */
+  trail: TrailWalker | null
 }
 
 /** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
@@ -627,7 +716,7 @@ export const PISTOL_STATE = { none: 0, out: 1, aiming: 2, cooling: 3 } as const
  * shoots facing its aim within 5° (`0x6dcc38`), or after waiting 4 ticks for the turn.
  */
 export const PISTOL = {
-  RANGE: PISTOL_SHOT.range,
+  RANGE: PISTOL_RANGE,
   POWER: PISTOL_SHOT.impact.power,
   IMPACT_TYPE: PISTOL_SHOT.impact.type,
   COOLDOWN: 1,
@@ -655,6 +744,8 @@ export interface Flash {
   readonly ticks: number
   /** Whose muzzle it comes out of; none for the dust. */
   readonly shooter?: string
+  /** The shooter's sequence whose hot spot is the muzzle: DISPARAPISTOLA if not given. */
+  readonly muzzle?: string
 }
 
 /** The last shot fired or refused, for the debug panel. */
@@ -760,6 +851,8 @@ export interface WorldOptions {
    * World → map pixels (FUN_0051f4e0), for the wakes' emitters. Without it no wake comes out.
    */
   project?: (x: number, y: number, z: number) => readonly [number, number]
+  /** What the soldiers' brains share (the smoking clock's waits and smokers). A new one if not. */
+  brains?: SoldierBrains
 }
 
 /**
@@ -806,6 +899,10 @@ export class World {
   readonly flashes: Flash[] = []
   /** The last shot, fired or refused; null before the first. */
   lastShot: ShotReport | null = null
+  /** The logical footprints the commandos have left (AcDejarRastro), oldest first. */
+  readonly trail: TrailPrint[] = []
+  /** What the soldiers' brains share. */
+  readonly brains: SoldierBrains
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
   /** Particles made so far: the game's counter that seeds their colour (`0x77c8e4`). */
@@ -820,6 +917,7 @@ export class World {
     // The follower remembers obstacles by id: `choq:<index>`, also for ones built without it.
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
     this.project = options.project ?? null
+    this.brains = options.brains ?? new SoldierBrains()
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
     this.objects = (options.objects ?? []).map(createObject)
@@ -936,13 +1034,17 @@ export class World {
     for (const command of queue) this.apply(command)
     // ClassAcMuerte's tick: whoever was hit to death falls, the hurt get over it.
     for (const u of this.units) this.stepDeath(u)
-    // The dead do nothing of their own.
-    for (const u of this.units) if (!u.death) u.behaviour?.tick(u, this)
+    // The bicho's tick (FUN_0055c0a0) lowers its alert by 1.
+    for (const u of this.units) if (u.alert > 0) u.alert--
+    // The dead do nothing of their own; a brain out of its calm has paused its patrol
+    // (MSGA_PATRULLA_PAUSE).
+    for (const u of this.units)
+      if (!u.death && (!u.brain || isCalm(u.brain))) u.behaviour?.tick(u, this)
     // AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION:
     // the organs' tick comes after the actions').
     for (const u of this.units) {
       if (!u.vision) continue
-      if (u.watch) stepWatch(u.watch, u.vision)
+      if (u.watch) stepWatch(u.watch, u.vision, u)
       if (u.lookout) stepLookout(u.lookout, u.vision)
       turnHead(u.vision)
     }
@@ -970,11 +1072,241 @@ export class World {
         if (u.footprints) leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
+    // The logical footprints: the old ones age, the commandos leave new ones.
+    ageTrail(this.trail)
+    for (const u of this.units) {
+      if (!u.trail || u.death || u.holder !== null) continue
+      const print = leaveTrail(u.trail, u, this.mesh.sectors[u.sector]?.typeId)
+      if (print) this.trail.push(print)
+    }
     // The wakes, with the other actions (ASSUMPTION: like AcPisar, after the move).
     for (const u of this.units) if (u.wake) stepWake(u.wake, this.wakeEmitter(u), u.angle)
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
     if (this.water) stepWater(this.water)
+    this.see()
     this.tick++
+  }
+
+  /**
+   * Who sees what in this tick, and what the soldiers do about it (OURS: after everyone has
+   * moved, in the order of the units, with no messages in between):
+   * 1. the vision of every live soldier with AcVigilar (`sightPass`): what it sees, in
+   *    `Unit.sight`; a commando seen is flagged (FL_VISTOAUX), and its `seen` is that flag from
+   *    the next tick on (FUN_0055c0a0);
+   * 2. its brain takes what it saw (`perceive`) and has its tick (`stepBrain`);
+   * 3. its weapon has its tick (`stepGun`).
+   */
+  private see(): void {
+    const targets = this.sightTargets()
+    const byId = new Map(targets.map((t) => [t.id, t]))
+    const seenByGermans = new Set<string>()
+    for (const u of this.units) {
+      if (!this.looks(u)) continue
+      const seen = sightPass(visionCone(u, u.vision!), u, targets, this.mesh, this.obstacles, {
+        height: u.vision!.height,
+      })
+      u.sight = { tick: this.tick, seen: seen.map((t) => t.id) }
+      // AcVigilar's watcher (FUN_0053c350): where the element it is fixed on is.
+      for (const t of seen) watchSaw(u.watch!, t.id, [t.x, t.y, t.z])
+      if (u.side === 1) for (const t of seen) if (t.flags & FL.ALLY) seenByGermans.add(t.id)
+    }
+    const host = this.brainHost()
+    for (const u of this.units) {
+      if (u.death || !u.brain) continue
+      const seen: Seen[] = (u.sight?.seen ?? []).flatMap((id) => {
+        const target = byId.get(id)
+        if (!target) return []
+        const print = target.flags & FL.FOOTPRINT ? this.trail.find((p) => p.id === id) : undefined
+        // AcVigilar hands the brain only the footprints its table lets through (FUN_0050e230).
+        if (print && u.watch && !footprintNews(u.watch, print)) return []
+        return [{ target, kind: classify(target), unit: this.unit(id), print }]
+      })
+      perceive(u.brain, u, seen, host)
+      stepBrain(u.brain, u, host)
+    }
+    for (const u of this.units) if (u.gun && !u.death) stepGun(u.gun, this.gunHost(u))
+    for (const u of this.units) if (u.side === 2) u.seen = seenByGermans.has(u.id)
+  }
+
+  /** A live soldier with a vision and AcVigilar looks every tick. */
+  private looks(u: Unit): boolean {
+    return !u.death && u.vision !== null && u.watch !== null && u.holder === null
+  }
+
+  /**
+   * The elements the vision can see, as it sees them (the world's list the game's box search
+   * walks, `[0x7b72f0]+0x260`, FUN_005fe0d0 → FUN_005fdff0):
+   * - the characters on the map (not the ones in a container, nor a commando out of that list,
+   *   camouflaged or diving unseen, `unlisted`): a live commando is an ally (FL_VIS_ALIADO),
+   *   crouched or diving (still seen when it dived); a
+   *   live German is seen only attacking (FL_VIS_ALEMAN_ATACANDO, its brain in 7 or 0xf); the
+   *   dying and the dead are FL_MUERTO, with FL_VIS_ALEMANMUERTO or FL_VIS_ALIADOMUERTO;
+   * - the decoys that are on (FL_VIS_SENUELO), neutral;
+   * - the logical footprints (FL_VIS_PISADA), neutral.
+   */
+  sightTargets(): SightTarget[] {
+    const targets: SightTarget[] = []
+    for (const u of this.units) {
+      if (u.holder !== null || u.unlisted) continue
+      let flags = 0
+      if (u.death) flags = FL.DEAD | (u.side === 2 ? FL.DEAD_ALLY : FL.DEAD_GERMAN)
+      else if (u.side === 2) {
+        flags = FL.ALLY
+        if (u.crouched) flags |= FL.CROUCHED
+        if (u.diving) flags |= FL.DIVING
+      } else if (u.brain?.attacking) flags = FL.GERMAN_ATTACKING
+      targets.push({
+        id: u.id,
+        x: u.x,
+        y: u.y,
+        z: u.z,
+        radius: u.radius,
+        height: u.height,
+        side: u.side,
+        flags,
+      })
+    }
+    for (const o of this.objects) {
+      if (o.kind !== 'decoy' || !o.on || !lying(o)) continue
+      targets.push({
+        id: o.id,
+        x: o.x,
+        y: o.y,
+        z: o.z,
+        radius: o.radius,
+        height: o.height,
+        side: 0,
+        flags: FL.DECOY,
+      })
+    }
+    for (const p of this.trail)
+      targets.push({
+        id: p.id,
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        radius: TRAIL_SIZE,
+        height: TRAIL_SIZE,
+        side: 0,
+        flags: FL.FOOTPRINT,
+      })
+    return targets
+  }
+
+  /**
+   * For the debug panel: whether the soldier sees each commando now, and if not why (`canSee`).
+   * Empty for one that does not look.
+   */
+  sightReport(id: string): { unit: string; result: SightResult | 'hidden' }[] {
+    const u = this.unit(id)
+    if (!u || !this.looks(u)) return []
+    const cone = visionCone(u, u.vision!)
+    const targets = new Map(this.sightTargets().map((t) => [t.id, t]))
+    return this.units
+      .filter((c) => c.side === 2 && c.kit && !c.death)
+      .map((c) => {
+        const t = targets.get(c.id)
+        if (!t) return { unit: c.id, result: 'hidden' as const }
+        const result = canSee(cone, u, t, this.mesh, this.obstacles, { height: u.vision!.height })
+        return { unit: c.id, result }
+      })
+  }
+
+  /** What the brains ask of the world. */
+  private brainHost(): BrainHost {
+    return {
+      face: (u, angle) => this.apply({ type: 'face', unit: u.id, angle }),
+      stop: (u) => this.apply({ type: 'stop', unit: u.id }),
+      walkTo: (u, x, y) => {
+        if (Math.hypot(x - u.x, y - u.y) < ARRIVED_DISTANCE) return 'there'
+        u.turnTo = null
+        this.walkTo(u, x, y, false)
+        return u.path.length > 0 ? 'walking' : 'none'
+      },
+      goTo: (u, x, y) => this.apply({ type: 'moveTo', unit: u.id, x, y, run: false, direct: true }),
+      patrolPoint: (u) => u.behaviour?.nextPoint?.() ?? null,
+      onSnow: (u) => ((this.mesh.sectors[u.sector]?.typeId ?? 0) & 2) !== 0,
+      sound: (u, effect) => this.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
+    }
+  }
+
+  /** What a soldier's weapon asks of the world. */
+  private gunHost(u: Unit): GunHost {
+    const gun = u.gun!
+    return {
+      from: shotPoint(u),
+      pose: (name) => {
+        if (name === null) {
+          if (u.pose?.name === GUN_SEQ.draw || u.pose?.name === GUN_SEQ.fire) u.pose = null
+          return
+        }
+        if (!u.sequences[name] || u.hurt > 0) return
+        u.pose = { name, speed: 1 }
+        this.setSequence(u, name)
+      },
+      aimPoint: (target) => {
+        const t = this.unit(target)
+        return t && t.holder === null ? shotPoint(t) : null
+      },
+      shoot: (to, target) => this.soldierShot(u, gun, to, target),
+      burstSound: () => this.sounds.push({ ...SMG_SOUND, at: [u.x, u.y] }),
+      bullet: (angle, distance, jitter, z) => {
+        const record = bulletShot(
+          this.mesh,
+          this.obstacles,
+          u,
+          shotPoint(u),
+          angle,
+          distance,
+          jitter,
+          z,
+        )
+        this.muzzleFlash(u, SMG_FLASH)
+        resolveShot(this.shotSink(), record)
+      },
+      hold: (angle) => {
+        this.endOrder(u)
+        u.held = true
+        u.turnTo = ((angle % 360) + 360) % 360
+      },
+    }
+  }
+
+  /**
+   * One shot of a soldier's rifle or pistol at the element (FUN_005d24b0, FUN_005d2110) or at the
+   * point (FUN_005d2670, FUN_005d22d0): it reaches the element only if its vision sees it in this
+   * tick (`aimShot` with `sees`). Its muzzle flash (OURS: the pistol's, DISPAROPISTOLA, for both)
+   * on the hot spot of its DISPARAR.
+   */
+  private soldierShot(u: Unit, gun: GunState, to: Vec3, target: string | null): void {
+    const weapon = gun.weapon === WEAPON.pistol ? SOLDIER_PISTOL_SHOT : RIFLE_SHOT
+    const sees = target !== null && (u.sight?.seen.includes(target) ?? false)
+    const record = aimShot(this.mesh, this.obstacles, weapon, u, shotPoint(u), to, target, sees)
+    this.muzzleFlash(u, PISTOL_FLASH)
+    resolveShot(this.shotSink(), record)
+    this.lastShot = {
+      tick: this.tick,
+      shooter: u.id,
+      target,
+      outcome: record.hit === null ? 'miss' : 'hit',
+    }
+  }
+
+  /** A soldier's muzzle flash, on the hot spot of its DISPARAR. */
+  private muzzleFlash(u: Unit, flash: { anim: string; sequence: string; ticks: number }): void {
+    this.flashes.push({
+      id: `${u.id}:${flash.sequence}:${this.tick}`,
+      anim: flash.anim,
+      sequence: flash.sequence,
+      x: u.x,
+      y: u.y,
+      z: u.z,
+      angle: u.angle,
+      tick: this.tick,
+      ticks: flash.ticks,
+      shooter: u.id,
+      muzzle: GUN_SEQ.fire,
+    })
   }
 
   /** How the unit moves now. */
@@ -1063,6 +1395,7 @@ export class World {
       verb: null,
       seen: false,
       camouflaged: false,
+      unlisted: false,
       diving: false,
       pose: null,
       sound: null,
@@ -1077,6 +1410,18 @@ export class World {
       bombs: null,
       trap: null,
       wake: init.wake ? this.createWake(init.wake) : null,
+      side: init.side ?? (init.kit ? 2 : 1),
+      alert: 0,
+      brain: init.brain ? createBrain(init.brain, new SmokeClock(this.brains)) : null,
+      gun: init.gun
+        ? createGun(init.gun, footprintSeed(name), {
+            draw: Math.trunc(Math.abs(init.sequences[GUN_SEQ.draw]?.duration ?? 0)),
+            fire: Math.trunc(Math.abs(init.sequences[GUN_SEQ.fire]?.duration ?? 0)),
+          })
+        : null,
+      sight: null,
+      patrolSpeed: null,
+      trail: init.leavesTrail ? createTrailWalker({ x, y, z, angle: init.angle }) : null,
     }
   }
 
@@ -1212,7 +1557,8 @@ export class World {
       else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
       else if (action.verb === 'CUCHILLO') over = this.stepKnife(u, action)
       else if (action.verb === 'PISTOLA') over = this.stepPistol(u, action)
-      else if (action.verb !== 'TRAJEBUZO') over = stepVerbAction(action, u.transition !== null)
+      else if (action.verb === 'TRAJEBUZO') this.stepDive(u)
+      else over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
     }
     // The interface's tick (FUN_005e14b0): the running verb's action is over, so is its turn.
@@ -1278,6 +1624,7 @@ export class World {
       // hidden, but only one line sounds at a time.
       this.say(u, 'NM')
       u.camouflaged = false
+      u.unlisted = false
       u.pose = null
       action.state = 0
     } else if (action.verb === 'TRAJEBUZO') this.surface(u)
@@ -1358,6 +1705,7 @@ export class World {
       case 4:
         if (u.pose) u.pose.speed = 0
         u.camouflaged = true
+        u.unlisted = true
         action.state = 5
         action.phase = 'hold'
         break
@@ -1382,6 +1730,7 @@ export class World {
     u.arbiter?.release(this.gotoClaim(u))
     u.diving = true
     u.running = false
+    this.stepDive(u)
     u.pose = u.sequences[SEQ.dive] ? { name: SEQ.dive, speed: 1 } : null
     // Its sound at +0x17c starts on the diver (FUN_005d7300, FUN_005d8570(1)).
     u.sound = DIVE_SOUND
@@ -1390,14 +1739,26 @@ export class World {
   }
 
   /**
+   * ClassAuBucear, on starting (FUN_00422b10) and in every tick while it dives (method 3,
+   * FUN_00422e30 → FUN_00422840, while it has not done it yet, `+0x168`): if nobody saw the
+   * commando in the last tick (`bicho+0x230`, `seen`) and it is in the world's list, it leaves it
+   * (`unlisted`): no soldier sees it any more, however near, until it comes out of the water.
+   */
+  private stepDive(u: Unit): void {
+    if (u.diving && !u.seen && !u.unlisted) u.unlisted = true
+  }
+
+  /**
    * Out of the water (ClassAuBucear method 10, MSGO_MOTOR_SETBUCEAR 0, and method 13,
-   * FUN_00422d50): the walk under way stops, the animation and the sound go and it says NM. Only
+   * FUN_00422d50, which puts it back in the world's list if it is not in it): the walk under way
+   * stops, the animation and the sound go and it says NM. Only
    * reached where the suit shows, in shallow water (`canDive`). The game's simulator would refuse
    * while the body overlaps an obstacle (FUN_00461440): not modelled.
    */
   private surface(u: Unit): void {
     this.endOrder(u)
     u.diving = false
+    u.unlisted = false
     u.pose = null
     u.sound = null
     this.say(u, 'NM')
@@ -2054,6 +2415,8 @@ export class World {
   impact(u: Unit, hit: Impact): void {
     const energy = u.energy
     if (u.deathCharisma === null || !energy || u.death || u.holder !== null) return
+    // AcBap's messages (FUN_004dd910): MSGA_IMPACTO alerts it.
+    if (u.brain) brainHit(u.brain, u)
     const instant = INSTANT_DEATH.has(hit.type)
     if (instant || hit.power >= energy.current) {
       energy.current = 0
@@ -2125,7 +2488,12 @@ export class World {
     u.sound = null
     u.ambient = null
     u.camouflaged = false
+    u.unlisted = false
     u.diving = false
+    u.sight = null
+    u.patrolSpeed = null
+    // MSGA_ARGG to its brain and its weapon.
+    if (u.brain) brainDies(u.brain, u)
     const last = u.name.charCodeAt(u.name.length - 1) || 0
     const n = u.sequences[`${SEQ.death}2`] ? ((last + this.tick) & 1) + 1 : 1
     d.sequence = `${SEQ.death}${n}`
@@ -2232,8 +2600,9 @@ export class World {
   /**
    * The "ir a un elemento" of the walking actions, every tick (FUN_0041e4e0 → FUN_0041e240): the
    * destination is where the element is now. In its sector, straight to it (`+0x40` = 0); with a
-   * route to its sector, the route's end moves with it; once it has changed sector, a new route
-   * to it (FUN_00404c46).
+   * route to its sector, the route's end moves with it; once it has changed sector (`+0xa0`, its
+   * sector when the route was asked for), a new route to it, to that sector of its own and not to
+   * the one its point is found in (FUN_0048d910): on the edge between two sectors they can differ.
    */
   private chase(u: Unit, s: Unit): void {
     const goal: Point = [s.x, s.y]
@@ -2249,7 +2618,7 @@ export class World {
     }
     const route = u.route
     if (!route || u.path.length === 0 || route.sectors[route.sectors.length - 1] !== s.sector) {
-      this.walkTo(u, s.x, s.y, false)
+      this.walkTo(u, s.x, s.y, false, undefined, s.sector >= 0 ? s.sector : undefined)
       return
     }
     u.route = { ...route, points: [...route.points.slice(0, -1), goal], goal }
@@ -2527,7 +2896,7 @@ export class World {
         if (this.object(target)?.kind === 'barrel')
           this.stubbed = { tick: this.tick, effect: 'barrel', object: target }
       },
-      effect: (anim, sequence, at) =>
+      effect: (anim, sequence, at, puff) => {
         this.flashes.push({
           id: `${anim}:${this.tick}:${this.flashes.length}`,
           anim,
@@ -2538,8 +2907,25 @@ export class World {
           angle: 0,
           tick: this.tick,
           ticks: anim === MISS_DUST.anim ? MISS_DUST.ticks : 0,
-        }),
+        })
+        if (puff > 0) this.puff(at, puff)
+      },
       sound: (sound) => this.sounds.push(sound),
+    }
+  }
+
+  /**
+   * The dust of a submachine gun's bullet (ClassAcPuff, its volume of 5 × 5): OURS, until its
+   * tick is read, it hits once, in the tick it appears, whoever's body it touches (within 5 plus
+   * their radius, at their height) with its power.
+   */
+  private puff(at: Vec3, power: number): void {
+    for (const u of this.units) {
+      if (u.holder !== null || u.death) continue
+      const reach = PUFF_RADIUS + u.radius
+      if ((u.x - at[0]) ** 2 + (u.y - at[1]) ** 2 >= reach * reach) continue
+      if (at[2] < u.z - PUFF_RADIUS || at[2] > u.z + u.height + PUFF_RADIUS) continue
+      this.impact(u, { type: 0, power, from: null })
     }
   }
 
@@ -3212,10 +3598,18 @@ export class World {
 
   /**
    * A route to the point for the unit, as a walking order gives it. Without a route, or with the
-   * goal already under its feet, the order ends.
+   * goal already under its feet, the order ends. The goal's sector is the one the point lies in,
+   * unless `sector` gives it (FUN_0048d910 takes it as an argument).
    */
-  private walkTo(u: Unit, x: number, y: number, run: boolean, speed?: number): void {
-    const found = findPath(this.meshOf(u), [u.x, u.y], u.sector, [x, y])
+  private walkTo(
+    u: Unit,
+    x: number,
+    y: number,
+    run: boolean,
+    speed?: number,
+    sector?: number,
+  ): void {
+    const found = findPath(this.meshOf(u), [u.x, u.y], u.sector, [x, y], sector)
     // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
     // order is gone too.
     const route = found && this.fitRoute(u, found)
@@ -3404,7 +3798,15 @@ export class World {
    */
   private seekSector(u: Unit): boolean {
     const route = u.route!
-    if (u.sector === route.sectors[u.routeIndex + 1]) {
+    const target = route.sectors[u.routeIndex + 1]!
+    // On the edge it shares with the sector it heads for, the unit is in that one. The motor tells
+    // the simulator that sector every tick (`sim+0xe8`, FUN_004609f0); how the simulator's crossing
+    // test treats a point exactly on the edge is not read (ours). Without this, a unit standing on
+    // the edge, with the funnel's corner on that same edge (navegacion.md), walks along it forever.
+    if (u.sector !== target && containsPoint(this.meshOf(u).sectors[target]!.points, u.x, u.y)) {
+      u.sector = target
+    }
+    if (u.sector === target) {
       this.sectorReached(u)
       return false
     }

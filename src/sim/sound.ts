@@ -64,3 +64,15 @@ export const WOUND_SOUND: AttachedSound = { effect: 'HERI', volume: 0.75 }
  * "arma: disparo pistola") at the shooter's shot point.
  */
 export const PISTOL_SOUND: AttachedSound = { effect: 'PIPA', volume: 0.75 }
+
+/**
+ * A soldier's rifle shot (FUN_005d24b0 → FUN_005d18b0): FUSL (FUSIL.WAV, "arma: disparo fusil")
+ * at its shot point, 0.75.
+ */
+export const RIFLE_SOUND: AttachedSound = { effect: 'FUSL', volume: 0.75 }
+
+/**
+ * A soldier's submachine gun (FUN_004fd270, type 3): MET0 (METRALL0.WAV) once a burst, at its
+ * place, 0.75.
+ */
+export const SMG_SOUND: AttachedSound = { effect: 'MET0', volume: 0.75 }

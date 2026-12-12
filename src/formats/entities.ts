@@ -169,6 +169,84 @@ export function entityDeath(entity: MissionEntity): { charisma: number } | null 
   return { charisma: typeof charisma === 'number' ? charisma : DEATH_CHARISMA }
 }
 
+/** The side of an element (`.BANDO`, FUN_00559320): 0 neutral, 1 German, 2 allied. */
+export function entitySide(entity: MissionEntity): 0 | 1 | 2 {
+  const side = entity.side?.toUpperCase()
+  return side === 'ALEMAN' ? 1 : side === 'ALIADO' ? 2 : 0
+}
+
+/** The soldier's brain: AcBap1, AcBanpe1, AcBap2 or AcBanpe2 (`kind`), with its NERVIOSISMO. */
+export interface EntityBrain {
+  kind: 'bap1' | 'banpe1' | 'bap2' | 'banpe2'
+  /** `.NERVIOSISMO`, as AcBap's reader leaves it (FUN_004da390): at least 1; 1 without it. */
+  nerv: number
+  /**
+   * `.CARISMA`: the priority it tells its vision where to look with. Without it, the soldiers'
+   * macros' 600 (BAP1.MAC, BAP2.MAC); BANPE1 gives 400.
+   */
+  charisma: number
+}
+
+/** The brains' `.CARISMA` in the soldiers' macros, and AcVigilar's. */
+export const BRAIN_CHARISMA_DEFAULT = 600
+export const WATCH_CHARISMA_DEFAULT = 400
+
+/** The brains' actions, by the MIS's name (the factory's names, `0x6f7330..`). */
+const BRAINS = [
+  ['AcBap1', 'bap1'],
+  ['AcBanpe1', 'banpe1'],
+  ['AcBap2', 'bap2'],
+  ['AcBanpe2', 'banpe2'],
+] as const
+
+/**
+ * The character's `AcBap1`, `AcBanpe1`, `AcBap2` or `AcBanpe2`. An empty macro hole
+ * (`$UmbralNerviosismo` with no value in the MIS) reads as no value: NERVIOSISMO 1. Null without
+ * one (the patrols' members have none).
+ */
+export function entityBrain(entity: MissionEntity): EntityBrain | null {
+  for (const a of entity.actions) {
+    const kind = BRAINS.find(([name]) => sameKey(a.name, name))?.[1]
+    if (!kind) continue
+    const nerv = asNumber(misGet(a.params, 'NERVIOSISMO'))
+    const charisma = asNumber(misGet(a.params, 'CARISMA')) ?? BRAIN_CHARISMA_DEFAULT
+    return { kind, nerv: Math.max(1, Math.trunc(nerv ?? 1)), charisma }
+  }
+  return null
+}
+
+/** What AcDisparar reads (FUN_004fd360): the weapon (0 rifle, 1 submachine gun, 2 pistol) and its reload. */
+export interface EntityGun {
+  weapon: 0 | 1 | 2
+  reload: number
+}
+
+/** AcDisparar's reload when the MIS gives none (FUN_004fda00). */
+export const GUN_RELOAD = 15
+
+/**
+ * The character's `AcDisparar`: `.TIPOARMA` (METRALLETA, PISTOLA, anything else the rifle) and
+ * `.TIEMPORECARGA`. OURS, until it is checked whether the MIS reader treats them the same:
+ * `.TIEMPO_RECARGA` (BAP2MET.MAC) counts as `.TIEMPORECARGA`. Null without one.
+ */
+export function entityGun(entity: MissionEntity): EntityGun | null {
+  const action = entity.actions.find((a) => sameKey(a.name, 'AcDisparar'))
+  if (!action) return null
+  const type = asString(misGet(action.params, 'TIPOARMA'))?.toUpperCase()
+  const reload =
+    asNumber(misGet(action.params, 'TIEMPORECARGA')) ??
+    asNumber(misGet(action.params, 'TIEMPO_RECARGA'))
+  return {
+    weapon: type === 'METRALLETA' ? 1 : type === 'PISTOLA' ? 2 : 0,
+    reload: reload === null ? GUN_RELOAD : Math.trunc(reload),
+  }
+}
+
+/** Whether the character leaves logical footprints the soldiers see: it carries `acDejarRastro`. */
+export function carriesAcDejarRastro(entity: MissionEntity): boolean {
+  return entity.actions.some((a) => sameKey(a.name, 'acDejarRastro'))
+}
+
 /**
  * The table at `0x750898` (records of `0x40`): the graphic of a body on the back of a commando
  * with `AuGarfio`, by the commando's graphic (ClassAUGarfio's tick, FUN_0042a290). A disguised spy
@@ -241,10 +319,17 @@ export interface EntityWatch {
   period: number
   /** `.VISTAELIPTICA`: the range shrinks as the head turns (an ellipse). */
   elliptic: boolean
+  /** `.CARISMA`: the priority it tells the vision where to look with (400 without it). */
+  charisma: number
 }
 
 /** What AcVigilar's constructor (FUN_0053cb90) leaves when a key is missing. */
-export const WATCH_DEFAULTS: Readonly<EntityWatch> = { sweep: 50, period: 100, elliptic: true }
+export const WATCH_DEFAULTS: Readonly<EntityWatch> = {
+  sweep: 50,
+  period: 100,
+  elliptic: true,
+  charisma: WATCH_CHARISMA_DEFAULT,
+}
 
 /**
  * The character's `AcVigilar`, or null if it has none. An element, its action's keys; a patrol
@@ -272,6 +357,7 @@ export function entityWatch(entity: MissionEntity): EntityWatch | null {
     sweep: key('ANGBARRIDO', WATCH_DEFAULTS.sweep),
     period: key('DEMORA', WATCH_DEFAULTS.period),
     elliptic: key('VISTAELIPTICA', WATCH_DEFAULTS.elliptic ? 1 : 0) !== 0,
+    charisma: asNumber(misGet(params, 'CARISMA')) ?? WATCH_DEFAULTS.charisma,
   }
 }
 

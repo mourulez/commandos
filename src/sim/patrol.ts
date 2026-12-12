@@ -39,10 +39,14 @@ export function patrolRoute(
   /** The leg's speed (`+0x78`). */
   let speed = 0
 
-  /** FUN_005163f0: MSGO_MOTOR_GOTO and MSGO_MOTOR_SETVEL to the motor. */
+  /**
+   * FUN_005163f0: MSGO_MOTOR_GOTO and MSGO_MOTOR_SETVEL to the motor, at the leg's speed or, while
+   * its brain has given MSGA_PATRULLA_SETVEL, at that one (`Unit.patrolSpeed`).
+   */
   const goTo = (u: Unit, world: World) => {
     const [x, y] = points[index]!.position
-    world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed, direct: true })
+    const v = u.patrolSpeed ?? speed
+    world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed: v, direct: true })
   }
 
   /** FUN_00515a90 and FUN_005165c0: the leg to `index`, then on to walking it. */
@@ -136,6 +140,10 @@ export function patrolRoute(
   }
 
   return {
+    nextPoint() {
+      const [x, y, z] = points[index]?.position ?? [0, 0, 0]
+      return [x, y, z]
+    },
     tick(u, world) {
       if (state === 'start') {
         send(u, world)

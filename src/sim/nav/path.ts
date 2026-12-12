@@ -43,12 +43,14 @@ export function findPath(
   start: Point,
   startSector: number,
   target: Point,
+  targetSector?: number,
 ): Route | null {
   const from = mesh.sectors[startSector]
   if (!from?.walkable) return null
 
   let goal = target
-  let goalSector = locate(mesh, target[0], target[1], sectorZ(from, start[0], start[1]))
+  let goalSector =
+    targetSector ?? locate(mesh, target[0], target[1], sectorZ(from, start[0], start[1]))
   if (goalSector < 0) return null
   let exact = true
   if (!mesh.sectors[goalSector]!.target) {
