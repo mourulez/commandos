@@ -40,7 +40,10 @@ export interface Stamp {
 export interface IconRecipe {
   /** `IT_…`. */
   item: string
-  /** `GLOBAL` for GLOBAL.WAD; otherwise it is looked for in the WADs of OPCIONES. */
+  /**
+   * `GLOBAL` for GLOBAL.WAD; `<DIR>/<NAME>` for `RECURSOS/<DIR>/<NAME>.WAD` (a sprite: the raft's,
+   * for BARCA); otherwise it is looked for in the WADs of OPCIONES.
+   */
   wad?: string
   /** The image in the WAD. */
   file: string

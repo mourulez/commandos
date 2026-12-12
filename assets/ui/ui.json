@@ -273,6 +273,16 @@
           "file": "verbs/IT_BALSA-102.png"
         }
       ],
+      "IT_BARCA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_BARCA-38.png"
+        },
+        {
+          "width": 65,
+          "file": "verbs/IT_BARCA-65.png"
+        }
+      ],
       "IT_TRAJEBUZO": [
         {
           "width": 38,

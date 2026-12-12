@@ -140,6 +140,11 @@
     "file": "BOTE.RLE"
   },
   {
+    "item": "IT_BARCA",
+    "wad": "ELEM/BARCA",
+    "file": "BARC0009.RLE"
+  },
+  {
     "item": "IT_TRAJEBUZO",
     "file": "BOMBONA.RLE",
     "fit": 31,

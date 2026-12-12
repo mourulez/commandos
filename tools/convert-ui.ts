@@ -6,6 +6,7 @@
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/GLOBAL/GLOBAL.WAD   MARC0000.RLE, the portrait
 //     frame, SANGRE.BMP, the energy bar, and AGACHAR.RLE / DEPIE.RLE, the posture's icons
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/OPCIONES/*.WAD   the other verbs' pictures
+//   source-data/original/DATOS/RECURSOS/ELEM/BARCA.WAD   the raft, for our verb to get out of it
 //   tools/verb-icons.json   how each verb's icon is made from its picture
 //
 // Output:
@@ -27,7 +28,8 @@ import { encodePng } from './png.ts'
 import { iconLayers, type IconRecipe, type Img } from './verbIcons.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const SYSTEM = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS', 'BMPS', 'SYSTEM')
+const RESOURCES = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS')
+const SYSTEM = join(RESOURCES, 'BMPS', 'SYSTEM')
 const RECIPES = join(ROOT, 'tools', 'verb-icons.json')
 const OUT = join(ROOT, 'assets', 'ui')
 
@@ -169,6 +171,12 @@ function verbIcons(global: WadFile): Record<string, { width: number; file: strin
     let original: Img | undefined
     if (recipe.wad === 'GLOBAL') {
       const { image: i, rgba } = image(global, name, 'GLOBAL.WAD')
+      original = { width: i.width, height: i.height, rgba }
+    } else if (recipe.wad) {
+      // A sprite of the game's graphics (`ELEM/BARCA`: the raft, for our verb to get out of it).
+      const [dir, file] = recipe.wad.split('/') as [string, string]
+      const wad = parseWad(readFileSync(findFile(join(RESOURCES, dir), `${file}.WAD`)))
+      const { image: i, rgba } = image(wad, name, `${file}.WAD`)
       original = { width: i.width, height: i.height, rgba }
     } else original = options.get(name)
     if (!original) throw new Error(`${recipe.file} (${recipe.item}) not in OPCIONES`)

@@ -18,6 +18,8 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
    * truck's, the car's), while they move (MotorVehiculo method 38).
    */
   CAMN: { file: 'CAMION' },
+  /** "aliado: remada balsa en agua": the raft's `.WAV` (MotorBalsa method 38), while it is rowed. */
+  REMA: { file: 'REMADA' },
   /** "aliado: coge barril": AuCogeBarril's, once, when the barrel is up (FUN_005d6e70). */
   RABC: { file: 'ESFUERZO' },
   /** "aliado: suelta barril": AuCogeBarril's, once, when the barrel is put down. */
