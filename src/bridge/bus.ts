@@ -86,9 +86,10 @@ export interface SquadMember {
 
 /**
  * How a verb is used: `immediate` acts when touched; `target` and `drop` are armed by a touch and
- * the next tap on the map is their order.
+ * the next tap on the map is their order; `held` starts when touched and, while it runs, every tap
+ * on the map is its order (the pistol out: each tap a shot), until it is touched again.
  */
-export type VerbKind = 'immediate' | 'target' | 'drop'
+export type VerbKind = 'immediate' | 'target' | 'drop' | 'held'
 
 /** One slot of the verb stack, as the engine reports it for the selection. Plain data. */
 export interface VerbEntry {
@@ -98,7 +99,7 @@ export interface VerbEntry {
   icon: string
   /** The counter: ammunition, doses, objects or uses. Null: no number. */
   count: number | null
-  /** Armed: the next tap on the map is its order. */
+  /** Armed: the next tap on the map is its order. A `held` one, while it runs. */
   armed: boolean
   kind: VerbKind
 }
@@ -149,6 +150,23 @@ export interface UnitStatus {
   watched: WatchedReport | null
   /** The world's last effect left as a stub, whoever caused it; null for none yet. */
   stubbed: StubbedReport | null
+  /** Its weapon out (ClassAUDisparar's state), or null. */
+  weapon: WeaponState | null
+  /** The last shot fired or refused, whoever fired it; null before the first. */
+  lastShot: ShotReport | null
+}
+
+/** ClassAUDisparar's state: drawing it, out, aiming (the shot pending) or cooling down. */
+export type WeaponState = 'drawing' | 'out' | 'aiming' | 'cooling'
+
+/** A shot, for the debug panel. Plain data. */
+export interface ShotReport {
+  tick: number
+  shooter: string
+  /** The element aimed at; null for a point. */
+  target: string | null
+  /** It reached the element, it missed, or it was not fired: out of range, or no free line. */
+  outcome: 'hit' | 'miss' | 'range' | 'line'
 }
 
 /** The soldier the eye shows, for the debug panel. Plain data. */

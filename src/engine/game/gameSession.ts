@@ -12,6 +12,7 @@ import {
   type UnitStatus,
   type VerbEntry,
   type VerbReport,
+  type WeaponState,
 } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
 import { BODY_ON_BACK, type MissionEntity } from '@/formats/entities'
@@ -26,18 +27,19 @@ import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
 import { waterDrift, type WaterParams } from '@/sim/water'
-import { BLOOD, GRAPPLE, World, type Unit } from '@/sim/world'
+import { BLOOD, GRAPPLE, PISTOL_STATE, World, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
+import { FlashLayer } from './flashLayer'
 import { FootprintLayer } from './footprintLayer'
 import { GroundMarkLayer } from './groundMarkLayer'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
-import { eyeAt, objectAt, targetAt, unitAt } from './unitPick'
+import { eyeAt, hasWeaponOut, objectAt, shotOrders, targetAt, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 import { WakeLayer } from './wakeLayer'
 
@@ -51,6 +53,16 @@ const FOCUS_HEIGHT = 20
 
 /** The key of the interface a verb is armed in when several are selected. */
 const MULTIPLE = 'MULTIPLE'
+
+/** ClassAUDisparar's state, as the debug panel shows it; null without the weapon out. */
+function weaponState(unit: Unit): WeaponState | null {
+  const action = unit.verb
+  if (!action?.weapon || !hasWeaponOut(unit)) return null
+  if (action.weapon.drawing > 0) return 'drawing'
+  if (action.state === PISTOL_STATE.aiming) return 'aiming'
+  if (action.state === PISTOL_STATE.cooling) return 'cooling'
+  return 'out'
+}
 
 /** The last verb, as the debug panel shows it. */
 function verbReport(action: VerbAction | null): VerbReport | null {
@@ -111,7 +123,8 @@ export interface GameSession {
   attach(context: GameSessionContext): void
   /**
    * A tap on the map (CSS px relative to the canvas). With a verb armed, it is the verb's order,
-   * wherever it lands. Otherwise: on a commando, selects only that one; on a soldier that sees,
+   * wherever it lands. With the pistol out (any selected commando), it is a shot from each of them
+   * at whoever or whatever is under it, or at the ground. Otherwise: on a commando, selects only that one; on a soldier that sees,
    * shows or hides its vision cone (the game's eye); anywhere else, a walking order for the
    * selected commandos.
    */
@@ -167,6 +180,8 @@ export function createGameSession(
     craters: GroundMarkLayer
     /** The pools of blood under the bodies. */
     blood: GroundMarkLayer
+    /** The shots' muzzle flashes and dust. */
+    flashes: FlashLayer
     /** The boats' wakes, and the systems it draws. */
     wakes: { layer: WakeLayer; systems: WakeState[] }
     vision: VisionLayer
@@ -231,15 +246,16 @@ export function createGameSession(
 
   /**
    * A touch on a verb of the stack. An immediate one goes to every selected commando, which runs
-   * it if it has it showing: with several, the posture of the last one is for all of them. One with
-   * a target is armed, or disarmed if it was.
+   * it if it has it showing: with several, the posture of the last one is for all of them; so
+   * does a held one (the pistol: drawn, or put away if it was out). One with a target is armed,
+   * or disarmed if it was.
    */
   function onVerb({ id }: { id: string }) {
     if (!state || !isVerbId(id)) return
     const entry = stack().find((e) => e.id === id)
     if (!entry) return
     const key = interfaceKey()
-    if (entry.use === 'immediate') {
+    if (entry.use === 'immediate' || entry.use === 'held') {
       armed.delete(key)
       for (const unit of selectedUnits())
         state.sim.command({ type: 'verb', unit: unit.id, verb: id })
@@ -305,6 +321,7 @@ export function createGameSession(
     }
     const { sim, views, objectViews, scenery, live, loop } = state
     dropTheDead()
+    state.flashes.update(sim.flashes, loop.tick, (id) => sim.unit(id)?.anim ?? null)
     updateUnits(sim, views, loop.alpha)
     updateObjects(sim, objectViews, loop.alpha, state.context.anims)
     state.craters.update(sim.craters, loop.tick)
@@ -358,11 +375,13 @@ export function createGameSession(
   function sendVerbs(force: boolean) {
     if (!state) return
     const current = armed.get(interfaceKey())
+    const lead = primary()
     const verbs: VerbEntry[] = stack().map((e) => ({
       id: e.id,
       icon: `IT_${e.id}`,
       count: e.count,
-      armed: e.id === current,
+      // A held verb shows while it runs (the pistol out), as an armed one.
+      armed: e.use === 'held' ? lead?.kit?.running === e.id : e.id === current,
       kind: e.use,
     }))
     const key = JSON.stringify(verbs)
@@ -464,7 +483,9 @@ export function createGameSession(
       energy: seen.energy?.current ?? 0,
       death: seen.death?.phase ?? null,
     }
-    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}|${state.sim.stubbed?.tick}|${carrying}|${JSON.stringify(watched)}`
+    const weapon = weaponState(unit)
+    const lastShot = state.sim.lastShot
+    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}|${state.sim.stubbed?.tick}|${carrying}|${JSON.stringify(watched)}|${weapon}|${lastShot?.tick}`
     if (!force && key === lastStatusKey && now - lastStatus < STATUS_INTERVAL_MS) return
     lastStatus = now
     lastStatusKey = key
@@ -486,6 +507,8 @@ export function createGameSession(
       carrying,
       watched,
       stubbed: state.sim.stubbed && { ...state.sim.stubbed },
+      weapon,
+      lastShot: lastShot && { ...lastShot },
     }
     bus.emit('engine:unit-status', status)
   }
@@ -584,6 +607,9 @@ export function createGameSession(
       const wakes = { layer: new WakeLayer(wakeSystems), systems: wakeSystems }
       context.addToGround(wakes.layer.view)
       context.addToMap(route.view)
+      // Over the characters, unsorted with them (OURS).
+      const flashes = new FlashLayer(anims, context.elemSheet)
+      context.addToMap(flashes.view)
       context.addToMap(live)
       // Each layer goes right over the baked map, under the ones added before.
       context.addToMap(vision.view)
@@ -602,6 +628,7 @@ export function createGameSession(
         footprints,
         craters,
         blood,
+        flashes,
         wakes,
         vision,
         watched: null,
@@ -641,6 +668,24 @@ export function createGameSession(
         for (const unit of selectedUnits())
           state.sim.command({ type: 'verb', unit: unit.id, verb, target })
         sendVerbs(true)
+        return
+      }
+
+      // The pistol out: the tap is a shot from every selected commando that has it out, before
+      // anything else (the original has no "ir a" with the weapon out), at the character or
+      // object there or at the ground. Not half a double tap.
+      const shots = shotOrders(
+        selectedUnits(),
+        state.sim.units,
+        state.sim.objects,
+        mx,
+        my,
+        groundPoint(mx, my),
+        (u) => commandos.includes(u) || settings.othersVisible,
+      )
+      if (shots.length > 0) {
+        lastTap = null
+        for (const order of shots) state.sim.command(order)
         return
       }
 
@@ -753,6 +798,7 @@ export function createGameSession(
       state.footprints.destroy()
       state.craters.destroy()
       state.blood.destroy()
+      state.flashes.destroy()
       state.wakes.layer.destroy()
       state.vision.destroy()
       state = null

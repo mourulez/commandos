@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { SIM_SPEEDS, type DebugLayer, type MoveMode, type VerbOutcome } from '@/bridge/bus'
+import {
+  SIM_SPEEDS,
+  type DebugLayer,
+  type MoveMode,
+  type ShotReport,
+  type VerbOutcome,
+  type WeaponState,
+} from '@/bridge/bus'
 import { useDebugStore } from '@/stores/debug'
 import { useGameStore } from '@/stores/game'
 import { useUiStore } from '@/stores/ui'
@@ -37,6 +44,22 @@ const OUTCOMES: Record<VerbOutcome, string> = {
   pending: 'pendiente (sin efecto aún)',
   NM: 'fallo NM',
   IM: 'fallo IM',
+}
+
+/** ClassAUDisparar's states, as the panel names them. */
+const WEAPON: Record<WeaponState, string> = {
+  drawing: 'desenfundando',
+  out: 'con el arma fuera',
+  aiming: 'apuntando',
+  cooling: 'enfriando',
+}
+
+/** How a shot went. */
+const SHOTS: Record<ShotReport['outcome'], string> = {
+  hit: 'alcanzado',
+  miss: 'fallo',
+  range: 'sin tiro: fuera de alcance',
+  line: 'sin tiro: sin línea',
 }
 
 /** acMuerte's states, as the panel names them. */
@@ -133,6 +156,17 @@ function onDirection(event: Event) {
               {{ game.unit.stubbed.tick }}
             </dd>
           </template>
+          <template v-if="game.unit.weapon">
+            <dt>Pistola</dt>
+            <dd>{{ WEAPON[game.unit.weapon] }}</dd>
+          </template>
+          <template v-if="game.unit.lastShot">
+            <dt>Último tiro</dt>
+            <dd>
+              {{ game.unit.lastShot.shooter }} → {{ game.unit.lastShot.target ?? 'suelo' }} ·
+              {{ SHOTS[game.unit.lastShot.outcome] }} · tick {{ game.unit.lastShot.tick }}
+            </dd>
+          </template>
           <template v-if="game.unit.carrying">
             <dt>A cuestas</dt>
             <dd>{{ game.unit.carrying }}</dd>
@@ -141,7 +175,11 @@ function onDirection(event: Event) {
             <dt>Vigilado</dt>
             <dd>
               {{ game.unit.watched.token }} · energía {{ game.unit.watched.energy }}
-              {{ game.unit.watched.death ? `· ${DEATH[game.unit.watched.death] ?? game.unit.watched.death}` : '' }}
+              {{
+                game.unit.watched.death
+                  ? `· ${DEATH[game.unit.watched.death] ?? game.unit.watched.death}`
+                  : ''
+              }}
             </dd>
           </template>
           <template v-if="game.unit.verb">

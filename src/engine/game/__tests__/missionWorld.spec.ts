@@ -13,7 +13,9 @@ import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { COMMANDOS } from '@/sim/constants'
 import { findPath } from '@/sim/nav/path'
+import { distance3, PISTOL_SHOT, shotLine, shotPoint } from '@/sim/shot'
 import { verbStack, type VerbId } from '@/sim/verbs'
+import type { Unit } from '@/sim/world'
 import { forEachWakeDot } from '@/sim/wake'
 import { LEVELS } from '../../map/missionAssets'
 import { worldToScreen } from '../../map/projection'
@@ -167,6 +169,65 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
     expect(near.holder).toBe(beret.id)
     sim.step()
     expect(beret.sequence).toBe('LLEVARMUERTO')
+  })
+
+  it('the green beret walks until it has a soldier in range and in line, and fells him with three shots', () => {
+    const { sim, commandos } = mission(id)
+    const beret = commandos.find((u) => u.id === 'COMANDO')!
+    // The soldiers stand still for it.
+    for (const u of sim.units) if (!u.kit) Object.assign(u, { behaviour: null })
+    const mesh = sim.meshOf(beret)
+    const soldiers = sim.units.filter((u) => !u.kit && !u.vehicle && u.deathCharisma !== null)
+    const inLine = (u: Unit) => {
+      const from = shotPoint(beret)
+      const to = shotPoint(u)
+      return (
+        distance3(from, to) <= PISTOL_SHOT.range &&
+        shotLine(sim.mesh, sim.obstacles, from, to, beret.sector).clear
+      )
+    }
+    // Towards the nearest soldier it can walk to, until one is in range and in line.
+    const near = soldiers
+      .filter((u) => findPath(mesh, [beret.x, beret.y], beret.sector, [u.x, u.y]))
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - beret.x, a.y - beret.y) - Math.hypot(b.x - beret.x, b.y - beret.y),
+      )[0]!
+    sim.command({ type: 'moveTo', unit: beret.id, x: near.x, y: near.y, run: false })
+    let s: Unit | undefined
+    for (let t = 0; t < 3000 && !s; t++) {
+      sim.step()
+      s = soldiers.find(inLine)
+    }
+    expect(s).toBeDefined()
+    const target = s!
+    sim.command({ type: 'verb', unit: beret.id, verb: 'PISTOLA' })
+    for (let t = 0; t < 10; t++) sim.step()
+    expect(beret.path).toEqual([])
+    expect(beret.pose?.name).toBe('APUNTAPISTOLA')
+    sim.takeSounds()
+    for (let shot = 1; shot <= 3; shot++) {
+      sim.command({
+        type: 'verb',
+        unit: beret.id,
+        verb: 'PISTOLA',
+        target: { x: target.x, y: target.y, unit: target.id, object: null },
+      })
+      for (let t = 0; t < 8; t++) sim.step()
+      expect(sim.lastShot).toMatchObject({ shooter: beret.id, target: target.id, outcome: 'hit' })
+    }
+    expect(target.death).not.toBeNull()
+    expect(sim.takeSounds().filter((x) => x.effect === 'PIPA')).toHaveLength(3)
+  })
+
+  it('has the muzzle flash of the pistol (DISPAROPISTOLA) and the dust (DISPFALL) in its sprites', () => {
+    const anims = load<Record<string, AnmFile>>(id, 'anims')
+    expect(anims.DISPARO?.sequences.map((s) => s.name)).toEqual(['DISPAROPISTOLA'])
+    expect(anims.DISPFALL?.sequences.map((s) => s.name)).toEqual(['ANDAR'])
+    const atlas = files[Object.keys(files).find((p) => p.endsWith(`/${id}/mission.json`))!] as {
+      missing?: string[]
+    }
+    expect((atlas.missing ?? []).filter((m) => /DISP/.test(m))).toEqual([])
   })
 
   it('puts the objects it models in their holders or on the map', () => {

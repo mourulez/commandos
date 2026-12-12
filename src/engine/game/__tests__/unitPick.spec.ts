@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Unit } from '@/sim/world'
 import { worldToScreen } from '../../map/projection'
-import { eyeAt, targetAt, unitAt } from '../unitPick'
+import { eyeAt, shotOrders, targetAt, unitAt } from '../unitPick'
 
 const unit = (id: string, x: number, y: number) => ({ id, x, y, z: 0, radius: 10 }) as Unit
 
@@ -60,5 +60,50 @@ describe('the eye and the verbs', () => {
     expect(targetAt([body], fx, fy - 40)).toBeNull()
     expect(targetAt([{ ...body, holder: 'COMANDO' } as Unit], fx, fy - 5)).toBeNull()
     expect(targetAt([soldier('A', 100)], fx, fy - 40)?.id).toBe('A')
+  })
+})
+
+describe('a tap with the pistol out', () => {
+  const commando = (id: string, x: number, out: boolean) =>
+    ({
+      ...unit(id, x, 100),
+      death: null,
+      holder: null,
+      kit: { running: out ? 'PISTOLA' : null },
+      verb: out ? { verb: 'PISTOLA', phase: 'hold' } : null,
+    }) as unknown as Unit
+  const soldier = (id: string, x: number) =>
+    ({ ...unit(id, x, 100), death: null, holder: null, kit: null, verb: null }) as unknown as Unit
+
+  it('is a shot from every selected commando with it out, at the body under it or the ground', () => {
+    const a = commando('A', 100, true)
+    const b = commando('B', 200, true)
+    const c = commando('C', 300, false)
+    const s = soldier('S', 400)
+    const [sx, sy] = worldToScreen(400, 100)
+    expect(shotOrders([a, b, c], [a, b, c, s], [], sx, sy - 20, [400, 100])).toEqual(
+      ['A', 'B'].map((id) => ({
+        type: 'verb',
+        unit: id,
+        verb: 'PISTOLA',
+        target: { x: 400, y: 100, unit: 'S', object: null },
+      })),
+    )
+    // At the ground.
+    expect(shotOrders([a], [a, s], [], sx + 40, sy, [440, 100])[0]!).toMatchObject({
+      target: { unit: null, object: null },
+    })
+  })
+
+  it('at a fellow commando too, never at itself; and is no shot when none has it out', () => {
+    const a = commando('A', 100, true)
+    const b = commando('B', 200, true)
+    const [ax, ay] = worldToScreen(100, 100)
+    expect(
+      shotOrders([a, b], [a, b], [], ax, ay - 20, [100, 100]).map(
+        (o) => o.type === 'verb' && o.target?.unit,
+      ),
+    ).toEqual([null, 'A'])
+    expect(shotOrders([commando('C', 300, false)], [a], [], ax, ay, [100, 100])).toEqual([])
   })
 })

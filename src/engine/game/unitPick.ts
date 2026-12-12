@@ -2,7 +2,7 @@
 // its feet, so a finger on a soldier's head picks it too.
 
 import { lying, type WorldObject } from '@/sim/objects'
-import type { Unit } from '@/sim/world'
+import type { Command, Unit } from '@/sim/world'
 import { PROJECTION_Y_SCALE, worldToScreen } from '../map/projection'
 
 /** Half the width of the body that takes a tap, at least (map pixels). */
@@ -94,4 +94,36 @@ export function eyeAt(
   my: number,
 ): Unit | null {
   return unitAt(units, mx, my, (u) => u.vision !== null && !u.death && !commandos.includes(u))
+}
+
+/** Whether the commando has its weapon out: its PISTOLA (a `held` verb) running. */
+export const hasWeaponOut = (u: Unit) =>
+  u.kit?.running === 'PISTOLA' && u.verb !== null && u.verb.phase !== 'end'
+
+/**
+ * A tap on the map with the pistol out (docs/motor/disparo.md): a shot from each selected
+ * commando that has it out, at the character under the tap (alive or dead, a commando too, as
+ * the game does not look; not itself, nor a body carried; `accept` leaves the hidden ones out) or
+ * the object there, and at the point on the ground `point`. Empty when none has it out: the tap
+ * is not a shot.
+ */
+export function shotOrders(
+  selected: readonly Unit[],
+  units: readonly Unit[],
+  objects: readonly WorldObject[],
+  mx: number,
+  my: number,
+  point: readonly [number, number],
+  accept: (unit: Unit) => boolean = () => true,
+): Command[] {
+  const object = objectAt(objects, mx, my)?.id ?? null
+  return selected.filter(hasWeaponOut).map((shooter) => {
+    const hit = targetAt(units, mx, my, (u) => u !== shooter && accept(u))
+    return {
+      type: 'verb',
+      unit: shooter.id,
+      verb: 'PISTOLA',
+      target: { x: point[0], y: point[1], unit: hit?.id ?? null, object },
+    }
+  })
 }

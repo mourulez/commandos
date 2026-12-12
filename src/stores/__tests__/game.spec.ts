@@ -22,6 +22,8 @@ const status: UnitStatus = {
   carrying: null,
   watched: null,
   stubbed: null,
+  weapon: null,
+  lastShot: null,
 }
 
 describe('game store', () => {
