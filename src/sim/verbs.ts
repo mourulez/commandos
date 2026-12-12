@@ -2,7 +2,10 @@
 // commando's verbs, its ammunition, kit and objects, and the stack the interface shows. Pure: the
 // engine builds a kit from the mission and asks for the stack. See docs/motor/verbos.md.
 
-/** The verbs of the catalog: the game's `IT_…` names without the prefix. */
+/**
+ * The verbs of the catalog: the game's `IT_…` names without the prefix, and ours (BARCA: getting
+ * out of the raft, instead of the game's photos in its container).
+ */
 export const VERB_IDS = [
   'AGACHARSE',
   'LEVANTARSE',
@@ -29,6 +32,7 @@ export const VERB_IDS = [
   'INSIGNIA',
   'ALICATE',
   'PIOLET',
+  'BARCA',
 ] as const
 export type VerbId = (typeof VERB_IDS)[number]
 
@@ -130,6 +134,10 @@ const verb = (
  * the bottom (posture, pistol, hand), so they do not move from one commando to another.
  */
 export const VERBS: readonly VerbDef[] = [
+  // OURS, not in the game's table (id −1): getting out of the raft, what the game does when
+  // the commando's photo is touched in the raft's container (auUsarVehiculo,
+  // docs/motor/vehiculos.md). At the bottom of the stack, under the posture's place.
+  verb('BARCA', -1, 0, 'immediate', 'auUsarVehiculo'),
   verb('AGACHARSE', 70, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
   verb('LEVANTARSE', 71, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
   // Held (ClassAUDisparar starts when touched, and the taps on the map go to it while it runs).
@@ -257,6 +265,21 @@ export interface Kit {
    * keeps it. Null: none.
    */
   running: VerbId | null
+  /** The vehicle it sits in, as the stack shows it (`KitAboard`); null: on foot. The world keeps it. */
+  aboard: KitAboard | null
+}
+
+/**
+ * A commando in a vehicle: the verb that gets it out (ours, with its vehicle's picture), and the
+ * only others that show (the game's `+0x90` of its table, BPERMITIDOENVEHICULOS, read by
+ * FUN_005dcf70: the rifle with the sight and the diving suit, and auUsarVehiculo's method 17,
+ * FUN_00434c70, says whether this vehicle lets them).
+ */
+export interface KitAboard {
+  /** The vehicle, by id: several commandos share the verb only in the same one. */
+  craft: string
+  exit: VerbId
+  allowed: readonly VerbId[]
 }
 
 /**
@@ -290,6 +313,7 @@ export function createKit(input: KitInput): Kit {
     carried: (input.carried ?? []).map((c) => ({ ...c })),
     charisma,
     running: null,
+    aboard: null,
   }
 }
 
@@ -340,6 +364,10 @@ export function verbCount(kit: Kit, id: VerbId): number | null {
 
 /** Whether the verb shows: available, and its counter, if it has one, above 0. */
 export function verbVisible(kit: Kit, id: VerbId): boolean {
+  if (kit.aboard) {
+    if (id === kit.aboard.exit) return true
+    if (!kit.aboard.allowed.includes(id)) return false
+  }
   const slot = slotOf(kit, id)
   if (!slot?.available) return false
   const count = verbCount(kit, id)
@@ -351,7 +379,8 @@ export function verbVisible(kit: Kit, id: VerbId): boolean {
  * and, while an exclusive verb runs, only that one.
  */
 export function verbShown(kit: Kit, id: VerbId): boolean {
-  if (!verbVisible(kit, id) || !slotOf(kit, id)!.allowed) return false
+  if (!verbVisible(kit, id)) return false
+  if (id !== kit.aboard?.exit && !slotOf(kit, id)!.allowed) return false
   const running = kit.running
   return running === null || !verbDef(running).exclusive || running === id
 }
@@ -426,13 +455,20 @@ export const GROUP_VERBS: readonly VerbId[] = ['PISTOLA', 'MANO']
 /**
  * The stack for the selected commandos' kits (the last one is the primary), from the bottom up.
  * One: its shown verbs (`verbShown`) by rank, a shared slot showing its first one. Several: the
- * posture of the last one, and the GROUP_VERBS that every one of them shows.
+ * posture of the last one, and the GROUP_VERBS that every one of them shows. In a vehicle, its
+ * verb to get out first, also for several if they all sit in the same one (OURS).
  */
 export function verbStack(kits: readonly Kit[]): StackEntry[] {
   const primary = kits[kits.length - 1]
   if (!primary) return []
   const groups = new Set<SlotGroup>()
   const out: StackEntry[] = []
+  const aboard = primary.aboard
+  if (
+    aboard &&
+    kits.every((k) => k.aboard?.craft === aboard.craft && k.aboard.exit === aboard.exit)
+  )
+    out.push({ id: aboard.exit, count: null, use: verbDef(aboard.exit).use })
   const ordered = [...primary.verbs].sort((a, b) => {
     const da = BY_ID.get(a.id)!
     const db = BY_ID.get(b.id)!

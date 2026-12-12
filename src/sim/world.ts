@@ -4,6 +4,15 @@
 
 import { finished, frameAt, type SequenceInfo } from './animation'
 import {
+  BOARD_USE,
+  chooseSeat,
+  craftUse,
+  DIVE_OUT_USE,
+  exitCandidates,
+  shoreCandidates,
+  type CraftState,
+} from './craft'
+import {
   brainDies,
   brainHit,
   createBrain,
@@ -106,6 +115,7 @@ import {
   namedLike,
   onWater,
   PICK,
+  RAFT,
   solidWhenPut,
   springTrap,
   stepObject,
@@ -270,7 +280,43 @@ interface Reach {
 /** auUsar (ClassAUUsar), started by a plain tap on an element the commando can use. */
 interface UseAction extends Reach {
   object: string
+  /**
+   * A vehicle's: the point it gets in from (MSGA_POS_SUBIDA, FUN_00538de0), which it walks to
+   * instead of the element. Null for the others.
+   */
+  board: [number, number] | null
 }
+
+/**
+ * The vehicle a commando sits in (ClassAcUsaHabitaculo in its state 0: `bicho+0x138`, the
+ * vehicle; `+0x13c`, it drives), and its seat.
+ */
+export interface Aboard {
+  craft: string
+  seat: number
+  pilot: boolean
+}
+
+/**
+ * ClassAUUsarVehiculo's tick (FUN_004349e0): the pilot's order is given to the motor again every
+ * tick while the vehicle is farther than this from its point (`0x6ddc44`); then it stops it.
+ */
+export const CRAFT_ARRIVAL = 17
+
+/**
+ * MSGO_MOTOR_GETVEL: the vehicle counts as stopped, and a commando gets out of it (auUsarVehiculo
+ * method 11, FUN_00433f60), below this speed.
+ */
+const CRAFT_STILL = 0.01
+
+/**
+ * How near the boarding point the walk has to end for the commando to get in (OURS: the game's
+ * ClassAcUsaHabitaculo walks there with MotorAndante's own reach, not read).
+ */
+const BOARD_REACH = 2 * GOTO_REACH
+
+/** The sector types of land, the ones FUN_00538de0 looks for round a vehicle (0 and 2). */
+const LAND_TYPES: ReadonlySet<number> = new Set([0, 2])
 
 /**
  * AuCogeBarril (ClassAUCogeBarril, vtable `0x6dca1c`): its state (`+0x160`: 0 idle, 2 to lift,
@@ -424,6 +470,11 @@ export interface UnitInit {
   gun?: GunParams | null
   /** It carries AcDejarRastro: it leaves logical footprints the soldiers see. Default false. */
   leavesTrail?: boolean
+  /**
+   * Its acUsaHab (`.HABILIDAD`, the kinds of vehicle it drives) and the bits its auUsarVehiculo
+   * adds to its use mask (`.VEHICULOS`). None: it gets into no vehicle.
+   */
+  rider?: { skills: number; use: number } | null
 }
 
 /**
@@ -638,6 +689,10 @@ export interface Unit {
   patrolSpeed: number | null
   /** Its AcDejarRastro, null without one. */
   trail: TrailWalker | null
+  /** The vehicle it sits in, null: on foot. It goes with it, and is drawn on its seat. */
+  aboard: Aboard | null
+  /** Its acUsaHab: the kinds of vehicle it drives (CRAFT_TYPE bits); null: it gets into none. */
+  rider: { skills: number } | null
 }
 
 /** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
@@ -872,6 +927,16 @@ interface BodyPhysics {
   obstacles: boolean
 }
 
+/**
+ * A commando's masks (`commandoMasks`), with what its auUsarVehiculo's `.VEHICULOS` adds to the
+ * use mask (FUN_00433280).
+ */
+function riderMasks(init: UnitInit): Masks {
+  const masks = commandoMasks((init.kit?.actions ?? []).map((a) => a.name))
+  masks.use |= init.rider?.use ?? 0
+  return masks
+}
+
 export class World {
   readonly units: Unit[]
   /** The objects: carried by a commando or on the map. */
@@ -922,6 +987,9 @@ export class World {
     this.units = inits.map((init) => this.createUnit(init))
     this.objects = (options.objects ?? []).map(createObject)
     for (const o of this.objects) this.placeObject(o)
+    ;(options.objects ?? []).forEach((init, i) => {
+      if (init.wake) this.objects[i]!.wake = this.createWake(init.wake)
+    })
     // The actions that handle objects, from the MIS.
     inits.forEach((init, i) => {
       const u = this.units[i]!
@@ -994,7 +1062,18 @@ export class World {
     const o = this.object(objectId)
     if (!u?.kit || u.death || !o || !lying(o)) return false
     if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') return false
+    if (o.craft) return this.canBoard(u, o, o.craft)
     return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
+  }
+
+  /**
+   * A commando can get into the vehicle (MSG_SOY_UN_VEHICULO → MSGA_PUEDO_SUBIR): it has
+   * acUsaHab and is on foot, the raft is afloat, and the vehicle's use mask, as its acPilotaje
+   * leaves it (`craftUse`), shares a bit with the commando's (FUN_005de3f0).
+   */
+  private canBoard(u: Unit, o: WorldObject, c: CraftState): boolean {
+    if (!u.rider || u.aboard || o.state !== RAFT.afloat) return false
+    return (craftUse(c) & u.masks.use & BOARD_USE) !== 0
   }
 
   /** The graph the unit walks on: a diver's while it dives, the walkers' otherwise. */
@@ -1054,6 +1133,10 @@ export class World {
       this.update(u)
       this.settle(u)
     }
+    // The vehicles the commandos get into move with the characters (OURS: after them, so that
+    // their pilots' orders of this tick reach them), and their passengers go with them.
+    for (const o of this.objects) if (o.craft && this.afloat(o)) this.driveCraft(o, o.craft)
+    for (const u of this.units) if (u.aboard) this.followCraft(u, u.aboard)
     this.touchOthers()
     this.springTraps()
     // The bombs that explode hit what is around them once every object has had its tick: a bomb
@@ -1069,18 +1152,20 @@ export class World {
     const ground = this.footprints
     if (ground) {
       for (const u of this.units)
-        if (u.footprints) leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
+        if (u.footprints && !u.aboard)
+          leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
     // The logical footprints: the old ones age, the commandos leave new ones.
     ageTrail(this.trail)
     for (const u of this.units) {
-      if (!u.trail || u.death || u.holder !== null) continue
+      if (!u.trail || u.death || u.holder !== null || u.aboard) continue
       const print = leaveTrail(u.trail, u, this.mesh.sectors[u.sector]?.typeId)
       if (print) this.trail.push(print)
     }
     // The wakes, with the other actions (ASSUMPTION: like AcPisar, after the move).
     for (const u of this.units) if (u.wake) stepWake(u.wake, this.wakeEmitter(u), u.angle)
+    for (const o of this.objects) if (o.wake) stepWake(o.wake, this.objectWakeEmitter(o), o.angle)
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
     if (this.water) stepWater(this.water)
     this.see()
@@ -1401,9 +1486,7 @@ export class World {
       sound: null,
       decoys: null,
       items: null,
-      masks: init.kit
-        ? commandoMasks((init.kit.actions ?? []).map((a) => a.name))
-        : { pick: 0, use: 0 },
+      masks: init.kit ? riderMasks(init) : { pick: 0, use: 0 },
       barrel: null,
       grapple: null,
       use: null,
@@ -1422,6 +1505,8 @@ export class World {
       sight: null,
       patrolSpeed: null,
       trail: init.leavesTrail ? createTrailWalker({ x, y, z, angle: init.angle }) : null,
+      aboard: null,
+      rider: init.rider ? { skills: init.rider.skills } : null,
     }
   }
 
@@ -1513,7 +1598,9 @@ export class World {
     u.verb = action
     if (verbDef(verb).slotGroup === 'posture') this.setCrouched(u, verb === 'AGACHARSE')
     else if (verb === 'CAMUFLARSE') this.startCamouflage(u, action)
+    else if (verb === 'TRAJEBUZO' && u.aboard) this.startExit(u, u.aboard)
     else if (verb === 'TRAJEBUZO') this.startDive(u, action)
+    else if (verb === 'BARCA' && u.aboard) this.startExit(u, u.aboard)
     else if (verb === 'SEGNUELO' || verb === 'ACTSENUELOOFF' || verb === 'ACTSENUELOON')
       this.startDecoy(u, action, DECOY_SUBCOMMAND[verb])
     else if (verb === 'MANO' && !action.stub) this.startHand(u, action)
@@ -1557,6 +1644,8 @@ export class World {
       else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
       else if (action.verb === 'CUCHILLO') over = this.stepKnife(u, action)
       else if (action.verb === 'PISTOLA') over = this.stepPistol(u, action)
+      else if (action.verb === 'BARCA' || (action.verb === 'TRAJEBUZO' && u.aboard))
+        over = this.stepExit(u, action)
       else if (action.verb === 'TRAJEBUZO') this.stepDive(u)
       else over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
@@ -1577,7 +1666,8 @@ export class World {
   private askActions(u: Unit): void {
     const kit = u.kit
     if (!kit) return
-    if (slotOf(kit, 'TRAJEBUZO')) setAllowed(kit, 'TRAJEBUZO', this.canDive(u))
+    if (slotOf(kit, 'TRAJEBUZO'))
+      setAllowed(kit, 'TRAJEBUZO', u.aboard ? this.canDiveOut(u.aboard) : this.canDive(u))
     if (u.bombs) {
       const entries = u.bombs.entries
       const carried = entries.some((e) => e.carried)
@@ -1627,6 +1717,8 @@ export class World {
       u.unlisted = false
       u.pose = null
       action.state = 0
+    } else if (action.verb === 'BARCA' || (action.verb === 'TRAJEBUZO' && u.aboard)) {
+      // Getting out, given up: it stays in (the vehicle stays stopped).
     } else if (action.verb === 'TRAJEBUZO') this.surface(u)
     else if (isDecoyVerb(action.verb)) action.state = 0
     else if (action.verb === 'MANO' && !action.stub) this.endOrder(u)
@@ -2475,6 +2567,8 @@ export class World {
    * not fit; what it was putting down hidden is shown.
    */
   private die(u: Unit, d: DeathState): void {
+    // ClassAcUsaHabitaculo's tick, dying (`bicho+0x228 & 0x1000`, FUN_0053a240): out of the vehicle.
+    if (u.aboard) this.leaveCraft(u, u.aboard, true)
     if (u.arbiter) this.dropAll(u, u.arbiter)
     this.endOrder(u)
     u.turnTo = null
@@ -2566,7 +2660,7 @@ export class World {
    * from FUN_00619940 and FUN_006197b0) and not in a container.
    */
   private solid(u: Unit): boolean {
-    return u.holder === null && u.death?.phase !== 'body'
+    return u.holder === null && u.aboard === null && u.death?.phase !== 'body'
   }
 
   /**
@@ -3255,7 +3349,19 @@ export class World {
       u.arbiter.release(claim)
       return
     }
-    u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0 }
+    if (o.craft) {
+      const board = this.boardingPoint(u, o)
+      if (!board) {
+        u.arbiter.release(claim)
+        this.say(u, 'IM')
+        return
+      }
+      u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board }
+      this.say(u, 'MV')
+      this.walkTo(u, board[0], board[1], false)
+      return
+    }
+    u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board: null }
     if (inReach(u, o)) return
     this.say(u, 'MV')
     this.walkTo(u, o.x, o.y, false)
@@ -3263,6 +3369,7 @@ export class World {
 
   /** One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is over. */
   private stepUse(u: Unit, use: UseAction): boolean {
+    if (use.board) return this.stepBoard(u, use, use.board)
     const step = this.stepReach(u, use)
     if (step === 'busy') return false
     const o = this.object(use.object)
@@ -3407,6 +3514,10 @@ export class World {
     const u = this.unit(command.unit)
     // The dead take no orders (acMuerte has the motor, with nothing to do with it).
     if (!u || u.death) return
+    if (u.aboard && command.type !== 'verb') {
+      this.aboardOrder(u, u.aboard, command)
+      return
+    }
     if (command.type === 'verb') {
       this.startVerb(u, command.verb, command.target ?? null)
       return
@@ -3537,7 +3648,7 @@ export class World {
    * game's contact of a polygon with a circle or a polygon (FUN_0043db30, FUN_0043ac60) and its
    * correction for a polygonal body (FUN_0043e9d0) have not been read; nor phase 0x10, the others.
    */
-  private vehiclePhysics(u: Unit, v: VehicleState): BodyPhysics {
+  private vehiclePhysics(u: { z: number; sector: number }, v: VehicleState): BodyPhysics {
     const rules = vehicleRules(v.kind)
     const mesh = this.mesh
     const shape: BodyShape =
@@ -3547,7 +3658,7 @@ export class World {
     const behind = (t: WallTouch) => (t.neighbour >= 0 ? mesh.sectors[t.neighbour]! : null)
     return {
       shape,
-      maxStep: null,
+      maxStep: rules.maxStepRadii === null ? null : rules.maxStepRadii * v.radius,
       cross: (a, b) => traceCentre(mesh, a, b, u.sector, rules.enters),
       wall: (x, y, angle) =>
         bodyWallContact(
@@ -3558,8 +3669,9 @@ export class World {
           shape,
           locate(mesh, x, y, u.z),
           (t) => rules.stops(behind(t)),
-          (t) => {
+          (t, stopped) => {
             if (rules.touchesLand(mesh.sectors[t.sector]!, behind(t))) v.landTouched = true
+            if (stopped) v.wallHit = true
           },
         ),
       obstacles: false,
@@ -3580,6 +3692,341 @@ export class World {
       wall: (x, y) => walkerWall(mesh, x, y, u.z, u.radius, locate(mesh, x, y, u.z), u.sector),
       obstacles: true,
     }
+  }
+
+  /** The raft is on the water, unfolded, where it can be got into and driven. */
+  private afloat(o: WorldObject): boolean {
+    return o.holder === null && o.shown && o.state === RAFT.afloat
+  }
+
+  /**
+   * One tick of a vehicle the commandos get into. Its pilot's auUsarVehiculo first (FUN_004349e0):
+   * while the vehicle is farther than CRAFT_ARRIVAL from the point, MSGO_MOTOR_GOTO and
+   * MSGO_MOTOR_SETVEL again; then MSGO_MOTOR_PARAR, and the order is over. Then the vehicle
+   * moves as the boat does (`drive`): its motor and simulator, the physics with its rules, and
+   * the reversals.
+   */
+  private driveCraft(o: WorldObject, c: CraftState): void {
+    const v = c.vehicle
+    const order = c.order
+    if (order) {
+      if (Math.hypot(order.x - o.x, order.y - o.y) > CRAFT_ARRIVAL) {
+        vehicleGoTo(v, o, order.x, order.y)
+        vehicleSetSpeed(v, order.speed)
+      } else {
+        vehicleStop(v)
+        c.order = null
+      }
+    }
+    v.pilot = c.pilot !== null
+    const step = stepVehicle(v, o)
+    o.sound = vehicleSound(v)
+    const body = {
+      x: o.x,
+      y: o.y,
+      z: o.z,
+      radius: v.radius,
+      height: o.height,
+      angle: o.angle,
+      blocked: false,
+    }
+    const moved = this.move(body, step, this.vehiclePhysics(o, v))
+    o.x = body.x
+    o.y = body.y
+    o.angle = body.angle
+    const sector = locate(this.mesh, o.x, o.y, o.z)
+    if (sector >= 0) {
+      o.sector = sector
+      o.z = sectorZ(this.mesh.sectors[sector]!, o.x, o.y)
+    }
+    settleVehicle(v, o, moved.step)
+  }
+
+  /**
+   * A passenger goes with its vehicle (FUN_00538c60): its point, facing and sector are the
+   * vehicle's; it plays its seat's `.ANIMACION` (EMBARCADO: the marine rows as the raft goes, by
+   * the distance, as his sequence has an `a`). It is drawn on its seat by the vehicle's
+   * acVehDescubierto (FUN_0053b800), which the engine does (`seatPose`).
+   */
+  private followCraft(u: Unit, aboard: Aboard): void {
+    const o = this.object(aboard.craft)
+    const seat = o?.craft?.seats[aboard.seat]
+    if (!o || !seat) return
+    const travelled = Math.hypot(o.x - u.x, o.y - u.y)
+    u.x = o.x
+    u.y = o.y
+    u.z = o.z
+    u.angle = o.angle
+    u.heading = o.angle
+    u.sector = o.sector
+    u.pose =
+      seat.animation && u.sequences[seat.animation] ? { name: seat.animation, speed: 1 } : null
+    if (u.pose) this.playPose(u, travelled)
+  }
+
+  /** The vehicle a passenger is in, with its state. */
+  private craftOf(aboard: Aboard): { o: WorldObject; c: CraftState } | null {
+    const o = this.object(aboard.craft)
+    return o?.craft ? { o, c: o.craft } : null
+  }
+
+  /**
+   * MSGA_POS_SUBIDA (FUN_00538de0 with the vehicle as it is): where a commando on foot gets into
+   * the raft from, the vehicle's radius from its centre, at the first of `shoreCandidates` (round
+   * the edges of its sector into land) that lies in a sector the commando can stand on, within
+   * 35 in height of it (FUN_00537d70). It does not ask whether the commando fits there. Null:
+   * there is none (the raft is not by the shore).
+   */
+  private boardingPoint(u: Unit, o: WorldObject): [number, number] | null {
+    const sector = this.mesh.sectors[o.sector]
+    if (!sector) return null
+    const edges = sector.points.flatMap((p, e) => {
+      const portal = sector.portals.find((x) => x.edge === e)
+      const behind = portal ? this.mesh.sectors[portal.to] : undefined
+      if (!behind || !LAND_TYPES.has(behind.typeId)) return []
+      return [{ p, q: sector.points[(e + 1) % sector.points.length]! }]
+    })
+    for (const [x, y] of shoreCandidates(o, edges, o.craft?.vehicle.radius ?? o.radius)) {
+      if (this.standsAt(x, y, o.z)) return [x, y]
+    }
+    return null
+  }
+
+  /** (x, y) lies in a sector a walker can stand on, within 35 in height of `z` (FUN_00537d70). */
+  private standsAt(x: number, y: number, z: number, mesh: NavMesh = this.mesh): boolean {
+    const s = mesh.sectors[locate(mesh, x, y, z)]
+    return !!s?.walkable && Math.abs(sectorZ(s, x, y) - z) <= 35
+  }
+
+  /**
+   * auUsar on its way to a vehicle: once the walk is over near the boarding point, it gets in
+   * (`board`); if the walk ended elsewhere it gives up saying NM (OURS: it could not get there, as
+   * the game's walks say when they fail); if the vehicle can no longer be got into, silently.
+   * Returns whether it is over.
+   */
+  private stepBoard(u: Unit, use: UseAction, point: [number, number]): boolean {
+    const o = this.object(use.object)
+    if (!o?.craft || !lying(o) || !this.canBoard(u, o, o.craft)) {
+      this.endOrder(u)
+      return true
+    }
+    if (u.path.length > 0) return false
+    if (Math.hypot(point[0] - u.x, point[1] - u.y) <= BOARD_REACH + u.radius)
+      this.board(u, o, o.craft)
+    else this.say(u, 'NM')
+    return true
+  }
+
+  /**
+   * The commando gets in (FUN_00537670 picks its seat, `chooseSeat`; FUN_00538530 puts it in): it
+   * stops, leaves the world's lists of collisions (MOTOR_BORRAFISICA), is hidden and drawn on its
+   * seat; its stack shows the verb to get out. A newcomer that drives takes the driver's seat from
+   * a passenger without the skill (MSGA_INTERCAMBIA_POS). The raft's MSGO_ENTRAOSALE_DE_HABITACULO
+   * tells its motor whether somebody drives (`VehicleState.pilot`). With acVehDescubierto, an open
+   * vehicle, its passengers are left in the soldiers' sight (ASSUMPTION: the game keeps them in
+   * its lists 8 and 0x10 when the vehicle's flags have 0x10; which action sets it has not been
+   * read). CHIVABANDO (the vehicle takes the passenger's side) is not modelled: objects have none.
+   */
+  private board(u: Unit, o: WorldObject, c: CraftState): void {
+    const choice = chooseSeat(c, u.rider?.skills ?? 0)
+    if (!choice) return
+    this.endOrder(u)
+    u.arbiter?.release(this.gotoClaim(u))
+    if (choice.swap) {
+      const other = this.unit(choice.swap)
+      if (other?.aboard) {
+        other.aboard.seat = choice.seat
+        c.occupants[choice.seat] = other.id
+      }
+      c.occupants[0] = u.id
+      u.aboard = { craft: o.id, seat: 0, pilot: true }
+    } else {
+      c.occupants[choice.seat] = u.id
+      u.aboard = { craft: o.id, seat: choice.seat, pilot: choice.pilot }
+    }
+    if (u.aboard.pilot) c.pilot = u.id
+    u.running = false
+    u.crouched = false
+    u.turnTo = null
+    if (u.kit) {
+      u.kit.aboard = {
+        craft: o.id,
+        exit: 'BARCA',
+        allowed: [
+          ...((o.masks.use & DIVE_OUT_USE) !== 0 ? (['TRAJEBUZO'] as const) : []),
+          ...(c.canShoot ? (['MIRILLA'] as const) : []),
+        ],
+      }
+      setPosture(u.kit, false)
+    }
+    this.followCraft(u, u.aboard)
+    u.prevX = u.x
+    u.prevY = u.y
+    u.prevZ = u.z
+  }
+
+  /**
+   * An order to a commando in a vehicle (auUsarVehiculo's method 4): a tap on the map makes its
+   * pilot drive there (`+0x58`, at `.NORMALVEL`; a run, at `.FASTVEL`); stopping stops it. A
+   * passenger's taps, and anything else, do nothing.
+   */
+  private aboardOrder(u: Unit, aboard: Aboard, command: Command): void {
+    const craft = this.craftOf(aboard)
+    if (!craft || !aboard.pilot) return
+    const { c } = craft
+    if (command.type === 'moveTo')
+      c.order = { x: command.x, y: command.y, speed: command.run ? c.fastSpeed : c.normalSpeed }
+    else if (command.type === 'stop') {
+      c.order = null
+      vehicleStop(c.vehicle)
+    }
+  }
+
+  /**
+   * auUsarVehiculo gives way to the verb that gets out (method 10, FUN_004334c0): its pilot stops
+   * the vehicle (MSGO_MOTOR_PARAR). The diving suit does the same (FUN_00433800).
+   */
+  private startExit(u: Unit, aboard: Aboard): void {
+    const craft = this.craftOf(aboard)
+    if (craft && aboard.pilot) {
+      craft.c.order = null
+      vehicleStop(craft.c.vehicle)
+    }
+  }
+
+  /**
+   * Getting out (auUsarVehiculo method 11, FUN_00433f60): it waits until the vehicle is still
+   * (MSGO_MOTOR_GETVEL under CRAFT_STILL); then MSGA_PUEDO_BAJAR (FUN_0053a0d0) looks for where
+   * (`exitPoint`). Found, it gets out there (FUN_005388a0); not found, it stays in and says IM
+   * (OURS: MSGA_PUEDO_SALIR, FUN_00538790, only acts on the houses' habitáculos). With the diving
+   * suit (FUN_00433800, MSG_PON_A_BUCEAR) it gets out onto the water and dives. Returns whether
+   * the verb is over.
+   */
+  private stepExit(u: Unit, action: VerbAction): boolean {
+    const aboard = u.aboard
+    const craft = aboard && this.craftOf(aboard)
+    if (!aboard || !craft) {
+      endVerbAction(action)
+      return true
+    }
+    const last = craft.c.vehicle.lastStep
+    if (Math.hypot(last.dx, last.dy) >= CRAFT_STILL) return false
+    const dive = action.verb === 'TRAJEBUZO'
+    const point = this.exitPoint(u, aboard, craft, dive)
+    if (!point) {
+      endVerbAction(action, 'IM')
+      this.say(u, 'IM')
+      return true
+    }
+    this.leaveCraft(u, aboard, false, point)
+    if (!dive) {
+      endVerbAction(action)
+      return true
+    }
+    // MSG_PON_A_BUCEAR: ClassAuBucear starts on the water (`startDive`, without asking for
+    // shallow water: it is already in it).
+    u.diving = true
+    u.unlisted = !u.seen
+    u.pose = u.sequences[SEQ.dive] ? { name: SEQ.dive, speed: 1 } : null
+    u.sound = DIVE_SOUND
+    this.say(u, 'NM')
+    action.phase = 'hold'
+    return false
+  }
+
+  /**
+   * FUN_00539400: where a passenger gets out, 2·its radius + the vehicle's from the centre: the
+   * first of `exitCandidates` (its seat's `.ANGULOSALIDA` first) that lies in a sector within 35
+   * in height (FUN_00537d70) where the commando fits among the others (the physics' phase 0x10,
+   * FUN_00440d90); with `.SALIDAATIERRA`, the shore first (FUN_00538de0). OURS: the sector has to
+   * be one the commando can stand on (deep water is not), or, diving out, one of water.
+   */
+  private exitPoint(
+    u: Unit,
+    aboard: Aboard,
+    { o, c }: { o: WorldObject; c: CraftState },
+    dive: boolean,
+  ): { point: [number, number, number]; sector: number } | null {
+    const mesh = dive ? this.waterMesh() : this.mesh
+    const d = 2 * u.radius + c.vehicle.radius
+    const seat = c.seats[aboard.seat]
+    const candidates = exitCandidates(o, o.angle, seat?.exitAngle ?? null, d)
+    if (c.toLand && !dive) {
+      const shore = this.boardingPoint(u, o)
+      if (shore) candidates.unshift(shore)
+    }
+    for (const [x, y] of candidates) {
+      if (!this.standsAt(x, y, o.z, mesh)) continue
+      const sector = locate(mesh, x, y, o.z)
+      if (dive && !mesh.sectors[sector]!.water) continue
+      const z = sectorZ(mesh.sectors[sector]!, x, y)
+      if (this.unitAt(x, y, z, u)) continue
+      return { point: [x, y, z], sector }
+    }
+    return null
+  }
+
+  /** Another character, on the map and solid, overlaps a commando's body at (x, y, z). */
+  private unitAt(x: number, y: number, z: number, u: Unit): boolean {
+    return this.units.some((other) => {
+      if (other === u || !this.solid(other)) return false
+      const reach = other.radius + u.radius
+      if ((other.x - x) ** 2 + (other.y - y) ** 2 >= reach * reach) return false
+      return other.z <= z + u.height && z < other.z + other.height
+    })
+  }
+
+  /**
+   * Out of the vehicle (FUN_005388a0): its seat is free, a pilot leaves it without a driver
+   * (stopped), it is back in the lists and shown, standing at `place` (or where the vehicle is,
+   * when it dies in it and there is nowhere else: OURS), facing as the vehicle does.
+   */
+  private leaveCraft(
+    u: Unit,
+    aboard: Aboard,
+    dying: boolean,
+    place?: { point: [number, number, number]; sector: number },
+  ): void {
+    const craft = this.craftOf(aboard)
+    if (craft) {
+      const { c } = craft
+      if (c.occupants[aboard.seat] === u.id) c.occupants[aboard.seat] = null
+      if (c.pilot === u.id) {
+        c.pilot = null
+        c.order = null
+        vehicleStop(c.vehicle)
+      }
+      place ??= this.exitPoint(u, aboard, craft, false) ?? undefined
+    }
+    u.aboard = null
+    if (u.kit) u.kit.aboard = null
+    u.pose = null
+    if (place) {
+      ;[u.x, u.y, u.z] = place.point
+      u.sector = place.sector
+    } else if (!dying) return
+    u.prevX = u.x
+    u.prevY = u.y
+    u.prevZ = u.z
+    u.path = []
+    u.destination = null
+  }
+
+  /** Whether the diving suit can take the passenger out (auUsarVehiculo method 17, FUN_00434c70). */
+  private canDiveOut(aboard: Aboard): boolean {
+    const o = this.object(aboard.craft)
+    return o !== undefined && (o.masks.use & DIVE_OUT_USE) !== 0
+  }
+
+  /**
+   * Where an object's wake comes out (FUN_005225a0): as a unit's, on deep water, and only on the
+   * map.
+   */
+  private objectWakeEmitter(o: WorldObject): readonly [number, number] | null {
+    if (!this.project || o.holder !== null || !o.shown) return null
+    if (this.mesh.sectors[o.sector]?.typeId !== DEEP_WATER) return null
+    const [x, y] = this.project(o.x, o.y, o.z)
+    return [Math.trunc(x), Math.trunc(y)]
   }
 
   /**
@@ -3631,6 +4078,8 @@ export class World {
 
   private update(u: Unit): void {
     u.stepDistance = 0
+    // In a vehicle it goes with it (`followCraft`, once the vehicles have moved).
+    if (u.aboard) return
     let stuck = false
     if (u.vehicle) this.drive(u, u.vehicle)
     else if (u.held) {
@@ -3870,7 +4319,7 @@ export class World {
    * is left with: the corrected one that moved it, or the one asked if none did.
    */
   private move(
-    u: Unit,
+    u: Body & { angle: number; blocked: boolean },
     step: BodyStep,
     physics: BodyPhysics,
   ): { contacts: number[]; step: BodyStep } {

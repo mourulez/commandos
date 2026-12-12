@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  chooseSeat,
+  createCraft,
+  craftUse,
+  CRAFT_TYPE,
+  CRAFT_USE,
+  exitCandidates,
+  seatPose,
+  shoreCandidates,
+  type CraftParams,
+} from '../craft'
+import { createVehicle, RAFT_MAX_PADDLE, stepVehicle, vehicleGoTo, vehicleKind } from '../vehicle'
+
+/** ZODIAC.MAC: acPilotaje `.TIPOVEH BALSA`, three seats, and MotorBalsa `.VELMAX 4`. */
+const ZODIAC: CraftParams = {
+  type: CRAFT_TYPE.raft,
+  normalSpeed: 5,
+  fastSpeed: 10,
+  canShoot: true,
+  toLand: false,
+  seats: [
+    { entry: [15, 0, 0], drawn: true, animation: 'EMBARCADO', angle: 180, exitAngle: 30 },
+    { entry: [-15, 6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: -60 },
+    { entry: [-15, -6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: 130 },
+  ],
+  motor: { kind: 'raft', maxSpeed: 4, radius: 30, hull: [], sequence: 'ANDAR', sound: 'REMA' },
+}
+
+describe('the raft as a vehicle', () => {
+  it('is built by MotorBalsa', () => {
+    expect(vehicleKind('MotorBalsa')).toBe('raft')
+    expect(vehicleKind('MotorLancha')).toBe('boat')
+  })
+
+  it('lets in by its kind while the driver’s seat is free, and by a seat while one is', () => {
+    const c = createCraft(ZODIAC)
+    expect(craftUse(c)).toBe(CRAFT_USE.water | CRAFT_USE.seat)
+    c.occupants[0] = 'LANCHERO'
+    expect(craftUse(c)).toBe(CRAFT_USE.seat)
+    c.occupants[1] = 'COMANDO'
+    c.occupants[2] = 'CONDUC'
+    expect(craftUse(c)).toBe(0)
+    c.occupants[0] = null
+    expect(craftUse(c)).toBe(CRAFT_USE.water | CRAFT_USE.seat)
+    c.occupants[1] = null
+    c.occupants[2] = null
+    c.seats = c.seats.slice(0, 1)
+    c.occupants = [null]
+    // A vehicle of one seat is got into only by its kind's bit.
+    expect(craftUse(c)).toBe(CRAFT_USE.water)
+    c.blocked = true
+    expect(craftUse(c)).toBe(0)
+  })
+
+  it('seats who has the skill at the helm, and the others from the second seat on', () => {
+    const c = createCraft(ZODIAC)
+    expect(chooseSeat(c, CRAFT_TYPE.raft)).toEqual({ seat: 0, pilot: true, swap: null })
+    expect(chooseSeat(c, 0)).toEqual({ seat: 1, pilot: false, swap: null })
+    c.occupants = ['COMANDO', 'CONDUC', null]
+    // Nobody drives: the marine takes the helm from the green beret, who goes to the free seat.
+    expect(chooseSeat(c, CRAFT_TYPE.raft)).toEqual({ seat: 2, pilot: true, swap: 'COMANDO' })
+    c.occupants = [null, 'CONDUC', 'COMANDO']
+    expect(chooseSeat(c, 0)).toEqual({ seat: 0, pilot: false, swap: null })
+    c.occupants = ['A', 'B', 'C']
+    expect(chooseSeat(c, CRAFT_TYPE.raft)).toBeNull()
+  })
+
+  it('draws its seats turned by its facing; the helm faces back', () => {
+    const [helm] = ZODIAC.seats
+    const p = seatPose(helm!, 100, 100, 90)
+    expect(p.x).toBeCloseTo(100)
+    expect(p.y).toBeCloseTo(115)
+    expect(p.angle).toBe(270)
+  })
+
+  it('tries its seat’s exit angle first, then round the facing', () => {
+    const out = exitCandidates({ x: 0, y: 0 }, 0, 30, 50)
+    expect(out[0]![0]).toBeCloseTo(50 * Math.cos(Math.PI / 6))
+    expect(out[0]![1]).toBeCloseTo(25)
+    expect(out[1]).toEqual([50, 0])
+    expect(out.length).toBe(1 + 15 * 8)
+  })
+
+  it('looks for the shore along the arc of the edge into land', () => {
+    // An edge to the west, from (−40, −50) to (−40, 50): the arc goes round the west side.
+    const out = shoreCandidates({ x: 0, y: 0 }, [{ p: [-40, -50], q: [-40, 50] }], 30)
+    expect(out.length).toBeGreaterThan(30)
+    for (const [x] of out) expect(x).toBeLessThan(0)
+  })
+
+  it('rows with two paddles: VELMAX ahead, turning with the difference', () => {
+    const v = createVehicle(ZODIAC.motor)
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 1000, 0)
+    let step = stepVehicle(v, pose)
+    expect(step.turn).toBe(0)
+    // The push is added in full the first time: (L + R) / 2 = VELMAX.
+    expect(step.dx).toBeCloseTo(4)
+    v.lastStep = { dx: step.dx, dy: step.dy }
+    // The glide keeps 0.8 of it, and the push only tops it up to VELMAX.
+    step = stepVehicle(v, pose)
+    expect(step.dx).toBeCloseTo(4)
+
+    const turning = createVehicle(ZODIAC.motor)
+    vehicleGoTo(turning, pose, 0, 1000)
+    step = stepVehicle(turning, pose)
+    // 90° to the right: L = 4 − 30·π/2, R = 4 + 30·π/2, scaled to RAFT_MAX_PADDLE.
+    const k = 30 * (Math.PI / 2)
+    const scale = RAFT_MAX_PADDLE / (4 + k)
+    expect(step.turn).toBeCloseTo((((4 + k - (4 - k)) * scale) / 60) * (180 / Math.PI))
+    expect(step.turn).toBeGreaterThan(0)
+  })
+
+  it('is heard rowing only with somebody at the helm, louder the faster it goes', () => {
+    const v = createVehicle(ZODIAC.motor)
+    vehicleGoTo(v, { x: 0, y: 0, angle: 0 }, 1000, 0)
+    stepVehicle(v, { x: 0, y: 0, angle: 0 })
+    stepVehicle(v, { x: 4, y: 0, angle: 0 })
+    expect(v.soundOn).toBe(false)
+    v.pilot = true
+    stepVehicle(v, { x: 8, y: 0, angle: 0 })
+    expect(v.soundOn).toBe(true)
+    expect(v.soundVolume).toBeCloseTo(0.75 * (3 / 9))
+  })
+})

@@ -76,7 +76,7 @@ export interface WeaponHold {
 
 /**
  * The verbs that do something: the posture, camouflage, the diving suit, the decoy, the raft, the
- * time bomb, the trap, the knife and the pistol.
+ * time bomb, the trap, the knife, the pistol and getting out of the raft.
  */
 export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'AGACHARSE',
@@ -91,6 +91,7 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'CEPO',
   'CUCHILLO',
   'PISTOLA',
+  'BARCA',
 ])
 
 /** The posture's verbs. */

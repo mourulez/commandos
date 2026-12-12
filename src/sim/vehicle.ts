@@ -1,6 +1,6 @@
 // A vehicle's motor and its physics, split as the game splits them: the motor all vehicles share
 // (MotorVehiculo: a goal, a speed, forwards or backwards, and giving up), the simulator of each
-// kind (for now SimLancha: the patrol boat's rudder and hull) and its bumper (what stops its
+// kind (SimLancha: the patrol boat's rudder and hull; SimBalsa: the raft's two paddles) and its bumper (what stops its
 // hull). Pure: the world owns the state, runs the physics' phases with `vehicleRules` and moves
 // the unit with what `stepVehicle` returns. See docs/motor/vehiculos.md.
 
@@ -8,14 +8,16 @@ import { isWaterType, type Point } from './nav/navMesh'
 import type { AttachedSound } from './sound'
 
 /** The vehicles' simulators modelled, by kind. */
-export type VehicleKind = 'boat'
+export type VehicleKind = 'boat' | 'raft'
 
 /**
  * The simulator a `.MOTOR` organ builds (its method 2): MotorLancha → MotorVehiculoLancha →
- * SimLancha. Null: one that is not modelled yet (MotorAuto, MotorTanque…).
+ * SimLancha; MotorBalsa → MotorVehiculoBalsa → SimBalsa. Null: one that is not modelled yet
+ * (MotorAuto, MotorTanque…).
  */
 export function vehicleKind(organ: string): VehicleKind | null {
-  return organ.toUpperCase() === 'MOTORLANCHA' ? 'boat' : null
+  const name = organ.toUpperCase()
+  return name === 'MOTORLANCHA' ? 'boat' : name === 'MOTORBALSA' ? 'raft' : null
 }
 
 /** What a vehicle's rules look at in a sector of the SEC. */
@@ -40,6 +42,10 @@ export interface VehicleRules {
   touchesLand(sector: SectorKind, neighbour: SectorKind | null): boolean
   /** `motor+0x98`: what a point counts as reached within, squared, on top of the speed's. */
   tolerance: number
+  /** Motor method 36: backwards to a point more than REVERSE_ANGLE behind and nearer than this many radii. */
+  reverseRadii: number
+  /** The simulator's method 16: the longest step, in radii; null, no limit. */
+  maxStepRadii: number | null
 }
 
 /**
@@ -56,10 +62,32 @@ const BOAT_RULES: VehicleRules = {
   touchesLand: (sector, neighbour) =>
     !isWaterType(sector.typeId) || (neighbour !== null && !isWaterType(neighbour.typeId)),
   tolerance: 256,
+  reverseRadii: 3,
+  maxStepRadii: null,
+}
+
+/**
+ * The raft. SimBalsa method 17 (FUN_0045d990): a sector of water (types 1 and 3) without flag 4.
+ * Its bumper, ParachoquesDuroBalsa method 3 (FUN_0045d770): only an edge with no sector behind, or
+ * one with flag 4, stops it; its hull goes over the shore. SimBalsa method 19 (FUN_0045db40): a
+ * sector touched that is not water is the shore (`sim+0xcc`); an edge that stops it, a wall
+ * (`sim+0xd0`, `wallHit`). The tolerance stays MotorVehiculo's 64 (MotorVehiculoBalsa's
+ * constructor, FUN_00457250, does not change it). MotorVehiculoBalsa method 36 (FUN_00456bf0):
+ * backwards within 4 radii (16·r², squared). SimBalsa method 16 (FUN_0045d540): a step at most
+ * half the radius long.
+ */
+const RAFT_RULES: VehicleRules = {
+  enters: (sector) => (sector.flags & NOT_WALKABLE) === 0 && isWaterType(sector.typeId),
+  stops: (neighbour) => !neighbour || (neighbour.flags & NOT_WALKABLE) !== 0,
+  touchesLand: (sector, neighbour) =>
+    !isWaterType(sector.typeId) || (neighbour !== null && !isWaterType(neighbour.typeId)),
+  tolerance: 64,
+  reverseRadii: 4,
+  maxStepRadii: 0.5,
 }
 
 export function vehicleRules(kind: VehicleKind): VehicleRules {
-  return { boat: BOAT_RULES }[kind]
+  return { boat: BOAT_RULES, raft: RAFT_RULES }[kind]
 }
 
 /** MotorVehiculo's constructor (FUN_00458100): the speed of a new point without `.VELMAX`. */
@@ -89,10 +117,23 @@ export interface VehicleParams {
 export const BOAT_MAX_RUDDER = 50
 /** …and the most it turns in a tick (`sim+0xc4`). */
 export const BOAT_RUDDER_RATE = 22.5
-/** MotorVehiculoLancha method 36: backwards to a point more than this many degrees behind… */
+/** Motor method 36: backwards to a point more than this many degrees behind (`reverseRadii`). */
 export const REVERSE_ANGLE = 135
-/** …and less than this many radii away. */
-export const REVERSE_RADII = 3
+/** SimBalsa's constructor (FUN_0045d820): the most a paddle pushes (`sim+0xb4`). */
+export const RAFT_MAX_PADDLE = 5
+/**
+ * SimBalsa method 15 (FUN_0045dc90): what is kept of the last step, afloat or touching the shore;
+ * and the share of the turn the shore leaves.
+ */
+export const RAFT_GLIDE = 0.8
+export const RAFT_SHORE_GLIDE = 0.5
+export const RAFT_SHORE_TURN = 0.75
+/**
+ * MotorVehiculoBalsa method 38 (FUN_00456e60): the rowing is heard from this displacement in a
+ * tick (squared) and at its loudest from this one; in between, (d − 1) / 9 of it.
+ */
+const ROWING_FROM = 1
+const ROWING_FULL = 100
 /**
  * Motor method 29 (FUN_0045b9f0): two steps, or two turns, one after the other whose product is
  * below this (the double of `0x6df810`) go opposite ways.
@@ -153,8 +194,20 @@ export interface VehicleState extends VehicleParams {
   rudder: number
   /** SimLancha `+0xd0`: the speed asked this tick, taken (and set to 0) by its tick. */
   speedAsked: number
-  /** SimLancha `+0xd4`: its hull touched land on the last step; the next one does not turn. */
+  /**
+   * SimLancha `+0xd4`: its hull touched land on the last step; the next one does not turn. SimBalsa
+   * `+0xcc`: it touched the shore; the next step keeps less of the last one and turns less.
+   */
   landTouched: boolean
+  /** SimBalsa `+0xd0`: it ran into a wall on the last step; the next one starts from still. */
+  wallHit: boolean
+  /** SimBalsa: the paddles asked this tick (FUN_0045d1b0), taken (and set to 0) by its tick. */
+  paddles: { left: number; right: number }
+  /**
+   * MotorVehiculoBalsa `+0xec`: somebody is at its helm (MSGO_ENTRAOSALE_DE_HABITACULO): only
+   * then is the rowing heard.
+   */
+  pilot: boolean
   /**
    * The step the physics left on the last tick (`sim+0x90`, `+0x94`, copied from the step by the
    * simulator's method 10): what the next step keeps nine tenths of.
@@ -189,6 +242,9 @@ export function createVehicle(params: VehicleParams): VehicleState {
     rudder: 0,
     speedAsked: 0,
     landTouched: false,
+    wallHit: false,
+    paddles: { left: 0, right: 0 },
+    pilot: false,
     lastStep: { dx: 0, dy: 0 },
     ticks: 0,
     moving: false,
@@ -199,7 +255,7 @@ export function createVehicle(params: VehicleParams): VehicleState {
   }
 }
 
-/** Its motor's sound as it is now (MotorVehiculo method 38), null when off or without one. */
+/** Its motor's sound as it is now (motor method 38), null when off or without one. */
 export function vehicleSound(v: VehicleState): AttachedSound | null {
   return v.sound !== null && v.soundOn ? { effect: v.sound, volume: v.soundVolume } : null
 }
@@ -227,6 +283,26 @@ function engineSound(v: VehicleState): void {
   }
   v.fade = 0
   v.soundOn = false
+}
+
+/**
+ * MotorVehiculoBalsa method 38 (FUN_00456e60), instead of MotorVehiculo's: the rowing (REMA) is on
+ * only with somebody at the helm and SimBalsa as its simulator, and the raft moved at least
+ * ROWING_FROM in its last tick (from where its motor kept it, `motor+0x24`, to where it is now);
+ * its volume is ENGINE_VOLUME, times (d − 1) / 9 below ROWING_FULL (squared). The effect of a
+ * current on the displacement is not modelled (no SEC has one).
+ */
+function rowingSound(v: VehicleState, body: Pose): void {
+  const last = v.history?.last
+  let on = v.pilot && last !== undefined
+  let share = 1
+  if (on && last) {
+    const d2 = (body.x - last.x) ** 2 + (body.y - last.y) ** 2
+    if (d2 < ROWING_FROM) on = false
+    else if (d2 < ROWING_FULL) share = (Math.sqrt(d2) - 1) / 9
+  }
+  v.soundVolume = share * ENGINE_VOLUME
+  v.soundOn = on && v.sound !== null
 }
 
 /** Into [−180, 180), as FUN_0045e8f0 (and the motor's FUN_00458c70). */
@@ -282,14 +358,15 @@ function halt(v: VehicleState): void {
 }
 
 /**
- * MotorVehiculoLancha method 36 (FUN_00458d30): the point is more than REVERSE_ANGLE degrees from
- * where it faces and nearer than REVERSE_RADII radii.
+ * Motor method 36, MotorVehiculoLancha's (FUN_00458d30) and MotorVehiculoBalsa's (FUN_00456bf0):
+ * the point is more than REVERSE_ANGLE degrees from where it faces and nearer than its kind's
+ * `reverseRadii` radii.
  */
 function backwards(v: VehicleState, body: Pose, x: number, y: number): boolean {
   const dx = x - body.x
   const dy = y - body.y
   const turn = wrap180(Math.atan2(dy, dx) * DEG - body.angle)
-  const near = REVERSE_RADII * v.radius
+  const near = vehicleRules(v.kind).reverseRadii * v.radius
   return Math.abs(turn) > REVERSE_ANGLE && dx * dx + dy * dy < near * near
 }
 
@@ -310,7 +387,9 @@ export interface VehicleStep {
 /**
  * One tick, up to the physics: the motor (MotorVehiculo method 16, FUN_00458440), then the
  * simulator (SimLancha methods 9 and 15, which `FUN_004406a0` calls in that order before moving
- * it). ASSUMPTION: the motor's tick runs before the simulator's, in the same tick.
+ * it). ASSUMPTION: the motor's tick runs before the simulator's, in the same tick. The raft's
+ * motor asks for two paddles instead of a rudder (`askPaddles`), its sound is the rowing
+ * (`rowingSound`) and its simulator is SimBalsa (`raftStep`); the rest is the same.
  *
  * Motor. Without a goal it stops and asks nothing. With one, more than two reversals of its step
  * or of its turn in the last 8 ticks (`motor+0x4c`, `+0x50`) make it give up: the point it drives
@@ -359,7 +438,8 @@ export function stepVehicle(v: VehicleState, body: Pose): VehicleStep {
     if (dx * dx + dy * dy < v.speed * v.speed + rules.tolerance) {
       if (!v.gaveUp) v.reached = [v.target[0], v.target[1]]
       halt(v)
-    } else {
+    } else if (v.kind === 'raft') askPaddles(v, body, dx, dy)
+    else {
       let turn = wrap180(Math.atan2(dy, dx) * DEG - body.angle)
       let speed = v.speed
       if (v.drive === 3) {
@@ -370,12 +450,87 @@ export function stepVehicle(v: VehicleState, body: Pose): VehicleStep {
       v.speedAsked = Math.max(-v.radius, Math.min(v.radius, speed))
     }
   }
-  if (sounds) engineSound(v)
+  if (sounds) {
+    if (v.kind === 'raft') rowingSound(v, body)
+    else engineSound(v)
+  }
   v.ticks += 1
 
   const here = { x: body.x, y: body.y, angle: body.angle }
   v.history = { last: here, before: v.history?.last ?? here }
 
+  return v.kind === 'raft' ? raftStep(v, body) : boatStep(v, body)
+}
+
+/**
+ * MotorVehiculoBalsa method 37 (FUN_00456d10): the turn to the point (none within 2 of it) and
+ * VELMAX, always (not the speed asked: that one only says when the point is reached); backwards,
+ * the speed negative and the turn from the stern. The two paddles push the speed less and more
+ * than k = radius · turn (in radians): L = v − k, R = v + k, and FUN_0045d1b0 scales both down so
+ * that neither is above RAFT_MAX_PADDLE.
+ */
+function askPaddles(v: VehicleState, body: Pose, dx: number, dy: number): void {
+  let turn = dx * dx + dy * dy > 4 ? wrap180(Math.atan2(dy, dx) * DEG - body.angle) : 0
+  let speed = v.maxSpeed
+  if (v.drive === 3) {
+    speed = -speed
+    turn = wrap180(turn + 180)
+  }
+  const k = (v.radius * turn) / DEG
+  let left = speed - k
+  let right = speed + k
+  const most = Math.max(Math.abs(left), Math.abs(right))
+  if (most > RAFT_MAX_PADDLE) {
+    left *= RAFT_MAX_PADDLE / most
+    right *= RAFT_MAX_PADDLE / most
+  }
+  v.paddles = { left, right }
+}
+
+/**
+ * SimBalsa's tick (FUN_0045d440, which takes the paddles asked and clears them) and method 15
+ * (FUN_0045dc90). The last step the physics left (`lastStep`) glides on: none after a wall,
+ * RAFT_SHORE_GLIDE of it touching the shore, RAFT_GLIDE otherwise, and nothing under 0.01. The
+ * paddles (FUN_0045d330) turn it ω = (R − L) / (2·radius) radians (RAFT_SHORE_TURN of it at the
+ * shore) and push it (L + R) / 2 ahead, along its facing. FUN_00437d00 adds the push to the glide
+ * only as far as the glide does not already go that way: with p the push and g the glide, if
+ * g·p < |p|², g + (1 − g·p / |p|²)·p (a push under 0.01 long, nothing). The step's length is
+ * capped by the physics (method 16, `maxStepRadii`). The flags of the shore and the wall are the
+ * last step's (method 19), and are cleared for the next one.
+ */
+function raftStep(v: VehicleState, body: Pose): VehicleStep {
+  let { dx, dy } = v.lastStep
+  if (v.wallHit) dx = dy = 0
+  else {
+    const glide = v.landTouched ? RAFT_SHORE_GLIDE : RAFT_GLIDE
+    dx *= glide
+    dy *= glide
+    if (dx * dx + dy * dy < 0.0001) dx = dy = 0
+  }
+  const { left, right } = v.paddles
+  v.paddles = { left: 0, right: 0 }
+  let turn = v.radius > 0 ? ((right - left) / (2 * v.radius)) * DEG : 0
+  if (v.landTouched) turn *= RAFT_SHORE_TURN
+  const ahead = 0.5 * (left + right)
+  const facing = body.angle / DEG
+  const px = Math.cos(facing) * ahead
+  const py = Math.sin(facing) * ahead
+  const p2 = px * px + py * py
+  if (p2 > 0.0001) {
+    const along = dx * px + dy * py
+    if (along < p2) {
+      const k = 1 - along / p2
+      dx += k * px
+      dy += k * py
+    }
+  }
+  v.landTouched = false
+  v.wallHit = false
+  return { dx, dy, turn }
+}
+
+/** SimLancha (methods 9 and 15): its rudder and its hull, as `stepVehicle` says. */
+function boatStep(v: VehicleState, body: Pose): VehicleStep {
   const speed = v.speedAsked
   v.speedAsked = 0
   const toward = wrap180(v.rudderAsked - v.rudder)

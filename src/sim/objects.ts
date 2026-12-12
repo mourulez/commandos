@@ -6,7 +6,9 @@
 // world owns them and moves them.
 
 import { finished, frameAt, type SequenceInfo } from './animation'
+import { createCraft, occupied, parkCraft, type CraftParams, type CraftState } from './craft'
 import { DECOY_SOUND, TICKTOCK_SOUND, type AttachedSound } from './sound'
+import type { WakeParams, WakeState } from './wake'
 
 /**
  * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO),
@@ -221,6 +223,10 @@ export interface ObjectInit {
   /** A bomb's `.RADIO` and `.POTENCIA`: DEFAULT_BLAST if none. */
   blastRadius?: number
   blastPower?: number
+  /** Its acPilotaje and `.MOTOR` (the raft's): the commandos get into it and drive it. */
+  craft?: CraftParams | null
+  /** Its AcPSTail (the raft's): the wake it leaves on deep water. */
+  wake?: WakeParams | null
 }
 
 export interface WorldObject extends Body {
@@ -293,6 +299,10 @@ export interface WorldObject extends Body {
   dropped: number
   /** The sound it plays in a loop, or null. */
   sound: AttachedSound | null
+  /** Its seats, passengers and motor (the raft's); null: nobody gets into it. */
+  craft: CraftState | null
+  /** AcPSTail's particles (the world makes them), null without one. */
+  wake: WakeState | null
 }
 
 export function createObject(init: ObjectInit): WorldObject {
@@ -353,6 +363,8 @@ export function createObject(init: ObjectInit): WorldObject {
     on: false,
     dropped: 0,
     sound: null,
+    craft: init.craft ? createCraft(init.craft) : null,
+    wake: null,
   }
 }
 
@@ -425,6 +437,7 @@ export function enterContainer(o: WorldObject, holder: string): void {
   o.shown = false
   o.sound = null
   if (o.kind === 'raft') o.state = RAFT.folded
+  if (o.craft) parkCraft(o.craft)
   if (o.kind === 'bomb') stopBomb(o)
 }
 
@@ -473,13 +486,13 @@ export function springTrap(o: WorldObject): boolean {
 }
 
 /**
- * MSGA_OBJETO_RECOGER, a commando asks the raft to be picked up (FUN_0053de80). Afloat (and with
- * nobody on board: always, as nobody boards yet), it starts folding and says not yet; folded, yes.
- * Anything else says no.
+ * MSGA_OBJETO_RECOGER, a commando asks the raft to be picked up (FUN_0053de80). Afloat and with
+ * nobody on board, it starts folding and says not yet; folded, yes. Anything else says no.
  */
 export function askToPickUp(o: WorldObject): boolean {
   if (o.kind !== 'raft') return false
   if (o.state === RAFT.afloat) {
+    if (o.craft && occupied(o.craft) > 0) return false
     o.state = RAFT.fold
     return false
   }
@@ -497,7 +510,7 @@ export type ObjectEvent = 'exploded' | null
  * runs ClassAcZodiac's tick (FUN_0053e790), by its state:
  * - 7, folded: freed (it left a container), it inflates: INFLAR forwards; 4.
  * - 4, inflating: once INFLAR is over (FUN_0053e6b0, at most 40 ticks), afloat (ANDAR); 3.
- * - 5, asked to fold: INFLAR backwards; 6. (With somebody on board it would go back to 3.)
+ * - 5, asked to fold: INFLAR backwards; 6. With somebody on board, back to 3.
  * - 6, folding: once INFLAR is over, folded; 7.
  */
 export function stepObject(o: WorldObject, holder: Body | null): ObjectEvent {
@@ -535,6 +548,10 @@ export function stepObject(o: WorldObject, holder: Body | null): ObjectEvent {
         }
         break
       case RAFT.fold:
+        if (o.craft && occupied(o.craft) > 0) {
+          o.state = RAFT.afloat
+          break
+        }
         o.state = RAFT.folding
         o.ticks = 0
         playObject(o, RAFT_SEQUENCE.inflate, -1)
