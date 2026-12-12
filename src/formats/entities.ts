@@ -399,6 +399,117 @@ export function entityMotor(entity: MissionEntity): EntityMotor | null {
   }
 }
 
+/** One seat of a vehicle (`.INFO`, records of `0x50` read by FUN_0051cb60). */
+export interface EntitySeat {
+  /** `.ENTRADA`: where the passenger sits, from the vehicle's point before turning by its angle. */
+  entry: [number, number, number]
+  /** `.SALIDA`: where it gets out (the truck's); null if not given. */
+  exit: [number, number, number] | null
+  /** `.PINTABLE`: it is drawn on an open vehicle (acVehDescubierto). */
+  drawn: boolean
+  /** `.ANIMACION`: the sequence it is drawn with; null if not given. */
+  animation: string | null
+  /** `.ANGULO`: where it faces, from the vehicle's facing (default 0). */
+  angle: number
+  /** `.ANGULOSALIDA`: where it tries to get out first, from the vehicle's facing; null: −1, none. */
+  exitAngle: number | null
+}
+
+/** Its `acPilotaje` (ClassAcPilotaje, FUN_0051cb60): what kind of vehicle it is, and its seats. */
+export interface EntityPilotage {
+  /** `.TIPOVEH` (`+0x78`): TIERRA 1, AGUA 2, AIRE 4, BALSA 8, CABINA 0x20. */
+  type: number
+  /** `.NORMALVEL` (`+0x80`, default 5) and `.FASTVEL` (`+0x84`, default 10). */
+  normalSpeed: number
+  fastSpeed: number
+  /** `.FTCANSHOOT` (`+0x7c` bit 8): the sniper's rifle can be fired from it. */
+  canShoot: boolean
+  /** `.SALIDAATIERRA` (`+0x6c`): getting out looks for the shore. */
+  toLand: boolean
+  seats: EntitySeat[]
+}
+
+/** The words of `.TIPOVEH` and `.HABILIDAD`, and their bits (FUN_0051cb60, FUN_00537100). */
+const VEHICLE_TYPES: Readonly<Record<string, number>> = {
+  TIERRA: 1,
+  AGUA: 2,
+  AIRE: 4,
+  BALSA: 8,
+  ARMA_ESTATICA: 0x10,
+  CABINA: 0x20,
+}
+
+/** The bits of the words of a value: one word or a list of them. */
+function wordBits(v: MisValue | null | undefined, table: Readonly<Record<string, number>>): number {
+  const words = Array.isArray(v) ? v : v === null || v === undefined ? [] : [v]
+  let bits = 0
+  for (const w of words) if (typeof w === 'string') bits |= table[w.toUpperCase()] ?? 0
+  return bits
+}
+
+const findAction = (entity: MissionEntity, name: string) =>
+  entity.actions.find((a) => sameKey(a.name, name))
+
+export function entityPilotage(entity: MissionEntity): EntityPilotage | null {
+  const action = findAction(entity, 'acPilotaje')
+  if (!action) return null
+  const p = action.params
+  const info = misGet(p, 'INFO')
+  const seats = (Array.isArray(info) ? info : []).flatMap((s): EntitySeat[] => {
+    if (!Array.isArray(s)) return []
+    const entry = asPosition(misGet(s, 'ENTRADA'))
+    if (!entry) return []
+    const animation = misGet(s, 'ANIMACION')
+    return [
+      {
+        entry,
+        exit: asPosition(misGet(s, 'SALIDA')),
+        drawn: (asNumber(misGet(s, 'PINTABLE')) ?? 0) !== 0,
+        animation: typeof animation === 'string' ? animation : null,
+        angle: asNumber(misGet(s, 'ANGULO')) ?? 0,
+        exitAngle: asNumber(misGet(s, 'ANGULOSALIDA')),
+      },
+    ]
+  })
+  return {
+    type: wordBits(misGet(p, 'TIPOVEH'), VEHICLE_TYPES),
+    normalSpeed: asNumber(misGet(p, 'NORMALVEL')) ?? 5,
+    fastSpeed: asNumber(misGet(p, 'FASTVEL')) ?? 10,
+    canShoot: (asNumber(misGet(p, 'FTCANSHOOT')) ?? 0) !== 0,
+    toLand: (asNumber(misGet(p, 'SALIDAATIERRA')) ?? 0) !== 0,
+    seats,
+  }
+}
+
+/** A commando's way into vehicles: its `acUsaHab` and its `auUsarVehiculo`. */
+export interface EntityRider {
+  /** `acUsaHab .HABILIDAD` (`+0x54`): the kinds of vehicle it drives (TIERRA 1, …, BALSA 8). */
+  skills: number
+  /**
+   * `auUsarVehiculo .VEHICULOS` (FUN_00433280): the bits it adds to what it uses (`comando+0x304`):
+   * TIERRA 2, AGUA and BALSA 4, ARMA_ESTATICA 0x10.
+   */
+  use: number
+}
+
+const RIDER_USE: Readonly<Record<string, number>> = {
+  TIERRA: 2,
+  AGUA: 4,
+  BALSA: 4,
+  ARMA_ESTATICA: 0x10,
+}
+
+/** Its `acUsaHab` and `auUsarVehiculo`, or null without the first: it gets into nothing. */
+export function entityRider(entity: MissionEntity): EntityRider | null {
+  const hab = findAction(entity, 'acUsaHab')
+  if (!hab) return null
+  const user = findAction(entity, 'auUsarVehiculo')
+  return {
+    skills: wordBits(misGet(hab.params, 'HABILIDAD'), VEHICLE_TYPES),
+    use: user ? wordBits(misGet(user.params, 'VEHICULOS'), RIDER_USE) : 0,
+  }
+}
+
 /**
  * The element turns the head of its vision round and round while calm: it has `acLVigilar`
  * (ClassAcLVigilar, the patrol boat's), whose MIS block gives nothing but its `.CARISMA`.
