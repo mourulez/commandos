@@ -42,6 +42,13 @@ export interface RoutePoint {
   angle: number
   /** `.VELOCIDADTRAMO`: walking speed of the leg (u/tick), the route's `.VEL` if not given. */
   speed: number
+  /**
+   * `.CONT` (`+0x14`): the element the patroller gets into on the point (a vehicle or a house),
+   * or out of, if it is already in a vehicle. Absent if not given.
+   */
+  link?: string
+  /** `.CASA` (`+0x34`): getting out on the point leaves the vehicle as it goes. Absent if 0. */
+  house?: number
 }
 
 /** A patrol route: an `acPatrulla`'s `.PATRULLA [ … ]` or a patrol's `.RUTADEF [ … ]`. */
@@ -385,6 +392,17 @@ export interface EntityMotor {
   maxSpeed: number | null
   /** `.WAV`: the engine's sound, by its code in the game's table. Null if not given. */
   sound: string | null
+  /**
+   * MotorAuto's `.ANGREV` (`motor+0xcc`, FUN_00455ce0): it backs to a point further round than
+   * this from its facing (degrees). Null if not given.
+   */
+  reverseAngle: number | null
+  /**
+   * MotorAuto's `.CAPGIRO [ gain min max ]` (`motor+0xc4`, `+0xc8`, `+0xc0`, read only with three
+   * values): its simulator turns at most `gain` degrees for each unit of its step, none under
+   * `min`, never over `max`. Null if not given.
+   */
+  turnCap: { gain: number; min: number; max: number } | null
 }
 
 export function entityMotor(entity: MissionEntity): EntityMotor | null {
@@ -392,10 +410,18 @@ export function entityMotor(entity: MissionEntity): EntityMotor | null {
   if (!Array.isArray(organ) || typeof organ[0] !== 'string') return null
   const params = Array.isArray(organ[1]) ? organ[1] : []
   const wav = misGet(params, 'WAV')
+  const cap = misGet(params, 'CAPGIRO')
+  const [gain, min, max] =
+    Array.isArray(cap) && cap.length === 3 ? cap.map((c) => (typeof c === 'number' ? c : null)) : []
   return {
     organ: organ[0],
     maxSpeed: asNumber(misGet(params, 'VELMAX')),
     sound: typeof wav === 'string' ? wav : null,
+    reverseAngle: asNumber(misGet(params, 'ANGREV')),
+    turnCap:
+      typeof gain === 'number' && typeof min === 'number' && typeof max === 'number'
+        ? { gain, min, max }
+        : null,
   }
 }
 
@@ -700,6 +726,13 @@ export function parseActions(v: MisValue | null | undefined): EntityAction[] {
 const presentNumber = (v: MisValue | null | undefined): number | null =>
   typeof v === 'number' ? v : Array.isArray(v) && typeof v[0] === 'number' ? v[0] : null
 
+/** A point's `.CONT` and `.CASA` (FUN_00516780), only when given. */
+function linkOf(p: MisList): Pick<RoutePoint, 'link' | 'house'> {
+  const link = asString(misGet(p, 'CONT'))
+  const house = Math.trunc(presentNumber(misGet(p, 'CASA')) ?? 0)
+  return { ...(link ? { link } : {}), ...(house ? { house } : {}) }
+}
+
 /** One route, as FUN_00516780 reads it. */
 export function parseRoute(route: MisList): EntityRoute {
   const kind = asString(misGet(route, 'TIPORUTA'))?.toUpperCase()
@@ -719,6 +752,7 @@ export function parseRoute(route: MisList): EntityRoute {
         wait: Math.trunc(presentNumber(misGet(p, 'ESPERA')) ?? 0),
         angle: presentNumber(misGet(p, 'ANGULO')) ?? 0,
         speed: presentNumber(misGet(p, 'VELOCIDADTRAMO')) ?? speed,
+        ...linkOf(p),
       },
     ]
   })
