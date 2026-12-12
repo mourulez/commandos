@@ -47,17 +47,21 @@ export class VisionLayer {
   private readonly clones = new Map<SortablePoly, Container>()
   private frontKey = ''
   private key = ''
-  private readonly near: number
-  private readonly far: number
+  private readonly colors: { near: number; far: number }
+  private readonly alertColors: { near: number; far: number }
 
   constructor(
     private readonly renderer: Renderer,
     private readonly mesh: NavMesh,
     private readonly source: OccluderSource,
     colors = VISION_COLORS[0],
+    alertColors = VISION_COLORS[1],
   ) {
-    this.near = toScreenColor(colors.near)
-    this.far = toScreenColor(colors.far)
+    this.colors = { near: toScreenColor(colors.near), far: toScreenColor(colors.far) }
+    this.alertColors = {
+      near: toScreenColor(alertColors.near),
+      far: toScreenColor(alertColors.far),
+    }
     this.cone.alpha = 0.5
     this.front.setMask({ mask: this.mask, channel: 'alpha' })
     this.view.addChild(this.cone, this.front, this.mask)
@@ -66,15 +70,16 @@ export class VisionLayer {
 
   /**
    * Draws the cone of `unit`, or nothing (null, no vision). As in the game, from where the unit
-   * is at the tick, not between ticks.
+   * is at the tick, not between ticks. `alert` (OURS): it sees a commando, and the cone takes the
+   * other colours of the game (`TIPOTERRENO` 1).
    */
-  update(unit: Unit | null): void {
+  update(unit: Unit | null, alert = false): void {
     if (!unit?.vision) {
       this.hide()
       return
     }
     const cone = visionCone(unit, unit.vision)
-    const key = `${unit.id}|${unit.x},${unit.y},${unit.z},${unit.sector}|${cone.angle}|${cone.range}|${cone.aperture}`
+    const key = `${unit.id}|${unit.x},${unit.y},${unit.z},${unit.sector}|${cone.angle}|${cone.range}|${cone.aperture}|${alert}`
     if (key === this.key) return
     this.key = key
 
@@ -89,7 +94,9 @@ export class VisionLayer {
     const y1 = Math.max(...pieces.map((p) => p.rect.y1))
 
     const g = this.shapes.clear()
-    for (const { piece, points } of pieces) g.poly(points).fill(piece.near ? this.near : this.far)
+    const colors = alert ? this.alertColors : this.colors
+    for (const { piece, points } of pieces)
+      g.poly(points).fill(piece.near ? colors.near : colors.far)
     const texture = this.textureFor(x1 - x0, y1 - y0)
     this.renderer.render({
       container: this.shapes,

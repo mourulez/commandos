@@ -63,6 +63,42 @@ const SHOTS: Record<ShotReport['outcome'], string> = {
 }
 
 /** acMuerte's states, as the panel names them. */
+/** The brain's states and events, with the game's names (FUN_004db7e0). */
+const BRAIN_STATES: Record<number, string> = {
+  3: 'inicializando',
+  4: 'patrullando',
+  6: 'girando',
+  7: 'con objetivos',
+  8: 'escaneando',
+  9: 'escaneando media vuelta',
+  0xa: 'escaneando andando',
+  0xc: 'escaneando cuatro lados',
+  0xf: 'disparando',
+  0x10: 'disparando al suelo',
+  0x11: 'buscando pisadas',
+  0x12: 'volviendo a la patrulla',
+  0x13: 'muerto',
+}
+const BRAIN_EVENTS: Record<number, string> = {
+  0: 'ninguno',
+  1: 'charlatán',
+  2: 'pisada',
+  3: 'cadáver',
+  4: 'sonido',
+  5: 'alemán atacando',
+  6: 'casa con aliado',
+  7: 'enemigo',
+}
+const SIGHT: Record<string, string> = {
+  ok: 'lo ve',
+  mask: 'máscara',
+  range: 'lejos',
+  angle: 'fuera del cono',
+  line: 'tapado',
+  hidden: 'camuflado',
+}
+const GUN_MODES = ['enfundada', 'apuntando', 'disparando']
+
 const DEATH: Record<string, string> = {
   dying: 'herido de muerte',
   falling: 'cayendo',
@@ -115,7 +151,7 @@ function onDirection(event: Event) {
           {{ LABELS[layer] }}
         </label>
       </li>
-      <li v-if="game.unit" class="sim">
+      <li v-if="game.sim" class="sim">
         <div class="sim-controls">
           <button type="button" :aria-pressed="ui.isPaused" @click="ui.togglePause()">
             {{ ui.isPaused ? 'Reanudar' : 'Pausa' }}
@@ -131,7 +167,25 @@ function onDirection(event: Event) {
         </div>
         <dl class="sim-info">
           <dt>Tick</dt>
-          <dd>{{ game.unit.tick }} ({{ game.unit.ticksPerSecond }}/s)</dd>
+          <dd>{{ game.sim.tick }} ({{ game.sim.ticksPerSecond }}/s)</dd>
+          <template v-if="game.sim.stubbed">
+            <dt>Pendiente</dt>
+            <dd>
+              {{ game.sim.stubbed.object }} no estalla con la explosión · tick
+              {{ game.sim.stubbed.tick }}
+            </dd>
+          </template>
+          <template v-if="game.sim.lastShot">
+            <dt>Último tiro</dt>
+            <dd>
+              {{ game.sim.lastShot.shooter }} → {{ game.sim.lastShot.target ?? 'suelo' }} ·
+              {{ SHOTS[game.sim.lastShot.outcome] }} · tick {{ game.sim.lastShot.tick }}
+            </dd>
+          </template>
+        </dl>
+      </li>
+      <li v-if="game.unit" class="sim">
+        <dl class="sim-info">
           <dt>Modo</dt>
           <dd>{{ MODES[game.unit.mode] }}{{ game.unit.moving ? '' : ' (parado)' }}</dd>
           <dt>Velocidad</dt>
@@ -149,38 +203,13 @@ function onDirection(event: Event) {
           <dd>{{ game.unit.routeSectors }} sectores</dd>
           <dt>XYZ</dt>
           <dd>{{ game.unit.position.map((v) => Math.round(v)).join(' ') }}</dd>
-          <template v-if="game.unit.stubbed">
-            <dt>Pendiente</dt>
-            <dd>
-              {{ game.unit.stubbed.object }} no estalla con la explosión · tick
-              {{ game.unit.stubbed.tick }}
-            </dd>
-          </template>
           <template v-if="game.unit.weapon">
             <dt>Pistola</dt>
             <dd>{{ WEAPON[game.unit.weapon] }}</dd>
           </template>
-          <template v-if="game.unit.lastShot">
-            <dt>Último tiro</dt>
-            <dd>
-              {{ game.unit.lastShot.shooter }} → {{ game.unit.lastShot.target ?? 'suelo' }} ·
-              {{ SHOTS[game.unit.lastShot.outcome] }} · tick {{ game.unit.lastShot.tick }}
-            </dd>
-          </template>
           <template v-if="game.unit.carrying">
             <dt>A cuestas</dt>
             <dd>{{ game.unit.carrying }}</dd>
-          </template>
-          <template v-if="game.unit.watched">
-            <dt>Vigilado</dt>
-            <dd>
-              {{ game.unit.watched.token }} · energía {{ game.unit.watched.energy }}
-              {{
-                game.unit.watched.death
-                  ? `· ${DEATH[game.unit.watched.death] ?? game.unit.watched.death}`
-                  : ''
-              }}
-            </dd>
           </template>
           <template v-if="game.unit.verb">
             <dt>Verbo</dt>
@@ -191,6 +220,44 @@ function onDirection(event: Event) {
                 }}{{ game.unit.verb.targetUnit ? ` (${game.unit.verb.targetUnit})` : '' }}
               </template>
               · {{ OUTCOMES[game.unit.verb.outcome] }} · tick {{ game.unit.verb.tick }}
+            </dd>
+          </template>
+        </dl>
+      </li>
+      <li v-if="game.watched" class="sim">
+        <dl class="sim-info">
+          <dt>Vigilado</dt>
+          <dd>
+            {{ game.watched.token }} · energía {{ game.watched.energy }}
+            {{ game.watched.death ? `· ${DEATH[game.watched.death] ?? game.watched.death}` : '' }}
+          </dd>
+          <template v-if="game.watched.brain">
+            <dt>Cerebro</dt>
+            <dd>
+              {{ game.watched.brain.state.toString(16) }} ·
+              {{ BRAIN_STATES[game.watched.brain.state] ?? '' }} · evento
+              {{ BRAIN_EVENTS[game.watched.brain.event] ?? game.watched.brain.event }}
+            </dd>
+            <dt>Alerta</dt>
+            <dd>{{ game.watched.brain.alert }} / NERV {{ game.watched.brain.nerv }}</dd>
+          </template>
+          <dt>Ve</dt>
+          <dd>{{ game.watched.sees.join(', ') || '—' }}</dd>
+          <template v-if="game.watched.commandos.length">
+            <dt>Comandos</dt>
+            <dd>
+              {{
+                game.watched.commandos
+                  .map((c) => `${c.token} ${SIGHT[c.result] ?? c.result}`)
+                  .join(' · ')
+              }}
+            </dd>
+          </template>
+          <template v-if="game.watched.gun">
+            <dt>Arma</dt>
+            <dd>
+              {{ GUN_MODES[game.watched.gun.mode] ?? game.watched.gun.mode }} · fase
+              {{ game.watched.gun.phase }} · recarga {{ game.watched.gun.count }}
             </dd>
           </template>
         </dl>

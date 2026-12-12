@@ -1,6 +1,6 @@
 // The effects of the shots, drawn once each over the characters (OURS: not sorted with them): the
-// muzzle flash (DISPARO.ANM's DISPAROPISTOLA), on the hot spot of the shooter's DISPARAPISTOLA,
-// and the dust where a shot misses (DISPFALL.ANM's ANDAR). Their sprites carry the bit 1 of the
+// muzzle flash (DISPARO.ANM's DISPAROPISTOLA), on the hot spot of the shooter's DISPARAPISTOLA (a
+// commando's) or DISPARAR (a soldier's), and the dust where a shot misses (DISPFALL.ANM's ANDAR). Their sprites carry the bit 1 of the
 // ANM's flags (the `L` of the VOL): drawn added to what is behind, as the viewer assumes for the
 // `L` tiles (docs/formatos/anm.md, open). Reads the simulation, never changes it.
 
@@ -13,10 +13,15 @@ import { framePlacement, screenAnchor } from '../map/entityPose'
 
 /**
  * The muzzle's hot spot (screen pixels from the shooter's point) in the direction it faces: the
- * first HOTSPOT of the sprite of DISPARAPISTOLA's first frame in its ANM. [0, 0] without one.
+ * first HOTSPOT of the sprite of the first frame of its firing sequence (DISPARAPISTOLA unless
+ * told) in its ANM. [0, 0] without one.
  */
-export function muzzleOffset(anm: AnmFile | undefined, angle: number): [number, number] {
-  const sequence = anm?.sequences.find((s) => s.name === SEQ.firePistol)
+export function muzzleOffset(
+  anm: AnmFile | undefined,
+  angle: number,
+  firing: string = SEQ.firePistol,
+): [number, number] {
+  const sequence = anm?.sequences.find((s) => s.name === firing)
   const sprites = sequence?.frames[0]
   if (!sprites || sprites.length === 0) return [0, 0]
   const hotspot = sprites[angleToDir(angle, sprites.length)]?.hotspots[0]
@@ -77,7 +82,7 @@ export class FlashLayer {
     let [ax, ay] = screenAnchor(f.x, f.y, f.z)
     const shooter = f.shooter ? shooterAnim(f.shooter) : null
     if (shooter) {
-      const [hx, hy] = muzzleOffset(this.anims[shooter], f.angle)
+      const [hx, hy] = muzzleOffset(this.anims[shooter], f.angle, f.muzzle)
       ax += hx
       ay += hy
     }

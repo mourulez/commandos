@@ -8,10 +8,12 @@ import type { Speech } from '@/audio/speech'
 import {
   SIM_SPEEDS,
   type Bus,
+  type SimStatus,
   type SquadMember,
   type UnitStatus,
   type VerbEntry,
   type VerbReport,
+  type WatchedReport,
   type WeaponState,
 } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
@@ -194,6 +196,10 @@ export function createGameSession(
   let lastTap: { time: number; x: number; y: number } | null = null
   let lastStatus = 0
   let lastStatusKey = ''
+  let lastWatched = 0
+  let lastSim = 0
+  let lastSimKey = ''
+  let lastWatchedKey = ''
   let lastSquadKey = ''
   let lastVerbsKey = ''
   /**
@@ -213,21 +219,22 @@ export function createGameSession(
   const onPause = () => {
     settings.paused = true
     if (state) state.loop.paused = true
-    sendStatus(true)
+    sendSim(true)
   }
   const onResume = () => {
     settings.paused = false
     if (state) state.loop.paused = false
-    sendStatus(true)
+    sendSim(true)
   }
   const onSpeed = ({ multiplier }: { multiplier: number }) => {
     settings.speed = (SIM_SPEEDS as readonly number[]).includes(multiplier) ? multiplier : 1
     if (state) state.loop.speed = settings.speed
-    sendStatus(true)
+    sendSim(true)
   }
   const onStep = () => {
     if (!state) return
     state.loop.stepOnce()
+    sendSim(true)
     sendStatus(true)
   }
   const onSelect = ({ token, add }: { token: string; add: boolean }) => select(token, add)
@@ -332,8 +339,17 @@ export function createGameSession(
     if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
     state.wakes.layer.update(state.wakes.systems)
-    state.vision.update(state.watched)
+    // The cone in the alert colours while its soldier sees a commando (OURS).
+    const watched = state.watched
+    const alert =
+      watched?.sight?.seen.some((id) => {
+        const seen = sim.unit(id)
+        return seen?.side === 2 && !seen.death
+      }) ?? false
+    state.vision.update(watched, alert)
+    sendSim(false)
     sendStatus(false)
+    sendWatched(false)
     sendSquad(false)
     sendVerbs(false)
   }
@@ -468,24 +484,27 @@ export function createGameSession(
     })
   }
 
+  /**
+   * The last selected commando, for the interface and the debug panel; null once none is
+   * selected (the dead leave the selection), so that nothing stale is shown.
+   */
   function sendStatus(force: boolean) {
+    if (!state) return
     const unit = primary()
-    if (!state || !unit) return
-    const { loop, mesh } = state
     const now = performance.now()
+    if (!unit) {
+      if (!force && lastStatusKey === '') return
+      lastStatusKey = ''
+      bus.emit('engine:unit-status', null)
+      return
+    }
+    const { mesh } = state
     const mode = World.mode(unit)
     const moving = unit.path.length > 0 || unit.transition !== null
     const verb = verbReport(unit.verb)
     const carrying = unit.grapple?.state === GRAPPLE.carrying ? unit.grapple.body : null
-    const seen = state.watched
-    const watched = seen && {
-      token: seen.id,
-      energy: seen.energy?.current ?? 0,
-      death: seen.death?.phase ?? null,
-    }
     const weapon = weaponState(unit)
-    const lastShot = state.sim.lastShot
-    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${loop.paused}|${loop.speed}|${unit.sector}|${JSON.stringify(verb)}|${state.sim.stubbed?.tick}|${carrying}|${JSON.stringify(watched)}|${weapon}|${lastShot?.tick}`
+    const key = `${unit.id}|${mode}|${moving}|${unit.crouched}|${unit.sector}|${JSON.stringify(verb)}|${carrying}|${weapon}`
     if (!force && key === lastStatusKey && now - lastStatus < STATUS_INTERVAL_MS) return
     lastStatus = now
     lastStatusKey = key
@@ -495,9 +514,6 @@ export function createGameSession(
       mode,
       moving,
       crouched: unit.crouched,
-      tick: loop.tick,
-      paused: loop.paused,
-      ticksPerSecond: TICKS_PER_SECOND * loop.speed,
       speed: unit.stepDistance * TICKS_PER_SECOND,
       position: [unit.x, unit.y, unit.z],
       sector: unit.sector,
@@ -505,12 +521,71 @@ export function createGameSession(
       routeSectors: moving && unit.route ? unit.route.sectors.length : 0,
       verb,
       carrying,
-      watched,
-      stubbed: state.sim.stubbed && { ...state.sim.stubbed },
       weapon,
-      lastShot: lastShot && { ...lastShot },
     }
     bus.emit('engine:unit-status', status)
+  }
+
+  /**
+   * The simulation (tick, pause, speed, the last stub and the last shot): the world's, not any
+   * character's, so it goes whatever is selected. The tick waits for the interval.
+   */
+  function sendSim(force: boolean) {
+    if (!state) return
+    const { loop, sim } = state
+    const now = performance.now()
+    const key = `${loop.paused}|${loop.speed}|${sim.stubbed?.tick}|${sim.lastShot?.tick}`
+    if (!force && key === lastSimKey && now - lastSim < STATUS_INTERVAL_MS) return
+    lastSim = now
+    lastSimKey = key
+    const status: SimStatus = {
+      tick: loop.tick,
+      paused: loop.paused,
+      ticksPerSecond: TICKS_PER_SECOND * loop.speed,
+      stubbed: sim.stubbed && { ...sim.stubbed },
+      lastShot: sim.lastShot && { ...sim.lastShot },
+    }
+    bus.emit('engine:sim-status', status)
+  }
+
+  /**
+   * The soldier the eye shows, for the debug panel: on its own, with or without a commando
+   * selected, as the game's DialogDebugInfo (FUN_005ff5c0) is bound to one element by its id and
+   * asks it for its state (MSG_GETDEBUGINFO, FUN_005ffd90) whatever the selection. A dead soldier
+   * is still there (its body), so it goes on reporting; null with no soldier watched.
+   */
+  function sendWatched(force: boolean) {
+    if (!state) return
+    const seen = state.watched
+    const now = performance.now()
+    const watched: WatchedReport | null = seen && {
+      token: seen.id,
+      energy: seen.energy?.current ?? 0,
+      death: seen.death?.phase ?? null,
+      brain: seen.brain && {
+        state: seen.brain.state,
+        event: seen.brain.event,
+        alert: seen.alert,
+        nerv: seen.brain.nerv,
+      },
+      sees: seen.sight ? [...seen.sight.seen] : [],
+      commandos: state.sim
+        .sightReport(seen.id)
+        .map(({ unit: token, result }) => ({ token, result })),
+      gun: seen.gun && { mode: seen.gun.mode, phase: seen.gun.phase, count: seen.gun.count },
+    }
+    // What changes every tick (the alert, the weapon's count) waits for the interval.
+    const key = JSON.stringify(
+      watched && {
+        ...watched,
+        brain: watched.brain && { ...watched.brain, alert: 0 },
+        gun: watched.gun && { ...watched.gun, count: 0 },
+      },
+    )
+    if (!force && key === lastWatchedKey && now - lastWatched < STATUS_INTERVAL_MS) return
+    lastWatched = now
+    lastWatchedKey = key
+    bus.emit('engine:watched', watched)
   }
 
   return {
@@ -640,7 +715,9 @@ export function createGameSession(
       app.ticker.add(onTick)
       sendSquad(true)
       sendVerbs(true)
+      sendSim(true)
       sendStatus(true)
+      sendWatched(true)
     },
 
     tap(x, y) {
@@ -703,6 +780,7 @@ export function createGameSession(
       const seer = settings.othersVisible ? eyeAt(state.sim.units, commandos, mx, my) : null
       if (seer) {
         state.watched = state.watched === seer ? null : seer
+        sendWatched(true)
         lastTap = null
         return
       }

@@ -4,9 +4,13 @@
 
 import type { AnmFile } from '@/formats/anm'
 import {
+  carriesAcDejarRastro,
   carriesAcPisar,
+  entityBrain,
   entityDeath,
+  entityGun,
   entityMotor,
+  entitySide,
   entityVision,
   entityWake,
   entityWatch,
@@ -25,7 +29,7 @@ import { buildNavMesh, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { EXPLOSION, objectKind, type ObjectInit } from '@/sim/objects'
 import { patrolRoute } from '@/sim/patrol'
-import { banpe2Calm, SoldierBrains } from '@/sim/soldiers'
+import { SoldierBrains } from '@/sim/soldiers'
 import { squadBehaviours } from '@/sim/squad'
 import type { KitInput } from '@/sim/verbs'
 import { DEFAULT_MAX_SPEED, vehicleKind, type VehicleParams } from '@/sim/vehicle'
@@ -263,10 +267,12 @@ export function missionCast(
   }
 }
 
-/** What drives a character on its own, from the actions the MIS gives it. */
-function behaviourOf(entity: MissionEntity, brains: SoldierBrains): Behaviour | undefined {
+/**
+ * What drives a character on its own, from the actions the MIS gives it: its patrol. Its brain
+ * (AcBap2, AcBanpe2: smoking too) is not a behaviour (`entityBrain`).
+ */
+function behaviourOf(entity: MissionEntity): Behaviour | undefined {
   const has = (name: string) => entity.actions.some((a) => a.name.toUpperCase() === name)
-  if (has('ACBANPE2')) return banpe2Calm(brains)
   // acPatrulla walks its first route (`+0x28` starts at 0).
   if (has('ACPATRULLA') && entity.routes[0]) return patrolRoute(entity.routes[0])
   return undefined
@@ -360,7 +366,7 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         sequences: anims[anim] ? sequenceTable(anims[anim]) : {},
         radius: character.collisionRadius,
         height: character.collision?.h,
-        behaviour: patrols.get(character.token) ?? behaviourOf(character, brains),
+        behaviour: patrols.get(character.token) ?? behaviourOf(character),
         name: character.name,
         leavesFootprints: carriesAcPisar(character),
         vision: visionOf(character),
@@ -370,9 +376,14 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         kit: input.kits.get(character.token) ?? null,
         wake: entityWake(character),
         death: entityDeath(character),
+        side: entitySide(character),
+        brain: entityBrain(character),
+        gun: entityGun(character),
+        leavesTrail: carriesAcDejarRastro(character),
       }
     }),
     {
+      brains,
       footprints: ground,
       obstacles: obstaclesFromVol(input.obstacles),
       water: input.water,

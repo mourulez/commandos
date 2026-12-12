@@ -122,17 +122,28 @@ export interface VerbReport {
   outcome: VerbOutcome
 }
 
+/**
+ * The simulation, for the debug panel: what belongs to the world and not to any character, so it
+ * goes on its own event (`engine:sim-status`) whatever is selected. Plain data.
+ */
+export interface SimStatus {
+  /** Simulation tick. */
+  tick: number
+  paused: boolean
+  /** Ticks per real second (debug multiplier × 20). */
+  ticksPerSecond: number
+  /** The world's last effect left as a stub, whoever caused it; null for none yet. */
+  stubbed: StubbedReport | null
+  /** The last shot fired or refused, whoever fired it; null before the first. */
+  lastShot: ShotReport | null
+}
+
 /** State of the selected character, as the engine reports it. Plain data. */
 export interface UnitStatus {
   token: string
   mode: MoveMode
   moving: boolean
   crouched: boolean
-  /** Simulation tick. */
-  tick: number
-  paused: boolean
-  /** Ticks per real second (debug multiplier × 20). */
-  ticksPerSecond: number
   /** Speed of the last tick in world units per game second (u/tick × 20). */
   speed: number
   /** World coordinates. */
@@ -146,14 +157,8 @@ export interface UnitStatus {
   verb: VerbReport | null
   /** The body it carries on its back (AuGarfio), or null. */
   carrying: string | null
-  /** The soldier whose vision cone is shown (the eye), with its energy and acMuerte; or null. */
-  watched: WatchedReport | null
-  /** The world's last effect left as a stub, whoever caused it; null for none yet. */
-  stubbed: StubbedReport | null
   /** Its weapon out (ClassAUDisparar's state), or null. */
   weapon: WeaponState | null
-  /** The last shot fired or refused, whoever fired it; null before the first. */
-  lastShot: ShotReport | null
 }
 
 /** ClassAUDisparar's state: drawing it, out, aiming (the shot pending) or cooling down. */
@@ -169,12 +174,24 @@ export interface ShotReport {
   outcome: 'hit' | 'miss' | 'range' | 'line'
 }
 
-/** The soldier the eye shows, for the debug panel. Plain data. */
+/**
+ * The soldier the eye shows, for the debug panel. Plain data. Like the game's DialogDebugInfo,
+ * which is bound to one element by its id and asks it (MSG_GETDEBUGINFO) whatever is selected, it
+ * goes on its own event (`engine:watched`), not with the selected commando's status.
+ */
 export interface WatchedReport {
   token: string
   energy: number
   /** Its acMuerte's state once hit to death (`dying`, `falling`, `dead`, `body`); null alive. */
   death: string | null
+  /** Its brain (AcBap2, AcBanpe2): state and event (the game's numbers), alert and NERVIOSISMO. */
+  brain: { state: number; event: number; alert: number; nerv: number } | null
+  /** What its vision saw in the last tick, nearest first. */
+  sees: string[]
+  /** Each live commando: seen (`ok`), or the first test it fails; `hidden`: camouflaged. */
+  commandos: { token: string; result: 'ok' | 'mask' | 'range' | 'angle' | 'line' | 'hidden' }[]
+  /** Its weapon (AcDisparar): mode (0 none, 1 aim, 2 fire), phase and ticks to the next shot. */
+  gun: { mode: number; phase: number; count: number } | null
 }
 
 /**
@@ -220,7 +237,11 @@ export type BridgeEvents = {
   /** `null` when the tap hit no entity marker or the markers were switched off. */
   'engine:entity-picked': PickedEntity | null
   /** A few times per second, and at once when something changes. Of the last one selected. */
-  'engine:unit-status': UnitStatus
+  /** The last selected commando; null with none selected (none alive). */
+  'engine:unit-status': UnitStatus | null
+  'engine:sim-status': SimStatus
+  /** The soldier the eye shows, while it exists, with or without a commando selected; or null. */
+  'engine:watched': WatchedReport | null
   /** The commandos, in the order of their portraits; again whenever one of them changes. */
   'engine:squad': SquadMember[]
   /**

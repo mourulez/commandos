@@ -13,7 +13,7 @@ import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { COMMANDOS } from '@/sim/constants'
 import { findPath } from '@/sim/nav/path'
-import { distance3, PISTOL_SHOT, shotLine, shotPoint } from '@/sim/shot'
+import { distance3, PISTOL_RANGE, shotLine, shotPoint } from '@/sim/shot'
 import { verbStack, type VerbId } from '@/sim/verbs'
 import type { Unit } from '@/sim/world'
 import { forEachWakeDot } from '@/sim/wake'
@@ -182,7 +182,7 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
       const from = shotPoint(beret)
       const to = shotPoint(u)
       return (
-        distance3(from, to) <= PISTOL_SHOT.range &&
+        distance3(from, to) <= PISTOL_RANGE &&
         shotLine(sim.mesh, sim.obstacles, from, to, beret.sector).clear
       )
     }

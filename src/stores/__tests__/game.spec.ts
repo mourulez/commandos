@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-import { bus, type UnitStatus } from '@/bridge/bus'
+import { bus, type SimStatus, type UnitStatus, type WatchedReport } from '@/bridge/bus'
 import { useGameStore } from '../game'
 import { useUiStore } from '../ui'
 
@@ -10,9 +10,6 @@ const status: UnitStatus = {
   mode: 'run',
   moving: true,
   crouched: false,
-  tick: 12,
-  paused: false,
-  ticksPerSecond: 20,
   speed: 120,
   position: [1, 2, 0],
   sector: 3,
@@ -20,10 +17,7 @@ const status: UnitStatus = {
   routeSectors: 4,
   verb: { verb: 'CUCHILLO', target: [10, 20], targetUnit: null, tick: 11, outcome: 'pending' },
   carrying: null,
-  watched: null,
-  stubbed: null,
   weapon: null,
-  lastShot: null,
 }
 
 describe('game store', () => {
@@ -75,5 +69,52 @@ describe('game store', () => {
     expect(game.unit).toEqual(status)
     bus.emit('engine:unit-status', { ...status, crouched: true })
     expect(game.crouched).toBe(true)
+  })
+
+  it('forgets the commando when none is selected, but keeps the posture', () => {
+    const game = useGameStore()
+    bus.emit('engine:unit-status', { ...status, crouched: true })
+    bus.emit('engine:unit-status', null)
+    expect(game.unit).toBeNull()
+    expect(game.crouched).toBe(true)
+  })
+
+  it('keeps the simulation apart from the selected commando, until a new engine', () => {
+    const game = useGameStore()
+    const sim: SimStatus = {
+      tick: 12,
+      paused: false,
+      ticksPerSecond: 20,
+      stubbed: null,
+      lastShot: { tick: 10, shooter: 'BAP2', target: 'COMANDO', outcome: 'hit' },
+    }
+    bus.emit('engine:sim-status', sim)
+    expect(game.unit).toBeNull()
+    expect(game.sim).toEqual(sim)
+    bus.emit('engine:unit-status', null)
+    expect(game.sim).toEqual(sim)
+    bus.emit('engine:ready')
+    expect(game.sim).toBeNull()
+  })
+
+  it('keeps the watched soldier apart from the selected commando, until a new engine', () => {
+    const game = useGameStore()
+    const watched: WatchedReport = {
+      token: 'BAP2',
+      energy: 100,
+      death: null,
+      brain: { state: 7, event: 7, alert: 12, nerv: 1 },
+      sees: ['COMANDO'],
+      commandos: [{ token: 'COMANDO', result: 'ok' }],
+      gun: { mode: 1, phase: 1, count: 0 },
+    }
+    bus.emit('engine:watched', watched)
+    expect(game.unit).toBeNull()
+    expect(game.watched).toEqual(watched)
+    bus.emit('engine:watched', null)
+    expect(game.watched).toBeNull()
+    bus.emit('engine:watched', watched)
+    bus.emit('engine:ready')
+    expect(game.watched).toBeNull()
   })
 })
