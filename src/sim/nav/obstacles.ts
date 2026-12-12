@@ -141,6 +141,24 @@ export class ObstacleField {
   }
 
   /**
+   * Whether a vehicle's hull (a convex polygon in world coordinates, from `z` up `height`)
+   * overlaps a CHOQ obstacle (not a `dynamic` one) in plan and in height. OURS: the game's
+   * contact of a polygonal body with a CHOQ volume (FUN_0043db30, FUN_0043ac60) has not been
+   * read; this is the plain overlap of the two shapes (separating axes).
+   */
+  hullOverlaps(hull: readonly Point[], z: number, height: number): boolean {
+    const xs = hull.map((p) => p[0])
+    const ys = hull.map((p) => p[1])
+    for (const i of this.near(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys))) {
+      const o = this.obstacles[i]!
+      if (o.dynamic || !(o.z <= z + height && z < o.z + o.height)) continue
+      if (o.polygon ? polygonsOverlap(hull, o.polygon) : circleInPolygon(hull, o.x, o.y, o.radius))
+        return true
+    }
+    return false
+  }
+
+  /**
    * Obstacles that meet the axis-aligned square of half side `half` around (cx, cy), at most
    * `max`, in index order: the ones a local search takes into account (FUN_0048a4d0 →
    * FUN_0043f410).
@@ -460,4 +478,35 @@ function clipToPolygon(
     if (t0 > t1) return null
   }
   return [t0, t1]
+}
+
+/** Two convex polygons overlap: no edge of either separates them. */
+function polygonsOverlap(a: readonly Point[], b: readonly Point[]): boolean {
+  for (const poly of [a, b]) {
+    for (let k = 0; k < poly.length; k++) {
+      const [px, py] = poly[k]!
+      const [qx, qy] = poly[(k + 1) % poly.length]!
+      const nx = qy - py
+      const ny = px - qx
+      const range = (pts: readonly Point[]) => {
+        let lo = Infinity
+        let hi = -Infinity
+        for (const [x, y] of pts) {
+          const d = x * nx + y * ny
+          lo = Math.min(lo, d)
+          hi = Math.max(hi, d)
+        }
+        return [lo, hi] as const
+      }
+      const [alo, ahi] = range(a)
+      const [blo, bhi] = range(b)
+      if (ahi <= blo || bhi <= alo) return false
+    }
+  }
+  return true
+}
+
+/** A circle and a convex polygon overlap. */
+function circleInPolygon(poly: readonly Point[], x: number, y: number, r: number): boolean {
+  return containsPoint(poly, x, y) || outlineDistance(poly, x, y) < r
 }

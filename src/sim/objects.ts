@@ -13,10 +13,11 @@ import type { WakeParams, WakeState } from './wake'
 /**
  * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO),
  * `acZodiac` (the raft, ZODIAC), `acBarrilExpl` (the barrel, BARRIL), `acBomba` (the bombs,
- * BOMBARET and BOMBAACT) or `acCepo` (the trap, CEPO). Who may handle it is a matter of masks
+ * BOMBARET and BOMBAACT), `acCepo` (the trap, CEPO) or, with none of those, `acPilotaje` (a
+ * vehicle the commandos get into: the truck, CAMION). Who may handle it is a matter of masks
  * (`ACTION_MASKS`), not of kinds.
  */
-export type ObjectKind = 'decoy' | 'raft' | 'barrel' | 'bomb' | 'trap'
+export type ObjectKind = 'decoy' | 'raft' | 'barrel' | 'bomb' | 'trap' | 'vehicle'
 
 /** The game action that makes each kind. */
 const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
@@ -25,6 +26,8 @@ const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
   barrel: 'ACBARRILEXPL',
   bomb: 'ACBOMBA',
   trap: 'ACCEPO',
+  // Last: the raft has one too, and is a raft.
+  vehicle: 'ACPILOTAJE',
 }
 
 /** The kind an entity's actions make it, or null: not an object the world models. */
@@ -166,6 +169,7 @@ const KIND_SEQUENCE: Readonly<Record<ObjectKind, string>> = {
   barrel: BARREL_SEQUENCE,
   bomb: BOMB_SEQUENCE,
   trap: TRAP_SEQUENCE,
+  vehicle: 'ANDAR',
 }
 
 /** BARCA.ANM: the raft afloat, and inflating (forwards) or folding (backwards). */

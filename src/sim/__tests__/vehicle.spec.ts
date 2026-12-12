@@ -43,10 +43,12 @@ function run(v: VehicleState, pose: Pose, ticks: number): Pose {
 }
 
 describe('vehicleKind', () => {
-  it('models MotorLancha only', () => {
+  it('models MotorLancha, MotorBalsa and MotorAuto', () => {
     expect(vehicleKind('MotorLancha')).toBe('boat')
     expect(vehicleKind('MOTORLANCHA')).toBe('boat')
-    expect(vehicleKind('MotorAuto')).toBeNull()
+    expect(vehicleKind('MotorBalsa')).toBe('raft')
+    expect(vehicleKind('MotorAuto')).toBe('car')
+    expect(vehicleKind('MotorTanque')).toBeNull()
     expect(vehicleKind('MotorAliado')).toBeNull()
   })
 })
@@ -71,7 +73,7 @@ describe("the boat's rules (SimLancha, ParachoquesDuroLancha)", () => {
   })
 
   it('its hull stops at any edge but one into open water', () => {
-    expect([water, deep, land, closed, null].map(rules.stops)).toEqual([
+    expect([water, deep, land, closed, null].map((n) => rules.stops(n, 0, 4))).toEqual([
       false,
       false,
       true,
@@ -295,5 +297,140 @@ describe("the motor's sound (MotorVehiculo method 38)", () => {
     vehicleGoTo(v, pose, 5000, 0)
     run(v, pose, 10)
     expect(vehicleSound(v)).toBeNull()
+  })
+})
+
+/** MAPA0000's truck (CAMION_V.MAC): MotorAuto `.VELMAX 5`, `.ANGREV 110`, a hull 75 × 60. */
+const truck = (turnCap?: { gain: number; min: number; max: number }): VehicleState =>
+  createVehicle({
+    kind: 'car',
+    maxSpeed: 5,
+    radius: Math.hypot(125, 30),
+    hull: [
+      [50, -30],
+      [125, -30],
+      [125, 30],
+      [50, 30],
+    ],
+    sequence: 'ANDAR',
+    sound: 'CAMN',
+    reverseAngle: 110,
+    turnCap,
+  })
+
+describe("the car's rules (SimAutoOrg, ParachoquesDuroAuto)", () => {
+  const rules = vehicleRules('car')
+  const land = { typeId: 0, flags: 0 }
+  const snow = { typeId: 2, flags: 0 }
+  const shallow = { typeId: 1, flags: 0 }
+  const deep = { typeId: 3, flags: 0 }
+  const closed = { typeId: 0, flags: 4 }
+
+  it('its centre crosses into land and snow, not water nor flag 4', () => {
+    expect([land, snow, shallow, deep, closed].map(rules.enters)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ])
+  })
+
+  it('its hull stops at water, flag 4, the edge of the map and steps over 0.3 up or 0.5 down of its height', () => {
+    expect([land, snow, shallow, deep, closed, null].map((n) => rules.stops(n, 0, 60))).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect([17, 19, -29, -31].map((rise) => rules.stops(land, rise, 60))).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ])
+  })
+
+  it('never touches land, and has the tolerance of MotorVehiculo', () => {
+    expect(rules.touchesLand(land, land)).toBe(false)
+    expect(rules.tolerance).toBe(64)
+  })
+})
+
+describe('the car (MotorVehiculoAuto, SimAutoOrg)', () => {
+  it('goes backwards to a point more than ANGREV behind and farther than half a radius', () => {
+    const v = truck()
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, -500, 300)
+    expect(v.drive).toBe(3)
+    vehicleGoTo(v, pose, -100, 900)
+    expect(v.drive).toBe(2)
+    vehicleGoTo(v, pose, -40, 0)
+    expect(v.drive).toBe(2)
+    // Without .ANGREV, 150°.
+    const plain = createVehicle({
+      kind: 'car',
+      maxSpeed: 5,
+      radius: 100,
+      hull: [],
+      sequence: 'ANDAR',
+      sound: null,
+    })
+    vehicleGoTo(plain, pose, -500, 300)
+    expect(plain.drive).toBe(2)
+  })
+
+  it('turns towards the bearing the point was given at, capped by how far it goes', () => {
+    const v = truck()
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 0, 500)
+    expect(v.bearing).toBeCloseTo(90)
+    // The first step is three tenths of VELMAX: 1.5, so it turns 1.5°.
+    const first = stepVehicle(v, pose)
+    expect(first.turn).toBeCloseTo(1.5)
+    settleVehicle(v, pose, first)
+    // Then seven tenths of the last step and three of the new one, (0, 5).
+    const blended = Math.hypot(0.7 * first.dx, 0.7 * first.dy + 1.5)
+    expect(stepVehicle(v, pose).turn).toBeCloseTo(blended)
+    // Never more than 10°.
+    v.lastStep = { dx: 0, dy: 50 }
+    expect(stepVehicle(v, pose).turn).toBe(10)
+  })
+
+  it('takes its step along its new facing, sliding one at most', () => {
+    const v = truck()
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 0, 500)
+    // The step asked goes straight at the point (south); the facing barely turns from east.
+    v.lastStep = { dx: 0, dy: 5 }
+    const step = stepVehicle(v, pose)
+    const facing = (step.turn * Math.PI) / 180
+    const aside = Math.cos(facing) * step.dy - Math.sin(facing) * step.dx
+    expect(aside).toBeCloseTo(1)
+  })
+
+  it('a turn cap with a minimum does not turn under it, and none over its maximum', () => {
+    const v = truck({ gain: 3, min: 4, max: 6 })
+    const pose = { x: 0, y: 0, angle: 0 }
+    vehicleGoTo(v, pose, 0, 500)
+    // 0.7·(5, 0) + 0.3·(0, 5): 3.8 long, under the minimum.
+    v.lastStep = { dx: 5, dy: 0 }
+    expect(stepVehicle(v, pose).turn).toBe(0)
+    // 0.7·(10, 0) + 0.3·(0, 5): 7.2 long, 21.5° by the gain.
+    v.lastStep = { dx: 10, dy: 0 }
+    expect(stepVehicle(v, pose).turn).toBe(6)
+  })
+
+  it('drives round to a point aside and stops near it', () => {
+    const v = truck()
+    const pose = run(
+      v,
+      (vehicleGoTo(v, { x: 0, y: 0, angle: 0 }, 600, 600), { x: 0, y: 0, angle: 0 }),
+      400,
+    )
+    expect(v.reached).toEqual([600, 600])
+    expect(Math.hypot(600 - pose.x, 600 - pose.y)).toBeLessThan(Math.sqrt(25 + 64) + 5)
   })
 })

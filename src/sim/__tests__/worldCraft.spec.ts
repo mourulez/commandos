@@ -31,6 +31,7 @@ const ZODIAC: CraftParams = {
     { entry: [-15, 6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: -60 },
     { entry: [-15, -6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: 130 },
   ],
+  open: true,
   motor: { kind: 'raft', maxSpeed: 4, radius: 30, hull: [], sequence: 'ANDAR', sound: 'REMA' },
 }
 

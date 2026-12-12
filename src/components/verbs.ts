@@ -28,6 +28,7 @@ export const VERB_LABELS: Readonly<Record<string, string>> = {
   ALICATE: 'Alicates',
   PIOLET: 'Piolet',
   BARCA: 'Bajar de la balsa',
+  CAMION: 'Bajar del camión',
 }
 
 /**

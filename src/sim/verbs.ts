@@ -3,8 +3,9 @@
 // engine builds a kit from the mission and asks for the stack. See docs/motor/verbos.md.
 
 /**
- * The verbs of the catalog: the game's `IT_…` names without the prefix, and ours (BARCA: getting
- * out of the raft, instead of the game's photos in its container).
+ * The verbs of the catalog: the game's `IT_…` names without the prefix, and ours (BARCA and
+ * CAMION: getting out of the raft and of the truck, instead of the game's photos in their
+ * container).
  */
 export const VERB_IDS = [
   'AGACHARSE',
@@ -33,6 +34,7 @@ export const VERB_IDS = [
   'ALICATE',
   'PIOLET',
   'BARCA',
+  'CAMION',
 ] as const
 export type VerbId = (typeof VERB_IDS)[number]
 
@@ -138,6 +140,8 @@ export const VERBS: readonly VerbDef[] = [
   // the commando's photo is touched in the raft's container (auUsarVehiculo,
   // docs/motor/vehiculos.md). At the bottom of the stack, under the posture's place.
   verb('BARCA', -1, 0, 'immediate', 'auUsarVehiculo'),
+  // OURS too (id −2): the same, out of the truck.
+  verb('CAMION', -2, 0, 'immediate', 'auUsarVehiculo'),
   verb('AGACHARSE', 70, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
   verb('LEVANTARSE', 71, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
   // Held (ClassAUDisparar starts when touched, and the taps on the map go to it while it runs).

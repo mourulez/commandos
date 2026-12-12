@@ -92,6 +92,7 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'CUCHILLO',
   'PISTOLA',
   'BARCA',
+  'CAMION',
 ])
 
 /** The posture's verbs. */

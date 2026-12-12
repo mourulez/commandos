@@ -1,23 +1,25 @@
 // A vehicle's motor and its physics, split as the game splits them: the motor all vehicles share
 // (MotorVehiculo: a goal, a speed, forwards or backwards, and giving up), the simulator of each
-// kind (SimLancha: the patrol boat's rudder and hull; SimBalsa: the raft's two paddles) and its bumper (what stops its
-// hull). Pure: the world owns the state, runs the physics' phases with `vehicleRules` and moves
+// kind (SimLancha: the patrol boat's rudder and hull; SimBalsa: the raft's two paddles; SimAutoOrg:
+// the truck's wheels) and its bumper (what stops its hull). Pure: the world owns the state, runs the physics' phases with `vehicleRules` and moves
 // the unit with what `stepVehicle` returns. See docs/motor/vehiculos.md.
 
 import { isWaterType, type Point } from './nav/navMesh'
 import type { AttachedSound } from './sound'
 
 /** The vehicles' simulators modelled, by kind. */
-export type VehicleKind = 'boat' | 'raft'
+export type VehicleKind = 'boat' | 'raft' | 'car'
 
 /**
  * The simulator a `.MOTOR` organ builds (its method 2): MotorLancha → MotorVehiculoLancha →
- * SimLancha; MotorBalsa → MotorVehiculoBalsa → SimBalsa. Null: one that is not modelled yet
- * (MotorAuto, MotorTanque…).
+ * SimLancha; MotorBalsa → MotorVehiculoBalsa → SimBalsa; MotorAuto → MotorVehiculoAuto →
+ * SimAutoOrg. Null: one that is not modelled yet (MotorTanque…).
  */
 export function vehicleKind(organ: string): VehicleKind | null {
   const name = organ.toUpperCase()
-  return name === 'MOTORLANCHA' ? 'boat' : name === 'MOTORBALSA' ? 'raft' : null
+  if (name === 'MOTORLANCHA') return 'boat'
+  if (name === 'MOTORBALSA') return 'raft'
+  return name === 'MOTORAUTO' ? 'car' : null
 }
 
 /** What a vehicle's rules look at in a sector of the SEC. */
@@ -33,8 +35,11 @@ const NOT_WALKABLE = 4
 export interface VehicleRules {
   /** The simulator's method 17: whether its centre may cross into a sector (phase 1). */
   enters(sector: SectorKind): boolean
-  /** The bumper's method 3: whether an edge into `neighbour` (null: none) stops the hull. */
-  stops(neighbour: SectorKind | null): boolean
+  /**
+   * The bumper's method 3: whether an edge into `neighbour` (null: none) stops the hull, which is
+   * `height` tall, where the ground behind the edge is `rise` higher than in front of it.
+   */
+  stops(neighbour: SectorKind | null, rise: number, height: number): boolean
   /**
    * The simulator's method 19, told of every edge the hull touches: whether it is touching land
    * (`sim+0xd4`), which keeps it from turning on its next step.
@@ -42,8 +47,11 @@ export interface VehicleRules {
   touchesLand(sector: SectorKind, neighbour: SectorKind | null): boolean
   /** `motor+0x98`: what a point counts as reached within, squared, on top of the speed's. */
   tolerance: number
-  /** Motor method 36: backwards to a point more than REVERSE_ANGLE behind and nearer than this many radii. */
-  reverseRadii: number
+  /**
+   * Motor method 36: backwards to a point more than REVERSE_ANGLE behind and nearer than this many
+   * radii (the boat, the raft); null, the car's rule (`backwards`).
+   */
+  reverseRadii: number | null
   /** The simulator's method 16: the longest step, in radii; null, no limit. */
   maxStepRadii: number | null
 }
@@ -86,8 +94,37 @@ const RAFT_RULES: VehicleRules = {
   maxStepRadii: 0.5,
 }
 
+/**
+ * The truck. SimAutoOrg method 17 (FUN_0045cb00): a sector without flag 4 that is not water
+ * (types 1 and 3). Its bumper, ParachoquesDuroAuto method 3 (FUN_0045c3e0): an edge with no
+ * sector behind, with flag 4 or into water stops it, and so does one whose ground behind rises
+ * more than 0.3 of its height (`+0x14`) or falls more than half of it (`+0x10`), both from
+ * SimAutoOrg's constructor (FUN_0045c870, `.H` · 0.3 and · 0.5); going down onto a conveyor (type
+ * 4, in no map of ours) does not. Its method 19 is SimBichoBase's (FUN_00435180): no flags. The
+ * tolerance stays MotorVehiculo's 64 (MotorVehiculoAuto's constructor, FUN_00456160, keeps it).
+ * SimAutoOrg method 16 (FUN_0045cdf0) only scales a step that turns more than its cap, which its
+ * method 15 never leaves: no limit.
+ */
+const CAR_RULES: VehicleRules = {
+  enters: (sector) => (sector.flags & NOT_WALKABLE) === 0 && !isWaterType(sector.typeId),
+  stops: (neighbour, rise, height) =>
+    !neighbour ||
+    (neighbour.flags & NOT_WALKABLE) !== 0 ||
+    isWaterType(neighbour.typeId) ||
+    rise > CAR_CLIMB * height ||
+    rise < -CAR_DROP * height,
+  touchesLand: () => false,
+  tolerance: 64,
+  reverseRadii: null,
+  maxStepRadii: null,
+}
+
+/** SimAutoOrg's constructor (FUN_0045c870): what its bumper lets it climb and drop, by its height. */
+const CAR_CLIMB = 0.3
+const CAR_DROP = 0.5
+
 export function vehicleRules(kind: VehicleKind): VehicleRules {
-  return { boat: BOAT_RULES, raft: RAFT_RULES }[kind]
+  return { boat: BOAT_RULES, raft: RAFT_RULES, car: CAR_RULES }[kind]
 }
 
 /** MotorVehiculo's constructor (FUN_00458100): the speed of a new point without `.VELMAX`. */
@@ -111,7 +148,25 @@ export interface VehicleParams {
    * (the boat's CAMN). Null: it makes none.
    */
   sound: string | null
+  /** The car's `.ANGREV` (`motor+0xcc`): CAR_REVERSE_ANGLE if not given. */
+  reverseAngle?: number
+  /** The car's `.CAPGIRO`: CAR_TURN_CAP if not given. */
+  turnCap?: { gain: number; min: number; max: number }
 }
+
+/** MotorVehiculoAuto's constructor (FUN_00456160): `.ANGREV`… */
+export const CAR_REVERSE_ANGLE = 150
+/**
+ * …and `.CAPGIRO` (`motor+0xc4` 1, `+0xc8` 0, `+0xc0` 10), which method 2 (FUN_00455890) hands to
+ * SimAutoOrg (`sim+0xb8`, `+0xbc`, `+0xc0`, FUN_0045c2e0).
+ */
+export const CAR_TURN_CAP = { gain: 1, min: 0, max: 10 } as const
+/**
+ * SimAutoOrg method 15 (FUN_0045cb40): the share of the new step in the one taken (FUN_00434fb0
+ * with 0.3), and the most it slides sideways in a tick.
+ */
+const CAR_STEP_BLEND = 0.3
+const CAR_SLIDE = 1
 
 /** SimLancha's constructor (FUN_0045edc0): the most rudder asked (`sim+0xc0`)… */
 export const BOAT_MAX_RUDDER = 50
@@ -188,6 +243,16 @@ export interface VehicleState extends VehicleParams {
   reversals: number
   /** `motor+0x50`: the same for its turn. */
   turnReversals: number
+  /**
+   * `motor+0x5c`: the way to the point when it was given (MSGO_MOTOR_GOTO), or the angle
+   * MSGO_MOTOR_SETANG asks. The car turns towards it (degrees).
+   */
+  bearing: number
+  /**
+   * What MotorVehiculoAuto method 37 (FUN_00455a00) asks SimAutoOrg this tick (FUN_0045ca00 →
+   * FUN_004354e0, into the inertias): a displacement and a turn. Null: nothing.
+   */
+  carAsk: { dx: number; dy: number; turn: number } | null
   /** SimLancha `+0xcc`: the rudder asked, ±BOAT_MAX_RUDDER degrees. */
   rudderAsked: number
   /** SimLancha `+0xbc`: the rudder, degrees; it turns towards `rudderAsked`. */
@@ -238,6 +303,8 @@ export function createVehicle(params: VehicleParams): VehicleState {
     history: null,
     reversals: 0,
     turnReversals: 0,
+    bearing: 0,
+    carAsk: null,
     rudderAsked: 0,
     rudder: 0,
     speedAsked: 0,
@@ -316,7 +383,7 @@ const DEG = 180 / Math.PI
  * MSGO_MOTOR_GOTO (MotorVehiculo method 20, FUN_004582e0): with a goal, the same goal again
  * (1e-6 apart, squared) changes nothing; a stopped vehicle stays stopped, also after giving up.
  * Otherwise the point is both its goal and what it drives to, at VELMAX, forwards or, if method
- * 36 says so, backwards.
+ * 36 says so, backwards; the way to it from here (FUN_0041efc0) is its bearing (`+0x5c`).
  */
 export function vehicleGoTo(v: VehicleState, body: Pose, x: number, y: number): void {
   if (v.hasGoal && v.goal) {
@@ -326,6 +393,7 @@ export function vehicleGoTo(v: VehicleState, body: Pose, x: number, y: number): 
   }
   v.goal = [x, y]
   v.target = [x, y]
+  v.bearing = Math.atan2(y - body.y, x - body.x) * DEG
   v.speed = v.maxSpeed
   v.gaveUp = false
   v.hasGoal = true
@@ -360,13 +428,19 @@ function halt(v: VehicleState): void {
 /**
  * Motor method 36, MotorVehiculoLancha's (FUN_00458d30) and MotorVehiculoBalsa's (FUN_00456bf0):
  * the point is more than REVERSE_ANGLE degrees from where it faces and nearer than its kind's
- * `reverseRadii` radii.
+ * `reverseRadii` radii. MotorVehiculoAuto's (FUN_00455f10): more than its `.ANGREV` from where it
+ * faces and farther than half its radius (0.25·r², squared).
  */
 function backwards(v: VehicleState, body: Pose, x: number, y: number): boolean {
   const dx = x - body.x
   const dy = y - body.y
   const turn = wrap180(Math.atan2(dy, dx) * DEG - body.angle)
-  const near = vehicleRules(v.kind).reverseRadii * v.radius
+  const radii = vehicleRules(v.kind).reverseRadii
+  if (radii === null) {
+    const reverse = v.reverseAngle ?? CAR_REVERSE_ANGLE
+    return Math.abs(turn) > reverse && dx * dx + dy * dy > 0.25 * v.radius * v.radius
+  }
+  const near = radii * v.radius
   return Math.abs(turn) > REVERSE_ANGLE && dx * dx + dy * dy < near * near
 }
 
@@ -439,6 +513,7 @@ export function stepVehicle(v: VehicleState, body: Pose): VehicleStep {
       if (!v.gaveUp) v.reached = [v.target[0], v.target[1]]
       halt(v)
     } else if (v.kind === 'raft') askPaddles(v, body, dx, dy)
+    else if (v.kind === 'car') askWheels(v, body, dx, dy)
     else {
       let turn = wrap180(Math.atan2(dy, dx) * DEG - body.angle)
       let speed = v.speed
@@ -459,7 +534,51 @@ export function stepVehicle(v: VehicleState, body: Pose): VehicleStep {
   const here = { x: body.x, y: body.y, angle: body.angle }
   v.history = { last: here, before: v.history?.last ?? here }
 
-  return v.kind === 'raft' ? raftStep(v, body) : boatStep(v, body)
+  if (v.kind === 'raft') return raftStep(v, body)
+  return v.kind === 'car' ? carStep(v, body) : boatStep(v, body)
+}
+
+/**
+ * MotorVehiculoAuto method 37 (FUN_00455a00), with what the motor's tick hands it: the way to
+ * the point from here, and the turn from its facing to its bearing (`motor+0x5c`, [−180, 180)).
+ * It asks SimAutoOrg for a displacement of the speed asked along that way, the same backwards,
+ * and the turn; backwards, the turn to have its back to the bearing (+180°).
+ */
+function askWheels(v: VehicleState, body: Pose, dx: number, dy: number): void {
+  const way = Math.atan2(dy, dx)
+  let turn = wrap180(v.bearing - body.angle)
+  if (v.drive === 3) turn = wrap180(turn + 180)
+  v.carAsk = { dx: Math.cos(way) * v.speed, dy: Math.sin(way) * v.speed, turn }
+}
+
+/**
+ * SimAutoOrg method 15 (FUN_0045cb40). What was asked goes into the inertias, and FUN_00435110
+ * (FUN_00437d00) makes the step of it (none under 0.01 long), with its turn; FUN_00434fb0 keeps
+ * seven tenths of the last tick's step and adds three tenths of this one (CAR_STEP_BLEND). Its
+ * turn is capped by how far it goes (`.CAPGIRO`): `gain` degrees for each unit of the step (none
+ * under `min`), at most `max`. Last, the step is taken along its new facing (its angle `sim+0x34`
+ * + the turn): it slides sideways CAR_SLIDE at most. Nothing asked, it rolls on, slower each
+ * tick, and does not turn. MotorVehiculoAuto's tick (FUN_00455e90) clearing the inertias after
+ * running into another body (method 34, FUN_00455b80) is not modelled: hulls do not meet bodies.
+ */
+function carStep(v: VehicleState, body: Pose): VehicleStep {
+  const ask = v.carAsk ?? { dx: 0, dy: 0, turn: 0 }
+  v.carAsk = null
+  let { dx, dy } = ask
+  if (dx * dx + dy * dy <= 0.0001) dx = dy = 0
+  dx = (1 - CAR_STEP_BLEND) * v.lastStep.dx + CAR_STEP_BLEND * dx
+  dy = (1 - CAR_STEP_BLEND) * v.lastStep.dy + CAR_STEP_BLEND * dy
+  const cap = v.turnCap ?? CAR_TURN_CAP
+  let most = Math.hypot(dx, dy)
+  if (most < cap.min) most = 0
+  most = Math.min(cap.gain * most, cap.max)
+  const turn = Math.max(-most, Math.min(most, ask.turn))
+  const facing = (body.angle + turn) / DEG
+  const cos = Math.cos(facing)
+  const sin = Math.sin(facing)
+  const ahead = cos * dx + sin * dy
+  const aside = Math.max(-CAR_SLIDE, Math.min(CAR_SLIDE, cos * dy - sin * dx))
+  return { dx: ahead * cos - aside * sin, dy: ahead * sin + aside * cos, turn }
 }
 
 /**

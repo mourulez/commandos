@@ -6,9 +6,11 @@ import { finished, frameAt, type SequenceInfo } from './animation'
 import {
   BOARD_USE,
   chooseSeat,
+  CRAFT_TYPE,
   craftUse,
   DIVE_OUT_USE,
   exitCandidates,
+  pastHull,
   shoreCandidates,
   type CraftState,
 } from './craft'
@@ -48,6 +50,7 @@ import { backToPathSectors, seekBackToPath, seekToPoint } from './nav/gridSeek'
 import { hullWallStep, type BodyStep } from './nav/hull'
 import {
   bodyWallContact,
+  closestOnSegment,
   containsPoint,
   DEEP_WATER,
   fitBody,
@@ -304,6 +307,15 @@ export interface Aboard {
 export const CRAFT_ARRIVAL = 17
 
 /**
+ * acPatrulla's link (FUN_00516230): it only gets into an element nearer than this (the float
+ * 40000 at 0x6ebea0, squared).
+ */
+export const LINK_REACH = 200
+
+/** Our verbs to get out of a vehicle: out of the raft, out of the truck. */
+const isExitVerb = (verb: VerbId) => verb === 'BARCA' || verb === 'CAMION'
+
+/**
  * MSGO_MOTOR_GETVEL: the vehicle counts as stopped, and a commando gets out of it (auUsarVehiculo
  * method 11, FUN_00433f60), below this speed.
  */
@@ -475,6 +487,18 @@ export interface UnitInit {
    * adds to its use mask (`.VEHICULOS`). None: it gets into no vehicle.
    */
   rider?: { skills: number; use: number } | null
+  /**
+   * The vehicle it starts in, by id (the truck's `.PILOTO`, whom the MIS gives the truck as
+   * parent): it is put in at the start, as `board` does. Null: on foot.
+   */
+  inside?: string | null
+}
+
+/** A house a patrol goes into (`acCasa`): where it goes in and comes out (`.XYZENTRADA`, `.XYZSALIDA`). */
+export interface HouseInit {
+  id: string
+  entry: readonly [number, number, number]
+  exit: readonly [number, number, number]
 }
 
 /**
@@ -693,6 +717,11 @@ export interface Unit {
   aboard: Aboard | null
   /** Its acUsaHab: the kinds of vehicle it drives (CRAFT_TYPE bits); null: it gets into none. */
   rider: { skills: number } | null
+  /**
+   * The house it is in (`HouseInit`), null: none. Inside it is not drawn, not seen, not solid and
+   * does nothing but its patrol.
+   */
+  house: string | null
 }
 
 /** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
@@ -908,6 +937,8 @@ export interface WorldOptions {
   project?: (x: number, y: number, z: number) => readonly [number, number]
   /** What the soldiers' brains share (the smoking clock's waits and smokers). A new one if not. */
   brains?: SoldierBrains
+  /** The houses a patrol may go into. */
+  houses?: readonly HouseInit[]
 }
 
 /**
@@ -925,6 +956,11 @@ interface BodyPhysics {
   wall(x: number, y: number, angle: number): WallTouch | null
   /** Phase 8. */
   obstacles: boolean
+  /**
+   * A hull's phase 8 (OURS, `ObstacleField.hullOverlaps`): whether the body at (x, y) turned by
+   * `angle` runs into a CHOQ volume. A step that does is not taken.
+   */
+  hullBlocked?(x: number, y: number, angle: number): boolean
 }
 
 /**
@@ -942,7 +978,14 @@ export class World {
   /** The objects: carried by a commando or on the map. */
   readonly objects: WorldObject[]
   readonly footprints: FootprintGround | null
-  readonly obstacles: ObstacleField | null
+  /** The CHOQ obstacles and the vehicles' hulls (`placeHulls`). */
+  obstacles: ObstacleField | null
+  /** The CHOQ obstacles alone. */
+  private readonly choq: readonly Obstacle[]
+  /** Where the hulls were when `obstacles` was last built. */
+  private hullKey = ''
+  /** The houses a patrol may go into. */
+  private readonly houses: readonly HouseInit[]
   /** The sea's ripple clock, or null if the mission has no `.WATER`. */
   readonly water: WaterState | null
   /** Ticks run so far. */
@@ -983,12 +1026,20 @@ export class World {
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
     this.project = options.project ?? null
     this.brains = options.brains ?? new SoldierBrains()
+    this.choq = obstacles ?? []
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
     this.objects = (options.objects ?? []).map(createObject)
     for (const o of this.objects) this.placeObject(o)
+    this.placeHulls()
     ;(options.objects ?? []).forEach((init, i) => {
       if (init.wake) this.objects[i]!.wake = this.createWake(init.wake)
+    })
+    this.houses = options.houses ?? []
+    // The pilots start in their vehicles.
+    inits.forEach((init, i) => {
+      const o = init.inside ? this.object(init.inside) : undefined
+      if (o?.craft) this.board(this.units[i]!, o, o.craft)
     })
     // The actions that handle objects, from the MIS.
     inits.forEach((init, i) => {
@@ -1068,11 +1119,11 @@ export class World {
 
   /**
    * A commando can get into the vehicle (MSG_SOY_UN_VEHICULO → MSGA_PUEDO_SUBIR): it has
-   * acUsaHab and is on foot, the raft is afloat, and the vehicle's use mask, as its acPilotaje
+   * acUsaHab and is on foot, the vehicle can be driven (`drivable`), and its use mask, as its acPilotaje
    * leaves it (`craftUse`), shares a bit with the commando's (FUN_005de3f0).
    */
   private canBoard(u: Unit, o: WorldObject, c: CraftState): boolean {
-    if (!u.rider || u.aboard || o.state !== RAFT.afloat) return false
+    if (!u.rider || u.aboard || !this.drivable(o)) return false
     return (craftUse(c) & u.masks.use & BOARD_USE) !== 0
   }
 
@@ -1135,7 +1186,8 @@ export class World {
     }
     // The vehicles the commandos get into move with the characters (OURS: after them, so that
     // their pilots' orders of this tick reach them), and their passengers go with them.
-    for (const o of this.objects) if (o.craft && this.afloat(o)) this.driveCraft(o, o.craft)
+    for (const o of this.objects) if (o.craft && this.drivable(o)) this.driveCraft(o, o.craft)
+    this.placeHulls()
     for (const u of this.units) if (u.aboard) this.followCraft(u, u.aboard)
     this.touchOthers()
     this.springTraps()
@@ -1152,7 +1204,7 @@ export class World {
     const ground = this.footprints
     if (ground) {
       for (const u of this.units)
-        if (u.footprints && !u.aboard)
+        if (u.footprints && !u.aboard && !u.house)
           leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
@@ -1507,6 +1559,7 @@ export class World {
       trail: init.leavesTrail ? createTrailWalker({ x, y, z, angle: init.angle }) : null,
       aboard: null,
       rider: init.rider ? { skills: init.rider.skills } : null,
+      house: null,
     }
   }
 
@@ -1600,7 +1653,7 @@ export class World {
     else if (verb === 'CAMUFLARSE') this.startCamouflage(u, action)
     else if (verb === 'TRAJEBUZO' && u.aboard) this.startExit(u, u.aboard)
     else if (verb === 'TRAJEBUZO') this.startDive(u, action)
-    else if (verb === 'BARCA' && u.aboard) this.startExit(u, u.aboard)
+    else if (isExitVerb(verb) && u.aboard) this.startExit(u, u.aboard)
     else if (verb === 'SEGNUELO' || verb === 'ACTSENUELOOFF' || verb === 'ACTSENUELOON')
       this.startDecoy(u, action, DECOY_SUBCOMMAND[verb])
     else if (verb === 'MANO' && !action.stub) this.startHand(u, action)
@@ -1644,7 +1697,7 @@ export class World {
       else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
       else if (action.verb === 'CUCHILLO') over = this.stepKnife(u, action)
       else if (action.verb === 'PISTOLA') over = this.stepPistol(u, action)
-      else if (action.verb === 'BARCA' || (action.verb === 'TRAJEBUZO' && u.aboard))
+      else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard))
         over = this.stepExit(u, action)
       else if (action.verb === 'TRAJEBUZO') this.stepDive(u)
       else over = stepVerbAction(action, u.transition !== null)
@@ -1717,7 +1770,7 @@ export class World {
       u.unlisted = false
       u.pose = null
       action.state = 0
-    } else if (action.verb === 'BARCA' || (action.verb === 'TRAJEBUZO' && u.aboard)) {
+    } else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard)) {
       // Getting out, given up: it stays in (the vehicle stays stopped).
     } else if (action.verb === 'TRAJEBUZO') this.surface(u)
     else if (isDecoyVerb(action.verb)) action.state = 0
@@ -2660,7 +2713,7 @@ export class World {
    * from FUN_00619940 and FUN_006197b0) and not in a container.
    */
   private solid(u: Unit): boolean {
-    return u.holder === null && u.aboard === null && u.death?.phase !== 'body'
+    return u.holder === null && u.aboard === null && u.house === null && u.death?.phase !== 'body'
   }
 
   /**
@@ -3518,6 +3571,8 @@ export class World {
       this.aboardOrder(u, u.aboard, command)
       return
     }
+    // In a house it does nothing but its patrol (which takes it out).
+    if (u.house) return
     if (command.type === 'verb') {
       this.startVerb(u, command.verb, command.target ?? null)
       return
@@ -3648,7 +3703,10 @@ export class World {
    * game's contact of a polygon with a circle or a polygon (FUN_0043db30, FUN_0043ac60) and its
    * correction for a polygonal body (FUN_0043e9d0) have not been read; nor phase 0x10, the others.
    */
-  private vehiclePhysics(u: { z: number; sector: number }, v: VehicleState): BodyPhysics {
+  private vehiclePhysics(
+    u: { z: number; sector: number; height: number },
+    v: VehicleState,
+  ): BodyPhysics {
     const rules = vehicleRules(v.kind)
     const mesh = this.mesh
     const shape: BodyShape =
@@ -3656,6 +3714,19 @@ export class World {
         ? { kind: 'polygon', radius: v.radius, vertices: v.hull }
         : { kind: 'circle', radius: v.radius }
     const behind = (t: WallTouch) => (t.neighbour >= 0 ? mesh.sectors[t.neighbour]! : null)
+    // How much higher the ground is behind the edge than in front of it, where the hull touches.
+    const rise = (t: WallTouch) => {
+      const back = behind(t)
+      if (!back) return 0
+      const c = t.contact
+      const [x, y] =
+        'x' in c
+          ? [c.x, c.y]
+          : c.kind === 'hullSide'
+            ? c.a
+            : [(t.p[0] + t.q[0]) / 2, (t.p[1] + t.q[1]) / 2]
+      return sectorZ(back, x, y) - sectorZ(mesh.sectors[t.sector]!, x, y)
+    }
     return {
       shape,
       maxStep: rules.maxStepRadii === null ? null : rules.maxStepRadii * v.radius,
@@ -3668,13 +3739,26 @@ export class World {
           angle,
           shape,
           locate(mesh, x, y, u.z),
-          (t) => rules.stops(behind(t)),
+          (t) => rules.stops(behind(t), rise(t), u.height),
           (t, stopped) => {
             if (rules.touchesLand(mesh.sectors[t.sector]!, behind(t))) v.landTouched = true
             if (stopped) v.wallHit = true
           },
         ),
       obstacles: false,
+      // The patrol boat's hull meets none on its river (see above); the truck's does on land.
+      hullBlocked:
+        v.kind === 'car' && v.hull.length >= 3
+          ? (x, y, angle) => {
+              const a = (angle * Math.PI) / 180
+              const cos = Math.cos(a)
+              const sin = Math.sin(a)
+              const hull = v.hull.map(
+                ([hx, hy]) => [x + hx * cos - hy * sin, y + hx * sin + hy * cos] as Point,
+              )
+              return this.obstacles?.hullOverlaps(hull, u.z, u.height) ?? false
+            }
+          : undefined,
     }
   }
 
@@ -3694,9 +3778,46 @@ export class World {
     }
   }
 
-  /** The raft is on the water, unfolded, where it can be got into and driven. */
-  private afloat(o: WorldObject): boolean {
-    return o.holder === null && o.shown && o.state === RAFT.afloat
+  /**
+   * The vehicle is where it can be got into and driven: on the map and, the raft, unfolded on
+   * the water.
+   */
+  private drivable(o: WorldObject): boolean {
+    if (o.holder !== null || !o.shown || o.removed) return false
+    return o.kind !== 'raft' || o.state === RAFT.afloat
+  }
+
+  /**
+   * The vehicles' hulls (their `.VOLCOLISION` polygons, turned by their angle, where they are),
+   * as obstacles the walkers bump into and go round: OURS, for phase 0x10 of the physics (a
+   * walker against a polygonal bicho, FUN_0043db30, not read) with what phase 8 does with a CHOQ
+   * polygon. They are `dynamic`: lines of sight and of fire go through them, as the game's
+   * straight-line test only sees the SEC and the CHOQ. Rebuilt when one moves.
+   */
+  private placeHulls(): void {
+    const hulls: Obstacle[] = []
+    for (const o of this.objects) {
+      const hull = o.craft?.vehicle.hull
+      if (!hull || hull.length < 3 || !this.drivable(o) || o.kind === 'raft') continue
+      const a = (o.angle * Math.PI) / 180
+      const cos = Math.cos(a)
+      const sin = Math.sin(a)
+      hulls.push({
+        id: `object:${o.id}`,
+        dynamic: true,
+        x: o.x,
+        y: o.y,
+        z: o.z,
+        height: o.height,
+        polygon: hull.map(([x, y]) => [o.x + x * cos - y * sin, o.y + x * sin + y * cos] as Point),
+        radius: o.craft!.vehicle.radius,
+      })
+    }
+    const key = hulls.map((h) => `${h.x},${h.y},${h.polygon![0]}`).join(';')
+    if (key === this.hullKey) return
+    this.hullKey = key
+    const all = [...this.choq, ...hulls]
+    this.obstacles = all.length ? new ObstacleField(all) : null
   }
 
   /**
@@ -3778,6 +3899,8 @@ export class World {
    * there is none (the raft is not by the shore).
    */
   private boardingPoint(u: Unit, o: WorldObject): [number, number] | null {
+    const c = o.craft
+    if (c && (c.type & CRAFT_TYPE.raft) === 0) return this.besideHull(u, o, c)
     const sector = this.mesh.sectors[o.sector]
     if (!sector) return null
     const edges = sector.points.flatMap((p, e) => {
@@ -3790,6 +3913,47 @@ export class World {
       if (this.standsAt(x, y, o.z)) return [x, y]
     }
     return null
+  }
+
+  /**
+   * The game's MSGA_POS_SUBIDA of a vehicle that is not a raft is its point (FUN_00538de0), and the
+   * commando walks to it until it runs into the vehicle. OURS, as a point to walk to: the nearest
+   * point of its hull's outline to the commando, its radius + 1 out (the hull is an obstacle);
+   * a round vehicle's, its radius out.
+   */
+  private besideHull(u: Unit, o: WorldObject, c: CraftState): [number, number] {
+    const out = u.radius + 1
+    const hull = c.vehicle.hull
+    if (hull.length < 3) {
+      const away = Math.atan2(u.y - o.y, u.x - o.x)
+      const d = c.vehicle.radius + out
+      return [o.x + Math.cos(away) * d, o.y + Math.sin(away) * d]
+    }
+    const a = (o.angle * Math.PI) / 180
+    const cos = Math.cos(a)
+    const sin = Math.sin(a)
+    const turned = hull.map(([x, y]) => [o.x + x * cos - y * sin, o.y + x * sin + y * cos] as Point)
+    let best: [number, number] = [o.x, o.y]
+    let bestD = Infinity
+    turned.forEach((p, k) => {
+      const [x, y] = closestOnSegment([u.x, u.y], p, turned[(k + 1) % turned.length]!)
+      const d = Math.hypot(u.x - x, u.y - y)
+      if (d >= bestD) return
+      bestD = d
+      // Out along the edge's outward normal (the hull's vertices go round either way).
+      const q = turned[(k + 1) % turned.length]!
+      let nx = q[1] - p[1]
+      let ny = p[0] - q[0]
+      const len = Math.hypot(nx, ny) || 1
+      nx /= len
+      ny /= len
+      if ((x - o.x) * nx + (y - o.y) * ny < 0) {
+        nx = -nx
+        ny = -ny
+      }
+      best = [x + nx * out, y + ny * out]
+    })
+    return best
   }
 
   /** (x, y) lies in a sector a walker can stand on, within 35 in height of `z` (FUN_00537d70). */
@@ -3848,10 +4012,13 @@ export class World {
     u.running = false
     u.crouched = false
     u.turnTo = null
+    // A closed vehicle hides its passengers from the soldiers' sight (FUN_005375c0: out of the
+    // lists 8 and 0x10).
+    if (!c.open) u.unlisted = true
     if (u.kit) {
       u.kit.aboard = {
         craft: o.id,
-        exit: 'BARCA',
+        exit: (c.type & CRAFT_TYPE.raft) !== 0 ? 'BARCA' : 'CAMION',
         allowed: [
           ...((o.masks.use & DIVE_OUT_USE) !== 0 ? (['TRAJEBUZO'] as const) : []),
           ...(c.canShoot ? (['MIRILLA'] as const) : []),
@@ -3873,7 +4040,15 @@ export class World {
   private aboardOrder(u: Unit, aboard: Aboard, command: Command): void {
     const craft = this.craftOf(aboard)
     if (!craft || !aboard.pilot) return
-    const { c } = craft
+    const { c, o } = craft
+    // A patrol's messages go straight to the motor of the vehicle it is in (FUN_005163f0:
+    // MSGO_MOTOR_GOTO + MSGO_MOTOR_SETVEL; MSGO_MOTOR_PARAR to turn), not through auUsarVehiculo.
+    if (command.type === 'moveTo' && command.direct) {
+      c.order = null
+      vehicleGoTo(c.vehicle, o, command.x, command.y)
+      if (command.speed !== undefined) vehicleSetSpeed(c.vehicle, command.speed)
+      return
+    }
     if (command.type === 'moveTo')
       c.order = { x: command.x, y: command.y, speed: command.run ? c.fastSpeed : c.normalSpeed }
     else if (command.type === 'stop') {
@@ -3935,7 +4110,8 @@ export class World {
   }
 
   /**
-   * FUN_00539400: where a passenger gets out, 2·its radius + the vehicle's from the centre: the
+   * FUN_00539400: where a passenger gets out, 2·its radius + the vehicle's from the centre (past a
+   * polygonal hull, `pastHull`, two of its radii beyond it): the
    * first of `exitCandidates` (its seat's `.ANGULOSALIDA` first) that lies in a sector within 35
    * in height (FUN_00537d70) where the commando fits among the others (the physics' phase 0x10,
    * FUN_00440d90); with `.SALIDAATIERRA`, the shore first (FUN_00538de0). OURS: the sector has to
@@ -3950,7 +4126,14 @@ export class World {
     const mesh = dive ? this.waterMesh() : this.mesh
     const d = 2 * u.radius + c.vehicle.radius
     const seat = c.seats[aboard.seat]
-    const candidates = exitCandidates(o, o.angle, seat?.exitAngle ?? null, d)
+    const hull = c.vehicle.hull
+    const candidates = exitCandidates(o, o.angle, seat?.exitAngle ?? null, d).map(
+      ([x, y]): [number, number] => {
+        if (hull.length < 3) return [x, y]
+        const [dx, dy] = pastHull(hull, o.angle, x - o.x, y - o.y, 2 * u.radius)
+        return [o.x + dx, o.y + dy]
+      },
+    )
     if (c.toLand && !dive) {
       const shore = this.boardingPoint(u, o)
       if (shore) candidates.unshift(shore)
@@ -4001,6 +4184,7 @@ export class World {
     u.aboard = null
     if (u.kit) u.kit.aboard = null
     u.pose = null
+    u.unlisted = false
     if (place) {
       ;[u.x, u.y, u.z] = place.point
       u.sector = place.sector
@@ -4036,11 +4220,92 @@ export class World {
    * (MotorAndante).
    */
   arrivedAt(u: Unit, x: number, y: number): boolean {
-    if (u.vehicle) {
-      const reached = u.vehicle.reached
+    // In a vehicle, the patrol hears the vehicle's motor (it sent it the point).
+    const v = u.vehicle ?? (u.aboard && this.craftOf(u.aboard)?.c.vehicle)
+    if (v) {
+      const reached = v.reached
       return reached !== null && reached[0] === x && reached[1] === y
     }
     return u.path.length === 0 && Math.hypot(x - u.x, y - u.y) < GOTO_REACH
+  }
+
+  /** In a vehicle or a house (`bicho+0x138`), as acPatrulla asks. */
+  inside(u: Unit): boolean {
+    return u.aboard !== null || u.house !== null
+  }
+
+  /**
+   * acPatrulla's link to get into an element (FUN_00516230): the element of the point's `.CONT`
+   * (a vehicle the unit can get into, or a house) within LINK_REACH of it answers MSGA_PUEDO_SUBIR
+   * with where to go to get in: a vehicle's boarding point (`boardingPoint`), a house's
+   * `.XYZENTRADA`. Null: none, too far, or no seat for it.
+   */
+  linkEntry(u: Unit, name: string): { point: [number, number]; house: boolean } | null {
+    const o = this.object(name)
+    const h = this.houses.find((x) => x.id === name)
+    const at = o ?? (h && { x: h.entry[0], y: h.entry[1] })
+    if (!at || (u.x - at.x) ** 2 + (u.y - at.y) ** 2 >= LINK_REACH * LINK_REACH) return null
+    if (o?.craft) {
+      if (!u.rider || !this.drivable(o) || !chooseSeat(o.craft, u.rider.skills)) return null
+      const point = this.boardingPoint(u, o)
+      return point && { point, house: false }
+    }
+    return h ? { point: [h.entry[0], h.entry[1]], house: true } : null
+  }
+
+  /**
+   * Getting into the element of a link once on its way (acUsaHab, as the point the link gave is
+   * reached: OURS, within reach of it, as a commando's `stepBoard`): it boards the vehicle or goes
+   * into the house. Returns whether it is in.
+   */
+  linkEnter(u: Unit, name: string, point: readonly [number, number]): boolean {
+    if (this.inside(u)) return true
+    if (Math.hypot(point[0] - u.x, point[1] - u.y) > BOARD_REACH + u.radius) return false
+    const o = this.object(name)
+    if (o?.craft) {
+      this.board(u, o, o.craft)
+      return u.aboard !== null
+    }
+    if (!this.houses.some((h) => h.id === name)) return false
+    this.endOrder(u)
+    u.house = name
+    u.unlisted = true
+    u.path = []
+    u.destination = null
+    return true
+  }
+
+  /**
+   * acPatrulla's link out (FUN_00516070): MSGO_MOTOR_PARAR to the vehicle it is in, unless the
+   * point has `.CASA`.
+   */
+  linkStop(u: Unit, house: boolean): void {
+    const craft = u.aboard && this.craftOf(u.aboard)
+    if (craft && !house) {
+      craft.c.order = null
+      vehicleStop(craft.c.vehicle)
+    }
+  }
+
+  /**
+   * MSGA_PUEDO_BAJAR (FUN_0053a0d0), which acPatrulla asks every tick of its link out: out of the
+   * vehicle where `exitPoint` finds room (without waiting for it to stop: only auUsarVehiculo
+   * does), or out of the house at its `.XYZSALIDA`. Returns whether it got out.
+   */
+  linkLeave(u: Unit): boolean {
+    if (u.aboard) {
+      const craft = this.craftOf(u.aboard)
+      const place = craft && this.exitPoint(u, u.aboard, craft, false)
+      if (!place) return false
+      this.leaveCraft(u, u.aboard, false, place)
+      return true
+    }
+    const h = u.house && this.houses.find((x) => x.id === u.house)
+    if (!h) return false
+    const [x, y, z] = h.exit
+    Object.assign(u, { x, y, z, prevX: x, prevY: y, prevZ: z, house: null, unlisted: false })
+    this.updateSector(u)
+    return true
   }
 
   /**
@@ -4078,8 +4343,9 @@ export class World {
 
   private update(u: Unit): void {
     u.stepDistance = 0
-    // In a vehicle it goes with it (`followCraft`, once the vehicles have moved).
-    if (u.aboard) return
+    // In a vehicle it goes with it (`followCraft`, once the vehicles have moved); in a house it
+    // is out of the world.
+    if (u.aboard || u.house) return
     let stuck = false
     if (u.vehicle) this.drive(u, u.vehicle)
     else if (u.held) {
@@ -4362,6 +4628,7 @@ export class World {
         }
         continue
       }
+      if (physics.hullBlocked?.(cx, cy, angle)) break
       const contact = physics.obstacles ? this.obstacles?.contact(cx, cy, u.z, u) : null
       if (contact) {
         contacts.push(contact.obstacle)

@@ -52,6 +52,11 @@ export interface CraftParams {
   /** `.SALIDAATIERRA` (`+0x6c`): getting out looks for the shore first (FUN_00538de0). */
   toLand: boolean
   seats: readonly SeatParams[]
+  /**
+   * It has acVehDescubierto (the raft): its passengers are drawn on their seats and the soldiers
+   * see them. A closed one (the truck) hides them.
+   */
+  open: boolean
   /** Its `.MOTOR`. */
   motor: VehicleParams
 }
@@ -205,6 +210,42 @@ export function exitCandidates(
     at(-s, c)
     at(-s, -c)
   }
+  return out
+}
+
+/**
+ * FUN_00537fc0, for a vehicle whose shape is a polygon (`bicho+0x50` = 4, the truck): an exit
+ * offset `(dx, dy)` from its point is taken out past its hull, turned by its `angle`. Where the
+ * segment from its point to the offset crosses an edge of the hull, the offset becomes, along
+ * that way, the crossing's distance + `clearance` (two of the passenger's radii). The last edge
+ * crossed counts; none, (0, 0).
+ */
+export function pastHull(
+  hull: readonly (readonly [number, number])[],
+  angle: number,
+  dx: number,
+  dy: number,
+  clearance: number,
+): [number, number] {
+  const a = (angle * Math.PI) / 180
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
+  const turned = hull.map(([x, y]) => [x * cos - y * sin, x * sin + y * cos] as const)
+  let out: [number, number] = [0, 0]
+  turned.forEach(([px, py], k) => {
+    const [qx, qy] = turned[(k + 1) % turned.length]!
+    // The segment (0, 0)–(dx, dy) against p–q (FUN_00537e20).
+    const ex = qx - px
+    const ey = qy - py
+    const den = dx * ey - dy * ex
+    if (Math.abs(den) < 1e-9) return
+    const t = (px * ey - py * ex) / den
+    const u = (px * dy - py * dx) / den
+    if (t < 0 || t > 1 || u < 0 || u > 1) return
+    const reach = Math.hypot(t * dx, t * dy) + clearance
+    const way = Math.atan2(dy, dx)
+    out = [Math.cos(way) * reach, Math.sin(way) * reach]
+  })
   return out
 }
 

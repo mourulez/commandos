@@ -7,6 +7,7 @@ import {
   CRAFT_TYPE,
   CRAFT_USE,
   exitCandidates,
+  pastHull,
   seatPose,
   shoreCandidates,
   type CraftParams,
@@ -25,6 +26,7 @@ const ZODIAC: CraftParams = {
     { entry: [-15, 6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: -60 },
     { entry: [-15, -6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: 130 },
   ],
+  open: true,
   motor: { kind: 'raft', maxSpeed: 4, radius: 30, hull: [], sequence: 'ANDAR', sound: 'REMA' },
 }
 
@@ -123,5 +125,34 @@ describe('the raft as a vehicle', () => {
     stepVehicle(v, { x: 8, y: 0, angle: 0 })
     expect(v.soundOn).toBe(true)
     expect(v.soundVolume).toBeCloseTo(0.75 * (3 / 9))
+  })
+})
+
+describe("the truck's exit past its hull (FUN_00537fc0)", () => {
+  /** A hull 100 × 60 round the truck's point. */
+  const hull: [number, number][] = [
+    [-50, -30],
+    [50, -30],
+    [50, 30],
+    [-50, 30],
+  ]
+
+  it('takes the offset out to where it crosses the hull, plus the clearance', () => {
+    const [x, y] = pastHull(hull, 0, 35, -30, 20)
+    // Along (35, −30), the side y = −30 is met at (35, −30): 46.1 out, + 20.
+    const reach = Math.hypot(35, 30) + 20
+    expect(Math.hypot(x, y)).toBeCloseTo(reach)
+    expect(Math.atan2(y, x)).toBeCloseTo(Math.atan2(-30, 35))
+  })
+
+  it('turns the hull by the angle first', () => {
+    // Turned 90°, the offset (0, 60) meets the end x = 50 at y = 50.
+    const [x, y] = pastHull(hull, 90, 0, 60, 20)
+    expect(x).toBeCloseTo(0)
+    expect(y).toBeCloseTo(70)
+  })
+
+  it('an offset that does not reach the hull stays at the point', () => {
+    expect(pastHull(hull, 0, 10, 0, 20)).toEqual([0, 0])
   })
 })
