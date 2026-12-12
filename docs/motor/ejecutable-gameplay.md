@@ -44,7 +44,7 @@ Cómo se usa en el port: [simulacion.md](simulacion.md) y [navegacion.md](navega
 
 ## 2. Clases de comportamiento (vtables)
 
-Direcciones de la vtable (RTTI `…::vftable`) y número de métodos. Sin entrar en la IA.
+Direcciones de la vtable (RTTI `…::vftable`) y número de métodos. La IA de los soldados, en sus documentos.
 
 | Clase | vtable | Métodos | Notas |
 | --- | --- | --- | --- |
@@ -64,6 +64,10 @@ Direcciones de la vtable (RTTI `…::vftable`) y número de métodos. Sin entrar
 | `SeekToPoint`, `SeekToNextSec`, `SeekBackToPath` | `0x6e260c`, `0x6e2670`, `0x6e2658` | 4 | |
 | `GridSeek`, `GridSeekAroundObstacles` | `0x6e268c`, `0x6e26a4` | 4 | |
 | `BuscadorPuntoAPunto`, `BuscadorAuxiliar`, `BuscadorRegresoACamino` | `0x6e26e0`, `0x6e25f8`, `0x6e26cc` | 3 | |
+| `ClassAcBap` → `ClassAcBap2` → `ClassAcBanpe2` | `0x6eac0c`, `0x6eb51c`, `0x6eab5c` | | el cerebro de los soldados: estados, eventos y alerta ([soldados.md](soldados.md#en-alerta-observado)) |
+| `ClassAcVigilar` / `ClassVista01` | `0x6efeec` / `0x6f5c84` | | el vigía y la vista: qué ve cada soldado ([vision.md](vision.md#la-detección-observado)) |
+| `ClassAcDisparar` | `0x6ecf5c` | | el arma de los soldados ([disparo.md §1.8](disparo.md#18-los-soldados-classacdisparar-obs)) |
+| `ClassAcDejarRastro` / `ClassAcPisada` | `0x6ecd08` / `0x6ee6f0` | | el rastro lógico de los comandos ([pisadas.md §6](pisadas.md#6-rastro-lógico-acdejarrastro-y-acpisada)) |
 
 **Órganos del bicho (observado):** cinco punteros en `bicho+0x1f8…+0x208`; el motor es `+0x208`.
 

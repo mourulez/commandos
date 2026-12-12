@@ -239,16 +239,17 @@ Inferido: andando en línea recta sale una pisada cada 80 u (32 ticks, 1,6 s). A
 - **Guardar y cargar:** `.PISADA %d .VIDA %d .SEQ %d .ANGULO %g` + `PROPIETARIO` (`FUN_0051e960` / `FUN_0051ead0`), en una lista `LISTAPISADAS` (`FUN_0051eea0` / `FUN_0051ec70`).
 - Su destructor pone `entidad+0x218 = 0`.
 
-Inferido: la entidad no se dibuja, porque se crea sin `.GRAPH`. Quien la consume es la IA (`MSGA_PISADA_VISTA`, `SIGUEHUELLAS`, `PERSIGUEPISADAS`, `Mem Pisada`), que no está analizada.
+Inferido: la entidad no se dibuja, porque se crea sin `.GRAPH`. La ven los soldados como un elemento más con `FL_VIS_PISADA`, solo en la zona cerca (la mitad del rango), y su vigía manda `MSGA_PISADA_VISTA` si tiene información y su tabla la deja pasar (`FUN_0050e230`, [vision.md](vision.md#la-detección-observado)); el cerebro va hasta ella y, una vez, sigue 50 más allá en la dirección en que miraba su dueño (`FUN_004e0e00`); escaneando en nieve, va tras una pisada pendiente del último enemigo que vio (`FUN_004df660`, [soldados.md](soldados.md#cadáveres-y-pisadas)). `.SIGUEHUELLAS` y `PERSIGUEPISADAS` no están analizados.
 
 ## 7. En el port
 
-Solo las marcas visibles en modo persona: el rastro lógico (§6) no tiene sentido sin IA, y las rodadas (§5) sin vehículos.
+Las marcas visibles en modo persona y el rastro lógico (§6). Las rodadas (§5), no.
 
 - **Simulación** ([footprints.ts](../../src/sim/footprints.ts)): `FootprintPool` es el búfer circular (§3.3), `leaveFootprint` es el tick de `AcPisar` (§2.2) y `footprintGround` crea los pools y enlaza los sectores (§3.1). `World` lo ejecuta al final de cada tick, después de mover a los personajes, y luego envejece los pools.
 - **Dibujo** ([footprintLayer.ts](../../src/engine/game/footprintLayer.ts)): un `Graphics` en modo `multiply` con los rectángulos del patrón normal, gris 0x80 (marcas frescas) y 0xBF (viejas). Solo se regenera cuando cambia la `version` de un pool.
 - **Capas:** el mapa se hornea en dos imágenes, el suelo (`BASE`) y los objetos, y las marcas van en medio. Así los objetos las tapan, como en el juego, donde oscurecen la superficie de la `BASE`.
 - **Interruptor:** "Pisadas en la nieve" en el panel de depuración (encendido por defecto).
+- **El rastro lógico** ([trail.ts](../../src/sim/trail.ts)): `leaveTrail` es el tick de `AcDejarRastro` (§6.1) y `ageTrail` el de `AcPisada` (§6.2); las pisadas (`TrailPrint`: nombre, propietario, posición, sector, ángulo, número y vida) van en `World.trail`. Cada tick, después de las marcas, envejecen las que hay y deja una nueva cada unidad viva, que no va a cuestas, con `AcDejarRastro` (`carriesAcDejarRastro` en [entities.ts](../../src/formats/entities.ts): los comandos). No se dibujan. Son elementos de bando 0 con `FL.FOOTPRINT`, radio y altura 2, para la vista de los soldados (`World.sightTargets`).
 
 Supuestos del port:
 
@@ -263,6 +264,7 @@ Supuestos del port:
 - Siempre se usa el patrón normal: la cámara solo escala la imagen ya compuesta y no hay zoom de juego.
 - No se dibuja la dirección 4.
 - Oscurecer multiplicando en 8 bits es lo mismo que las máscaras RGB565 salvo el redondeo de los bits bajos.
+- **Rastro, nuestro:** la primera pisada se mide desde donde empieza el comando; el rastro siempre está activo (no hay `AcSerEspia` ni detenidos), y la vuelta 500 + 1 se hace quitándola de la lista.
 
 ## 8. Abierto
 
@@ -271,7 +273,7 @@ Supuestos del port:
 - `AcPisar+0x2c` no se inicializa en el constructor, así que el pie del primer paso depende de la memoria.
 - **Orden de los coeficientes del plano.** `AcPisar` (`0x520458`) y el cargador del SEC (`0x6148cd`) calculan `x·[+0x20] + y·[+0x24] + [+0x28]`, mientras que la depuración `SECTOR: Z=` (`0x55d037`) calcula `x·[+0x24] + y·[+0x20] + [+0x28]`. [sec.md](../formatos/sec.md) fija el orden con estadística sobre los datos; habría que comprobar qué campo del fichero acaba en `+0x20`.
 - El patrón de zoom grande (`FUN_005796e0`) y el dibujo del pool B (`FUN_0057b790`).
-- La IA que sigue rastros.
+- `.SIGUEHUELLAS` y `PERSIGUEPISADAS`.
 
 ## Direcciones
 

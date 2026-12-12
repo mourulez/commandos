@@ -118,7 +118,7 @@ Las dos son acciones de usuario del comando (`ClassAU*`). La acción en curso de
   - 5: se queda así.
 - **Cancelar** (método 10, `FUN_00423090`: dice `NM`; método 13, `FUN_00423010`): si estaba camuflado, vuelve a las listas y dice `NM` otra vez; suelta la animación, `bicho+0x21c` = 0, estado 0. No hay animación de salida.
 
-Que esas listas sean las que miran los ojos de los soldados es **inf.**
+La `+0x260` es la que miran los ojos de los soldados (obs., `FUN_005fdff0`, [vision.md](vision.md#la-detección-observado)); la `+0x218`, no se ha visto quién la usa.
 
 **Se dibuja a media transparencia (obs.).** Cada tick, el bicho (`FUN_0055c370`) pasa a su gráfico (`FUN_00582d50` → `FUN_00582110`, `sprite+0x4c`) un parámetro de dibujo: `bicho+0x21c` si está camuflado (1); si no, en el agua y por debajo de su superficie, `sector+0x24 >> 1` en agua poco profunda y 1 en la profunda (`bicho+0x220` > 0; no se ha visto qué es). El blitter (`ClassDC2D` método 7 → `FUN_00636990`, global `0x7d2b80`) pinta las filas de la figura desde ese número hacia abajo mezclándolas al 50 % con lo que hay detrás (`FUN_0064a220`: `(fondo & 0xF7DE) >> 1 + (sprite & 0xF7DE) >> 1`, RGB565) y las demás opacas (`FUN_0064a150`). Con 1, **la figura entera**.
 
@@ -330,7 +330,7 @@ La acción, `ClassAUManejaCepo` (vtable `0x6dd78c`, `AuManejacepo .TOKENCEPO` de
 
 - Sin correr, dice `MV` (`FUN_0055f9a0(1)`, [voces.md](voces.md)). Corriendo, nada.
 - Guarda el elemento (`+0x9c`), el destino es **su posición de ese momento** (`+0x30..+0x38`) y su sector (`+0xa0`); pide ruta (`FUN_0048d910`). Pose de la marcha: `ANDAR`, `CORRE` o, tumbado (`bicho+0x228 & 0x10000`), `ARRASTRARSE` (y entonces no corre).
-- **Cada tick** (en la base, `FUN_0041e4e0` → `FUN_0041e240`): el destino pasa a ser **la posición actual del elemento**; si el elemento ha cambiado de sector, pide ruta nueva hasta él (`FUN_00404c46`); si el comando ya está en el mismo sector que el elemento, va directo (`+0x40` = 0). **Lo persigue.**
+- **Cada tick** (en la base, `FUN_0041e4e0` → `FUN_0041e240`): el destino pasa a ser **la posición actual del elemento**; si el elemento ha cambiado de sector (su sector frente a `+0xa0`), pide ruta nueva hasta él, **a ese sector suyo** (`FUN_0048d910` lo recibe como argumento: no se busca el sector del punto) (`FUN_00404c46`); si el comando ya está en el mismo sector que el elemento, va directo (`+0x40` = 0). **Lo persigue.**
 - Si la marcha acaba sin llegar (bits de `+0x2c` en `FUN_0041e4e0`): con el bit `0x20` dice `NM`; con el bit 2, `IM` ([voces.md](voces.md)).
 
 **Tick** (`FUN_0041f570`), con la base (`FUN_0041e4e0`) al final, que es la que anda:
@@ -429,7 +429,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **Camuflarse:** los estados 1, 7, 4 y 5 del original, en el mismo orden y con los mismos ticks: la animación `CAMUFLARSE` empieza en el tick siguiente a la orden y el comando queda camuflado (`Unit.camouflaged`) 61 ticks después, en el último fotograma. Visto (`Unit.seen`) no puede o lo deja; hoy nadie le ve, porque no hay detección. Si estaba andando, para. Desde que empieza, la pila es solo `CAMUFLARSE`, los toques en el mapa no hacen nada y tocar el verbo lo deshace. Camuflado se dibuja con `alpha` 0,5 (`seeThrough`, la mezcla al 50 % del original).
 - **Traje de buzo:** la condición de `FUN_004226f0` (`World.canDive`) con los sectores que toca el círculo del cuerpo (`sectorsUnder`; cómo llena el motor su lista no se ha leído). El verbo solo se ve donde se cumple: no en tierra ni, buceando, en agua profunda (ahí la pila queda vacía y no se puede salir). Buceando (`Unit.diving`) anda por el grafo del buceador (`World.meshOf`), sin la mitad del agua, con la animación `BUCEAR` (`Unit.pose`, la petición de animación del bicho, que manda sobre las de andar y estar quieto) y el sonido `BUCE` (`Unit.sound`). La pila es solo el traje; un toque en el mapa lo lleva buceando, sin el `auGoto`. Al bucear y al salir no se comprueba el choque del simulador.
 - **Voces:** la simulación apunta las frases (`MV` al empezar a andar, también buceando, salvo corriendo; `NM`, `IM`; `World.takeSaid`) y el motor las dice con las reglas de [voces.md](voces.md). Un toque que la acción en marcha ignora no dice nada.
-- Que el comando camuflado o buceando salga de las listas del mundo no tiene efecto todavía: es para cuando haya detección.
+- Que el comando camuflado o buceando salga de la lista del mundo es `Unit.unlisted`: los soldados no lo ven (`World.sightTargets`). Buceando, sale al empezar y en cada tick (`stepDive`) si nadie lo vio en el anterior (`Unit.seen`), y vuelve al salir del agua.
 
 ### 2.2 El señuelo
 
@@ -490,7 +490,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **Sin soldado** (o con uno que no vale): **nuestro**, el toque es un punto: el comando anda hasta allí (`MV`) y el cuchillo termina. En el original se queda en el estado 2, andando con el cuchillo en la mano.
 - **La acción** (`VerbAction` del `CUCHILLO`, `state` como `+0x160`, `KNIFE`):
   - **Empezar** (`startKnife`): dice `MV` (**nuestro**: el doble toque no llega a un verbo armado; nunca corre) y va a por el soldado; estado 3.
-  - **3, cada tick** (`chase`, el "ir a un elemento" de §1.15): el destino es la posición actual del soldado; en su mismo sector va recto; si tiene ruta a su sector, el final de la ruta se mueve con él; **solo pide ruta nueva cuando el soldado cambia de sector**. Si la marcha se acaba sin llegar (sin ruta o atascado): dice `NM` y termina (**inf.**, el bit `0x20` de la base). Así termina en `MAPA0000` con los soldados del otro lado del agua.
+  - **3, cada tick** (`chase`, el "ir a un elemento" de §1.15): el destino es la posición actual del soldado; en su mismo sector va recto; si tiene ruta a su sector, el final de la ruta se mueve con él; **solo pide ruta nueva cuando el soldado cambia de sector**, y la pide al sector del soldado, no al del punto: sobre la arista entre dos sectores pueden ser distintos (`findPath` con `targetSector`). Si la marcha se acaba sin llegar (sin ruta o atascado): dice `NM` y termina (**inf.**, el bit `0x20` de la base). Así termina en `MAPA0000` con los soldados del otro lado del agua.
   - **Al alcance** (`inReach`, 2 entre cilindros) y el soldado sin `death`: gira de golpe, para, `SACACUCHILLO` (`requestPose`), contador 0, estado 5. Si ha muerto mientras tanto, termina sin más.
   - **5:** el contador del original: el golpe (`impact` de tipo 7 y potencia 120) en el 6.º tick y el final en el 14.º. El soldado empieza a caer el tick siguiente al golpe.
   - **Terminar** (`overKnife`): para la marcha (`FUN_00403ea4`, **inf.**), suelta la animación y el verbo acaba con `done` (o `NM`).

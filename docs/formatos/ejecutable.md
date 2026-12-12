@@ -93,7 +93,7 @@ Detalle en [agua.md](../motor/agua.md).
 | Tick del agua | `FUN_005ff190` | desde el frame de la partida (`0x59bb9c`), solo sin pausa |
 | Redibujo de la textura | `FUN_00629db0` | 256 × 256, tabla de senos `0x7d0a10` (`FUN_00629a60`) |
 
-### Soldados en calma
+### Soldados: calma, alerta y disparo
 
 Detalle en [soldados.md](../motor/soldados.md).
 
@@ -103,6 +103,22 @@ Detalle en [soldados.md](../motor/soldados.md).
 | Estados de calma del cerebro | `FUN_004dea90` | estado 3 (empezar), 4 (en calma); método 11 `FUN_004e10a0` para la alerta |
 | Reloj de fumar / espera | `FUN_004de950` / `FUN_004da900` | `FUMAR` 500 ticks; espera `trunc(T[n mod 40]·700 + 300)`, tabla `0x769070`, contador común |
 | `AcVigilar` constructor / tick / barrido / rango elíptico | `FUN_0053cb90` / `FUN_0053da10` / `FUN_0053d8b0` / `FUN_0053cd60` | solo gira la cabeza de la vista: `sin(2π·(reloj mod DEMORA)/DEMORA)·ANGBARRIDO`; por defecto 50, 100, elíptica |
+| El cerebro: mensajes / tick / evaluador / depuración | `FUN_004dd910` / `FUN_004dc990` / `FUN_004dc660` / `FUN_004db7e0` | `AcBap` `0x6eac0c`, `AcBap2` `0x6eb51c`, `AcBanpe2` `0x6eab5c`; estado `+0x24`, evento `+0xd4`, NERV `+0x7c` (mínimo 1), cuenta `+0x1d8`; alerta `bicho+0x11c`, −1 por tick en `FUN_0055c0a0` (`0x55c1d9`) |
+| Ver a un enemigo / velocidad de la patrulla | `FUN_004dc370` / `FUN_004da970` | alerta += trunc(2·d²); a menos de 50, o no comando, NERV·20; alerta > NERV → `PATRULLA_SETVEL(2,5)` |
+| AcBap: entrar / salir de un estado / m17 / perder el objetivo / apuntar | `FUN_004dcdc0` / `FUN_004dcab0` / `FUN_004d9ea0` / `FUN_004dc030` / `FUN_004dc870` → `FUN_004db6c0` | `ALTO` `FUN_004d9ca0`, `QIEN` `FUN_004d9e40`, `VMUE` `FUN_004d9e70`, `ALRM` `FUN_004d9e00`; voz `FUN_005da680(tipo, código, bicho, 0,75)` |
+| AcBap2: máquina / entrar / salir / m16 / m20 / investigar | `FUN_004e10a0` / `FUN_004e07f0` / `FUN_004e0590` / `FUN_004e0fc0` / `FUN_004e1020` / `FUN_004e0cd0` | cuatro lados en `0x4e1376`: ángulo += T[`+0x2c4`] (`0x4e14aa`), 30 ticks, 3 lados; T = `0x769154` (0, 180, 90, 180) |
+| AcBap2: seguir el rastro / coger la pendiente / el buscador | `FUN_004e0e00` / `FUN_004df660` / `FUN_004e00b0` | 50 más allá en la dirección de la pisada, una vez (`+0x2bc`); la pendiente (`+0x214`) en nieve si es del último enemigo visto (`+0x1e4`) |
+| Método 25: AcBap2 / AcBanpe2; `acPatrulla` (mensajes) | `0x4df700` / `0x4d9710`; `FUN_00517cd0` | el punto de vuelta (0x12): `MSGA_PATRULLA_GETNEXTPOINT` (`+0x6c` de la patrulla) / la casa (`+0x70`) |
+| `AcVigilar`: tabla de pisadas / mirar al punto fijado / zoom fijo | `FUN_0050e230` / `FUN_0053c1d0` / `FUN_0053c020` | compara y escribe la entrada siguiente a la del dueño; cabeza en ±180 (`+0x84`); `ZOOMIN(distancia + 40)` cada 10 ticks |
+| Perder el objetivo: método 14 de AcBap2 / de AcBap | `0x4e0d40` / `0x4daac0` | AcBap2: `APUNTAR_OFF`, investiga `+0xfc` (sector `+0x108`) y `QIEN`; AcBap: 8, o 0x10 (al suelo). `FUN_004dc030` no toca el evento |
+| AcBap: máquina / m16 / m18 / m20 / método 10 | `FUN_004dea90` / `0x4dc6e0` / `0x4d9f10` / `0x4d9f60` / `FUN_004d9b90` | la usan `AcBap1` (`0x6eb49c`, constructor `FUN_004df4e0`) y `AcBanpe1` (`0x6eaad4`, `FUN_004d8f20`); 9 = media vuelta (`+180`, double `0x6dc308`); 0x11 = buscando pisadas (`+0xe8`); `+0x88` = 100; el método 10 olvida lo del tick (`+0x110`, `+0x120`, `+0x138`, `+0x150`, `+0x154`…), el de AcBap2 es `0x4df6e0` |
+| Enemigo muerto o detenido / centinela | `FUN_004dad00` / `FUN_004de720` | 0 si está muerto o detenido en modo 1 o 2 (→ `+0x154`); centinela con `+0x178` (`AcBanpe1`, `AcBanpe2`), cada 70 ticks: su ángulo (`SETANG`) y, a más de 5, `MOTOR_GOTO` a casa y 7 ticks |
+| `AcVigilar`: mensajes / vista fija / vigía | `FUN_0053d010` / `FUN_0053c1d0` / `FUN_0053c350` | `SET_ANGULO_BARRIDO` → `+0x28`; `RESTAURAR` → `+0x28 = +0x2c`; `VIGILAR_ON` resincroniza el reloj con `asin(+0x84 / +0x28)`; el vigía pasa vivos y muertos del bando 2 |
+| Motor, subestado 3: el sector al que va / el cruce en el simulador | `FUN_004609f0` / `SimPeaton` método 17 `FUN_00461de0` | `sim+0xe8`; "ir a un elemento" pide la ruta a su sector `+0xa0` (`FUN_0041e240` → `FUN_0048d910`) |
+| Depuración: `DialogBichos` / `DialogDebugInfo` | `FUN_005ff9a0` (vtable `0x6fae84`) / `FUN_005ff5c0` (vtable `0x6faedc`) | ventana atada a un id (`+0x28`); `MSG_GETDEBUGINFO` (`FUN_005ffd90`, `FUN_005ffee0`); se cierra con la notificación `0x50` (`FUN_005ffca0`); informe del bicho `FUN_0055cf80` |
+| `ClassAcDisparar`: constructor / lector / tick / mensajes / animaciones / disparar / bala | `FUN_004fda00` / `FUN_004fd360` / `FUN_004fdf90` / `FUN_004fdff0` / `FUN_004fdc40` / `FUN_004fdd80` → `FUN_004fd2a0` / `FUN_004fd660` → `FUN_005d2850` | vtable `0x6ecf5c`; recarga 15 + rand() % 6; ráfaga 40° desde −10°, ±5; [disparo.md §1.8](../motor/disparo.md#18-los-soldados-classacdisparar-obs) |
+| Tiro del fusil / pistola de un soldado | `FUN_005d24b0` / `FUN_005d2110` (a un punto `FUN_005d2670` / `FUN_005d22d0`) | acierta si lo ve (`FUN_005cf5f0`); si no, `FUN_005d04d0` y `FUN_005cf640`; potencia 30; `FUSL` / `PIPA` |
+| Polvo de la metralleta | `ClassAcPuff` `FUN_005d06b0`, volumen `FUN_005d01a0` | 5 × 5, potencia `+0x2c` = 30; su tick, sin leer |
 
 ### La vista y el ojo
 
@@ -116,6 +132,8 @@ Detalle en [vision.md](../motor/vision.md).
 | Cono / quesitos | `FUN_005b71c0` / `FUN_005f9600` | quesitos de ≤ 90° (12 como mucho), cada uno un triángulo; zona cercana hasta la mitad del rango en profundidad |
 | Recorte con el SEC / trozos cerca y lejos | `FUN_005fd100` / `FUN_005fc310` | aristas sin vecino, oclusoras (`0x10`) o más altas que los ojos (`FUN_005fc090`) |
 | Dibujo / colores | `FUN_005fe920` → `FUN_00636460` / `FUN_00594380` | media al 50 % en RGB565; cerca (2, 188, 111), lejos (7, 103, 90) con `TIPOTERRENO` 0 |
+| Detección: pase / qué acepta / alcance / ángulo / línea | `FUN_005b7440` / `FUN_005b73a0` / `FUN_005b6480` / `FUN_005b6530` / `FUN_005b6620` | 16 como mucho (`FUN_005fe0d0`); máscara de los soldados `0x7fa`; agachado, buceando o pisada: rango² × 0,25; línea SEC `FUN_006149e0` + CHOQ `FUN_006201c0` |
+| El vigía / bando de un elemento / visto el tick anterior | `FUN_0053c350` / `FUN_00559320` / `FUN_0055c0a0` | `FL_VISTOAUX` `0x2000` → `bicho+0x230` |
 
 ### Soldados con ruta
 

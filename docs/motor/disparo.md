@@ -1,4 +1,4 @@
-# El disparo: la pistola y lo común a todas las armas
+# El disparo: la pistola, los soldados y lo común a todas las armas
 
 **Obs.** = lo hace el código de `Commandos.exe` (se cita la dirección). **Inf.** = deducido. **Nuestro** = decisión del port. `bicho+0xNN` son campos del personaje; `+0xNN` sin más, de la acción de la que se habla (`ClassAUDisparar`).
 
@@ -114,9 +114,31 @@ Los sprites del fogonazo y del polvo llevan el bit 1 de los `flags` del ANM (la 
 
 No hay secuencias de disparar agachado ni tumbado.
 
-### 1.8 Los soldados (`ClassAcDisparar`, obs. parcial)
+### 1.8 Los soldados (`ClassAcDisparar`, obs.)
 
-Vtable `0x6ecf5c`; tick `FUN_004fdf90`, mensajes `FUN_004fdff0`, lector `FUN_004fd360`, método 9 `FUN_004fdee0`. Dispara con `FUN_004fd2a0`: con el arma `+0x30` = 2, `FUN_005d2110` / `FUN_005d22d0` (código `PIPA`); si no, `FUN_005d24b0` / `FUN_005d2670` (`FUSL`, `FUSIL.WAV`), según `+0x58`. Sus registros usan **el mismo resolutor** (`FUN_005d18b0`), la misma traza y el mismo `DISPFALL`, con **potencia 30** (`+0x28`) y `+0x20` = 2 (1 en los comandos). `FUN_005d2110` deja el elemento alcanzado a 0 siempre: **inf.**, hay un tiro que falla adrede y la decisión de acertar está en otro sitio (`FUN_004fd660` → `FUN_005d2850`, no leída). Es para cuando disparen los soldados.
+Vtable `0x6ecf5c`; constructor `FUN_004fda00`, lector `FUN_004fd360`, tick `FUN_004fdf90`, mensajes `FUN_004fdff0`, método 9 `FUN_004fdee0`. Lo manda el cerebro ([soldados.md](soldados.md#girarse-alto-y-disparar)).
+
+| Campo | Qué | Por defecto |
+| --- | --- | --- |
+| `+0x24` | activa (2) | 2 |
+| `+0x2c` | modo: 0 nada, 1 apuntar, 2 disparar | 0 |
+| `+0x30` | arma: 0 fusil, 1 metralleta, 2 pistola (`.TIPOARMA`) | 0 |
+| `+0x34` / `+0x38` | espera de la animación / fase: 0 desenfundar, 1 disparar, 2 disparando | |
+| `+0x3c`, `+0x40` | lo que duran `DESENFUNDAR` y `DISPARAR` en su ANM | |
+| `+0x44` | ángulo al que apunta | |
+| `+0x48`, `+0x4c` | ángulo de la ráfaga y lo que avanza por bala (metralleta) | |
+| `+0x50` / `+0x54` | recarga (`TIEMPORECARGA`) / su cuenta | **15** / 0 |
+| `+0x58`, `+0x5c..`, `+0xc0` | a un elemento (1) o a un punto (0), el punto, el elemento | |
+
+- **El lector**: `TIEMPORECARGA` → `+0x50`. `TIPOARMA`: `METRALLETA` → 1 (fogonazo `DISPAROMETRALLETA`, sonido `MET0`, y dobla `+0xb4`), `PISTOLA` → 2 (`DISPAROPISTOLA`), otra cosa → 0, el fusil. El MAC de `BAP2MET` escribe `.TIEMPO_RECARGA 5`, con guion bajo.
+- **Los mensajes**: `APUNTAR_AT(ángulo)` → `+0x44`, modo 1 (si no dispara). `DISPARAR_ON(elemento)` → modo 2 a él; `DISPARAR_SIN_OBJETIVO(punto)` → modo 2 al punto. `APUNTAR_OFF` y `DISPARAR_OFF` → modo 0, fase 0. `MSGA_ARGG`: se desactiva.
+- **El tick**: la cuenta baja; las animaciones (`FUN_004fdc40`): fase 0 → **`DESENFUNDAR`** (prioridad 6), fase 1 y modo 2 → **`DISPARAR`**, fase 2 con metralleta → `DISPARAR` otra vez cada `+0x40`. En modo 2 y fase 2, con la cuenta a 0 (`FUN_004fdd80`): cuenta = **recarga + rand() % 6** y, fuera de un vehículo, **fusil o pistola** un tiro (`FUN_004fd2a0`: fusil `FUN_005d24b0` / `FUN_005d2670`, pistola `FUN_005d2110` / `FUN_005d22d0`, a un elemento o a un punto); **metralleta**, `MET0` (`FUN_004fd270`) y una ráfaga: `+0x4c` = 40 / cuenta, `+0x48` = ángulo al objetivo − 10, y una bala cada tick de cuenta impar (`FUN_004fd660`), `+0x48` += `+0x4c`. Al final, `FUN_004fd530`: para el motor y lo gira a `+0x44`. **Dispara quieto.**
+
+**El tiro del fusil y de la pistola a un elemento** (`FUN_005d24b0`, `FUN_005d2110`, iguales salvo el código): el registro de §1.5 entre los puntos de tiro, con `+0x20` = 2, tipo 0, **potencia 30**, sin `PING`, ruido 3 `FUSL` o `PIPA` y el `DISPFALL`. **Acierta solo si el tirador lo está viendo este tick** (`FUN_005cf5f0` lo busca en la lista de su vista); si no, traza la línea (`FUN_005d04d0`), acorta el final donde choca (`FUN_005cf640`) y el elemento pasa a 0. **No hay recorte por alcance**: el alcance lo pone la vista.
+
+Esto corrige lo que decía antes este apartado: `FUN_005d2110` no deja el elemento a 0 siempre, solo cuando no lo ve.
+
+**La bala de la metralleta** (`FUN_004fd660` → `FUN_005d2850`): el final a la distancia del objetivo, en la dirección de la ráfaga, más **rand() % 11 − 5** en x y en y, a la altura del punto de tiro del objetivo; la traza lo acorta. Sin elemento, potencia, ruido ni sonido; con **`+0x2c` = 30** y el fallo, que `FUN_005d1380` convierte en polvo con una acción **`ClassAcPuff`** (`FUN_005d06b0`) de volumen 5 × 5 (`FUN_005d01a0`) en la lista de choques. Inf.: la metralleta hiere con el polvo.
 
 ## 2. Lo que hace el port
 
@@ -130,7 +152,9 @@ Pura, para todas las armas:
 - **`shotLine(mesh, obstacles, from, to, fromSector)`** → `{ clear, t }`: la traza de §1.6, partes 1 y 2. El recorrido por sectores es suyo (no es `traceSegment`, la de andar): **no le importa si el sector se pisa ni el agua**, solo las aristas sin vecino, los vecinos con `0x10` (`sectorVisionFlags`, como el cono) y la altura del suelo, la mayor de los dos planos en la arista, frente a la de la recta. El CHOQ, con `ObstacleField.segmentFirstHit`: la primera fracción en la que el segmento pasa sobre la forma en planta **y** entre su base y su tapa. **Nuestro:** la prueba extra de `FUN_00611840` no se hace (ningún sector de `MAPA0000` ni de `MAPA0001` tiene los bits `0x10000` ni 2), y una arista sin vecino para siempre (la excepción del bit 2 tampoco se da).
 - **`clampToRange(from, to, range)`** (`FUN_005cf680`) y **`shotBlocked`** (la prueba de `FUN_00426cf0`: `range`, `line` o nada).
 - **`aimShot`**: llena el registro como `FUN_005d2c70` (con elemento) y `FUN_005d2e80` (sin él): la línea acorta el final y quita el elemento; el alcance, igual.
-- **`resolveShot(sink, record)`**: los pasos 1, 2 y 4 de `FUN_005d18b0`. El ruido (pasos 1 y 3) se queda en el registro: nadie lo oye todavía.
+- **`aimShot`** con `sees` (los soldados): viéndolo, alcanza sin trazar; sin verlo, la línea acorta y no alcanza a nadie. Sin `sees` (la pistola de los comandos), como antes.
+- **`RIFLE_SHOT`** (sin alcance, `range: null`; tipo 0, potencia 30; `FUSL`; `RIFLE_SOUND` a 0,75; `DISPFALL`) y **`SOLDIER_PISTOL_SHOT`** (igual con `PIPA`). **`bulletShot`**: la bala de la metralleta, con `puff` = `BULLET_POWER` (30).
+- **`resolveShot(sink, record)`**: los pasos 1, 2 y 4 de `FUN_005d18b0`; el efecto del fallo lleva el `puff`. El ruido (pasos 1 y 3) se queda en el registro: nadie lo oye todavía.
 
 ### 2.2 La acción (`PISTOLA` en [src/sim/world.ts](../../src/sim/world.ts))
 
@@ -144,16 +168,26 @@ Pura, para todas las armas:
 - **A quién:** como el original, a cualquier elemento: un soldado; un compañero (recibe el daño y dice `SD`, o `DI` si muere); un cuerpo o uno que muere, o la lancha, que no tiene `acMuerte` (el tiro sale y el impacto no hace nada). **Nuestro:** a un objeto (barril, señuelo, bomba, cepo) también, sin efecto; el barril queda en `World.stubbed` (`effect: 'barrel'`), como con la explosión.
 - **Lo que sale para el motor:** el sonido con `takeSounds` (`PIPA` a 0,75 en el origen; el `HERI` del herido ya sale de `impact`); el fogonazo y el polvo en **`World.flashes`** (`{ id, anim, sequence, x, y, z, angle, tick, ticks, shooter? }`), que se vacía sola cuando acaba cada secuencia (4 y 8 ticks, por el tick del mundo); y `World.lastShot` (`{ tick, shooter, target, outcome }`: `hit`, `miss`, `range` o `line`) para el panel.
 
-### 2.3 El motor
+### 2.3 Los soldados ([src/sim/soldierGun.ts](../../src/sim/soldierGun.ts))
+
+- **`GunState`** con los campos de §1.8; `entityGun` ([entities.ts](../../src/formats/entities.ts)) lee `.TIPOARMA` y la recarga del `AcDisparar` (`TIEMPORECARGA` o, **nuestro**, `TIEMPO_RECARGA`; 15 sin ella). `BAP2` y `BANPE2` llevan fusil; en las dos misiones ningún soldado con cerebro lleva metralleta.
+- **Los mensajes**: `aimAt`, `fireOn`, `fireAt`, `aimOff`, `fireOff`, que manda el cerebro ([brain.ts](../../src/sim/brain.ts)). Al perder el objetivo, el de AcBap2 guarda el arma (`APUNTAR_OFF`, método 14) y va a mirar donde apuntó; el de AcBap (`BAP1`, `BANPE1`) dispara al suelo donde apuntó: `fireAt`, en el estado 0x10, 10 ticks ([soldados.md](soldados.md#girarse-alto-y-disparar)).
+- **`stepGun`**, después del cerebro, en `World.see`: el orden del tick de §1.8. Las animaciones van a `Unit.pose` (como la de la pistola de los comandos), salvo mientras le dura un `HERIDO1`; dispara quieto (`held`) y girado. **Nuestro:** `rand()` es un generador por soldado sembrado con su nombre (`footprintSeed` / `nextRandom`, como las pisadas): los tests no dependen del orden.
+- **El tiro** (`World.soldierShot`): acierta si el objetivo está en su `Unit.sight` de este tick. **Nuestro:** el fogonazo del fusil es el de la pistola (`DISPAROPISTOLA`), en el punto caliente de su `DISPARAR` (`Flash.muzzle`), hasta encontrar el suyo.
+- **La metralleta**: `MET0` por ráfaga, una bala cada dos ticks con `bulletShot` y el fogonazo `SMG_FLASH` (`DISPAROMETRALLETA`, que el conversor no saca todavía: ningún soldado de las dos misiones la lleva). **Nuestro**, hasta leer el tick de `ClassAcPuff`: el polvo hiere una vez, al aparecer, a quien toque (a menos de 5 + su radio en planta y dentro de su altura) con potencia 30.
+- **El daño**: `World.impact`, como la pistola: el comando dice `SD` (o `DI` y muere, [muerte.md](muerte.md)). Cuatro tiros de 30 matan a uno de 100. Muerto, deja de ser un enemigo ([vision.md](vision.md#la-detección-observado)) y el soldado deja de dispararle.
+- **El sonido**: `FUSL` → `FUSIL.WAV` y `MET0` → `METRALL0.WAV` en `EFFECTS`, a 0,75 en el tirador.
+
+### 2.4 El motor
 
 - **El toque** ([src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), `shotOrders` en [unitPick.ts](../../src/engine/game/unitPick.ts)): si alguno de los seleccionados tiene `PISTOLA` en marcha (`hasWeaponOut`), **cada toque en el mapa es un disparo de cada uno de ellos**, antes que seleccionar un comando, el ojo, el uso de un objeto o andar; un verbo armado va antes (tocar, por ejemplo, la mano y luego el mapa usa la mano, que guarda la pistola). El objetivo: el personaje bajo el dedo (`targetAt`: vivos y muertos, comandos también, no él mismo ni los llevados) y el objeto (`objectAt`), y el punto en el suelo. El doble toque no cambia nada. Arrastrar y pellizcar siguen moviendo la cámara.
 - **La pila:** `PISTOLA` se toca como un inmediato (orden `verb` sin objetivo) y no se arma; mientras corre se ve marcada, como un verbo armado, y la pila enseña los demás verbos.
 - **Los efectos** ([src/engine/game/flashLayer.ts](../../src/engine/game/flashLayer.ts)): una capa por encima de los personajes (**nuestro**: sin ordenar con ellos). El fogonazo, `DISPAROPISTOLA` de `DISPARO.ANM` en la dirección del tirador, en el **punto caliente** de `DISPARAPISTOLA` de su ANM (**inf.**); el polvo, `DISPFALL` / `ANDAR` en el final del tiro, una vez, sin partículas. Sus sprites, con el bit 1 de los `flags`, se suman a lo de detrás (`blendMode` `add`), lo mismo que supone el visor para los tiles `L` (abierto).
 - **El sonido:** `PIPA` en `EFFECTS` ([src/audio/effects.ts](../../src/audio/effects.ts)) → `PISTOLA.WAV`, que `pnpm convert:audio` copia a `assets/audio/effects/`.
 - **El conversor** ([tools/elements.ts](../../tools/elements.ts)): con alguna entidad con `auDisparar` cuyas `.ARMAS` traen `PISTOLA`, añade `DISPARO` y `DISPFALL`, **solo con las secuencias que se pintan** (`extraSequences`: `DISPAROPISTOLA` y `ANDAR`): `DISPARO.ANM` entero lleva los fogonazos de los vehículos, con 48 direcciones. El atlas de elementos no crece en ninguna de las dos misiones.
-- **El panel de depuración:** el estado de la pistola del comando seleccionado (desenfundando, con el arma fuera, apuntando, enfriando) y el último tiro (quién, a quién o al suelo, y si alcanzó, falló o no salió por el alcance o por la línea).
+- **El panel de depuración:** el estado de la pistola del comando seleccionado (desenfundando, con el arma fuera, apuntando, enfriando) y el último tiro (quién, a quién o al suelo, y si alcanzó, falló o no salió por el alcance o por la línea). El último tiro es del mundo: va con el tick en `engine:sim-status` y se ve también sin ningún comando seleccionado.
 
-### 2.4 Comprobado
+### 2.5 Comprobado
 
 En `MAPA0000`, el boina verde anda hasta tener a un vigía a tiro, desenfunda y lo mata de tres tiros con toques sobre él (fogonazo en la boca del arma, `HERIDO1`, el cuerpo y su charco), levanta el polvo con un toque en el suelo y dice `IM` con uno sobre un soldado a más de 300. En `MAPA0001`, el zapador y el francotirador desenfundan y apuntan con sus ANM. Desde la posición de salida del boina verde, en las dos misiones, todos los soldados quedan tras un edificio (vecinos con `0x10`): ninguno está a tiro.
 
@@ -165,5 +199,7 @@ En `MAPA0000`, el boina verde anda hasta tener a un vigía a tiro, desenfunda y 
 - Qué hace al pintar el bit 1 de los `flags` del ANM ([anm.md](../formatos/anm.md#abierto)).
 - Las partículas del polvo (`FUN_005d1380`, con `rand()`).
 - Las demás armas, la ráfaga (estado 5) y el disparo retardado (estado 4), disparar desde un vehículo (`bicho+0x138`) y la mira del francotirador (`bicho+0x58` a la mitad).
-- Los soldados disparando (§1.8: `FUN_004fd660` → `FUN_005d2850`) y el oído (`PIPA`, `PING`).
+- El oído (`PIPA`, `FUSL`, `MET0`, `PING`).
+- El tick de `ClassAcPuff` (cuánto dura el polvo de la metralleta y a quién hiere), `+0xb4` (lo que dobla la metralleta) y el fogonazo del fusil.
+- Si el parser de los MAC iguala `TIEMPO_RECARGA` y `TIEMPORECARGA`.
 - El cursor que dice si se puede disparar (método 14, `FUN_004276f0`).
