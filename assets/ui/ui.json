@@ -283,6 +283,20 @@
           "file": "verbs/IT_BARCA-65.png"
         }
       ],
+      "IT_CAMION": [
+        {
+          "width": 38,
+          "file": "verbs/IT_CAMION-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_CAMION-76.png"
+        },
+        {
+          "width": 114,
+          "file": "verbs/IT_CAMION-114.png"
+        }
+      ],
       "IT_TRAJEBUZO": [
         {
           "width": 38,

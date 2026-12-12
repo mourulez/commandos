@@ -145,6 +145,11 @@
     "file": "BARC0009.RLE"
   },
   {
+    "item": "IT_CAMION",
+    "wad": "ELEM/CAMION",
+    "file": "CAMR0006.RLE"
+  },
+  {
     "item": "IT_TRAJEBUZO",
     "file": "BOMBONA.RLE",
     "fit": 31,

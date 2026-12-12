@@ -7,6 +7,7 @@
 //     frame, SANGRE.BMP, the energy bar, and AGACHAR.RLE / DEPIE.RLE, the posture's icons
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/OPCIONES/*.WAD   the other verbs' pictures
 //   source-data/original/DATOS/RECURSOS/ELEM/BARCA.WAD   the raft, for our verb to get out of it
+//   source-data/original/DATOS/RECURSOS/ELEM/CAMION.WAD  the truck, for our verb to get out of it
 //   tools/verb-icons.json   how each verb's icon is made from its picture
 //
 // Output:
@@ -173,7 +174,8 @@ function verbIcons(global: WadFile): Record<string, { width: number; file: strin
       const { image: i, rgba } = image(global, name, 'GLOBAL.WAD')
       original = { width: i.width, height: i.height, rgba }
     } else if (recipe.wad) {
-      // A sprite of the game's graphics (`ELEM/BARCA`: the raft, for our verb to get out of it).
+      // A sprite of the game's graphics (`ELEM/BARCA`, `ELEM/CAMION`: the raft and the truck, for
+      // our verbs to get out of them).
       const [dir, file] = recipe.wad.split('/') as [string, string]
       const wad = parseWad(readFileSync(findFile(join(RESOURCES, dir), `${file}.WAD`)))
       const { image: i, rgba } = image(wad, name, `${file}.WAD`)
