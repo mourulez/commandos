@@ -387,7 +387,7 @@ Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que 
 
 | Rango | Verbos |
 | --- | --- |
-| 0 | `BARCA` (**nuestro**, id −1, inmediato): bajar de la balsa; solo en la pila de un comando subido |
+| 0 | `BARCA` (**nuestro**, id −1, inmediato): bajar de la balsa; `CAMION` (**nuestro**, id −2, inmediato): bajar del camión. Solo en la pila de un comando subido a ese vehículo |
 | 1 | `AGACHARSE` / `LEVANTARSE` (inmediato, grupo postura) |
 | 2 | `PISTOLA` (mantenido, infinita) |
 | 3 | `MANO` |
@@ -408,7 +408,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 
 - **uno solo:** sus verbos visibles (disponibles y, si tienen contador, por encima de 0), por rango; de cada par, el primero disponible. Un verbo agotado desaparece y vuelve al recargarlo;
 - **varios:** la postura del último y, de `PISTOLA` y `MANO` (lo que permite el `SUBINTERFACEMULTIPLE` del original), los que tienen visibles todos. Un cuchillo o un botiquín mandarían a todos contra el mismo objetivo;
-- **en un vehículo** (`Kit.aboard`, que pone el mundo al subir): su verbo para bajar (`BARCA`) abajo del todo y, de los demás, solo los que el vehículo deja (`BPERMITIDOENVEHICULOS`: el traje de buzo si es la balsa, la mira si tiene `FTCANSHOOT`). Con varios seleccionados, `BARCA` sale solo si todos van en el mismo vehículo; la postura, la pistola y la mano no salen.
+- **en un vehículo** (`Kit.aboard`, que pone el mundo al subir): su verbo para bajar (`BARCA` o `CAMION`) abajo del todo y, de los demás, solo los que el vehículo deja (`BPERMITIDOENVEHICULOS`: el traje de buzo si es la balsa, la mira si tiene `FTCANSHOOT`). Con varios seleccionados, el verbo de bajar sale solo si todos van en el mismo vehículo; la postura, la pistola y la mano no salen.
 
 ### Árbitro y acciones
 

@@ -150,7 +150,7 @@ Detalle en [patrullas.md](../motor/patrullas.md).
 | Copia del rumbo de la referencia y su sitio | `FUN_0053efe0` | `AcpAndar+0x6c`, 2° por tick como mucho |
 | Media vuelta: reordenar las filas | `FUN_00549430` | al acabar un giro de más de 135° (`FUN_0054cd70`) |
 
-### Vehículos (la lancha y la balsa)
+### Vehículos (la lancha, la balsa y el camión)
 
 Detalle en [vehiculos.md](../motor/vehiculos.md).
 
@@ -175,6 +175,11 @@ Detalle en [vehiculos.md](../motor/vehiculos.md).
 | `ClassAcVehDescubierto` | vtable `0x6efe68`; `FUN_0053b410`, `FUN_0053bcc0`, `FUN_0053b800` | dibuja a los que van sentados |
 | `sin` / `cos` | `FUN_00651d90` / `FUN_00651ec0` | |
 | Efecto `REMA` | registro en `0x770cd8` | `REMADA.WAV`, «aliado: remada balsa en agua» |
+| `MotorVehiculoAuto` | vtable `0x6deda4`; constructor `FUN_00456160`; métodos 1 `0x455ce0` (lector), 2 `0x455890`, 16 `0x455e90`, 34 `0x455b80`, 36 `0x455f10`, 37 `0x455a00` | `CAPGIRO` → `+0xc4`, `+0xc8`, `+0xc0` (1, 0, 10); `ANGREV` → `+0xcc` (150); atrás > `ANGREV` y `d² > r²/4` |
+| `SimAutoOrg` | vtable `0x6df91c`; constructor `FUN_0045c870`; `CAPGIRO` `FUN_0045c2e0`; petición `FUN_0045ca00`; paso (15) `0x45cb40`; 17 `0x45cb00` | 0,7 del paso anterior + 0,3; giro ≤ ganancia·\|paso\| ≤ máximo; de lado ±1 |
+| `ParachoquesDuroAuto` / `SimAuto` | vtables `0x6df820` / `0x6df864`; método 3 `0x45c3e0`; constructores `FUN_0045bbf0` / `FUN_0045c4e0` | para en agua, bandera 4, sin vecino, subida > 0,3·H, bajada > 0,5·H; `SimAuto` no lo usa `MotorAuto` |
+| Salida fuera de un casco polígono | `FUN_00537fc0` (corte `FUN_00537e20`) | el desplazamiento, hasta la arista + 2 radios del comando |
+| `acPatrulla`: enlace (`.CONT`, `.CASA`) | lector de punto `FUN_00516780`; entrar `FUN_00516230`; salir `FUN_00516070`; subestados `FUN_005177e0` | `.CONT` → `+0x14`, `.CASA` → `+0x34`; alcance `0x6ebea0` (40000) |
 
 ### Obstáculos CHOQ y colisiones
 

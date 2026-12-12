@@ -1,6 +1,6 @@
-# Vehículos (la lancha patrullera y la balsa)
+# Vehículos (la lancha patrullera, la balsa y el camión)
 
-Cómo se mueven en el original los vehículos: la lancha alemana de MAPA0001 (`LANCHA`, gráfico `LANCHON`), que conduce sola (las de MAPA0002 y MAPA0005 usan el mismo motor, la misma vista y las mismas acciones), y la balsa de los comandos (`BALSA`, macro `ZODIAC`, gráfico `BARCA`), a la que se suben, que el marine rema y de la que se bajan ([abajo](#la-balsa-subir-remar-y-bajar)). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+Cómo se mueven en el original los vehículos: la lancha alemana de MAPA0001 (`LANCHA`, gráfico `LANCHON`), que conduce sola (las de MAPA0002 y MAPA0005 usan el mismo motor, la misma vista y las mismas acciones), la balsa de los comandos (`BALSA`, macro `ZODIAC`, gráfico `BARCA`), a la que se suben, que el marine rema y de la que se bajan ([abajo](#la-balsa-subir-remar-y-bajar)), y el camión (`CAMION`), que conduce el conductor en MAPA0000 y un alemán en MAPA0001 ([abajo](#el-camión)). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **Observado** = lo hace el código (se cita la dirección). **Inferido** = se deduce y falta comprobarlo.
 
@@ -227,7 +227,7 @@ En el original, un comando en un vehículo no tiene su pila de verbos: el vehíc
 4. Dónde (`FUN_00539400`): a 2 radios del comando + el del vehículo del centro; primero en `ANGULOSALIDA` desde el rumbo del vehículo, si lo tiene; si no vale y hay `SALIDAATIERRA`, la orilla (`FUN_00538de0`); si no, para a = 0, 3, 6… por debajo de 45° (θ = rumbo + a), ocho puntos: (cos θ, sen θ), (cos θ, −sen θ), (−cos θ, sen θ), (−cos θ, −sen θ), (sen θ, cos θ), (sen θ, −cos θ) y dos más (los operandos de los dos últimos se perdieron al descompilar: **deducidos**, (−sen θ, ±cos θ)), por `d`. Vale un punto en un sector a menos de 35 de altura donde el comando quepa entre los demás bichos (fase `0x10` de la física, `FUN_00440d90`).
 5. Con el traje de buzo (método 17 `0x434c70`: si el uso del vehículo tiene `0x2000`, el de `acZodiac`), `FUN_00433800` para el vehículo, sale y le manda `MSG_PON_A_BUCEAR`. El rifle con mira se deja si el vehículo tiene `FTCANSHOOT`. Son los dos únicos verbos con `BPERMITIDOENVEHICULOS` (`+0x90` de la tabla de verbos, `FUN_005dcf70`).
 
-**¿Es equivalente el verbo BARCA?** Sí. La foto en la mochila es solo la forma de elegir **a quién** bajar; lo que la foto pone en marcha es el cambio de acción del comando (pasos 1 a 4). El port pone ese mismo arranque en un verbo propio, `BARCA` (icono: el sprite `BARC0009` de `BARCA.WAD`), que la pila de cada comando subido enseña abajo del todo, con el traje de buzo (y la mira, si el vehículo la deja) encima: elegir a quién es elegirlo por su retrato, como para cualquier otro verbo. Con varios seleccionados, `BARCA` sale solo si todos van en la misma balsa, y tocarlo baja a cada uno con su propia búsqueda de sitio. Las diferencias son de interfaz: en el original se baja a uno sin seleccionarlo (tocando su foto en la mochila del vehículo seleccionado), y el port no enseña la mochila del vehículo. Para otro vehículo, otro verbo con su sprite (el camión, cuando esté).
+**¿Es equivalente el verbo BARCA?** Sí. La foto en la mochila es solo la forma de elegir **a quién** bajar; lo que la foto pone en marcha es el cambio de acción del comando (pasos 1 a 4). El port pone ese mismo arranque en un verbo propio, `BARCA` (icono: el sprite `BARC0009` de `BARCA.WAD`), que la pila de cada comando subido enseña abajo del todo, con el traje de buzo (y la mira, si el vehículo la deja) encima: elegir a quién es elegirlo por su retrato, como para cualquier otro verbo. Con varios seleccionados, `BARCA` sale solo si todos van en la misma balsa, y tocarlo baja a cada uno con su propia búsqueda de sitio. Las diferencias son de interfaz: en el original se baja a uno sin seleccionarlo (tocando su foto en la mochila del vehículo seleccionado), y el port no enseña la mochila del vehículo. Para otro vehículo, otro verbo con su sprite: el camión tiene `CAMION` ([abajo](#el-camión)).
 
 ## En el port: la balsa
 
@@ -248,10 +248,83 @@ Supuestos y diferencias:
 - La salida exige un sector en el que se pueda estar de pie (el agua profunda no vale) o, con el traje de buzo, uno de agua; el juego solo mira la altura y si cabe.
 - La mano sobre la balsa (`MSG_ACTUASOBRE` → `MSG_SOY_UN_VEHICULO`) no sube a nadie: se sube tocándola. `CHIVABANDO`, el rebote de la balsa sin piloto y el `ATROPELLA` no están.
 
+## El camión
+
+### En el MIS
+
+`CAMION_V.MAC` en MAPA0000 (en (1140, 3005), ángulo 220, vacío: el conductor y los demás pueden subir) y `CAMION` en MAPA0001 (con `.PILOTO COND_CAMION`, un alemán que lo trae por la carretera):
+
+```
+.VOLCOLISION [ POLY [ .H 41 .VERT [ [70 30] [-90 30] [-90 -30] [70 -30] ] ] ]
+.ACCIONES [ acExplotaVeh (900) · acPilotaje (200) · $AcPatrulla (300) · acPisar (100, cuatro ruedas) ]
+acPilotaje [ .TIPOVEH TIERRA .FUERZA 150 .CHIVABANDO 1 (en la 2, también .NOSIGUECHIVANDO 1)
+             .INFO [ [ .ENTRADA [ 35 -30 0 ] .SALIDA [ 35 -30 0 ] ]   (en la 2, .ANGULOSALIDA 270)
+                     [ .ENTRADA [ 35 30 0 ]  .SALIDA [ 35 30 0 ] ]
+                     [ .ENTRADA [ -55 0 0 ] .SALIDA [ -55 0 0 ] ] × 4 ] ]
+.ORGANOS [ .VISTA [ Vista02 … ] .MOTOR [ MotorAuto [ .VELMAX 5 .ACBASE 1 .WAV CAMN .ANGREV 110 ] ] ]
+```
+
+Sin `acvehdescubierto`: es un vehículo cerrado. Seis plazas: las dos de la cabina en sus lados y cuatro detrás. `.CAPGIRO` no está en ningún camión; `.ANGREV 110` sí.
+
+### Conducir: `MotorVehiculoAuto` y `SimAutoOrg` (observado)
+
+`MotorVehiculoAuto` (vtable `0x6deda4`, constructor `0x456160`) hereda el motor común y redefine:
+
+- **Lector** (método 1, `0x455ce0`): `CAPGIRO [ a b c ]` → `+0xc4`, `+0xc8`, `+0xc0`; `ANGREV` → `+0xcc`. Sin ellas, el constructor deja 1, 0, 10 y 150. La tolerancia sigue siendo la de `MotorVehiculo` (64).
+- **Simulador** (método 2, `0x455890`): un `SimAutoOrg` (`0xd0` bytes, constructor `0x45c870`) al que `FUN_0045c2e0` pasa `CAPGIRO`: `sim+0xb8` = `a` (ganancia), `+0xbc` = `b` (mínimo), `+0xc0` = `c` (máximo).
+- **Atrás** (método 36, `0x455f10`): si el punto queda a más de `ANGREV` del rumbo (`|wrap(rumbo al punto − rumbo)|`) y a más de medio radio (`d² > 0,25·r²`). Con `ANGREV 110`, el camión va marcha atrás a cualquier punto que le quede detrás.
+- **Conducir** (método 37, `0x455a00`): pide al simulador un desplazamiento de la velocidad hacia el punto (`cos b·v`, `sen b·v`, con `b` el `atan2` al punto desde donde está) y el giro de su rumbo al de `motor+0x5c`, que es el ángulo hacia el punto **cuando se dio** (`MSGO_MOTOR_GOTO`, `FUN_004582e0`; también `SETANG`); marcha atrás, el giro + 180.
+- **Tick** (método 16, `0x455e90`): si chocó con otro cuerpo (`+0xd0`, que pone el método 34, `0x455b80`, contra un bicho de clase > 1), borra las inercias del simulador; luego, el tick común (`0x458440`).
+
+`SimAutoOrg` (vtable `0x6df91c`): radio `+0xb4`; `+0xc8` = 0,3·`.H` y `+0xcc` = 0,5·`.H` para el parachoques. Su paso (método 15, `0x45cb40`):
+
+1. Lo pedido (`FUN_0045ca00` → `FUN_004354e0`, en las inercias) da el paso (`FUN_00435110`/`FUN_00437d00`; nada por debajo de 0,01).
+2. `FUN_00434fb0` con 0,3: siete décimas del paso del tick anterior y tres de este (solo x e y).
+3. El giro se limita por lo que avanza: `s` = |paso|; por debajo del mínimo, 0; `s·ganancia`, como mucho el máximo; el giro pedido, a ±`s`. Con los valores por defecto, un grado por unidad de paso y 10° por tick como mucho.
+4. El paso se proyecta sobre el rumbo nuevo (rumbo + giro): lo de delante entero, lo de lado a ±1 como mucho.
+
+Así, el camión no gira parado, y a un punto a un lado avanza poco (el paso va hacia el punto, pero solo cuenta lo que cae hacia delante) mientras gira despacio.
+
+El método 17 (`0x45cb00`) deja entrar el centro en sectores sin la bandera 4 que no sean agua (tipos 1 y 3). **El parachoques** (`ParachoquesDuroAuto`, vtable `0x6df820`, constructor `0x45bbf0`, método 3 `0x45c3e0`) para el casco en una arista sin sector detrás, con la bandera 4 o con agua, o si el suelo de detrás sube más de 0,3·`.H` o baja más de 0,5·`.H` (salvo bajando a una cinta, tipo 4, que no hay en nuestros mapas). `SimAuto` (vtable `0x6df864`, constructor `0x45c4e0`) existe pero `MotorAuto` no lo usa.
+
+### Subir y bajar de un vehículo cerrado (observado)
+
+- Subir es lo de la balsa ([arriba](#quién-sube-y-dónde-se-sienta-observado)) con otro tipo: `TIERRA` (bit de uso 2). El conductor (`HABILIDAD TIERRA`) se sienta al volante, en la plaza 0; los demás, desde la 1. Al subir, sale de las listas de la vista (no tiene la bandera 0x10) y se oculta, y como el camión no tiene `acvehdescubierto`, nadie lo pinta.
+- Dónde bajar (`FUN_00539400`): para un vehículo de forma polígono (`bicho+0x50` = 4), `FUN_00537fc0` saca cada desplazamiento fuera del casco: donde el segmento del centro al desplazamiento corta una arista del casco, el desplazamiento pasa a esa distancia más dos radios del comando, por esa dirección. Si no corta ninguna, (0, 0). `SALIDA` no se usa ahí.
+
+### El verbo CAMION
+
+Como `BARCA` en la balsa: `CAMION` (**nuestro**, id −2, rango 0), con el sprite `CAMR0006.RLE` de `CAMION.WAD` de icono, sale en la pila de quien va en el camión y lo baja por el mismo camino (parar el camión si conduce, esperar a que vaya a menos de 0,01, `MSGA_PUEDO_BAJAR`). Con varios seleccionados, solo si todos van en el mismo vehículo. Es igual de equivalente que `BARCA` ([arriba](#bajar-lo-que-hace-el-original-y-el-verbo-barca)): el original lo hace con la foto en la mochila del camión.
+
+### El camión de MAPA0001: piloto, ruta, `.CONT` y `.CASA` (observado)
+
+`COND_CAMION` empieza dentro (`parent` CAMION: su `.PILOTO`) y su `acPatrulla` lleva el camión: los mensajes de la patrulla van al motor del vehículo cuando `bicho+0x138` está puesto ([patrullas.md](patrullas.md)). Su ruta (`EXIT`) espera 300 ticks en (2050, 1950), sigue la carretera hasta (730, 900), que tiene `.CONT CAMION` (enlace de salida: para el camión, se baja), anda a (889, 908) y a (755, 703), que tiene `.CONT BUNKER .CASA 1`: se mete en el búnker (`acCasa`, con `XYZENTRADA`/`XYZSALIDA`).
+
+## En el port: el camión
+
+- [vehicle.ts](../../src/sim/vehicle.ts): `vehicleKind('MotorAuto')` es `'car'`, con sus `VehicleRules` (`CAR_RULES`, con la subida y la bajada por la altura); `askWheels` (método 37), `carStep` (`SimAutoOrg`), `.ANGREV` y `.CAPGIRO` (`reverseAngle`, `turnCap`), y `bearing` (`motor+0x5c`).
+- [craft.ts](../../src/sim/craft.ts): `CraftParams.open` (`acvehdescubierto`) y `pastHull` (`FUN_00537fc0`).
+- [objects.ts](../../src/sim/objects.ts): el camión es un objeto de tipo `vehicle` (acción `ACPILOTAJE`).
+- [world.ts](../../src/sim/world.ts): al subir a un vehículo cerrado, el comando queda fuera de la vista (`unlisted`) y no se pinta; el verbo de bajar es `CAMION` o `BARCA` según el vehículo (`isExitVerb`); la salida pasa por `pastHull`; el piloto de un vehículo empieza dentro (`UnitInit.inside`); los enlaces de las patrullas (`linkEntry`, `linkEnter`, `linkStop`, `linkLeave`) y las casas (`HouseInit`, `Unit.house`).
+- [patrol.ts](../../src/sim/patrol.ts): los subestados 4 a 7 de `FUN_005177e0` y el estado 11.
+- [missionWorld.ts](../../src/engine/game/missionWorld.ts): el piloto como personaje dentro de su vehículo, las casas (`missionHouses`) y el radio de un objeto de forma polígono.
+- [gameSession.ts](../../src/engine/game/gameSession.ts): el camión se ordena para el dibujo por su casco girado; quien está en una casa no se pinta. [unitPick.ts](../../src/engine/game/unitPick.ts): el camión se toca hasta 60 px por encima de su punto.
+- Lectura del MIS en [entities.ts](../../src/formats/entities.ts): `ANGREV`, `CAPGIRO`, y `.CONT`/`.CASA` de los puntos de ruta.
+
+Con todo ello, en MAPA0001 el camión espera 300 ticks, recorre la carretera, aparca hacia (725, 903) mirando a 158° y `COND_CAMION` se baja, anda y entra en el búnker hacia el tick 780. En MAPA0000 el conductor sube tocándolo y lo lleva; a un destino a su espalda va marcha atrás (`ANGREV 110`) y, si da contra una pared del SEC, se queda empujando: ni el original ni el port cuentan como vuelta atrás un paso nulo.
+
+Supuestos y diferencias:
+
+- **El casco contra los CHOQ** (nuestro): el paso se rechaza si el casco girado se solapa con un polígono o un círculo del CHOQ (separación de ejes). El original lo hace en la fase 8 con un polígono (`FUN_0043db30`, `FUN_0043ac60`, corrección `FUN_0043e9d0`), sin leer.
+- **El casco para los que andan** (nuestro): el casco de cada vehículo que no es la balsa, donde está, es un obstáculo dinámico del CHOQ: los que andan chocan con él y lo rodean, y no tapa la vista ni los tiros. En el original es la fase `0x10` (un bicho polígono), sin leer. Como con cualquier obstáculo del CHOQ, si el que anda se atasca en su búsqueda local, el seguidor da el destino por imposible y la orden acaba ahí.
+- **Dónde subir** (nuestro): el punto del borde del casco más cercano, a un radio del comando + 1 por fuera; el original va al centro del vehículo.
+- Una casa oculta a quien entra, que no choca ni deja pisadas; no se ha leído `acCasa` más allá de sus dos puntos.
+- No están: atropellar (`ATROPELLA`, `FUERZA`), chocar con otros cuerpos (el método 34 y el borrado de inercias), la explosión (`acExplotaVeh`), las rodadas en la nieve (`acPisar .VEHICLE`, el grupo B de huellas, `FUN_0057b790`), el bando (`CHIVABANDO`, `NOSIGUECHIVANDO`), el claxon (`MSGA_ESPERA_OBSTACULO`) y la vista del camión (`Vista02`).
+
 ## Pendiente
 
 1. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
 2. Lo demás de la lancha: la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
-3. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono; arriba).
-4. Los otros motores de vehículo (`MotorAuto`, `MotorTanque`…) y los vehículos con piloto: el camión de MAPA0000 (`CAMION_V`, al que pueden subir los comandos) y el de MAPA0001 (`.PILOTO COND_CAMION`), que empieza fuera del mapa, se queda cocido y su conductor se pinta de pie en su sitio. Piezas localizadas sin leer: `MotorVehiculoAuto` (vtable `0x6deda4`), `SimAuto` (`0x6df864`), `ParachoquesDuroAuto` (`0x6df820`).
+3. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono): la lancha no lo hace; el camión, con nuestra aproximación (arriba).
+4. Los otros motores de vehículo (`MotorTanque`…). Del camión, lo que falta está [arriba](#en-el-port-el-camión).
 5. La balsa: la mochila del vehículo, la mano sobre ella, el bando que toma (`CHIVABANDO`), el pinchazo (`PINCHAR`, `MSGA_ESTOY_PINCHADA`) y el rebote sin piloto.

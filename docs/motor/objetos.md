@@ -141,7 +141,7 @@ No se lleva: se toca con la mano (`auUsar`, que tienen todos) o es un verbo de c
 
 | Elemento | Acción | Misiones |
 | --- | --- | --- |
-| Vehículos (camión, lancha, tanque, coche, autogiro, teleférico…) | `acPilotaje`, `auUsarVehiculo .VEHICULOS` (`TIERRA`, `AGUA`, `AIRE`, `BALSA`, `ARMA_ESTATICA`) | casi todas |
+| Vehículos (camión, lancha, tanque, coche, autogiro, teleférico…) | `acPilotaje`, `auUsarVehiculo .VEHICULOS` (`TIERRA`, `AGUA`, `AIRE`, `BALSA`, `ARMA_ESTATICA`). En el port, la balsa y el camión (objeto de tipo `vehicle`, acción `ACPILOTAJE`): se sube tocándolos ([vehiculos.md](vehiculos.md#el-camión)) | casi todas |
 | Edificios (`ALBERGUE…`) | `MSG_SOY_UNA_CASA` → `MSGA_ENTRAR_HABITACULO` | casi todas |
 | Escaleras (`ESCALA`) | `acEscala .PUNTOBAJO .PUNTOALTO`; `MSG_SOY_UNA_ESCALA` → `AuEscalar`. Atiende también `MSGA_OBJETO_RECOGER` (`FUN_00527fe0`) y tiene `.DESENRROLLADA`: ¿se recoge? | 12 misiones |
 | Interruptores | `AcInterruptor .ESTADOINICIAL .EVENTOACT .EVENTODES` | 3, 10, 12, 17, 20 |

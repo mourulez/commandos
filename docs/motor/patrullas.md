@@ -22,6 +22,8 @@ Cada punto:
 | `.XYZ` | `+0`…`+8` | 0 (solo se lee si tiene 3 valores) |
 | `.ESPERA` | `+0xc`, entero, ticks | 0 |
 | `.DELTA`, `.ENLAZAR`, `.EVENTO`… | `+0x10`, `+0x48`, `+0x44` | |
+| `.CONT` | `+0x14`: el nombre de un elemento al que subir o del que bajar (un vehículo, una casa) | vacío |
+| `.CASA` | `+0x34`: el enlace es una casa | 0 |
 | `.ANGULO` | `+0x38`, `float` | 0 |
 | `.VELOCIDADTRAMO` | `+0x3c` (copia en `+0x40`) | el `.VEL` de la ruta |
 
@@ -39,7 +41,10 @@ El estado está en `+0x40`: **5** mientras anda hacia un punto y **4** al llegar
   | Subestado | Qué hace | Siguiente |
   | --- | --- | --- |
   | 2 | si el `.ANGULO` del punto no es 0: `MSGO_MOTOR_PARAR` y `MSGO_MOTOR_SETANG` (girar). Se acaba el tick | 4 |
-  | 4 | enlace por nombre con otro bicho (`+0x14`; vacío en MAPA0000) | 0 |
+  | 4 | enlace por nombre (`.CONT`, `+0x14`; vacío en MAPA0000). A pie, `FUN_00516230` le pide entrar si está a menos de 200 (`0x6ebea0` = 40000, al cuadrado; `MSGA_PUEDO_SUBIR`) y guarda en `+0x6c` dónde; si no hay a qué subir, estado 11. En un vehículo, `FUN_00516070` lo para (`PARAR`, salvo con `.CASA`) y pone la cuenta a 25 | 5 o 6 |
+  | 5 | va al punto de entrada hasta que está dentro: en un vehículo, sigue; en una casa, cuenta su `.ESPERA` | 0, o 7 en una casa |
+  | 6 | pide bajar (`MSGA_PUEDO_BAJAR`) cada tick mientras dura la cuenta; si sale, sigue; si se acaba la cuenta dentro, estado 11 | 0 (3 si sale de una casa) |
+  | 7 | en la casa, la cuenta; luego sale como en el 4 (`FUN_00516070`) | 6 |
   | 0 | cuenta = `.ESPERA`; si no es 0, se acaba el tick | 1 o 3 |
   | 1 | mientras la cuenta no sea 0, resta 1 y se acaba el tick | 3 |
   | 3 | el `.EVENTO` del punto, si lo hay (`FUN_00465300`) | 8 |
@@ -68,7 +73,8 @@ Las rutas se convierten en `entities.json` (`routes`, ver [entidades.md](../form
 Supuestos:
 
 - El giro al `.ANGULO` es una orden `face`: el personaje se queda quieto y gira 45° por tick como mucho (lo que hace el simulador con el paso de solo giro de `MSGO_MOTOR_SETANG`).
-- No se hacen el enlace por nombre, los eventos ni los mensajes de la IA.
+- El enlace por nombre (`.CONT`) se hace con el camión y el búnker de MAPA0001 ([vehiculos.md](vehiculos.md#el-camión-de-mapa0001-piloto-ruta-cont-y-casa-observado)): en el subestado 5 el soldado va en línea recta al punto de entrada (el del vehículo, `World.linkEntry`; el `XYZENTRADA` de la casa) y entra al llegar a menos de 200. Dentro de una casa no se pinta, no choca y no deja pisadas.
+- No se hacen los eventos ni los mensajes de la IA.
 
 ## Patrullas de grupo (`.PATRULLAS`, observado)
 
@@ -147,6 +153,7 @@ Al doblar una esquina, el cabo tarda uno o dos ticks en girar, pero los sitios d
 | Lectura de una ruta | `FUN_00516780` |
 | Mandar el tramo (`MSGA_ROUTE_CHANGED`) | `FUN_005165c0` |
 | En el punto (subestados) / siguiente punto | `FUN_005177e0` / `FUN_00517560` |
+| Enlace: entrar / salir; alcance | `FUN_00516230` / `FUN_00516070`; `0x6ebea0` (40000) |
 | Andando: `MSGO_MOTOR_GOTO` + `MSGO_MOTOR_SETVEL` / punto del tramo / ¿es el punto? | `FUN_005163f0` / `FUN_00515a90` / `FUN_00441790` |
 | Cambio de ruta por evento | `FUN_00518650` |
 | Crear cabo / soldado | `FUN_004684d0` / `FUN_00468da0` |
