@@ -34,9 +34,11 @@ export type VerbId = (typeof VERB_IDS)[number]
 
 /**
  * How a verb is used on a touch screen: `immediate` acts when touched; `target` is armed and the
- * next tap on the map is its target; `drop` is armed too and leaves the object at the feet.
+ * next tap on the map is its target; `drop` is armed too and leaves the object at the feet;
+ * `held` starts when touched and, while it runs, every tap on the map is its target (the weapon
+ * out: each tap a shot); touched again, it is undone.
  */
-export type VerbUse = 'immediate' | 'target' | 'drop'
+export type VerbUse = 'immediate' | 'target' | 'drop' | 'held'
 
 /** The weapons of the game's table (0x7501e0, records of 0xa8). */
 export type Weapon = 'PISTOLA' | 'MIRILLA' | 'METRALLETA' | 'BALLESTA' | 'GRANADA' | 'ARPON'
@@ -130,7 +132,8 @@ const verb = (
 export const VERBS: readonly VerbDef[] = [
   verb('AGACHARSE', 70, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
   verb('LEVANTARSE', 71, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
-  verb('PISTOLA', 1, 2, 'target', 'auDisparar', ammo('PISTOLA')),
+  // Held (ClassAUDisparar starts when touched, and the taps on the map go to it while it runs).
+  verb('PISTOLA', 1, 2, 'held', 'auDisparar', ammo('PISTOLA')),
   verb('MANO', 15, 3, 'target', 'auCoger'),
   verb('CUCHILLO', 7, 4, 'target', 'auAcuchillar'),
   verb('JERINGUILLALETAL', 35, 4, 'target', 'auJeringar'),

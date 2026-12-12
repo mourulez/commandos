@@ -59,6 +59,17 @@ import {
 } from './sound'
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
+  aimShot,
+  MISS_DUST,
+  PISTOL_FLASH,
+  PISTOL_SHOT,
+  resolveShot,
+  shotBlocked,
+  shotPoint,
+  type ShotSink,
+  type Vec3,
+} from './shot'
+import {
   askToPickUp,
   commandoMasks,
   CRATER,
@@ -162,6 +173,14 @@ export const SEQ = {
   death: 'MUERTE',
   /** ClassAUGarfio's (COMANDO.ANM): carrying a body, by distance. */
   carryBody: 'LLEVARMUERTO',
+  /**
+   * ClassAUDisparar's with the pistol (every commando's ANM): drawing it (once, 3 frames in 6
+   * ticks in COMANDO, 2 in 4 in the others), aiming (1 frame) and firing (once, 1 frame in 2
+   * ticks, with the muzzle's hot spot). There are no crouched or lying ones.
+   */
+  drawPistol: 'DESENFUNDAPISTOLA',
+  aimPistol: 'APUNTAPISTOLA',
+  firePistol: 'DISPARAPISTOLA',
 } as const
 
 /** Sector types (SEC) the verbs look at: shallow water (diving), snow or sand (camouflage). */
@@ -596,6 +615,59 @@ export interface Crater {
 }
 
 /**
+ * ClassAUDisparar's states (`+0x28`): 0 without the weapon, 1 with it out, 2 aiming, 3 cooling
+ * down. (4, the delayed shot of the grenade, and 5, the burst of the submachine gun, are not
+ * used yet.)
+ */
+export const PISTOL_STATE = { none: 0, out: 1, aiming: 2, cooling: 3 } as const
+
+/**
+ * The pistol of ClassAUDisparar (docs/motor/disparo.md): it reaches 300 (`0x6dceb4`); its impact
+ * is of type 0 and 40 of power (FUN_005d2c70); 1 tick of cooling down (`+0x2c` of the table); it
+ * shoots facing its aim within 5° (`0x6dcc38`), or after waiting 4 ticks for the turn.
+ */
+export const PISTOL = {
+  RANGE: PISTOL_SHOT.range,
+  POWER: PISTOL_SHOT.impact.power,
+  IMPACT_TYPE: PISTOL_SHOT.impact.type,
+  COOLDOWN: 1,
+  AIM_TOLERANCE: 5,
+  AIM_WAIT: 4,
+} as const
+
+/**
+ * An effect played once where a shot leaves or ends (OURS: a list of the world's, emptied as each
+ * one's sequence ends): the muzzle flash, at the shooter's place with its facing (the engine puts
+ * it on the hot spot of its DISPARAPISTOLA), and the dust where it misses.
+ */
+export interface Flash {
+  readonly id: string
+  readonly anim: string
+  readonly sequence: string
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  /** Degrees: its direction. */
+  readonly angle: number
+  /** The world's tick it appeared in: its sequence plays from there. */
+  readonly tick: number
+  /** Ticks it plays: then it goes. */
+  readonly ticks: number
+  /** Whose muzzle it comes out of; none for the dust. */
+  readonly shooter?: string
+}
+
+/** The last shot fired or refused, for the debug panel. */
+export interface ShotReport {
+  tick: number
+  shooter: string
+  /** The element aimed at; null for a point. */
+  target: string | null
+  /** It reached the element, it missed, or it was not fired: out of range, or no free line. */
+  outcome: 'hit' | 'miss' | 'range' | 'line'
+}
+
+/**
  * An effect of the world that is not modelled yet, for the debug panel: a barrel an explosion
  * reaches (its MSGA_IMPACTO, which would make it explode) stays as it is.
  */
@@ -730,6 +802,10 @@ export class World {
   readonly bloodPools: BloodPool[] = []
   /** The last effect the world did not carry out because it is not modelled yet; null for none. */
   stubbed: StubbedEffect | null = null
+  /** The effects of the shots still playing (`Flash`), in order. */
+  readonly flashes: Flash[] = []
+  /** The last shot, fired or refused; null before the first. */
+  lastShot: ShotReport | null = null
   /** For a local search on a map without CHOQ obstacles. */
   private readonly noObstacles = new ObstacleField([])
   /** Particles made so far: the game's counter that seeds their colour (`0x77c8e4`). */
@@ -849,6 +925,11 @@ export class World {
       o.prevX = o.x
       o.prevY = o.y
       o.prevZ = o.z
+    }
+    // The shots' effects whose sequence is over go (OURS: as the game's one-shot elements end).
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i]!
+      if (this.tick - f.tick >= f.ticks) this.flashes.splice(i, 1)
     }
     const queue = this.queue
     this.queue = []
@@ -1062,6 +1143,11 @@ export class World {
     // is dropped, as when it runs from the interface.
     if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
     if (kit.running !== null && u.verb && u.verb.phase !== 'end') {
+      // The weapon out: a tap on the map is its target (its method 4 takes MSGA_ACTUASOBRE*).
+      if (kit.running === verb && verb === 'PISTOLA' && target) {
+        this.aimPistol(u, u.verb, target)
+        return
+      }
       // The running verb touched again is undone; a verb with a target is aimed anew (OURS: on a
       // touch screen it is armed first, so the touch is not on the stack).
       const again = kit.running === verb && verbDef(verb).use !== 'target'
@@ -1090,10 +1176,12 @@ export class World {
     else if (verb === 'BOMBATIEMPO') this.startBomb(u, action)
     else if (verb === 'CEPO') this.startTrap(u, action)
     else if (verb === 'CUCHILLO') this.startKnife(u, action)
+    else if (verb === 'PISTOLA') this.startPistol(u, action, target)
     if (action.phase === 'end') arbiter.release(claim)
     else kit.running = verb
     // The knife on no soldier: the tap is a point to walk to (OURS).
-    if (verb === 'CUCHILLO' && action.phase === 'end' && target) this.walkOrder(u, target.x, target.y)
+    if (verb === 'CUCHILLO' && action.phase === 'end' && target)
+      this.walkOrder(u, target.x, target.y)
   }
 
   /**
@@ -1123,6 +1211,7 @@ export class World {
       else if (action.verb === 'BOMBATIEMPO') over = this.stepBomb(u, action)
       else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
       else if (action.verb === 'CUCHILLO') over = this.stepKnife(u, action)
+      else if (action.verb === 'PISTOLA') over = this.stepPistol(u, action)
       else if (action.verb !== 'TRAJEBUZO') over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
     }
@@ -1198,7 +1287,8 @@ export class World {
     else if (action.verb === 'CUCHILLO') {
       this.endOrder(u)
       this.endKnife(u, action)
-    } else return true
+    } else if (action.verb === 'PISTOLA') this.putPistolAway(u, action)
+    else return true
     endVerbAction(action)
     u.arbiter?.release(this.verbClaim(u, action.verb))
     return true
@@ -2070,7 +2160,12 @@ export class World {
     const grapple = u.grapple
     if (grapple && grapple.state !== GRAPPLE.idle) {
       const body = grapple.body ? this.unit(grapple.body) : undefined
-      if (grapple.state === GRAPPLE.carrying && body && body.holder === u.id && !this.placeBody(u, body))
+      if (
+        grapple.state === GRAPPLE.carrying &&
+        body &&
+        body.holder === u.id &&
+        !this.placeBody(u, body)
+      )
         this.putBodyAt(body, here)
       this.endGrapple(u, grapple)
     }
@@ -2233,6 +2328,234 @@ export class World {
     action.state = KNIFE.idle
   }
 
+  /**
+   * ClassAUDisparar's start with the pistol (method 12, FUN_00426040), when its verb is touched:
+   * the walk stops (INFERRED: the action takes the motor with its `.CARISMA`), it asks for
+   * DESENFUNDAPISTOLA (speed 1, once) and counts as many ticks as it lasts (`+0x104`), says NM and
+   * has the weapon out (state 1). The action lasts until something cancels it (`hold`). A target
+   * given with it (OURS: the engine only sends one with the weapon out) is aimed at at once.
+   */
+  private startPistol(u: Unit, action: VerbAction, target: VerbTarget | null): void {
+    this.endOrder(u)
+    u.turnTo = null
+    action.phase = 'hold'
+    action.state = PISTOL_STATE.out
+    action.weapon = {
+      drawing: this.duration(u, SEQ.drawPistol),
+      cooldown: 0,
+      shot: null,
+      point: null,
+    }
+    this.playOnce(u, SEQ.drawPistol)
+    this.say(u, 'NM')
+    if (target) this.aimPistol(u, action, target)
+  }
+
+  /** How many ticks one of the unit's sequences lasts (`bicho+0x3d0`): its `b`, whole. */
+  private duration(u: Unit, name: string): number {
+    return Math.trunc(Math.abs(u.sequences[name]?.duration ?? 0))
+  }
+
+  /** An action's animation from its first frame, even if it was already playing it. */
+  private playOnce(u: Unit, name: string): void {
+    this.requestPose(u, name, 1)
+    if (u.pose) this.setSequence(u, name)
+  }
+
+  /**
+   * A tap on the map with the pistol out (its method 4, FUN_00427800): on a character (alive or
+   * not, a commando too: the game does not look) or an object, it aims at that element
+   * (FUN_00427200, a shot of type 1); anywhere else, at the point on the ground (FUN_004272f0,
+   * type 2). OURS: its own body is a point. Aiming (FUN_004262f0): the angle to it (`+0xe8`), the
+   * turn asked for (MSGO_MOTOR_SETANG, at most 45° a tick), 4 ticks of waiting for it (`+0xec`)
+   * and, unless it is cooling down, the shot pending and state 2. Cooling down, the tap only turns
+   * it: that shot is lost.
+   */
+  private aimPistol(u: Unit, action: VerbAction, target: VerbTarget): void {
+    const w = action.weapon
+    if (!w) return
+    const o = target.object ? this.object(target.object) : undefined
+    const object = o && lying(o) ? o : null
+    const s = !object && target.unit ? this.unit(target.unit) : undefined
+    const unit = s && s !== u && s.holder === null ? s : null
+    const element: Body | null = object ?? unit
+    const point = element ? null : this.groundPoint(target.x, target.y, u.z)
+    const [x, y] = element ? [element.x, element.y] : [target.x, target.y]
+    action.angle = this.angleTo(u, x, y)
+    u.turnTo = action.angle
+    action.ticks = PISTOL.AIM_WAIT
+    if (action.state === PISTOL_STATE.cooling) return
+    action.object = object?.id ?? null
+    action.unit = unit?.id ?? null
+    w.shot = element ? 'element' : 'point'
+    w.point = point
+    action.state = PISTOL_STATE.aiming
+  }
+
+  /** The point on the ground at (x, y): the height of the sector there, or `z` off the map. */
+  private groundPoint(x: number, y: number, z: number): [number, number, number] {
+    const sector = this.mesh.sectors[locate(this.mesh, x, y, z)]
+    return [x, y, sector ? sectorZ(sector, x, y) : z]
+  }
+
+  /**
+   * One tick of ClassAUDisparar with the pistol (method 3, FUN_00427bd0):
+   * - drawing (`+0x104` > 0): it only counts down; a tap meanwhile leaves the shot pending, which
+   *   goes off once it is drawn.
+   * - 1, the weapon out: the pistol never runs out of ammunition, so it stays out.
+   * - 2, aiming: facing its angle within 5°, or once its counter of 4 has run out, it shoots
+   *   (`firePistol`).
+   * - 3, cooling down: once its ticks (`+0xfc`) are counted, back to 1.
+   * The pose (OURS: the port does not follow the ANMs' chains): once DESENFUNDAPISTOLA or
+   * DISPARAPISTOLA is over, or once it is no longer hurt, APUNTAPISTOLA, while the weapon is out.
+   */
+  private stepPistol(u: Unit, action: VerbAction): boolean {
+    const w = action.weapon!
+    if (w.drawing > 0) {
+      w.drawing--
+      return false
+    }
+    this.holdAim(u)
+    if (action.state === PISTOL_STATE.cooling) {
+      if (--w.cooldown <= 0) action.state = PISTOL_STATE.out
+      return false
+    }
+    if (action.state !== PISTOL_STATE.aiming) return false
+    if (Math.abs(wrap180(u.angle - action.angle)) >= PISTOL.AIM_TOLERANCE && action.ticks-- >= 1)
+      return false
+    this.firePistol(u, action)
+    return false
+  }
+
+  /** APUNTAPISTOLA while the weapon is out, once the other animations are over (`stepPistol`). */
+  private holdAim(u: Unit): void {
+    if (u.hurt > 0) return
+    const pose = u.pose?.name
+    if (pose === SEQ.aimPistol) return
+    const over =
+      !pose ||
+      ((pose === SEQ.drawPistol || pose === SEQ.firePistol) &&
+        u.sequence === pose &&
+        u.timePos >= this.duration(u, pose))
+    if (over) this.requestPose(u, SEQ.aimPistol, 1)
+  }
+
+  /**
+   * The shot of state 2 (FUN_00427bd0): first the test (FUN_00426cf0: in range, 300 + 0.1 in 3D
+   * between the two shot points, or to the point aimed at, and a free line, `shotBlocked`);
+   * failing it, nothing aimed at (FUN_00426470), it says IM and has the weapon out (state 1). Then
+   * the muzzle flash (DISPAROPISTOLA), DISPARAPISTOLA (speed 1, once), and the shot goes off in
+   * this same tick (FUN_004273e0 → FUN_005d2c70 at the element, FUN_005d2e80 at a point): its
+   * record, resolved (`resolveShot`). Then nothing aimed at and 1 tick of cooling down (state 3).
+   * The pistol spends nothing. An element no longer there to shoot at (carried, picked up) is
+   * not shot at (OURS: IM).
+   */
+  private firePistol(u: Unit, action: VerbAction): void {
+    const w = action.weapon!
+    const element = this.shotElement(action)
+    const from = shotPoint(u)
+    const to: Vec3 | null = w.shot === 'element' ? element && shotPoint(element) : w.point
+    const target = w.shot === 'element' ? (action.unit ?? action.object) : null
+    const blocked = to
+      ? shotBlocked(this.mesh, this.obstacles, from, to, u.sector, PISTOL.RANGE)
+      : 'line'
+    this.forgetAim(action)
+    if (!to || blocked) {
+      this.lastShot = { tick: this.tick, shooter: u.id, target, outcome: blocked ?? 'line' }
+      action.state = PISTOL_STATE.out
+      this.say(u, 'IM')
+      return
+    }
+    this.flashes.push({
+      id: `${u.id}:${PISTOL_FLASH.sequence}:${this.tick}`,
+      anim: PISTOL_FLASH.anim,
+      sequence: PISTOL_FLASH.sequence,
+      x: u.x,
+      y: u.y,
+      z: u.z,
+      angle: u.angle,
+      tick: this.tick,
+      ticks: PISTOL_FLASH.ticks,
+      shooter: u.id,
+    })
+    this.playOnce(u, SEQ.firePistol)
+    action.ticks = this.duration(u, SEQ.firePistol)
+    const record = aimShot(this.mesh, this.obstacles, PISTOL_SHOT, u, from, to, target)
+    resolveShot(this.shotSink(), record)
+    this.lastShot = {
+      tick: this.tick,
+      shooter: u.id,
+      target,
+      outcome: record.hit === null ? 'miss' : 'hit',
+    }
+    w.cooldown = PISTOL.COOLDOWN
+    action.state = PISTOL_STATE.cooling
+  }
+
+  /** The element the pistol aims at, if it is still there to be shot at: on the map, not carried. */
+  private shotElement(action: VerbAction): (Body & { id: string }) | null {
+    if (action.object) {
+      const o = this.object(action.object)
+      return o && lying(o) ? o : null
+    }
+    const s = action.unit ? this.unit(action.unit) : undefined
+    return s && s.holder === null ? s : null
+  }
+
+  /** FUN_00426470: nothing aimed at, no shot pending. */
+  private forgetAim(action: VerbAction): void {
+    action.unit = null
+    action.object = null
+    action.weapon!.shot = null
+    action.weapon!.point = null
+  }
+
+  /**
+   * What a shot does to the world (FUN_005d18b0): MSGA_IMPACTO to a character (`impact`: a body
+   * or one dying takes nothing, nor the boat, which has no acMuerte); to an object, nothing (OURS:
+   * a barrel would explode, which is not modelled: `stubbed`); the dust where it misses, and its
+   * sound.
+   */
+  private shotSink(): ShotSink {
+    return {
+      impact: (target, hit) => {
+        const s = this.unit(target)
+        if (s) {
+          this.impact(s, hit)
+          return
+        }
+        if (this.object(target)?.kind === 'barrel')
+          this.stubbed = { tick: this.tick, effect: 'barrel', object: target }
+      },
+      effect: (anim, sequence, at) =>
+        this.flashes.push({
+          id: `${anim}:${this.tick}:${this.flashes.length}`,
+          anim,
+          sequence,
+          x: at[0],
+          y: at[1],
+          z: at[2],
+          angle: 0,
+          tick: this.tick,
+          ticks: anim === MISS_DUST.anim ? MISS_DUST.ticks : 0,
+        }),
+      sound: (sound) => this.sounds.push(sound),
+    }
+  }
+
+  /**
+   * ClassAUDisparar's stop (method 13, FUN_004261e0), when its verb is touched again or another
+   * action takes its place: it lets the animation go (MSGA_ARMA_ENFUNDADA), says NM (the pistol
+   * always has ammunition; IM without it), and has no weapon (state 0). Dying, `die` lets it go
+   * with nothing said.
+   */
+  private putPistolAway(u: Unit, action: VerbAction): void {
+    u.pose = null
+    this.say(u, 'NM')
+    action.state = PISTOL_STATE.none
+    action.weapon = null
+  }
+
   /** AuGarfio's claim on the motor: its `.CARISMA`. */
   private grappleClaim(u: Unit): MotorClaim {
     return this.claim(u, 'auGarfio', u.kit?.charisma.AUGARFIO ?? CHARISMA.player)
@@ -2288,7 +2611,12 @@ export class World {
     const carry = u.grapple
     if (!carry || carry.state === GRAPPLE.idle) return true
     const body = carry.body ? this.unit(carry.body) : undefined
-    if (carry.state === GRAPPLE.carrying && body && body.holder === u.id && !this.placeBody(u, body)) {
+    if (
+      carry.state === GRAPPLE.carrying &&
+      body &&
+      body.holder === u.id &&
+      !this.placeBody(u, body)
+    ) {
       this.say(u, 'IM')
       return false
     }
@@ -2323,10 +2651,7 @@ export class World {
   }
 
   /** The body out of its container, lying at `place`. */
-  private putBodyAt(
-    body: Unit,
-    place: { point: [number, number, number]; sector: number },
-  ): void {
+  private putBodyAt(body: Unit, place: { point: [number, number, number]; sector: number }): void {
     const [x, y, z] = place.point
     body.x = body.prevX = x
     body.y = body.prevY = y
@@ -2411,11 +2736,7 @@ export class World {
    */
   private stepReach(u: Unit, reach: Reach): 'busy' | 'lost' | 'there' {
     const object = reach.object ? this.object(reach.object) : undefined
-    const o: Body | null = object
-      ? lying(object)
-        ? object
-        : null
-      : this.lyingBody(reach.unit, u)
+    const o: Body | null = object ? (lying(object) ? object : null) : this.lyingBody(reach.unit, u)
     if (reach.state === 2) {
       if (!o) {
         this.endOrder(u)

@@ -46,6 +46,15 @@ describe('the catalog', () => {
   })
 })
 
+describe('the uses', () => {
+  it('the pistol is held: drawn when touched, the taps on the map its shots; the other weapons are armed', () => {
+    expect(VERBS.find((v) => v.id === 'PISTOLA')!.use).toBe('held')
+    for (const id of ['MIRILLA', 'METRALLETA', 'ARPON', 'GRANADA'])
+      expect(VERBS.find((v) => v.id === id)!.use).toBe('target')
+    expect(VERBS.filter((v) => v.use === 'held').map((v) => v.id)).toEqual(['PISTOLA'])
+  })
+})
+
 describe("MAPA0000's kits at the start", () => {
   const beret = mapa0000Kit('COMANDO')
   const marine = mapa0000Kit('LANCHERO')

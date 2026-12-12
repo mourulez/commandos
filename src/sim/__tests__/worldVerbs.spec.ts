@@ -19,7 +19,10 @@ const SEQUENCES: Record<string, SequenceInfo> = {
 }
 
 const KIT: KitInput = {
-  items: ['PISTOLA', 'CUCHILLO', 'MANO'].map((v) => ({ token: `IT_${v}`, available: true })),
+  items: ['PISTOLA', 'CUCHILLO', 'MANO', 'ALICATE'].map((v) => ({
+    token: `IT_${v}`,
+    available: true,
+  })),
   actions: [
     { name: 'auGoto', charisma: 200 },
     { name: 'auAcuchillar', charisma: 200 },
@@ -81,11 +84,11 @@ describe('verbs in the world', () => {
     const w = world()
     run(w, 3)
     const target = { x: 300, y: 50, unit: 'B' }
-    w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA', target })
+    w.command({ type: 'verb', unit: 'A', verb: 'ALICATE', target })
     w.step()
     const a = w.unit('A')!
     expect(a.verb).toEqual({
-      verb: 'PISTOLA',
+      verb: 'ALICATE',
       target,
       tick: 3,
       phase: 'end',
@@ -96,6 +99,7 @@ describe('verbs in the world', () => {
       object: null,
       unit: null,
       angle: 0,
+      weapon: null,
     })
     expect(a.arbiter?.owner).toBeNull()
     expect([a.x, a.y]).toEqual([50, 50])
@@ -107,7 +111,7 @@ describe('verbs in the world', () => {
     w.step()
     const a = w.unit('A')!
     expect(a.arbiter?.owner?.name).toBe('auGoto')
-    w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA', target: { x: 0, y: 0, unit: null } })
+    w.command({ type: 'verb', unit: 'A', verb: 'ALICATE', target: { x: 0, y: 0, unit: null } })
     w.step()
     expect(a.arbiter?.owner?.name).toBe('auGoto')
     run(w, 400)

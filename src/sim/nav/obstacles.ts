@@ -192,6 +192,50 @@ export class ObstacleField {
     return false
   }
 
+  /**
+   * Where the 3D segment a–b first meets a CHOQ volume (the characters are left out): the
+   * fraction of the segment, or null if it meets none. A volume is met where the segment is over
+   * its shape in plan and between its base and its top (FUN_0061f140, FUN_006206b0: the shot's
+   * line, docs/motor/disparo.md).
+   */
+  segmentFirstHit(
+    a: readonly [number, number, number],
+    b: readonly [number, number, number],
+  ): number | null {
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const dz = b[2] - a[2]
+    let first: number | null = null
+    const near = this.near(
+      Math.min(a[0], b[0]),
+      Math.min(a[1], b[1]),
+      Math.max(a[0], b[0]),
+      Math.max(a[1], b[1]),
+    )
+    for (const i of near) {
+      const o = this.obstacles[i]!
+      if (o.dynamic) continue
+      // The part of the segment over the shape, in plan.
+      const over = o.polygon
+        ? clipToPolygon(o.polygon, a, dx, dy)
+        : clipToCircle(o.x, o.y, o.radius, a, dx, dy)
+      if (!over) continue
+      let [t0, t1] = over
+      // And between its base and its top.
+      if (Math.abs(dz) < EPS) {
+        if (!(o.z <= a[2] && a[2] <= o.z + o.height)) continue
+      } else {
+        const ta = (o.z - a[2]) / dz
+        const tb = (o.z + o.height - a[2]) / dz
+        t0 = Math.max(t0, Math.min(ta, tb))
+        t1 = Math.min(t1, Math.max(ta, tb))
+      }
+      if (t0 > t1) continue
+      if (first === null || t0 < first) first = t0
+    }
+    return first
+  }
+
   private forCells(x0: number, y0: number, x1: number, y1: number, fn: (key: number) => void) {
     const c0 = Math.floor(x0 / CELL)
     const c1 = Math.floor(x1 / CELL)
@@ -353,4 +397,67 @@ function segmentsCross(a: Point, b: Point, p: Point, q: Point): boolean {
   const d4 = c(a, b, q)
   if (d1 === 0 && d2 === 0) return false
   return d1 * d2 <= 0 && d3 * d4 <= 0
+}
+
+/**
+ * The part of the segment `a + t·(dx, dy)`, t in [0, 1], inside the circle: [t0, t1], or null if
+ * it does not meet it.
+ */
+function clipToCircle(
+  cx: number,
+  cy: number,
+  r: number,
+  a: readonly number[],
+  dx: number,
+  dy: number,
+): [number, number] | null {
+  const fx = a[0]! - cx
+  const fy = a[1]! - cy
+  const qa = dx * dx + dy * dy
+  const qc = fx * fx + fy * fy - r * r
+  if (qa < EPS) return qc < 0 ? [0, 1] : null
+  const qb = 2 * (fx * dx + fy * dy)
+  const disc = qb * qb - 4 * qa * qc
+  if (disc <= 0) return null
+  const root = Math.sqrt(disc)
+  const t0 = Math.max(0, (-qb - root) / (2 * qa))
+  const t1 = Math.min(1, (-qb + root) / (2 * qa))
+  return t0 <= t1 ? [t0, t1] : null
+}
+
+/**
+ * The part of the segment `a + t·(dx, dy)`, t in [0, 1], inside the convex polygon, whichever
+ * way it turns (Cyrus–Beck): [t0, t1], or null if it does not meet it.
+ */
+function clipToPolygon(
+  poly: readonly Point[],
+  a: readonly number[],
+  dx: number,
+  dy: number,
+): [number, number] | null {
+  let cx = 0
+  let cy = 0
+  for (const [x, y] of poly) {
+    cx += x / poly.length
+    cy += y / poly.length
+  }
+  let t0 = 0
+  let t1 = 1
+  for (let k = 0; k < poly.length; k++) {
+    const p = poly[k]!
+    const q = poly[(k + 1) % poly.length]!
+    // Inside where f(x) = cross(q − p, x − p) has the centre's sign.
+    const side = Math.sign((q[0] - p[0]) * (cy - p[1]) - (q[1] - p[1]) * (cx - p[0])) || 1
+    const f0 = ((q[0] - p[0]) * (a[1]! - p[1]) - (q[1] - p[1]) * (a[0]! - p[0])) * side
+    const fd = ((q[0] - p[0]) * dy - (q[1] - p[1]) * dx) * side
+    if (Math.abs(fd) < EPS) {
+      if (f0 < 0) return null
+      continue
+    }
+    const t = -f0 / fd
+    if (fd > 0) t0 = Math.max(t0, t)
+    else t1 = Math.min(t1, t)
+    if (t0 > t1) return null
+  }
+  return [t0, t1]
 }

@@ -58,3 +58,9 @@ export const KNIFE_SOUND: AttachedSound = { effect: 'CUCH', volume: 0.75 }
  * "alemán: herido"). INFERRED: at its place and at 0.75, as the knife's.
  */
 export const WOUND_SOUND: AttachedSound = { effect: 'HERI', volume: 0.75 }
+
+/**
+ * The pistol's shot (FUN_005d18b0 → FUN_005d8520, at 0.75 from `0x6dc8b8`): PIPA (PISTOLA.WAV,
+ * "arma: disparo pistola") at the shooter's shot point.
+ */
+export const PISTOL_SOUND: AttachedSound = { effect: 'PIPA', volume: 0.75 }

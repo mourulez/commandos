@@ -1,7 +1,7 @@
 // A verb being carried out: one instance per order, with its phase and its result, as the game's
-// player actions keep them (ClassAUDisparar's state at `+0x28`: go to the place, draw, aim, act and
-// finish). The posture, camouflage, the diving suit, the decoy and the hand on a decoy do
-// something; every other verb is a stub that ends at once.
+// player actions keep them (ClassAUDisparar's state at `+0x28`: the weapon out, aiming, cooling
+// down). The verbs of MODELLED_VERBS, and the hand on an object or a body, do something; every
+// other verb is a stub that ends at once.
 
 import { verbDef, type VerbId } from './verbs'
 
@@ -53,13 +53,30 @@ export interface VerbAction {
    * (`+0x17c`).
    */
   unit: string | null
-  /** The facing it waits for, degrees (AuManejaSegnuelo `+0x48`, ClassAUCoger `+0x170`). */
+  /**
+   * The facing it waits for, degrees (AuManejaSegnuelo `+0x48`, ClassAUCoger `+0x170`,
+   * ClassAUDisparar `+0xe8`).
+   */
   angle: number
+  /** ClassAUDisparar's own fields, while the weapon is out; null for the other verbs. */
+  weapon: WeaponHold | null
+}
+
+/** ClassAUDisparar's fields besides its state (`+0x28`), counter (`+0xec`) and angle (`+0xe8`). */
+export interface WeaponHold {
+  /** `+0x104`: ticks of drawing it left. */
+  drawing: number
+  /** `+0xfc`: ticks of cooling down left. */
+  cooldown: number
+  /** `+0x2c`: the shot pending: at an element (types 1, 3…) or at a point (2, 4…); null, none. */
+  shot: 'element' | 'point' | null
+  /** `+0xf0..+0xf8`: the point aimed at. */
+  point: [number, number, number] | null
 }
 
 /**
  * The verbs that do something: the posture, camouflage, the diving suit, the decoy, the raft, the
- * time bomb, the trap and the knife.
+ * time bomb, the trap, the knife and the pistol.
  */
 export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'AGACHARSE',
@@ -73,6 +90,7 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'BOMBATIEMPO',
   'CEPO',
   'CUCHILLO',
+  'PISTOLA',
 ])
 
 /** The posture's verbs. */
@@ -103,6 +121,7 @@ export function startVerbAction(
     object: null,
     unit: null,
     angle: 0,
+    weapon: null,
   }
 }
 

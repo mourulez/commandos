@@ -493,9 +493,9 @@ export function traceCentre(
 
 /**
  * Largest `t` for which `a + t·(dx, dy)` is still inside the convex sector, the inward unit
- * normal of the edge it leaves through and that edge's index.
+ * normal of the edge it leaves through and that edge's index (-1: it never leaves).
  */
-function exitEdge(
+export function exitEdge(
   sector: NavSector,
   a: Point,
   dx: number,

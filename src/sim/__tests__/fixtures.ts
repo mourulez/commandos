@@ -3,13 +3,19 @@
 
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
-import { gridSec } from '../nav/__tests__/fixtures'
+import type { Obstacle } from '../nav/obstacles'
+import { gridSec, type CellSpec } from '../nav/__tests__/fixtures'
 import type { ObjectInit } from '../objects'
 import type { KitInput } from '../verbs'
 import { World, type Behaviour, type UnitInit } from '../world'
 
-export const seq = (name: string, frames: number, distance: number, duration: number, loop = true) =>
-  ({ name, frames, directions: 8, distance, duration, loop }) satisfies SequenceInfo
+export const seq = (
+  name: string,
+  frames: number,
+  distance: number,
+  duration: number,
+  loop = true,
+) => ({ name, frames, directions: 8, distance, duration, loop }) satisfies SequenceInfo
 
 const WALKING: Record<string, SequenceInfo> = {
   ANDAR: seq('ANDAR', 8, 33, 0),
@@ -27,6 +33,9 @@ export const COMANDO: Record<string, SequenceInfo> = {
   LLEVARMUERTO: seq('LLEVARMUERTO', 8, 33, 0),
   COGEBARRIL: seq('COGEBARRIL', 1, 0, 3, false),
   LLEVABARRIL: seq('LLEVABARRIL', 8, 33, 0),
+  DESENFUNDAPISTOLA: seq('DESENFUNDAPISTOLA', 3, 0, 6, false),
+  APUNTAPISTOLA: seq('APUNTAPISTOLA', 1, 0, 2, false),
+  DISPARAPISTOLA: seq('DISPARAPISTOLA', 1, 0, 2, false),
 }
 
 /** LANCHIST.ANM: the marine's knife. */
@@ -35,6 +44,10 @@ export const LANCHIST: Record<string, SequenceInfo> = {
   SACACUCHILLO: seq('SACACUCHILLO', 4, 0, 13, false),
   MUERTE1: seq('MUERTE1', 7, 0, 14, false),
   MUERTE2: seq('MUERTE2', 6, 0, 14, false),
+  HERIDO1: seq('HERIDO1', 1, 0, 5, false),
+  DESENFUNDAPISTOLA: seq('DESENFUNDAPISTOLA', 2, 0, 4, false),
+  APUNTAPISTOLA: seq('APUNTAPISTOLA', 1, 0, 2, false),
+  DISPARAPISTOLA: seq('DISPARAPISTOLA', 1, 0, 2, false),
 }
 
 /** ALEMAN2.ANM: a soldier who dies. */
@@ -65,6 +78,14 @@ export const BERET: KitInput = {
   ],
 }
 
+/** A kit with the pistol too (`auDisparar .ARMAS PISTOLA`, IT_PISTOLA). */
+export const armed = (kit: KitInput): KitInput => ({
+  ...kit,
+  items: [{ token: 'IT_PISTOLA', available: true }, ...kit.items],
+  actions: [...(kit.actions ?? []), { name: 'auDisparar', charisma: 200 }],
+  weapons: ['PISTOLA'],
+})
+
 /** The marine: the knife and the hand, and no AuGarfio. */
 export const MARINE: KitInput = {
   items: [
@@ -79,7 +100,7 @@ export const MARINE: KitInput = {
   ],
 }
 
-export const beret = (x: number, y = 150, id = 'A'): UnitInit => ({
+export const beret = (x: number, y = 150, id = 'A', kit = BERET): UnitInit => ({
   id,
   anim: 'COMANDO',
   x,
@@ -87,11 +108,11 @@ export const beret = (x: number, y = 150, id = 'A'): UnitInit => ({
   angle: 0,
   sequences: COMANDO,
   leavesFootprints: false,
-  kit: BERET,
+  kit,
   death: DEATH,
 })
 
-export const marine = (x: number, y = 150, id = 'B'): UnitInit => ({
+export const marine = (x: number, y = 150, id = 'B', kit = MARINE): UnitInit => ({
   id,
   anim: 'LANCHIST',
   x,
@@ -99,7 +120,7 @@ export const marine = (x: number, y = 150, id = 'B'): UnitInit => ({
   angle: 0,
   sequences: LANCHIST,
   leavesFootprints: false,
-  kit: MARINE,
+  kit,
   death: DEATH,
 })
 
@@ -145,6 +166,25 @@ export function world(
     return { c, r, typeId: types(c, r) }
   })
   return new World(buildNavMesh(gridSec(cells, 10, 3)), units, { objects })
+}
+
+/**
+ * Ten cells of 100 × 100 by three rows, as `world`, each one as `cell` says (null: no cell), with
+ * these CHOQ obstacles.
+ */
+export function worldOn(
+  units: UnitInit[],
+  cell: (c: number, r: number) => Partial<CellSpec> | null,
+  obstacles: Obstacle[] = [],
+  objects: ObjectInit[] = [],
+) {
+  const cells = Array.from({ length: 30 }, (_, i) => {
+    const c = i % 10
+    const r = Math.floor(i / 10)
+    const spec = cell(c, r)
+    return spec && { c, r, ...spec }
+  }).filter((c) => c !== null)
+  return new World(buildNavMesh(gridSec(cells, 10, 3)), units, { objects, obstacles })
 }
 
 export const run = (w: World, ticks: number) => {
