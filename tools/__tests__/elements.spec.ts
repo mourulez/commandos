@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { missionPhase, resolveEntities } from '../../src/formats/entities.ts'
 import { parseMis } from '../../src/formats/mis.ts'
-import { extraAnims } from '../elements.ts'
+import { extraAnims, extraSequences } from '../elements.ts'
 
 const entities = (elements: string) =>
   resolveEntities(
@@ -38,5 +38,18 @@ describe('extraAnims', () => {
         ),
       ),
     ).toEqual(['SANGRE', 'MUERTO-C', 'MUERTO', 'MUERT-ED'])
+  })
+
+  it("adds the muzzle flash and the dust (only the pistol's) for whoever fires the pistol", () => {
+    const shooters = entities(
+      '[ .CLASS BICHOALIADO .TOKEN COMANDO .GRAPH [ .ANIM COMANDO ]' +
+        ' .ACCIONES [ [ auDisparar [ .ARMAS PISTOLA ] ] ] ]' +
+        ' [ .CLASS BICHOALIADO .TOKEN CONDUC .ACCIONES [ [ auDisparar [ .ARMAS [ PISTOLA METRALLETA ] ] ] ] ]',
+    )
+    expect(extraAnims(shooters)).toEqual(['DISPARO', 'DISPFALL'])
+    expect(extraSequences(shooters)).toEqual({ DISPARO: ['DISPAROPISTOLA'], DISPFALL: ['ANDAR'] })
+    const others = entities('[ .CLASS BICHO .TOKEN F .ACCIONES [ [ auDisparar [ .ARMAS MIRILLA ] ] ] ]')
+    expect(extraAnims(others)).toEqual([])
+    expect(extraSequences(others)).toEqual({})
   })
 })

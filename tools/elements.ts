@@ -14,7 +14,7 @@ import {
   type MissionEntity,
 } from '../src/formats/entities.ts'
 import { parseMac } from '../src/formats/mac.ts'
-import type { MisList } from '../src/formats/mis.ts'
+import { misGet, sameKey, type MisList } from '../src/formats/mis.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
 import { decodeWadImage, parseWad, type WadImage } from '../src/formats/wad.ts'
 import type { AtlasInput } from './atlas.ts'
@@ -41,11 +41,42 @@ function finder(dir: string) {
 }
 
 /**
+ * The weapons the entities fire with `auDisparar` (its `.ARMAS`, one word or a list), in upper
+ * case.
+ */
+function firedWeapons(entities: readonly MissionEntity[]): Set<string> {
+  const out = new Set<string>()
+  for (const e of entities) {
+    for (const a of e.actions) {
+      if (!sameKey(a.name, 'auDisparar')) continue
+      const value = misGet(a.params, 'ARMAS')
+      const words = Array.isArray(value) ? value : value === undefined ? [] : [value]
+      for (const w of words) if (typeof w === 'string') out.add(w.toUpperCase())
+    }
+  }
+  return out
+}
+
+/**
+ * The sequences kept of an extra ANM that is not taken whole: DISPARO.ANM has the flashes of
+ * every weapon and vehicle (48 directions some of them), and the port only draws the pistol's
+ * (DISPAROPISTOLA, FUN_00427bd0); DISPFALL.ANM also has the cannon's splash in the water
+ * (FALLOCANONAGUA), and the port only raises the dust (ANDAR, FUN_005d1380). The others are taken
+ * whole.
+ */
+export function extraSequences(entities: readonly MissionEntity[]): Record<string, string[]> {
+  if (!firedWeapons(entities).has('PISTOLA')) return {}
+  return { DISPARO: ['DISPAROPISTOLA'], DISPFALL: ['ANDAR'] }
+}
+
+/**
  * The ANMs a mission needs that no entity names: a bomb (`acBomba`) explodes with EXPLOS1 and
  * leaves a hole of BOQUETET (FUN_004e5480, FUN_004e4c10); whoever dies (`acMuerte`) leaves a pool
  * of SANGRE (FUN_005129d0); a commando with `AuGarfio` carries a body drawn with the graphic of
  * the table at `0x750898` for its own (`BODY_ON_BACK`: COMANDO → MUERTO-C), and the spy also the
- * one of its disguise (ESPIADES → MUERT-ED), which it looks up while disguised.
+ * one of its disguise (ESPIADES → MUERT-ED), which it looks up while disguised; whoever fires the
+ * pistol (`auDisparar .ARMAS PISTOLA`) shows its muzzle flash (DISPARO, `extraSequences`) and
+ * raises the dust where it misses (DISPFALL, FUN_005d1380).
  */
 export function extraAnims(entities: readonly MissionEntity[]): string[] {
   const has = (e: MissionEntity, action: string) =>
@@ -53,6 +84,7 @@ export function extraAnims(entities: readonly MissionEntity[]): string[] {
   const out: string[] = []
   if (entities.some((e) => has(e, 'ACBOMBA'))) out.push('EXPLOS1', 'BOQUETET')
   if (entities.some((e) => entityDeath(e) !== null)) out.push('SANGRE')
+  if (firedWeapons(entities).has('PISTOLA')) out.push('DISPARO', 'DISPFALL')
   for (const e of entities) {
     if (!has(e, 'AUGARFIO')) continue
     for (const { anim } of e.graphics) {
@@ -109,6 +141,7 @@ export function convertElements(
     ]),
   ]
   animNames.sort()
+  const kept = extraSequences(resolved.entities)
   const anims: Record<string, AnmFile> = {}
   const atlasInputs: AtlasInput[] = []
   for (const name of animNames) {
@@ -117,7 +150,11 @@ export function convertElements(
       missing.push(`${name}.ANM`)
       continue
     }
-    const anm = parseAnm(decodeLatin1(readFileSync(anmPath)))
+    const parsed = parseAnm(decodeLatin1(readFileSync(anmPath)))
+    const only = kept[name.toUpperCase()]
+    const anm = only
+      ? { ...parsed, sequences: parsed.sequences.filter((s) => only.includes(s.name)) }
+      : parsed
     anims[name] = anm
     for (const w of anm.warnings) warnings.push(`${name}.ANM: ${w}`)
 
