@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { attachedLevel, EFFECTS, HEARING_DISTANCE } from '../effects'
 
 describe('attached sounds', () => {
-  it('the diver sounds BUZO, the decoy SEGNUELO, the vehicles CAMION, the barrel two, the bomb two, the trap one, death two and the pistol one', () => {
+  it('the diver sounds BUZO, the decoy SEGNUELO, the vehicles CAMION, the barrel two, the bomb two, the trap one, death two, the pistol one and the soldiers\' guns and voices', () => {
     expect(EFFECTS).toEqual({
       BUCE: { file: 'BUZO' },
       DCOY: { file: 'SEGNUELO' },
@@ -16,6 +16,13 @@ describe('attached sounds', () => {
       CUCH: { file: 'CUCHI' },
       HERI: { file: 'HERIDO' },
       PIPA: { file: 'PISTOLA' },
+      FUSL: { file: 'FUSIL' },
+      MET0: { file: 'METRALL0' },
+      ALTO: { file: 'ALTO' },
+      CAFU: { file: 'CARGAFUSI' },
+      QIEN: { file: 'QUIENVA' },
+      VMUE: { file: 'MUERTO' },
+      ALRM: { file: 'VOZALARM' },
     })
   })
 

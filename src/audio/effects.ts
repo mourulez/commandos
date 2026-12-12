@@ -5,8 +5,8 @@
  * The effects the port plays, by their code in the game's table (0x770c00: `{code, WAV,
  * description}`), with the WAV of `DATOS/RECURSOS/SONIDO/WAVE/` they play. The volume is the
  * sound object's, which its owner sets (the simulation's `AttachedSound`). Attached in a loop, or
- * once (the barrel's, with no place; the explosion's, the trap's, the knife's and the shots', at a
- * place).
+ * once (the barrel's, with no place; the explosion's, the trap's, the knife's, the shots' and the
+ * soldiers' voices, at a place).
  */
 export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   /** "intfaz: buzo buceando": ClassAuBucear's sound. */
@@ -34,6 +34,20 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   HERI: { file: 'HERIDO' },
   /** "arma: disparo pistola": once, where the pistol is fired (FUN_005d18b0 → FUN_005d8520). */
   PIPA: { file: 'PISTOLA' },
+  /** "arma: disparo fusil": once, where a soldier fires its rifle (FUN_005d24b0). */
+  FUSL: { file: 'FUSIL' },
+  /** "metralleta de mano": once a burst of a soldier's submachine gun (FUN_004fd270). */
+  MET0: { file: 'METRALL0' },
+  /** A German's "¡alto!": a soldier that sees a commando (FUN_004d9ca0). */
+  ALTO: { file: 'ALTO' },
+  /** Loading the rifle: a soldier that takes aim, calm (state 7 of its brain). */
+  CAFU: { file: 'CARGAFUSI' },
+  /** "¿quién va?": a soldier that lost its enemy, after firing at the ground (FUN_004d9e40). */
+  QIEN: { file: 'QUIENVA' },
+  /** "¡un muerto!": a soldier that sees a body (FUN_004d9e70). */
+  VMUE: { file: 'MUERTO' },
+  /** "¡alarma!": a soldier that has looked round a body (FUN_004d9e00). */
+  ALRM: { file: 'VOZALARM' },
 }
 
 /** Farther than this from the listener, an attached sound is not heard (FUN_005d7ca0). */
