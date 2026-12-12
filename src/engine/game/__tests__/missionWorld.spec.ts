@@ -43,6 +43,7 @@ function mission(id: string) {
     commandos: cast.commandos,
     kits: cast.kits,
     objects: cast.objects,
+    houses: cast.houses,
     characters: cast.characters,
     water: load<{ water?: MissionWater | null }>(id, 'mission').water ?? undefined,
   })
@@ -55,6 +56,7 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
     commandos: ['COMANDO', 'LANCHERO', 'CONDUC'],
     objects: [
       'SEGNUELOUNO in COMANDO',
+      'CAMION on the map',
       ...[1, 2, 3, 4, 5].map((n) => `BARRIL${n} on the map`),
       'BALSA on the map',
     ],
@@ -63,6 +65,7 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
   '0001': {
     commandos: ['COMANDO', 'FRANCOT', 'LANCHERO', 'ARTIFIC', 'CONDUC'],
     objects: [
+      'CAMION on the map',
       'SEGNUELOUNO in COMANDO',
       'BALSA in LANCHERO',
       'BOMBA1 in ARTIFIC',
@@ -657,5 +660,75 @@ describe('the raft of level 1 (BALSA)', () => {
     until(sim, () => marine.aboard === null || marine.verb?.phase === 'end')
     expect(marine.aboard).toBeNull()
     expect(sim.mesh.sectors[marine.sector]!.walkable).toBe(true)
+  })
+})
+
+describe('the trucks (CAMION)', () => {
+  function until(sim: ReturnType<typeof mission>['sim'], done: () => boolean, max = 4000) {
+    let ticks = 0
+    while (!done() && ticks < max) {
+      sim.step()
+      ticks++
+    }
+    return ticks
+  }
+
+  it('level 1: a closed vehicle with MotorAuto, its hull and the engine sound', () => {
+    const { sim } = mission('0000')
+    const truck = sim.object('CAMION')!
+    expect(truck.kind).toBe('vehicle')
+    expect(truck.craft).toMatchObject({ type: 1, open: false })
+    expect(truck.craft!.motor).toMatchObject({
+      kind: 'car',
+      maxSpeed: 5,
+      sound: 'CAMN',
+      reverseAngle: 110,
+    })
+    expect(truck.craft!.motor.hull).toEqual([
+      [70, 30],
+      [-90, 30],
+      [-90, -30],
+      [70, -30],
+    ])
+  })
+
+  it('level 1: the driver gets in at the wheel, drives it, and CAMION gets him out on foot', () => {
+    const { sim } = mission('0000')
+    for (const u of sim.units) if (!u.kit) u.gun = null
+    const driver = sim.unit('CONDUC')!
+    const truck = sim.object('CAMION')!
+    expect(sim.canUse('CONDUC', 'CAMION')).toBe(true)
+    sim.command({ type: 'use', unit: 'CONDUC', object: 'CAMION' })
+    until(sim, () => driver.aboard !== null)
+    expect(driver.aboard).toEqual({ craft: 'CAMION', seat: 0, pilot: true })
+    expect(driver.unlisted).toBe(true)
+    expect(verbStack([driver.kit!]).map((e) => e.id)).toEqual(['CAMION'])
+    const [x0, y0] = [truck.x, truck.y]
+    // North-west, ahead of it: open ground.
+    sim.command({ type: 'moveTo', unit: 'CONDUC', x: 800, y: 2800, run: false })
+    sim.step()
+    until(sim, () => truck.craft!.order === null || truck.craft!.vehicle.gaveUp)
+    expect(Math.hypot(truck.x - x0, truck.y - y0)).toBeGreaterThan(200)
+    expect(Math.hypot(truck.x - 800, truck.y - 2800)).toBeLessThan(15)
+    sim.command({ type: 'verb', unit: 'CONDUC', verb: 'CAMION' })
+    until(sim, () => driver.aboard === null || driver.verb?.phase === 'end')
+    expect(driver.aboard).toBeNull()
+    expect(driver.unlisted).toBe(false)
+    expect(sim.mesh.sectors[driver.sector]!.walkable).toBe(true)
+  })
+
+  it('level 2: COND_CAMION drives it in, parks, gets out and goes into the bunker', () => {
+    const { sim } = mission('0001')
+    const driver = sim.unit('COND_CAMION')!
+    const truck = sim.object('CAMION')!
+    expect(driver.aboard).toMatchObject({ craft: 'CAMION', pilot: true })
+    const [x0, y0] = [truck.x, truck.y]
+    until(sim, () => driver.house !== null)
+    expect(Math.hypot(truck.x - x0, truck.y - y0)).toBeGreaterThan(500)
+    // Parked by its point of the route (730, 900), empty.
+    expect(Math.hypot(truck.x - 730, truck.y - 900)).toBeLessThan(15)
+    expect(truck.craft!.pilot).toBeNull()
+    expect(driver.aboard).toBeNull()
+    expect(driver.house).toBe('BUNKER')
   })
 })

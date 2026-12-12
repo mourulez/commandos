@@ -30,7 +30,7 @@ import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
 import { waterDrift, type WaterParams } from '@/sim/water'
-import { BLOOD, GRAPPLE, PISTOL_STATE, World, type Unit } from '@/sim/world'
+import { BLOOD, GRAPPLE, PISTOL_STATE, World, type HouseInit, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
@@ -106,6 +106,8 @@ export interface GameSessionContext {
   kits: ReadonlyMap<string, KitInput>
   /** The objects the world models (`missionObjects`). */
   objects: readonly ObjectInit[]
+  /** The houses a patrol goes into (`missionHouses`). */
+  houses: readonly HouseInit[]
   /** The commando selected at the start. */
   initial: MissionEntity
   /** Every character, the commandos too: simulated and drawn live (left out of the baked map). */
@@ -382,7 +384,8 @@ export function createGameSession(
   function updateUnits(sim: World, views: readonly LiveUnitView[], alpha: number) {
     sim.units.forEach((unit, i) => {
       const view = views[i]!
-      if (unit.holder !== null) {
+      // Carried on a back, or in a house.
+      if (unit.holder !== null || unit.house !== null) {
         view.root.visible = false
         return
       }
@@ -668,8 +671,10 @@ export function createGameSession(
           context.occluders,
           o.radius,
           false,
+          // The truck is sorted as its hull, turned by its facing (the raft is round).
+          o.kind === 'vehicle' ? (o.craft?.vehicle.hull ?? []) : [],
         )
-        if (o.craft) view.sortHeight = RAFT_DRAW_HEIGHT
+        if (o.kind === 'raft') view.sortHeight = RAFT_DRAW_HEIGHT
         return view
       })
       const scenery = context.scenery.map((entity) => {

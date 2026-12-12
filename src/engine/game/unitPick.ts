@@ -14,6 +14,12 @@ export const OBJECT_PICK_HEIGHT = 16
 /** The same for a barrel: its sprite is 24 pixels high, 22 of them above its feet (BARRIL.ANM). */
 export const BARREL_PICK_HEIGHT = 24
 
+/**
+ * The same for the truck: its `.BOXSELECCIONREL [ -35 -35 70 60 ]` is 60 high (CAMION_V.MAC); its
+ * sprite, some 85.
+ */
+export const VEHICLE_PICK_HEIGHT = 60
+
 /** The same for a body on the ground: lying, it is about as high as a barrel (MUERTE1). */
 export const BODY_PICK_HEIGHT = 24
 
@@ -61,7 +67,11 @@ export function unitAt<T extends Pickable = Unit>(
  */
 export function objectAt(objects: readonly WorldObject[], mx: number, my: number) {
   return unitAt(objects, mx, my, lying, (o) =>
-    o.kind === 'barrel' ? BARREL_PICK_HEIGHT : OBJECT_PICK_HEIGHT,
+    o.kind === 'barrel'
+      ? BARREL_PICK_HEIGHT
+      : o.kind === 'vehicle'
+        ? VEHICLE_PICK_HEIGHT
+        : OBJECT_PICK_HEIGHT,
   )
 }
 
@@ -80,7 +90,13 @@ export function targetAt(
   my: number,
   accept: (unit: Unit) => boolean = () => true,
 ): Unit | null {
-  return unitAt(units, mx, my, (u) => u.holder === null && accept(u), characterPickHeight)
+  return unitAt(
+    units,
+    mx,
+    my,
+    (u) => u.holder === null && !u.aboard && !u.house && accept(u),
+    characterPickHeight,
+  )
 }
 
 /**

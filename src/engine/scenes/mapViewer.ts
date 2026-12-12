@@ -314,7 +314,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     // commandos are the ones the player selects; the green beret starts selected. So do the
     // objects the world models (the raft on the map): the commandos put them down and pick them up.
     // And the scenery that plays a loop (the flags).
-    const { characters, commandos, initial, kits, objects, scenery } = missionCast(
+    const { characters, commandos, initial, kits, objects, houses, scenery } = missionCast(
       entities,
       anims,
       missionInterface,
@@ -625,6 +625,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         commandos,
         kits,
         objects,
+        houses,
         initial,
         characters,
         scenery,

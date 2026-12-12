@@ -38,7 +38,7 @@ import type { KitInput } from '@/sim/verbs'
 import { DEFAULT_MAX_SPEED, vehicleKind, type VehicleParams } from '@/sim/vehicle'
 import { SOLDIER_EYES, type VisionParams } from '@/sim/vision'
 import type { WaterParams } from '@/sim/water'
-import { World, type Behaviour, type Unit } from '@/sim/world'
+import { World, type Behaviour, type HouseInit, type Unit } from '@/sim/world'
 import { isDrawable } from '../map/entityPose'
 import { worldToScreen } from '../map/projection'
 import { squadOrder } from './selection'
@@ -59,8 +59,14 @@ export function isGreenBeret(entity: MissionEntity, anims: Readonly<Record<strin
  * on the map on its own. Characters are simulated and drawn live, not baked. The gunner of the
  * machine-gun nest is part of the nest (it has a parent) and stays baked.
  */
-export function isCharacter(entity: MissionEntity, anims: Readonly<Record<string, AnmFile>>) {
-  if (entity.carried || entity.parent || !entity.position) return false
+export function isCharacter(
+  entity: MissionEntity,
+  anims: Readonly<Record<string, AnmFile>>,
+  /** The vehicles a character may start in (`isPilot`): with one of them as parent, it is one. */
+  vehicles: ReadonlySet<string> = new Set(),
+) {
+  if (entity.carried || !entity.position) return false
+  if (entity.parent && !vehicles.has(entity.parent)) return false
   return entity.graphics.some(({ anim }) => {
     const walk = anims[anim]?.sequences.find((s) => s.name === 'ANDAR')
     return walk !== undefined && walk.frames.length > 1 && walk.frames[0]?.length === 8
@@ -94,12 +100,14 @@ function vehicleOf(entity: MissionEntity): VehicleParams | null {
     hull: entity.collision?.kind === 'poly' ? entity.collision.vertices : [],
     sequence: entity.graphics[0]!.sequence ?? '',
     sound: motor.sound,
+    ...(motor.reverseAngle !== null ? { reverseAngle: motor.reverseAngle } : {}),
+    ...(motor.turnCap ? { turnCap: motor.turnCap } : {}),
   }
 }
 
 /**
- * A vehicle the commandos get into and drive (the raft): its acPilotaje and its `.MOTOR`, if it
- * has both and the motor is modelled. Null otherwise.
+ * A vehicle the commandos get into and drive (the raft, the truck): its acPilotaje and its
+ * `.MOTOR`, if it has both and the motor is modelled. Null otherwise.
  */
 function craftOf(entity: MissionEntity): CraftParams | null {
   const pilotage = entityPilotage(entity)
@@ -118,6 +126,7 @@ function craftOf(entity: MissionEntity): CraftParams | null {
       angle: s.angle,
       exitAngle: s.exitAngle,
     })),
+    open: entity.actions.some((a) => a.name.toUpperCase() === 'ACVEHDESCUBIERTO'),
     motor,
   }
 }
@@ -212,7 +221,8 @@ export function missionObjects(
         actions,
         macro: e.macro ?? e.token,
         anim: graphic.anim,
-        radius: e.collisionRadius,
+        // A polygon's is its farthest vertex (the truck's), as the game's `bicho+0x54`.
+        radius: shapeRadius(e.collision) ?? e.collisionRadius,
         height: e.collision?.h,
         holder: carried ? e.parent : null,
         x: e.position?.[0],
@@ -275,6 +285,27 @@ export interface MissionCast {
   objects: ObjectInit[]
   /** The scenery that plays a loop (`animatedScenery`): the flags. */
   scenery: MissionEntity[]
+  /** The houses a patrol goes into. */
+  houses: HouseInit[]
+}
+
+/**
+ * The houses (`acCasa`): where one goes in and comes out (`.XYZENTRADA`, `.XYZSALIDA`). Only the
+ * patrols' links use them (the truck driver of MAPA0001 goes into the BUNKER).
+ */
+export function missionHouses(entities: readonly MissionEntity[]): HouseInit[] {
+  return entities.flatMap((e) => {
+    const casa = e.actions.find((a) => a.name.toUpperCase() === 'ACCASA')
+    const point = (key: string) => {
+      const v = casa && misGet(casa.params, key)
+      return Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number')
+        ? (v as [number, number, number])
+        : null
+    }
+    const entry = point('XYZENTRADA')
+    if (!entry) return []
+    return [{ id: e.token, entry, exit: point('XYZSALIDA') ?? entry }]
+  })
 }
 
 export function missionCast(
@@ -282,8 +313,14 @@ export function missionCast(
   anims: Readonly<Record<string, AnmFile>>,
   missionInterface: MissionInterface,
 ): MissionCast {
+  // The vehicles a pilot starts in (the truck of MAPA0001 and its `.PILOTO`).
+  const vehicles = new Set(
+    entities
+      .filter((e) => objectKind(e.actions.map((a) => a.name)) === 'vehicle')
+      .map((e) => e.token),
+  )
   const characters = entities.filter(
-    (e) => isDrawable(e) && (isCharacter(e, anims) || isVehicle(e)),
+    (e) => isDrawable(e) && (isCharacter(e, anims, vehicles) || isVehicle(e)),
   )
   const commandos = commandosOf(characters, anims, missionInterface.faces)
   const objects = missionObjects(entities, commandos)
@@ -294,6 +331,7 @@ export function missionCast(
     initial: commandos.find((e) => isGreenBeret(e, anims)) ?? commandos[0] ?? null,
     kits: new Map(commandos.map((c) => [c.token, commandoKit(c, entities, missionInterface)])),
     objects,
+    houses: missionHouses(entities),
     scenery: animatedScenery(entities, anims, live),
   }
 }
@@ -360,6 +398,8 @@ export interface MissionWorldInput {
   characters: readonly MissionEntity[]
   /** The mission's `.WATER`, if the sea moves. */
   water?: WaterParams
+  /** The houses a patrol goes into. */
+  houses?: readonly HouseInit[]
 }
 
 export interface MissionWorld {
@@ -412,10 +452,13 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         gun: entityGun(character),
         leavesTrail: carriesAcDejarRastro(character),
         rider: entityRider(character),
+        // Its `.PILOTO`: it starts in the vehicle the MIS gives it as parent.
+        inside: character.parent,
       }
     }),
     {
       brains,
+      houses: input.houses,
       footprints: ground,
       obstacles: obstaclesFromVol(input.obstacles),
       water: input.water,
