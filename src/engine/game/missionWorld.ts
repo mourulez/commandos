@@ -10,6 +10,8 @@ import {
   entityDeath,
   entityGun,
   entityMotor,
+  entityPilotage,
+  entityRider,
   entitySide,
   entityVision,
   entityWake,
@@ -25,6 +27,7 @@ import type { VolPoly } from '@/formats/vol'
 import { frameAt, sequenceTable } from '@/sim/animation'
 import { COMMANDOS } from '@/sim/constants'
 import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
+import type { CraftParams } from '@/sim/craft'
 import { buildNavMesh, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
 import { EXPLOSION, objectKind, type ObjectInit } from '@/sim/objects'
@@ -68,11 +71,12 @@ export function isCharacter(entity: MissionEntity, anims: Readonly<Record<string
  * A vehicle that drives on its own: an element on the map with a `.MOTOR` whose simulator is
  * modelled (`vehicleKind`: the patrol boat's MotorLancha). It is simulated and drawn live, like a
  * character. A vehicle with a pilot inside (the truck's `.PILOTO`) is not one yet: its motor is
- * not modelled.
+ * not modelled. The raft is an object the world models (`missionObjects`), with its motor in it.
  */
 export function isVehicle(entity: MissionEntity): boolean {
   if (entity.carried || entity.parent || !entity.position || entity.graphics.length === 0)
     return false
+  if (objectKind(entity.actions.map((a) => a.name)) !== null) return false
   const motor = entityMotor(entity)
   return motor !== null && vehicleKind(motor.organ) !== null
 }
@@ -90,6 +94,31 @@ function vehicleOf(entity: MissionEntity): VehicleParams | null {
     hull: entity.collision?.kind === 'poly' ? entity.collision.vertices : [],
     sequence: entity.graphics[0]!.sequence ?? '',
     sound: motor.sound,
+  }
+}
+
+/**
+ * A vehicle the commandos get into and drive (the raft): its acPilotaje and its `.MOTOR`, if it
+ * has both and the motor is modelled. Null otherwise.
+ */
+function craftOf(entity: MissionEntity): CraftParams | null {
+  const pilotage = entityPilotage(entity)
+  const motor = vehicleOf(entity)
+  if (!pilotage || !motor) return null
+  return {
+    type: pilotage.type,
+    normalSpeed: pilotage.normalSpeed,
+    fastSpeed: pilotage.fastSpeed,
+    canShoot: pilotage.canShoot,
+    toLand: pilotage.toLand,
+    seats: pilotage.seats.map((s) => ({
+      entry: s.entry,
+      drawn: s.drawn,
+      animation: s.animation,
+      angle: s.angle,
+      exitAngle: s.exitAngle,
+    })),
+    motor,
   }
 }
 
@@ -190,6 +219,8 @@ export function missionObjects(
         y: e.position?.[1],
         angle: e.angle,
         ...bombParams(e),
+        craft: craftOf(e),
+        wake: entityWake(e),
       },
     ]
   })
@@ -380,6 +411,7 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         brain: entityBrain(character),
         gun: entityGun(character),
         leavesTrail: carriesAcDejarRastro(character),
+        rider: entityRider(character),
       }
     }),
     {

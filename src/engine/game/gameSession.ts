@@ -24,6 +24,7 @@ import { TICKS_PER_SECOND } from '@/sim/constants'
 import type { GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
 import { locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
+import { seatPose, type SeatParams } from '@/sim/craft'
 import { CRATER, type ObjectInit, type WorldObject } from '@/sim/objects'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
@@ -53,6 +54,11 @@ const STATUS_INTERVAL_MS = 100
 /** How far above the feet the camera centres a commando (map pixels): about the middle of it. */
 const FOCUS_HEIGHT = 20
 
+/**
+ * The raft's `.RENDERVOL` height (ZODIAC.MAC: a cylinder R 30, H 0.01): what it is sorted with,
+ * and how far over it its passengers are drawn, so that they go in front.
+ */
+const RAFT_DRAW_HEIGHT = 0.01
 /** The key of the interface a verb is armed in when several are selected. */
 const MULTIPLE = 'MULTIPLE'
 
@@ -380,11 +386,44 @@ export function createGameSession(
         view.root.visible = false
         return
       }
+      // In a vehicle: drawn on its seat, if the seat is drawn (acVehDescubierto, FUN_0053b800).
+      if (unit.aboard) {
+        const o = sim.object(unit.aboard.craft)
+        const seat = o?.craft?.seats[unit.aboard.seat]
+        view.root.visible = !!(o && seat?.drawn)
+        if (!o || !seat?.drawn) return
+        view.setRiding(false)
+        view.update(seated(unit, o, seat), alpha)
+        return
+      }
       if (!view.root.visible && (state!.commandos.includes(unit) || settings.othersVisible))
         view.root.visible = true
       view.setRiding(unit.grapple?.state === GRAPPLE.carrying)
       view.update(unit, alpha)
     })
+  }
+
+  /**
+   * A passenger as it is drawn: on its seat of the vehicle (`seatPose`), facing as the seat does,
+   * just over the raft's flat volume (so that it is sorted in front of it), with its own frame.
+   */
+  function seated(unit: Unit, o: WorldObject, seat: SeatParams): LiveScenery {
+    const now = seatPose(seat, o.x, o.y, o.angle)
+    const before = seatPose(seat, o.prevX, o.prevY, o.angle)
+    const lift = seat.entry[2] + RAFT_DRAW_HEIGHT
+    return {
+      id: unit.id,
+      x: now.x,
+      y: now.y,
+      z: o.z + lift,
+      prevX: before.x,
+      prevY: before.y,
+      prevZ: o.prevZ + lift,
+      angle: now.angle,
+      sequence: unit.sequence,
+      frame: unit.frame,
+      height: unit.height,
+    }
   }
 
   /** The selection's verb stack: sent when it changes (selection, posture, counters, armed). */
@@ -621,17 +660,18 @@ export function createGameSession(
         if (!commandos.includes(sim.units[i]!)) view.root.visible = settings.othersVisible
         return view
       })
-      const objectViews = sim.objects.map(
-        (o) =>
-          new LiveUnitView(
-            o.anim,
-            anims[o.anim],
-            context.elemSheet,
-            context.occluders,
-            o.radius,
-            false,
-          ),
-      )
+      const objectViews = sim.objects.map((o) => {
+        const view = new LiveUnitView(
+          o.anim,
+          anims[o.anim],
+          context.elemSheet,
+          context.occluders,
+          o.radius,
+          false,
+        )
+        if (o.craft) view.sortHeight = RAFT_DRAW_HEIGHT
+        return view
+      })
       const scenery = context.scenery.map((entity) => {
         const { anim, sequence } = entity.graphics[0]!
         const [x, y, z] = entity.position!
@@ -678,7 +718,10 @@ export function createGameSession(
       context.addToGround(craters.view)
       const blood = new GroundMarkLayer(BLOOD.anim, anims[BLOOD.anim], context.elemSheet)
       context.addToGround(blood.view)
-      const wakeSystems = sim.units.flatMap((u) => (u.wake ? [u.wake] : []))
+      const wakeSystems = [
+        ...sim.units.flatMap((u) => (u.wake ? [u.wake] : [])),
+        ...sim.objects.flatMap((o) => (o.wake ? [o.wake] : [])),
+      ]
       const wakes = { layer: new WakeLayer(wakeSystems), systems: wakeSystems }
       context.addToGround(wakes.layer.view)
       context.addToMap(route.view)
@@ -768,7 +811,8 @@ export function createGameSession(
 
       // A commando: selects only that one. Not an order, nor half a double tap. A dead one is
       // not a commando any more: the tap goes on.
-      const commando = unitAt(commandos, mx, my, (u) => !u.death)
+      // One in a vehicle is selected by its portrait: a tap on the vehicle is for it.
+      const commando = unitAt(commandos, mx, my, (u) => !u.death && !u.aboard)
       if (commando) {
         lastTap = null
         select(commando.id, false)
@@ -816,7 +860,7 @@ export function createGameSession(
     longPress(x, y) {
       if (!state) return
       const [mx, my] = state.context.camera.screenToWorld(x, y)
-      const commando = unitAt(state.commandos, mx, my, (u) => !u.death)
+      const commando = unitAt(state.commandos, mx, my, (u) => !u.death && !u.aboard)
       if (!commando) return
       lastTap = null
       select(commando.id, true)

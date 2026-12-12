@@ -573,3 +573,89 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     expect(heads).toEqual([15, 30, 45])
   })
 })
+
+describe('the raft of level 1 (BALSA)', () => {
+  /** Steps until `done`, at most `max` ticks; returns how many it took. */
+  function until(sim: ReturnType<typeof mission>['sim'], done: () => boolean, max = 2000) {
+    let ticks = 0
+    while (!done() && ticks < max) {
+      sim.step()
+      ticks++
+    }
+    return ticks
+  }
+
+  it('is a vehicle with three seats, MotorBalsa and its wake, not a character', () => {
+    const { sim, cast } = mission('0000')
+    expect(cast.characters.filter(isVehicle)).toEqual([])
+    const raft = sim.object('BALSA')!
+    expect(raft.craft).toMatchObject({ type: 8, normalSpeed: 5, fastSpeed: 10, canShoot: true })
+    expect(raft.craft!.seats.map((s) => [s.entry, s.angle, s.exitAngle])).toEqual([
+      [[15, 0, 0], 180, 30],
+      [[-15, 6, 0], 0, -60],
+      [[-15, -6, 0], 0, 130],
+    ])
+    expect(raft.craft!.motor).toMatchObject({
+      kind: 'raft',
+      maxSpeed: 4,
+      radius: 30,
+      sound: 'REMA',
+    })
+    expect(raft.wake).not.toBeNull()
+  })
+
+  it('reads who drives what: the marine the raft, the driver the land, the green beret nothing', () => {
+    const { sim } = mission('0000')
+    expect(sim.unit('LANCHERO')!.rider).toEqual({ skills: 8 })
+    expect(sim.unit('CONDUC')!.rider).toEqual({ skills: 1 | 0x10 })
+    expect(sim.unit('COMANDO')!.rider).toEqual({ skills: 0 })
+    expect(sim.unit('LANCHERO')!.masks.use & 0xc).toBe(0xc)
+  })
+
+  it('takes the marine in at the helm, rows him away from the shore and back, and lets him out', () => {
+    const { sim } = mission('0000')
+    // Nobody fires at him on his way (the soldiers see him).
+    for (const u of sim.units) if (!u.kit) u.gun = null
+    const marine = sim.unit('LANCHERO')!
+    const raft = sim.object('BALSA')!
+    expect(sim.canUse('LANCHERO', 'BALSA')).toBe(true)
+    sim.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    until(sim, () => marine.aboard !== null)
+    expect(marine.aboard).toEqual({ craft: 'BALSA', seat: 0, pilot: true })
+    expect(verbStack([marine.kit!]).map((e) => e.id)).toEqual(['BARCA', 'TRAJEBUZO'])
+    const [x0, y0] = [raft.x, raft.y]
+    // Out into the river: the middle of the first sector of water, going from water to water, at
+    // least 150 away.
+    const centre = (i: number) => {
+      const pts = sim.mesh.sectors[i]!.points
+      return [
+        pts.reduce((t, p) => t + p[0], 0) / pts.length,
+        pts.reduce((t, p) => t + p[1], 0) / pts.length,
+      ] as const
+    }
+    const seen = new Set([raft.sector])
+    const queue = [raft.sector]
+    let away: readonly [number, number] | null = null
+    while (queue.length > 0 && !away) {
+      for (const p of sim.mesh.sectors[queue.shift()!]!.portals) {
+        if (seen.has(p.to) || !sim.mesh.sectors[p.to]!.water) continue
+        seen.add(p.to)
+        queue.push(p.to)
+        const c = centre(p.to)
+        if (Math.hypot(c[0] - x0, c[1] - y0) >= 150) away = c
+      }
+    }
+    sim.command({ type: 'moveTo', unit: 'LANCHERO', x: away![0], y: away![1], run: false })
+    sim.step()
+    until(sim, () => raft.craft!.order === null || raft.craft!.vehicle.gaveUp)
+    expect(Math.hypot(raft.x - x0, raft.y - y0)).toBeGreaterThan(30)
+    expect(sim.mesh.sectors[raft.sector]!.water).toBe(true)
+    sim.command({ type: 'moveTo', unit: 'LANCHERO', x: x0, y: y0, run: false })
+    sim.step()
+    until(sim, () => raft.craft!.order === null || raft.craft!.vehicle.gaveUp)
+    sim.command({ type: 'verb', unit: 'LANCHERO', verb: 'BARCA' })
+    until(sim, () => marine.aboard === null || marine.verb?.phase === 'end')
+    expect(marine.aboard).toBeNull()
+    expect(sim.mesh.sectors[marine.sector]!.walkable).toBe(true)
+  })
+})

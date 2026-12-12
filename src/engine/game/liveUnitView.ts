@@ -77,6 +77,11 @@ export class LiveUnitView {
   private clipKey = ''
   /** The character as a volume on its last drawn frame, to sort it among the others. */
   private volume: SortablePoly | null = null
+  /**
+   * The height it is sorted with, instead of its body's: the raft's `.RENDERVOL` (0.01), so that
+   * the passengers drawn on it go in front. Null: its body's.
+   */
+  sortHeight: number | null = null
 
   constructor(
     private anim: string,
@@ -222,7 +227,7 @@ export class LiveUnitView {
       cy: y,
       cz: z,
       // An object's own `.VOLCOLISION .H` (the decoy's is 5).
-      height: 'kit' in unit ? UNIT_HEIGHT : unit.height,
+      height: this.sortHeight ?? ('kit' in unit ? UNIT_HEIGHT : unit.height),
       radius: this.radius,
       points: this.turnedFootprint(unit.angle),
       tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],
@@ -242,7 +247,15 @@ export class LiveUnitView {
   ): void {
     const placement =
       this.riding && this.rider
-        ? framePlacement(this.rider.anim, this.rider.anm, RIDER_SEQUENCE, 0, angle, anchor, frameSize)
+        ? framePlacement(
+            this.rider.anim,
+            this.rider.anm,
+            RIDER_SEQUENCE,
+            0,
+            angle,
+            anchor,
+            frameSize,
+          )
         : null
     this.riderSprite.visible = placement !== null
     if (!placement) return
