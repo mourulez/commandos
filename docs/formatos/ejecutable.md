@@ -150,7 +150,7 @@ Detalle en [patrullas.md](../motor/patrullas.md).
 | Copia del rumbo de la referencia y su sitio | `FUN_0053efe0` | `AcpAndar+0x6c`, 2° por tick como mucho |
 | Media vuelta: reordenar las filas | `FUN_00549430` | al acabar un giro de más de 135° (`FUN_0054cd70`) |
 
-### Vehículos (la lancha)
+### Vehículos (la lancha y la balsa)
 
 Detalle en [vehiculos.md](../motor/vehiculos.md).
 
@@ -166,6 +166,15 @@ Detalle en [vehiculos.md](../motor/vehiculos.md).
 | `ClassAcLVigilar`: tick / calma | `FUN_0050ebe0` / `FUN_0050e350` | +15°/tick, `MSGO_VISTA_SETANGCABEZA` (`0x13ae`) |
 | `ClassAcCLancha`: tick / mensajes | `FUN_004f8050` / `FUN_004f81c0` | reacción a `MSGA_ENEMIGO_VISTO` |
 | Ids de mensaje | tabla `{id, nombre}` en `0x76be68` (0x244 entradas), `FUN_005b3c60` | |
+| `ClassAcPilotaje` (el habitáculo) | vtable `0x6ee4d8`; lector `FUN_0051cb60`; mensajes `FUN_0051dd60`; uso `FUN_0051de00` | `TIPOVEH`, `NORMALVEL`/`FASTVEL`, `FTCANSHOOT`, `SALIDAATIERRA`, `INFO` (plazas) |
+| `ClassAcUsaHabitaculo` (quien sube) | vtable `0x6efb88`; lector `FUN_00537100`; mensajes `FUN_0053a3b0` | plaza `FUN_00537670`; subir `FUN_00538530` / `FUN_005388a0`; puntos de orilla `FUN_00538de0`; de salida `FUN_00539400` |
+| Bajar / salir | `MSGA_PUEDO_BAJAR` `FUN_0053a0d0`; `MSGA_PUEDO_SALIR` `FUN_00538790` | salir solo actúa en habitáculos tipo `0x40` (casas) |
+| `ClassAUUsarVehiculo` (la orden) | vtable `0x6ddacc`; lector `FUN_00433280`; métodos `0x4334c0`, `0x433f60`, `0x4336c0`, `0x4349e0`, `0x434c70`, `0x433800` | `VEHICULOS` → bits de uso; método 10 para el vehículo, 11 espera `v < 0,01` |
+| `MotorVehiculoBalsa` | vtable `0x6dee9c`; constructor `FUN_00457250`; métodos `0x456d10`, `0x456bf0`, `0x456e60` (37, remos), `0x456b20` | remos `v ∓ r·a`, tope 5; atrás > 135° y < 4 radios |
+| `SimBalsa` | vtable `0x6df9ec`; constructor `FUN_0045d820`; `0x45d440`, `0x45dc90` (tick), `0x45d540`, `0x45d990`, `0x45db40`, `0x45d770` | deslizamiento 0,8 (0,5 en la orilla), `ω = (R − L)/2r`, paso máximo r/2 |
+| `ClassAcVehDescubierto` | vtable `0x6efe68`; `FUN_0053b410`, `FUN_0053bcc0`, `FUN_0053b800` | dibuja a los que van sentados |
+| `sin` / `cos` | `FUN_00651d90` / `FUN_00651ec0` | |
+| Efecto `REMA` | registro en `0x770cd8` | `REMADA.WAV`, «aliado: remada balsa en agua» |
 
 ### Obstáculos CHOQ y colisiones
 

@@ -1,6 +1,6 @@
-# Vehículos (la lancha patrullera)
+# Vehículos (la lancha patrullera y la balsa)
 
-Cómo se mueven en el original los vehículos que conducen solos. De momento, la lancha alemana de MAPA0001 (`LANCHA`, gráfico `LANCHON`); las de MAPA0002 y MAPA0005 usan el mismo motor, la misma vista y las mismas acciones. Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+Cómo se mueven en el original los vehículos: la lancha alemana de MAPA0001 (`LANCHA`, gráfico `LANCHON`), que conduce sola (las de MAPA0002 y MAPA0005 usan el mismo motor, la misma vista y las mismas acciones), y la balsa de los comandos (`BALSA`, macro `ZODIAC`, gráfico `BARCA`), a la que se suben, que el marine rema y de la que se bajan ([abajo](#la-balsa-subir-remar-y-bajar)). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **Observado** = lo hace el código (se cita la dirección). **Inferido** = se deduce y falta comprobarlo.
 
@@ -133,9 +133,9 @@ En MAPA0001 la lancha no suelta nada mientras espera. Se mueve en el tick 1203; 
 
 `acclancha` (`ClassAcCLancha`, vtable `0x6ec8c8`; tick `FUN_004f8050`, mensajes `FUN_004f81c0`) no hace nada en calma: con `MSGA_ENEMIGO_VISTO` se queda con el enemigo, y al perderlo manda `MSGA_VIGILAR_ON` y `MSGA_PATRULLA_UNPAUSE`. Es la reacción, para cuando haya detección.
 
-## En el port
+## En el port: la lancha
 
-- [vehicle.ts](../../src/sim/vehicle.ts): el motor común y `SimLancha` (`vehicleGoTo`, `vehicleSetSpeed`, `vehicleStop`, `stepVehicle` y `settleVehicle`, el final del tick: el paso que queda y las vueltas atrás). El sonido del motor es `vehicleSound`, que el mundo pone en `Unit.sound` cada tick. `vehicleKind` dice qué `.MOTOR` está modelado: solo `MotorLancha`. Lo de cada tipo de vehículo con las paredes (métodos 17 y 19 del simulador, método 3 del parachoques y la tolerancia del motor) va en sus `VehicleRules` (`vehicleRules`); otro vehículo es otra entrada de esa tabla.
+- [vehicle.ts](../../src/sim/vehicle.ts): el motor común y `SimLancha` (`vehicleGoTo`, `vehicleSetSpeed`, `vehicleStop`, `stepVehicle` y `settleVehicle`, el final del tick: el paso que queda y las vueltas atrás). El sonido del motor es `vehicleSound`, que el mundo pone en `Unit.sound` cada tick. `vehicleKind` dice qué `.MOTOR` está modelado: `MotorLancha` y `MotorBalsa` (la balsa, [abajo](#en-el-port-la-balsa)). Lo de cada tipo de vehículo con las paredes (métodos 17 y 19 del simulador, método 3 del parachoques y la tolerancia del motor) va en sus `VehicleRules` (`vehicleRules`); otro vehículo es otra entrada de esa tabla.
 - [hull.ts](../../src/sim/nav/hull.ts): el casco contra una arista (`hullEdgeContact`, `FUN_0043a460` con un polígono) y la corrección del paso (`hullWallStep`, `FUN_0043c720`).
 - [navMesh.ts](../../src/sim/nav/navMesh.ts): `traceCentre` (fase 1 con la regla del simulador) y `bodyWallContact` (fase 4 para cualquier forma, con el parachoques y el aviso como funciones); `walkerWall` es esa fase con el cuerpo y el parachoques del peatón.
 - [world.ts](../../src/sim/world.ts): `World.move` es la física de cualquier cuerpo, con sus piezas en `BodyPhysics` (`walkerPhysics`, `vehiclePhysics`). Un `Unit` con `vehicle` conduce con su motor en lugar de andar, con su casco (el polígono de `.VOLCOLISION`, girado por su ángulo), con su propia secuencia (`LANCHA`). Las órdenes `moveTo` son `GOTO` + `SETVEL`; `stop` y `face`, `PARAR`. `World.arrivedAt` es el `PUNTOALCANZADO` de cada motor: el de la lancha y el de los que andan, que [patrol.ts](../../src/sim/patrol.ts) usa para acabar el tramo.
@@ -162,9 +162,96 @@ Lo que no es igual:
 
 Con todo ello, en MAPA0001 la lancha espera 1200 ticks, sube el río (puntos 1 a 7, del tick 1348 al 2070), espera otros 1200 en el extremo y baja hasta volver al punto 0 en el tick 4331, y vuelve a empezar. No se rinde nunca. Roza la orilla una vez por vuelta, subiendo, hacia (430, 1520). Lo que antes la dejaba dando vueltas en el punto 6 era la tolerancia, que el documento daba por 0: pasa a unos 10 del punto, dentro de los 16,5.
 
+## La balsa: subir, remar y bajar
+
+### En el MIS
+
+`ZODIAC.MAC` (la balsa de MAPA0000 está en el mapa en (968, 1339), ángulo 135; en MAPA0001 la lleva el marine en su contenedor):
+
+```
+.VOLCOLISION [ CILINDRO [ .R 30 .H 40 ] ]    .GRAPH [ .ANIM BARCA .RENDERVOL [ CILINDRO [ .R 30 .H 0.01 ] ] ]
+.ACCIONES [ acZodiac (999) · acvehdescubierto (200) · acPilotaje (300) · AcPSTail (100, cuatro mangueras) ]
+acPilotaje [ .FTCANSHOOT 1 .REPARTEIMPACTO 1 .TIPOVEH BALSA .CHIVABANDO 1 .ATROPELLA 0
+             .INFO [ [ .ENTRADA [ 15 0 0 ]  .PINTABLE 1 .ANIMACION EMBARCADO .ANGULO 180 .ANGULOSALIDA 30 ]
+                     [ .ENTRADA [ -15 6 0 ] .PINTABLE 1 .ANIMACION EMBARCADO .ANGULOSALIDA -60 ]
+                     [ .ENTRADA [ -15 -6 0 ] .PINTABLE 1 .ANIMACION EMBARCADO .ANGULOSALIDA 130 ] ] ]
+.ORGANOS [ .MOTOR [ MotorBalsa [ .VELMAX 4 .ACBASE 1 .GIROMAX 3 .WAV REMA .SOBREAGUA 1 ] ] ]
+```
+
+Los comandos: el marine (`LANCHERO`) tiene `acUsaHab [ .HABILIDAD BALSA ]`, `auUsarVehiculo [ .VEHICULOS BALSA ]` y `auManejaBalsa`; el conductor, `[ TIERRA ARMA_ESTATICA ]` en los dos; el boina verde, los dos sin parámetros. `EMBARCADO` está en las ANM de los comandos: en `LANCHIST` son dos frames que avanzan con la distancia (`a` = 65: rema con los remos, sprites `LREM`); en `COMANDO`, `MECANIC`, `FRANCO` y `ARTIFIC`, uno (sentado).
+
+### El habitáculo: `ClassAcPilotaje` (observado)
+
+Vtable `0x6ee4d8`; lector `FUN_0051cb60`, tick `FUN_0051dd60`, mensajes `FUN_0051de00`.
+
+- Claves: `REPARTEIMPACTO` `+0x3c`, `ATROPELLA` `+0x40`, `ATENUAIMPACTO` `+0x44`, `FUERZA` `+0x4c`, `BOCINA` `+0x30`, `TIEMPOBOCINA` `+0x60` (50), `CHIVABANDO` `+0x28`, `NOSIGUECHIVANDO` (`+0x2c` = !v), `SALIDAATIERRA` `+0x6c`, `NORMALVEL` `+0x80` (5 por defecto), `FASTVEL` `+0x84` (10), banderas `+0x7c` (`PARAYDISPARA` 2, `FTCANSHOOT` 8, otra clave 1). `TIPOVEH` da el tipo `+0x78` (`TIERRA` 1, `AGUA` 2, `AIRE` 4, `BALSA` 8, `CABINA` 0x20) y el bit de uso `+0x64` (4 para `AGUA` y `BALSA`, 2 para los demás).
+- El habitáculo (lo que devuelve `MSGA_GETINFO_HABITACULO`, en `+0x68`): tipo (0, vehículo), `SALIDAATIERRA`, número de asientos (`+0x70`), ocupantes (`+0x74`), tipo de vehículo, banderas, las dos velocidades, los asientos (`+0x88`, registros de `0x50`: `+0` `PINTABLE`, `+4` `ANIMACION`, `+0x2c` `ANGULO`, `+0x30` `ANGULOSALIDA` (−1 si no hay), `+0x34` `SALIDA`, `+0x40` `ENTRADA`, `+0x4c` ocupante) y el piloto (`+0x8c`).
+- Tick: si no está bloqueado (`+0x48`), con el asiento 0 libre pone el bit `+0x64` en su máscara de uso (`elemento+0x23c`) y lo quita si no; con algún asiento libre (y más de uno), el bit 8. Así, la balsa vacía se usa con 4 | 8; con el marine al remo, solo con 8; llena, con nada.
+- Mensajes: a `MSG_ACTUASOBRE` contesta `MSG_SOY_UN_VEHICULO` (con su tipo) a quien lo toca; `MSGA_NODEJARSUBIR` y `MSGA_ESTOY_PINCHADA` lo bloquean; con `CHIVABANDO`, `MSGA_ENTRA_EN_HABITACULO` le da el bando del pasajero y, vacío, `MSGA_SALIDA_DE_HABITACULO` le devuelve el suyo; `MSGA_PARADA_VEHICULO` es `SETVEL 0` + `PARAR`.
+
+### Quién sube y dónde se sienta (observado)
+
+- `ClassAUUsarVehiculo` (vtable `0x6ddacc`, lector `0x433280`): `VEHICULOS` añade a la máscara de uso del comando 2 (`TIERRA`), 4 (`AGUA`, `BALSA`) y 0x10 (`ARMA_ESTATICA`); la acción ya trae el 8. El marine usa 4 | 8; el boina verde y el conductor, 8 (el conductor, también 2 y 0x10). Un toque en el vehículo es usarlo si las dos máscaras comparten un bit (`FUN_005de3f0`).
+- `ClassAcUsaHabitaculo` (vtable `0x6efb88`, lector `0x537100`): `HABILIDAD` da `+0x54` con los mismos bits que `TIPOVEH`. Su tick (`0x53a3b0`) va por estados: 0 dentro (`FUN_00538c60`: su punto, ángulo y sector son los del vehículo, está oculto y pide la `ANIMACION` de su asiento; si muere, `FUN_0053a240` lo saca), 1 acaba de salir (pide `ANDAR`, pasa a 2), 2 fuera, 5 sale (`FUN_005388a0`).
+- El asiento (`FUN_00537670`): con la habilidad para el tipo del vehículo, el primero libre desde el 0; en el 0, conduce (`+0x28` = 1 y el piloto del habitáculo); si nadie conduce y el 0 lo ocupa uno sin la habilidad, se cambian de sitio (`MSGA_INTERCAMBIA_POS`). Sin ella, el primero libre desde el 1, y si no, el 0 (sin conducir).
+- Dónde se sube (`MSGA_POS_SUBIDA`): en una `BALSA`, `FUN_00538de0` con el comando fuera: para cada arista del sector de la balsa que da a un sector de tierra (tipos 0 y 2), barre de 3 en 3° el arco entre sus extremos, a un radio de la balsa de su centro, y toma el primer punto que cae en un sector a menos de 35 de altura (`FUN_00537d70`), sin mirar si cabe. Sus ángulos se miden desde +y hacia +x: el punto es (sen a, cos a)·d (`FUN_00651d90` es el seno y va a la x). Si la balsa no está junto a la orilla, no hay punto y no se puede subir. En los demás vehículos, el centro.
+- Al subir (`FUN_00538530`): `bicho+0x138` = el vehículo y `+0x13c` = si conduce; sale de la lista de colisiones (2) y, salvo con la bandera 0x10 del vehículo, de las de la vista (8 y 0x10) (`FUN_005375c0`); `MOTOR_BORRAFISICA`; `MSGA_ENTRADA_HABITACULO` a sí mismo, `MSGA_ENTRA_EN_HABITACULO` al vehículo y `MSGO_ENTRAOSALE_DE_HABITACULO` a su motor; se oculta (`FUN_00559340(0)`).
+- `ClassAcVehDescubierto` (vtable `0x6efe68`, lector `0x53b410`, tick `0x53bcc0` → `FUN_0053b800`): añade un sprite al gráfico del vehículo por asiento y, en cada tick, pinta en cada asiento ocupado el gráfico del pasajero en su `ENTRADA` girada por el ángulo del vehículo, mirando a ese ángulo + `ANGULO`, con su animación (`EMBARCADO`: el marine rema según lo que avanza). Un vehículo cerrado (el camión) no pinta a nadie.
+
+### Remar: `MotorVehiculoBalsa` y `SimBalsa` (observado)
+
+`MotorVehiculoBalsa` (vtable `0x6dee9c`, constructor `0x457250`) hereda el motor común (arriba), con la tolerancia de `MotorVehiculo` (64), y redefine:
+
+- **Conducir** (método 37, `0x456d10`): el giro al punto, `a` = `atan2` − rumbo (0 a menos de 2 del punto), y siempre `VELMAX` (4), no la velocidad pedida, que solo cuenta para dar el punto por alcanzado; marcha atrás, la velocidad negativa y el giro desde la popa. Pide dos palas: con `k` = radio · `a` (en radianes), `L = v − k` y `R = v + k`; `FUN_0045d1b0` las reduce juntas para que ninguna pase de 5 (`sim+0xb4`).
+- **Atrás** (método 36, `0x456bf0`): a más de 135° y a menos de 4 radios (`d² < 16·r²`).
+- **Sonido** (método 38, `0x456e60`): `REMA` (`REMADA.WAV`, «aliado: remada balsa en agua») solo con alguien al remo (`+0xec`, que pone `MSGO_ENTRAOSALE_DE_HABITACULO`) y con `SimBalsa` de simulador; apagado si se movió menos de 1 en el último tick (al cuadrado), a 0,75 · (d − 1)/9 por debajo de 10 y a 0,75 desde ahí.
+- Método 14 (`0x456b20`): `SimBalsa` sobre el agua (tipos 1 y 3), `SimObjeto` fuera.
+
+`SimBalsa` (vtable `0x6df9ec`, constructor `0x45d820`, radio `+0xc0` = 30):
+
+- Tick (`0x45d440`): toma las palas pedidas y las borra.
+- Paso (método 15, `0x45dc90`): el paso del último tick sigue: nada si chocó contra una pared (`+0xd0`), la mitad si tocaba la orilla (`+0xcc`), 0,8 si no, y nada por debajo de 0,01. Las palas (`FUN_0045d330`) lo giran ω = (R − L)/(2r) radianes (0,75 de eso en la orilla) y lo empujan (L + R)/2 hacia delante; `FUN_00437d00` suma el empujón solo en lo que el paso no va ya hacia allí: con `p` el empujón y `g` el paso, si `g·p < |p|²`, `g + (1 − g·p/|p|²)·p`. **No** mezcla 0,9 / 0,1 como la lancha.
+- Método 16 (`0x45d540`): el paso, como mucho medio radio.
+- Método 17 (`0x45d990`): el centro, solo en agua (tipos 1 y 3) sin la bandera 4. Su parachoques (`ParachoquesDuroBalsa`, método 3 `0x45d770`) solo para en una arista sin sector detrás o con la bandera 4: el casco pasa por encima de la orilla. Método 19 (`0x45db40`): tocar un sector que no es agua es la orilla (`+0xcc`); una arista que lo para, una pared (`+0xd0`).
+- Método 11 (`0x45d4c0`): la balsa sin piloto rebota fuera del agua profunda (no modelado). Las corrientes (sectores con la bandera 0x20 y una línea `%g %g` en el SEC) no están en ningún SEC del juego.
+
+El piloto conduce con `ClassAUUsarVehiculo`: un toque en el mapa (`MSGA_ACTUASOBREPUNTO`; doble, `DBLCLK`) le da el punto y `NORMALVEL` (o `FASTVEL`), y su tick (`0x4349e0`) manda `GOTO` + `SETVEL` cada tick mientras el vehículo esté a más de 17 (`0x6ddc44`) y luego `PARAR`. Los toques de un pasajero no hacen nada.
+
+### Bajar: lo que hace el original y el verbo BARCA
+
+En el original, un comando en un vehículo no tiene su pila de verbos: el vehículo enseña en su contenedor (la «mochila») la foto de cada comando que lleva (`IT_CARA_LANCHERO`, `IT_CARA_CONDUCTOR`…, iconos `FOTO00`–`FOTO07`), y tocar la foto lo baja. El manejador del toque no se ha encontrado, pero lo que pasa después sí (observado):
+
+1. La acción del comando (`auUsarVehiculo`) deja paso (método 10, `0x4334c0`): si conduce, para el vehículo (`PARAR`).
+2. Su método 11 (`0x433f60`, ¿ha acabado?) espera a que el vehículo vaya a menos de 0,01 (`MSGO_MOTOR_GETVEL`) y entonces (`FUN_004336c0`) manda `MSGA_PUEDO_BAJAR` y `MSGA_PUEDO_SALIR` a su `acUsaHab`.
+3. `MSGA_PUEDO_BAJAR` (`FUN_0053a0d0`) busca dónde (`FUN_00539400`); si lo encuentra, lo pone allí, estado 5 y `PARAR`; el tick siguiente sale (`FUN_005388a0`: libera el asiento, `MSGA_SALIDA_HABITACULO`, `MSGA_SALIDA_DE_HABITACULO` al vehículo, `ENTRAOSALE` a su motor, vuelve a las listas y se enseña). `MSGA_PUEDO_SALIR` (`FUN_00538790`) solo actúa en los habitáculos de tipo 0x40 (las casas).
+4. Dónde (`FUN_00539400`): a 2 radios del comando + el del vehículo del centro; primero en `ANGULOSALIDA` desde el rumbo del vehículo, si lo tiene; si no vale y hay `SALIDAATIERRA`, la orilla (`FUN_00538de0`); si no, para a = 0, 3, 6… por debajo de 45° (θ = rumbo + a), ocho puntos: (cos θ, sen θ), (cos θ, −sen θ), (−cos θ, sen θ), (−cos θ, −sen θ), (sen θ, cos θ), (sen θ, −cos θ) y dos más (los operandos de los dos últimos se perdieron al descompilar: **deducidos**, (−sen θ, ±cos θ)), por `d`. Vale un punto en un sector a menos de 35 de altura donde el comando quepa entre los demás bichos (fase `0x10` de la física, `FUN_00440d90`).
+5. Con el traje de buzo (método 17 `0x434c70`: si el uso del vehículo tiene `0x2000`, el de `acZodiac`), `FUN_00433800` para el vehículo, sale y le manda `MSG_PON_A_BUCEAR`. El rifle con mira se deja si el vehículo tiene `FTCANSHOOT`. Son los dos únicos verbos con `BPERMITIDOENVEHICULOS` (`+0x90` de la tabla de verbos, `FUN_005dcf70`).
+
+**¿Es equivalente el verbo BARCA?** Sí. La foto en la mochila es solo la forma de elegir **a quién** bajar; lo que la foto pone en marcha es el cambio de acción del comando (pasos 1 a 4). El port pone ese mismo arranque en un verbo propio, `BARCA` (icono: el sprite `BARC0009` de `BARCA.WAD`), que la pila de cada comando subido enseña abajo del todo, con el traje de buzo (y la mira, si el vehículo la deja) encima: elegir a quién es elegirlo por su retrato, como para cualquier otro verbo. Con varios seleccionados, `BARCA` sale solo si todos van en la misma balsa, y tocarlo baja a cada uno con su propia búsqueda de sitio. Las diferencias son de interfaz: en el original se baja a uno sin seleccionarlo (tocando su foto en la mochila del vehículo seleccionado), y el port no enseña la mochila del vehículo. Para otro vehículo, otro verbo con su sprite (el camión, cuando esté).
+
+## En el port: la balsa
+
+- [craft.ts](../../src/sim/craft.ts): el habitáculo (`CraftState`: asientos, ocupantes, piloto, orden del piloto y su `VehicleState`), `craftUse` (el tick de `acPilotaje`), `chooseSeat`, `seatPose` (dónde se pinta cada asiento), `exitCandidates` (`FUN_00539400`) y `shoreCandidates` (`FUN_00538de0`).
+- [vehicle.ts](../../src/sim/vehicle.ts): `vehicleKind('MotorBalsa')` es `'raft'`, con sus `VehicleRules`; `askPaddles` (método 37), `raftStep` (`SimBalsa`) y `rowingSound` (método 38).
+- [objects.ts](../../src/sim/objects.ts): la balsa sigue siendo un objeto (`WorldObject.craft`, `WorldObject.wake`); con alguien dentro no se pliega; al plegarse, su motor vuelve a empezar quieto (`parkCraft`).
+- [world.ts](../../src/sim/world.ts): un toque en la balsa (`canUse` → `canBoard`) lleva al comando al punto de subida (`boardingPoint`) y lo sube (`board`); `Unit.aboard` dice dónde va. Cada tick, tras los personajes, `driveCraft` mueve la balsa flotando (la orden del piloto, su motor y `World.move`, que vale para cualquier cuerpo) y `followCraft` lleva a los pasajeros con ella. Las órdenes de un comando subido van a `aboardOrder`. `BARCA` y el traje de buzo arrancan `startExit` y acaban en `stepExit` / `exitPoint` / `leaveCraft`.
+- [verbs.ts](../../src/sim/verbs.ts): el verbo `BARCA` (nuestro, id −1) y `Kit.aboard`, con el que `verbShown` y `verbStack` enseñan solo `BARCA` y los verbos permitidos.
+- [gameSession.ts](../../src/engine/game/gameSession.ts): los pasajeros se pintan en su asiento (`seated`), un poco por encima del volumen plano de la balsa (`.RENDERVOL` de 0,01) para que vayan delante; un comando subido se selecciona por su retrato (tocar la balsa es para el seleccionado). La estela de la balsa es la de su `AcPSTail`.
+- Lectura del MIS en [entities.ts](../../src/formats/entities.ts): `entityPilotage` y `entityRider`.
+
+Supuestos y diferencias:
+
+- La balsa se mueve después de los personajes, en el mismo tick.
+- Los pasajeros de un vehículo abierto (`acvehdescubierto`) siguen a la vista de los soldados: no se ha leído qué acción pone la bandera 0x10 que los deja en las listas de la vista.
+- `auUsar` va directo al punto de subida, en vez de ir primero al vehículo y tocarlo (desde tierra no se llega a tocar una balsa en el agua). Si el camino acaba lejos del punto, dice NM.
+- Bajar sin sitio: se queda dentro y dice IM. Al morir dentro sale donde encuentre sitio, o donde está la balsa.
+- La salida exige un sector en el que se pueda estar de pie (el agua profunda no vale) o, con el traje de buzo, uno de agua; el juego solo mira la altura y si cabe.
+- La mano sobre la balsa (`MSG_ACTUASOBRE` → `MSG_SOY_UN_VEHICULO`) no sube a nadie: se sube tocándola. `CHIVABANDO`, el rebote de la balsa sin piloto y el `ATROPELLA` no están.
+
 ## Pendiente
 
 1. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
 2. Lo demás de la lancha: la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
 3. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono; arriba).
-4. Los otros motores de vehículo (`MotorAuto`, `MotorTanque`…) y los vehículos con piloto: el camión de MAPA0001 (`.PILOTO COND_CAMION`), que empieza fuera del mapa, se queda cocido y su conductor se pinta de pie en su sitio.
+4. Los otros motores de vehículo (`MotorAuto`, `MotorTanque`…) y los vehículos con piloto: el camión de MAPA0000 (`CAMION_V`, al que pueden subir los comandos) y el de MAPA0001 (`.PILOTO COND_CAMION`), que empieza fuera del mapa, se queda cocido y su conductor se pinta de pie en su sitio. Piezas localizadas sin leer: `MotorVehiculoAuto` (vtable `0x6deda4`), `SimAuto` (`0x6df864`), `ParachoquesDuroAuto` (`0x6df820`).
+5. La balsa: la mochila del vehículo, la mano sobre ella, el bando que toma (`CHIVABANDO`), el pinchazo (`PINCHAR`, `MSGA_ESTOY_PINCHADA`) y el rebote sin piloto.

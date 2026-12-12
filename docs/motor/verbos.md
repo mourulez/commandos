@@ -36,6 +36,7 @@ El inicializador estático `FUN_006d36f0` llena en `0x7b1808` una tabla de regis
 | `+0x50` | subcomando (`PISTOLA`, `SUELTA`, `ACTIVA`, `DESACTIVA`, `LETAL`, `AGAC`, `LEVA`) | obs. |
 | `+0x70` | grupo de hueco | obs. (`FUN_005dccd0`, `FUN_005dcd20`) |
 | `+0x74` | 1 = inmediato, sin objetivo | inf. (1 en postura, traje, camuflarse, señuelo, bombas, cepo, uniforme, piolet; 0 en armas, mano, botiquín…) |
+| `+0x90` | `BPERMITIDOENVEHICULOS` | obs. (lector `FUN_005dcf70`, 0 por defecto, `SI` → 1): solo `IT_MIRILLA` e `IT_TRAJEBUZO`; son los verbos que se pueden usar desde un vehículo ([vehiculos.md](vehiculos.md#bajar-lo-que-hace-el-original-y-el-verbo-barca)) |
 | `+0x78`, `+0x7c` | cursores | inf. |
 
 Ids: `PISTOLA` 1, `BALSA` 3, `CARTUCHO` 4, `CEPO` 5, `GRANADA` 6, `CUCHILLO` 7, `PIOLET` 8, `LLAVE` 11, `MIRILLA` 12, `ACTIVADOR` 13, `TRAJEBUZO` 14, `MANO` 15, `LANZALLAMAS` 17, `BALLESTA` 28, `UNIFORME` 30, `FUSIL` 31, `METRALLETA` 32, `CAMUFLARSE` 33, `ALICATE` 34, `JERINGUILLALETAL` 35, `INSIGNIA` 36, `SEGNUELO` 37, `ACTSENUELOOFF` 38, `ACTSENUELOON` 39, `BOTIQUIN` 69, `AGACHARSE` 70, `LEVANTARSE` 71, `ARPON` 72, `BOMBATIEMPO` 73.
@@ -386,6 +387,7 @@ Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que 
 
 | Rango | Verbos |
 | --- | --- |
+| 0 | `BARCA` (**nuestro**, id −1, inmediato): bajar de la balsa; solo en la pila de un comando subido |
 | 1 | `AGACHARSE` / `LEVANTARSE` (inmediato, grupo postura) |
 | 2 | `PISTOLA` (mantenido, infinita) |
 | 3 | `MANO` |
@@ -405,7 +407,8 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 `verbStack(kits)` (el último kit es el del último seleccionado):
 
 - **uno solo:** sus verbos visibles (disponibles y, si tienen contador, por encima de 0), por rango; de cada par, el primero disponible. Un verbo agotado desaparece y vuelve al recargarlo;
-- **varios:** la postura del último y, de `PISTOLA` y `MANO` (lo que permite el `SUBINTERFACEMULTIPLE` del original), los que tienen visibles todos. Un cuchillo o un botiquín mandarían a todos contra el mismo objetivo.
+- **varios:** la postura del último y, de `PISTOLA` y `MANO` (lo que permite el `SUBINTERFACEMULTIPLE` del original), los que tienen visibles todos. Un cuchillo o un botiquín mandarían a todos contra el mismo objetivo;
+- **en un vehículo** (`Kit.aboard`, que pone el mundo al subir): su verbo para bajar (`BARCA`) abajo del todo y, de los demás, solo los que el vehículo deja (`BPERMITIDOENVEHICULOS`: el traje de buzo si es la balsa, la mira si tiene `FTCANSHOOT`). Con varios seleccionados, `BARCA` sale solo si todos van en el mismo vehículo; la postura, la pistola y la mano no salen.
 
 ### Árbitro y acciones
 
@@ -448,7 +451,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **La mano reparte por tipo** (`handOver`, como `FUN_00424ea0`): el señuelo, a `AuManejaSegnuelo`; la balsa, a `ClassAUManejaItem` si su `.OTOK` la nombra. Otro comando se queda a su lado. La acción nueva pasa a ser la del comando, fuera de la interfaz.
 - **Animaciones:** el marine reproduce `LANZABARCA` hacia delante al soltarla y hacia atrás al recogerla (`requestPose` con velocidad −1); la balsa, `INFLAR` hacia delante al salir del contenedor y hacia atrás al plegarse, y `ANDAR` a flote.
 - **En el motor:** `missionObjects` toma los objetos que lleva un comando y los que están en el mapa; estos salen del mapa cocido y se dibujan en vivo (`LiveUnitView`), como los personajes. En MAPA0000, la balsa `BALSA` en (968, 1339).
-- El bit `0x1000000` de `bicho+0x228` (balsa llevada) no se modela; tampoco subir a ella, que es el sistema de vehículos.
+- El bit `0x1000000` de `bicho+0x228` (balsa llevada) no se modela. Subir a ella, remar y bajar con el verbo `BARCA` están en [vehiculos.md](vehiculos.md#la-balsa-subir-remar-y-bajar); con alguien dentro no se pliega.
 
 ### 2.4 El barril
 
