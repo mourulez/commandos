@@ -2,7 +2,7 @@
 
 Cómo muere un personaje en el original y qué hace el port: la acción `acMuerte`, el mensaje `MSGA_IMPACTO` con sus tipos, la energía, la animación de caer, el cuerpo y el charco de sangre. Sale de los MIS y las macros y de `Commandos.exe` (REA + Ghidra). **Obs.** = lo hace el código (se cita la dirección). **Inf.** = deducido. **Nuestro** = decisión del port. `bicho+0xNN` son campos del personaje; `+0xNN` sin más, de la acción de la que se habla.
 
-Quién hace los impactos: el cuchillo ([verbos.md §1.15](verbos.md#115-el-cuchillo-obs)), la bomba ([§1.13](verbos.md#113-la-bomba-obs)) y el cepo ([§1.14](verbos.md#114-el-cepo-obs)). Qué se hace con un cuerpo: [verbos.md §1.16](verbos.md#116-los-cuerpos-obs).
+Quién hace los impactos: el cuchillo ([verbos.md §1.15](verbos.md#115-el-cuchillo-obs)), la bomba ([§1.13](verbos.md#113-la-bomba-obs)), el cepo ([§1.14](verbos.md#114-el-cepo-obs)) y el disparo ([disparo.md](disparo.md)). Qué se hace con un cuerpo: [verbos.md §1.16](verbos.md#116-los-cuerpos-obs).
 
 Código: [src/sim/world.ts](../../src/sim/world.ts) (`World.impact`, `stepDeath`, `die`, `becomeBody`, `Unit.death`, `World.bloodPools`), [src/formats/entities.ts](../../src/formats/entities.ts) (`entityDeath`, `BODY_ON_BACK`), [src/sim/squad.ts](../../src/sim/squad.ts) (las patrullas con muertos), [src/engine/game/groundMarkLayer.ts](../../src/engine/game/groundMarkLayer.ts) (el charco) y [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts) (los muertos en la interfaz).
 
@@ -10,7 +10,7 @@ Código: [src/sim/world.ts](../../src/sim/world.ts) (`World.impact`, `stepDeath`
 
 ### 1.1 `MSGA_IMPACTO` (obs.)
 
-`FUN_00587990(emisor, receptor, tipo, potencia)` manda a `receptor` el mensaje `MSGA_IMPACTO` (cadena `0x6dcaa0`) con un registro `{tipo, x, y, z, potencia, emisor}`: el tipo en `+0`, **la posición del receptor** (`+4..+0xc`), la potencia en `+0x10` y el emisor en `+0x14`. Los tipos vistos: **1** la explosión, **7** el cuchillo, **0xe** el cepo; 8, 9, 0xa y 0xd los usan otras armas.
+`FUN_00587990(emisor, receptor, tipo, potencia)` manda a `receptor` el mensaje `MSGA_IMPACTO` (cadena `0x6dcaa0`) con un registro `{tipo, x, y, z, potencia, emisor}`: el tipo en `+0`, **la posición del receptor** (`+4..+0xc`), la potencia en `+0x10` y el emisor en `+0x14`. Los tipos vistos: **0** el disparo (la pistola, potencia 40; los soldados, 30: [disparo.md §1.5](disparo.md#15-el-tiro-de-pistola-obs)), **1** la explosión, **7** el cuchillo, **0xe** el cepo; 8, 9, 0xa y 0xd los usan otras armas.
 
 ### 1.2 `ClassAcMuerte` (obs.)
 
@@ -76,6 +76,7 @@ El constructor del bicho (`FUN_0055ca10`) pone **energía 100 y máxima 100**; a
 - **Patrullas** ([src/sim/squad.ts](../../src/sim/squad.ts)): el cabo quita de su formación a los muertos al empezar su tick y los que quedan cierran filas; un soldado cuyo cabo ha muerto se para (**nuestro**: el original manda `MSG_DESORGANIZAR`, no leído).
 - **La explosión** (`World.exploded`): `impact` de tipo 1 y la potencia de la bomba a cada personaje con `acMuerte` a **200 o menos en horizontal** (`.RADIO`) y con `z` a ±40 de la de la bomba (**nuestro**, a falta de leer `FUN_0043f300`), **comandos incluidos**, sin prueba de línea (**nuestro**: `FUN_00612840` no está leída). Las otras bombas del radio explotan en el tick siguiente. Los barriles del radio no estallan: quedan en `World.stubbed` (`effect: 'barrel'`), que enseña el panel de depuración. `missionWorld` lee `.RADIO` y `.POTENCIA` de su `acBomba` (por defecto 200 y 250).
 - **El cepo** (`World.springTraps`): el soldado que lo pisa recibe `impact` de tipo 0xe y cae. Un muerto, uno que muere o uno llevado no lo disparan.
+- **El disparo** (`resolveShot`, [disparo.md §2](disparo.md#2-lo-que-hace-el-port)): el tiro de pistola que alcanza a alguien le manda `impact` de tipo 0 y potencia 40, desde quien dispara. Un soldado (energía 100) queda en 60 y 20, con `HERIDO1` y `HERI`, y cae al tercero; un comando herido dice `SD`, y `DI` si muere. A un cuerpo, a uno que muere o a la lancha (sin `acMuerte`) el impacto no les hace nada.
 - **En el motor:** `LiveUnitView` pinta `MUERTE<n>` como cualquier otra petición de animación del personaje (la de `acMuerte` manda sobre todas). El charco va en una capa del suelo, bajo los personajes, como los boquetes (`GroundMarkLayer`, que reproduce `CHARCOSANGRE` una vez con el tick del mundo y se queda en el último fotograma). Tocar un muerto no enseña su cono (`eyeAt`); con un verbo armado, el toque encuentra también a los muertos (`targetAt`; tumbado, por un cuerpo más bajo, `BODY_PICK_HEIGHT`), pero no a uno llevado a cuestas. El panel de depuración enseña la energía y el estado de `acMuerte` del soldado vigilado.
 - **Comandos muertos** ([comandos.md](comandos.md#muerte)): salen de la selección y no se pueden seleccionar ni reciben órdenes; su retrato es el de muerto; su pila, vacía. No hay fin de misión.
 - **Conversor:** `tools/elements.ts` añade `SANGRE` a los elementos de toda misión con alguna entidad con `acMuerte`.

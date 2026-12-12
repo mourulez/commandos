@@ -50,10 +50,15 @@ Tabla de armas en `0x7501e0`, registros de `0xa8`: `PISTOLA` 1, `MIRILLA` 2, `ME
 
 | Campo | Pistola | Mirilla | Metralleta | Ballesta | Granada | Arpón |
 | --- | --- | --- | --- | --- | --- | --- |
-| `+0x24` (float, ¿alcance?) | 300 | 1000 | 400 | 800 | 300 | 200 |
+| `+0x24` alcance (float) | 300 | 1000 | 400 | 800 | 300 | 200 |
+| `+0x28` (float, no visto) | 80 | 100 | 100 | 100 | 200 | 100 |
+| `+0x2c` enfriamiento (ticks) | 1 | 10 | 10 | 10 | 1 | 60 |
+| `+0x70` disparo retardado | 0 | 0 | 0 | 0 | 1 | 0 |
 | `+0x74` munición por defecto | 1 | 0 | 0 | 0 | 0 | 1 |
 | `+0x78` gasto por disparo y divisor del contador | 1 | 1 | 5 | 1 | 1 | 1 |
 | `+0x7c` id del verbo | 1 | 12 | 32 | 28 | 6 | 72 |
+
+Las animaciones de desenfundar (`+0x30`) y de disparar (`+0x50`) y lo que hace cada campo al disparar: [disparo.md §1.2](disparo.md#12-la-tabla-de-armas-obs).
 
 - **Lectura** (`FUN_00426560`, `auDisparar`): `.ARMAS` habilita armas (`+0x98[i]`). La munición (`+0x48[i]`) se lee de `MUNPISTOLA`, `MUNMIRILLA`, `MUNMETRA`, `FLECHAS`, `GRANADAS`, `PETARDOS` y `MUNARPON`. `MUNFUSIL`, que trae algún MIS, **no lo lee nadie**.
 - **Gasto** (`FUN_004273e0`): restar `+0x78`; al llegar a 0, `FUN_0055ef40(id)` → `FUN_005e0270`, que pone el verbo como **no disponible**. Los disparos de pistola (tipos 1 y 2) y de arpón (7 y 8) **no gastan**: munición infinita. La metralleta gasta en su propio bucle (`0x427e46`). El tipo de disparo por arma sale de `FUN_004272f0`. `[0x781a38]` lo anula todo (truco).
@@ -359,6 +364,15 @@ Un muerto queda como cuerpo con la máscara de uso `0x20` ([muerte.md §1.2](mue
 
 **Animaciones** (`COMANDO.ANM`): `LLEVARMUERTO`, en bucle **por distancia** (8 fotogramas, `a` = 33, como `ANDAR` y `LLEVABARRIL`). `MUERTO-C.ANM`: `ANDAR`, 1 fotograma (por dirección), `b` = 2.
 
+### 1.17 La pistola (obs.)
+
+`ClassAUDisparar` (vtable `0x6dcebc`), la acción de todas las armas: [disparo.md §1](disparo.md#1-lo-observado-en-el-original). Lo que toca a los verbos:
+
+- tocar `PISTOLA` empieza la acción en el acto: desenfunda (`DESENFUNDAPISTOLA`), dice `NM` y se queda con el arma fuera (estado 1). No termina sola;
+- `PISTOLA` tiene `+0x38` ≠ 0: mientras corre, **la pila sigue enseñando los demás verbos** (no es exclusiva, como el camuflaje). Tocar otro la cancela; tocarla otra vez, también: la guarda y dice `NM`;
+- con el arma fuera, **cada toque en el mapa es un disparo**: sobre un elemento (`MSGA_ACTUASOBREELEMENTO`) o al suelo (`MSGA_ACTUASOBREPUNTO`). La acción no tiene "ir a";
+- el tiro: daño 40 (tipo 0), alcance 300, la línea por el SEC y los troncos; fuera de alcance o sin línea, dice `IM` y no dispara. La pistola no gasta munición.
+
 ## 2. Lo que hace el port
 
 ### Datos
@@ -368,12 +382,12 @@ Un muerto queda como cuerpo con la máscara de uso `0x20` ([muerte.md §1.2](mue
 
 ### Catálogo (nuestro)
 
-Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que decide el orden en la pila (de abajo arriba). A igual rango, el orden del catálogo. Cada verbo dice su **uso** (`immediate`: actúa al tocarlo; `target`: se arma y el siguiente toque en el mapa es el objetivo; `drop`: se arma y lo deja a los pies), su **recurso** (munición de un arma, dosis, objetos de una macro, usos o nada) y, en los pares, su **grupo de hueco** (`posture`, `decoy`).
+Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que decide el orden en la pila (de abajo arriba). A igual rango, el orden del catálogo. Cada verbo dice su **uso** (`immediate`: actúa al tocarlo; `target`: se arma y el siguiente toque en el mapa es el objetivo; `drop`: se arma y lo deja a los pies; `held`: se empieza al tocarlo y, mientras corre, cada toque en el mapa es su objetivo; tocarlo otra vez lo deshace), su **recurso** (munición de un arma, dosis, objetos de una macro, usos o nada) y, en los pares, su **grupo de hueco** (`posture`, `decoy`).
 
 | Rango | Verbos |
 | --- | --- |
 | 1 | `AGACHARSE` / `LEVANTARSE` (inmediato, grupo postura) |
-| 2 | `PISTOLA` (objetivo, infinita) |
+| 2 | `PISTOLA` (mantenido, infinita) |
 | 3 | `MANO` |
 | 4 | `CUCHILLO`, `JERINGUILLALETAL` |
 | 5 | `MIRILLA`, `ARPON` (infinito), `METRALLETA` (munición / 5), `GRANADA` |
@@ -384,7 +398,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 
 ### Estado de cada comando
 
-`createKit` lo inicializa como el original: los verbos de sus `.ITEMS` con su `.DISPONIBLE`, más la postura (agacharse sí, levantarse no); la munición de `+0x74`, sobrescrita por las claves `MUN*`; 6 dosis de botiquín. Los contadores: `verbCount` (munición / gasto, dosis, objetos que lleva de la macro del verbo, usos; `null` si no hay número). `spend`, `refill`, `pickWeapon` y `applyDose` son las reglas de gasto y recarga de §1.3 y §1.4. Nadie las llama todavía: no hay disparos ni heridas.
+`createKit` lo inicializa como el original: los verbos de sus `.ITEMS` con su `.DISPONIBLE`, más la postura (agacharse sí, levantarse no); la munición de `+0x74`, sobrescrita por las claves `MUN*`; 6 dosis de botiquín. Los contadores: `verbCount` (munición / gasto, dosis, objetos que lleva de la macro del verbo, usos; `null` si no hay número). `spend`, `refill`, `pickWeapon` y `applyDose` son las reglas de gasto y recarga de §1.3 y §1.4. Nadie las llama todavía: la pistola no gasta y las demás armas no disparan.
 
 ### La pila
 
@@ -404,6 +418,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
   - **la balsa:** §2.3; **la mano sobre un barril:** §2.4;
   - **la bomba de tiempo** (soltarla) y **la mano sobre una bomba:** §2.5; **el cepo** (soltarlo) y **la mano sobre un cepo:** §2.6;
   - **el cuchillo:** §2.7; **la mano sobre un cuerpo:** §2.8;
+  - **la pistola:** §2.9;
   - **los demás** (y la mano sobre cualquier otra cosa): un *stub* que termina en el mismo tick sin efecto. El panel de depuración lo enseña como «pendiente». Un *stub* no para una marcha: el `auGoto` recupera el motor.
 - Otro verbo mientras corre uno lo cancela antes (`FUN_005de2b0`, estado 5). Tocar otra vez el que corre lo deshace; uno con objetivo se vuelve a apuntar.
 
@@ -497,6 +512,14 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **En el motor:** mientras lo lleva, `LiveUnitView` pinta encima del comando `MUERTO-C.ANM` (`ANDAR`, la dirección de su ángulo, desplazamiento 0; `BODY_ON_BACK` es la tabla de `0x750898`) y el cuerpo llevado no se pinta por su cuenta. `tools/elements.ts` convierte el ANM del cuerpo a cuestas de cada comando con `AuGarfio`, según su gráfico. El panel de depuración enseña el cuerpo que lleva.
 - **El charco no se mueve** con el cuerpo: es otro elemento.
 
+### 2.9 La pistola
+
+Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los verbos:
+
+- `PISTOLA` es el único verbo `held`; `MIRILLA`, `METRALLETA`, `ARPON` y `GRANADA` siguen siendo *stubs* con objetivo.
+- Al tocarlo, una orden `verb` sin objetivo: la `VerbAction` empieza en la fase `hold` (`state` = el `+0x28` de `ClassAUDisparar`) y suelta antes el barril o el cuerpo que lleve. Mientras corre, la pila no cambia (no es `exclusive`) y el verbo se ve marcado, como uno armado.
+- Con la pistola fuera, el motor convierte cada toque en el mapa en la orden `{ type: 'verb', verb: 'PISTOLA', target }` de cada seleccionado que la tenga fuera; la misma orden sin objetivo la guarda. Otro verbo, la mano, o morir también la guardan.
+
 ### Interfaz (nuestro)
 
 - Una pila abajo a la derecha, en espejo de la de retratos, a 12 px de los bordes o a los márgenes seguros si son mayores: tarjetas pegadas, del mismo tamaño que los retratos (`stackScale`): el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS por píxel del marco en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), justo la escala que los llena, aunque sea fraccionaria: 48 px en un Android de 360 px de alto, 57 en uno de 423. El pixel art (marcos, retratos y barra) se pinta entonces con *sharp bilinear*, como el mapa ([src/components/sharp.ts](../../src/components/sharp.ts)): una copia ampliada por bloques al número entero siguiente que el navegador reduce con filtrado lineal, así que cada píxel es un bloque igual y nítido. No depende de cuántos verbos tenga el seleccionado. El botón de pantalla completa va arriba a la izquierda, a la derecha del de depuración.
@@ -523,6 +546,6 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - Qué listas son `+0x260` y `+0x218` (camuflarse y bucear sacan de ellas al comando) y qué número del gráfico dobla el buceo (`bicho+0x140 → +0x4c → +8`).
 - Qué son los bits `0x20000` y `0x800000` de `bicho+0x228` que pone el buceo, y las llamadas `FUN_005d7300` (cada tick, en la posición del bicho) y `FUN_005d8570(1 / 0)`.
 - Cómo se asigna el grupo de hueco `+0x70`: en la tabla estática está a 0 en todos los verbos.
-- El significado de `+0x24` (¿alcance?), `+0x28` (¿daño?) y `+0x2c` (¿recarga?) de la tabla de armas: hará falta para los disparos.
+- Quién lee el campo `+0x28` de la tabla de armas ([disparo.md §3](disparo.md#3-abierto)).
 - De qué arma es la munición `PETARDOS`.
 - Si una acción desplazada por otra de más prioridad vuelve a pedir el motor o espera.

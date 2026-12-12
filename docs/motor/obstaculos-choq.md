@@ -260,7 +260,9 @@ Por la ruta de sectores, cada sector alcanzado (`MSGA_MOTOR_BUSCADORSECTORALCANZ
 
 ## 4. Disparos (observado)
 
-`FUN_005d04d0` también consulta el quadtree (`FUN_006206b0`). La llaman `ClassAUDisparar`, `ClassAcTorreta`, `ClassAcCanon` y `ClassAcTanque`. Inferido: los troncos paran las balas.
+`FUN_005d04d0`, la traza de los disparos, también consulta el quadtree (`FUN_0061f140` → `FUN_006206b0`): después de recorrer el SEC, busca el primer tronco a lo largo del segmento, en 3D. La llaman `ClassAUDisparar`, `ClassAcDisparar` (los soldados), `ClassAcTorreta`, `ClassAcCanon` y `ClassAcTanque`. **Los troncos paran las balas.**
+
+En el port, `ObstacleField.segmentFirstHit(a, b)` ([obstacles.ts](../../src/sim/nav/obstacles.ts)): la primera fracción del segmento que pasa sobre la forma en planta (círculo, o polígono convexo con Cyrus–Beck) y, a la vez, entre su base y su tapa; los obstáculos dinámicos no cuentan. La usa `shotLine` ([disparo.md §2.1](disparo.md#2-lo-que-hace-el-port)).
 
 ## Lo que no hace
 
