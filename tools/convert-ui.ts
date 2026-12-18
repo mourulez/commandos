@@ -6,6 +6,7 @@
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/GLOBAL/GLOBAL.WAD   MARC0000.RLE, the portrait
 //     frame, SANGRE.BMP, the energy bar, and AGACHAR.RLE / DEPIE.RLE, the posture's icons
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/OPCIONES/*.WAD   the other verbs' pictures
+//   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/GLOBAL/CURSORES.WAD   the mouse cursors
 //   source-data/original/DATOS/RECURSOS/ELEM/BARCA.WAD   the raft, for our verb to get out of it
 //   source-data/original/DATOS/RECURSOS/ELEM/CAMION.WAD  the truck, for our verb to get out of it
 //   tools/verb-icons.json   how each verb's icon is made from its picture
@@ -18,6 +19,7 @@
 //   portraits/<NAME>.png    one strip of 10 portraits of 38×38 per commando
 //   marco-verbo.png         the verb frame (50×48): the portrait frame's left half and its mirror
 //   verbs/<IT>-<w>.png      each verb's icon, w × w on black, one per density
+//   cursors/<C_…>.png       the cursors the map marks a tap with (CURSORS)
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -68,6 +70,15 @@ const COMMANDOS = [
  */
 const ACTIVATION = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 6, 7, 6, 5, 6, 7, 6, 5]
 
+/**
+ * The cursors the map marks a tap with: the mouse's cursor over what the tap acts on, which a
+ * finger does not have (OURS). Their hot spots are the game's, from its cursor table
+ * (FUN_006d5d10, the pair before each one's id): CUR_PIOLET, id 0x20, is C_PICO.RLE with its hot
+ * spot at the tip of the ice axe; the interface shows it over a wall the commando climbs
+ * (FUN_005e0f10).
+ */
+const CURSORS = [{ name: 'PIOLET', image: 'C_PICO.RLE', hotspot: [1, 8] }] as const
+
 export interface UiManifest {
   /** The frame, the window its portrait shows through and the slot of the energy bar. */
   frame: { file: string; width: number; height: number; window: Rect; bar: Rect }
@@ -88,6 +99,8 @@ export interface UiManifest {
     /** Each verb's icon, by its `IT_…` name: one file per width, for a `srcset`. */
     icons: Record<string, { width: number; file: string }[]>
   }
+  /** Each cursor of CURSORS, by its name (`CUR_` off): its image and its hot spot in it. */
+  cursors: Record<string, { file: string; width: number; height: number; hotspot: [number, number] }>
 }
 
 function findFile(dir: string, name: string): string {
@@ -232,6 +245,21 @@ function main() {
   writeFileSync(join(OUT, 'marco-verbo.png'), encodePng(verb.rgba, verb.width, verb.height))
   const icons = verbIcons(global)
 
+  mkdirSync(join(OUT, 'cursors'), { recursive: true })
+  const cursorWad = parseWad(readFileSync(findFile(join(SYSTEM, 'GLOBAL'), 'CURSORES.WAD')))
+  const cursors: UiManifest['cursors'] = {}
+  for (const cursor of CURSORS) {
+    const { image: img, rgba } = image(cursorWad, cursor.image, 'CURSORES.WAD')
+    const file = `cursors/${cursor.image.replace(/\.[^.]+$/, '')}.png`
+    writeFileSync(join(OUT, file), encodePng(rgba, img.width, img.height))
+    cursors[cursor.name] = {
+      file,
+      width: img.width,
+      height: img.height,
+      hotspot: [cursor.hotspot[0], cursor.hotspot[1]],
+    }
+  }
+
   const manifest: UiManifest = {
     frame,
     bar: { file: 'sangre.png', width: sangre.image.width, height: sangre.image.height },
@@ -251,11 +279,12 @@ function main() {
       },
       icons,
     },
+    cursors,
   }
   writeFileSync(join(OUT, 'ui.json'), JSON.stringify(manifest, null, 2) + '\n')
   console.log(
     `UI → ${relative(ROOT, OUT)}: ${COMMANDOS.length} portrait strips, frame and bar, ` +
-      `verb frame and ${Object.keys(icons).length} verb icons`,
+      `verb frame, ${Object.keys(icons).length} verb icons and ${CURSORS.length} cursors`,
   )
 }
 

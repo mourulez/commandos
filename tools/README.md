@@ -40,7 +40,8 @@ Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas l
 | `marco.png` | `MARC0000.RLE` de `GLOBAL.WAD`, el marco de un retrato, con su franja de abajo en espejo en lugar de su fila de arriba (62×48, simétrico) |
 | `marco-verbo.png` | el marco de un verbo (50×48): las columnas 0–43 de `marco.png` y su borde izquierdo en espejo a la derecha; ventana de 38×38 en (6, 5) |
 | `verbs/<IT>-<ancho>.png` | el icono de cada verbo, cuadrado y sobre negro, a 38, 76 y 114 px como mucho, sacado de su imagen de `SYSTEM/OPCIONES/*.WAD` (la postura, de `GLOBAL.WAD`) con su receta de [verb-icons.json](verb-icons.json); copias por bloques ×2 y ×3 si el mayor no llega a 60 px ([verbos.md](../docs/motor/verbos.md)) |
-| `ui.json` | geometría del marco (ventana del retrato, comprobada en los datos, y hueco de la barra, el del ejecutable), tamaño de la barra, secuencia de la animación y tira de cada comando; marco de los verbos y ficheros de cada icono por ancho |
+| `cursors/<C_…>.png` | los cursores con los que el mapa marca un toque: de momento `C_PICO.png`, el piolet (`C_PICO.RLE` de `SYSTEM/GLOBAL/CURSORES.WAD`, `CUR_PIOLET` del juego), que sale al escalar ([escalar.md](../docs/motor/escalar.md)) |
+| `ui.json` | geometría del marco (ventana del retrato, comprobada en los datos, y hueco de la barra, el del ejecutable), tamaño de la barra, secuencia de la animación y tira de cada comando; marco de los verbos y ficheros de cada icono por ancho; cada cursor con su punto caliente, el de la tabla de cursores del ejecutable (el WAD no lo guarda) |
 
 ## `pnpm convert:audio`
 

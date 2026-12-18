@@ -404,5 +404,16 @@
         }
       ]
     }
+  },
+  "cursors": {
+    "PIOLET": {
+      "file": "cursors/C_PICO.png",
+      "width": 19,
+      "height": 28,
+      "hotspot": [
+        1,
+        8
+      ]
+    }
   }
 }
