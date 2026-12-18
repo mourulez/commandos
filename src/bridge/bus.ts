@@ -132,8 +132,6 @@ export interface SimStatus {
   paused: boolean
   /** Ticks per real second (debug multiplier × 20). */
   ticksPerSecond: number
-  /** The world's last effect left as a stub, whoever caused it; null for none yet. */
-  stubbed: StubbedReport | null
   /** The last shot fired or refused, whoever fired it; null before the first. */
   lastShot: ShotReport | null
 }
@@ -192,17 +190,6 @@ export interface WatchedReport {
   commandos: { token: string; result: 'ok' | 'mask' | 'range' | 'angle' | 'line' | 'hidden' }[]
   /** Its weapon (AcDisparar): mode (0 none, 1 aim, 2 fire), phase and ticks to the next shot. */
   gun: { mode: number; phase: number; count: number } | null
-}
-
-/**
- * An effect of the world that is not modelled yet: a barrel an explosion reaches does not explode.
- * Plain data.
- */
-export interface StubbedReport {
-  tick: number
-  effect: 'barrel'
-  /** The barrel. */
-  object: string
 }
 
 /**

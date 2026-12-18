@@ -26,8 +26,17 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   RABS: { file: 'BARRIL' },
   /** "máquina: tic-tac bomba": ClassAcBomba's, in a loop on the bomb while it counts. */
   TKTK: { file: 'TICTAC' },
-  /** "explosión normal": once, where a bomb explodes (FUN_004e5480). */
+  /** "explosión normal": once, where a bomb or a barrel explodes (FUN_004e5480, FUN_004e42f0). */
   XPLO: { file: 'EXPLOSI' },
+  /**
+   * "explosión casa pequeña", "mediana", "grande": once, where a house starts burning, by the
+   * radius of its volume (ClassAcExplotaCasa's `.SONFIS` by default, FUN_00503b40).
+   */
+  XCA0: { file: 'OLEAJE' },
+  XCA1: { file: 'DERRUMBE' },
+  XCA2: { file: 'MEGAEXPL' },
+  /** "ambien: fuego ardiendo": in a loop while a house burns (AnimLlamaradasTiles). */
+  YAMA: { file: 'LLAMAS' },
   /** "clak interruptor": once, where a trap springs (FUN_004f35d0). */
   SWCH: { file: 'SWITCH' },
   /** "alemán: acuchillado": once, where a character dies of a knife (FUN_00513210, type 7). */

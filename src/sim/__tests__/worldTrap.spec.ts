@@ -217,7 +217,6 @@ describe('the trap', () => {
     expect(Math.hypot(s.x - trap.x, s.y - trap.y)).toBeLessThan(s.radius + trap.radius)
     // Sprung once: one sound.
     expect(w.takeSounds()).toEqual([{ ...TRAP_SOUND, at: [171, 150] }])
-    expect(w.stubbed).toBeNull()
   })
 
   it('is not sprung by a soldier who is dead already', () => {

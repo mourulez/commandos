@@ -101,6 +101,23 @@ import {
 } from './sound'
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
+  BURST_VOLUME,
+  createDestructible,
+  hitDestructible,
+  RUIN,
+  stepDestructible,
+  type Destructible,
+  type DestructibleInit,
+  type TileSwap,
+} from './destructible'
+import {
+  BLAST_HEIGHT,
+  blastReachesBody,
+  blastReachesVolume,
+  blastTouches,
+  type Blast,
+} from './explosion'
+import {
   aimShot,
   bulletShot,
   MISS_DUST,
@@ -126,6 +143,7 @@ import {
   dropPoint,
   enterContainer,
   handleBomb,
+  impactBarrel,
   impactBomb,
   inReach,
   leaveContainer,
@@ -454,13 +472,6 @@ const INSTANT_DEATH = new Set([1, 9, 0xa, 0xd, 0xe])
 export const KNIFE_IMPACT = { type: 7, power: 120 } as const
 /** The trap's (FUN_004f35d0): type `0xe`. */
 const TRAP_IMPACT_TYPE = 0xe
-/** The explosion's (FUN_005754e0): type 1. */
-const BLAST_IMPACT_TYPE = 1
-/**
- * OURS: how far above and below the bomb its explosion reaches. The game looks for the elements
- * up to `z + 40` (FUN_0043f300, not read in full).
- */
-const BLAST_HEIGHT = 40
 /** The tick of ClassAUAcuchillar's animation that strikes (FUN_0041f570: the counter at 6). */
 const KNIFE_STRIKE_TICK = 6
 
@@ -893,13 +904,6 @@ export interface ShotReport {
  * An effect of the world that is not modelled yet, for the debug panel: a barrel an explosion
  * reaches (its MSGA_IMPACTO, which would make it explode) stays as it is.
  */
-export interface StubbedEffect {
-  tick: number
-  effect: 'barrel'
-  /** The barrel. */
-  object: string
-}
-
 /** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
 const DECOY_SUBCOMMAND = {
   SEGNUELO: 'SUELTA',
@@ -1021,6 +1025,8 @@ export interface WorldOptions {
   brains?: SoldierBrains
   /** The houses a patrol may go into. */
   houses?: readonly HouseInit[]
+  /** The houses and the trees an explosion destroys. */
+  destructibles?: readonly DestructibleInit[]
 }
 
 /**
@@ -1083,8 +1089,13 @@ export class World {
   readonly craters: Crater[] = []
   /** The pools of blood under the bodies, in order. */
   readonly bloodPools: BloodPool[] = []
-  /** The last effect the world did not carry out because it is not modelled yet; null for none. */
-  stubbed: StubbedEffect | null = null
+  /**
+   * The houses and trees an explosion destroys (ClassAcExplotaCasa, ClassAcExplotaEstatico), and
+   * the other parts of the houses that pass their impacts on (AcTransmiteImpacto).
+   */
+  readonly destructibles: Destructible[]
+  /** The tiles the ruins have swapped (`.CAMBIATILES`), in order: the engine redraws them. */
+  readonly tileSwaps: TileSwap[] = []
   /** The effects of the shots still playing (`Flash`), in order. */
   readonly flashes: Flash[] = []
   /** The last shot, fired or refused; null before the first. */
@@ -1123,6 +1134,9 @@ export class World {
       if (init.wake) this.objects[i]!.wake = this.createWake(init.wake)
     })
     this.houses = options.houses ?? []
+    this.destructibles = (options.destructibles ?? []).map((d) =>
+      createDestructible(d, locate(mesh, d.x, d.y, d.z)),
+    )
     // The pilots start in their vehicles.
     inits.forEach((init, i) => {
       const o = init.inside ? this.object(init.inside) : undefined
@@ -1334,14 +1348,17 @@ export class World {
     for (const u of this.units) if (u.aboard) this.followCraft(u, u.aboard)
     this.touchOthers()
     this.springTraps()
-    // The bombs that explode hit what is around them once every object has had its tick: a bomb
-    // they reach explodes on the next one.
+    // The bombs and barrels that explode hit what is around them once every object has had its
+    // tick, and the houses and trees being destroyed have had theirs: what they reach explodes,
+    // or starts being destroyed, on the next one.
     const exploded: WorldObject[] = []
     for (const o of this.objects) {
       const event = stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
       if (event === 'exploded') exploded.push(o)
     }
+    const burning = this.destructibles.filter((d) => d.state === RUIN.burning)
     for (const o of exploded) this.exploded(o)
+    for (const d of burning) this.stepRuin(d)
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
@@ -2652,40 +2669,85 @@ export class World {
   }
 
   /**
-   * A bomb has exploded (FUN_004e5480): XPLO sounds at its place, it leaves a hole (GRANDE, or
-   * NADA on water, types 1 and 3, or with `.SINSOCAVON`), and its damage reaches what is around
-   * it (FUN_00575670 → FUN_005754e0): every element but itself within its `.RADIO` gets
-   * MSGA_IMPACTO of type 1 and its `.POTENCIA`. A character with acMuerte dies, commandos too; a
-   * bomb that has not exploded explodes on its next tick (`impactBomb`); a barrel would explode,
-   * which is not modelled (`stubbed`). OURS: the zone is the radius across and BLAST_HEIGHT above
-   * and below (FUN_0043f300 has not been read in full), with no line of sight (FUN_00612840, not
-   * read). The camera's shake (FUN_0062e540(10, 1.0)) and the push after it (FUN_005752c0,
-   * FUN_00598140, not read) are left out.
+   * A bomb (FUN_004e5480) or a barrel (FUN_004e42f0) has exploded: XPLO sounds at its place, it
+   * leaves a hole (GRANDE; NADA on water, types 1 and 3, a barrel also on no sector, a bomb with
+   * `.SINSOCAVON`), and its explosion goes off (`explode`). The camera's shake of the bomb
+   * (FUN_0062e540(10, 1.0)) and the barrel's FUN_00558d40(-1.0, 40.0) are left out.
    */
   private exploded(o: WorldObject): void {
     this.sounds.push({ ...EXPLOSION_SOUND, at: [o.x, o.y] })
     const type = this.mesh.sectors[o.sector]?.typeId
     const water = type === SHALLOW_WATER || type === DEEP_WATER
+    const none = o.kind === 'barrel' && o.sector < 0
     this.craters.push({
       id: `${o.id}:crater`,
       x: o.x,
       y: o.y,
       z: o.z,
-      sequence: o.crater && !water ? CRATER.big : CRATER.none,
+      sequence: o.crater && !water && !none ? CRATER.big : CRATER.none,
     })
-    const { radius, power } = o.blast
-    if (radius <= 0) return
-    const reached = (b: Body) =>
-      (b.x - o.x) ** 2 + (b.y - o.y) ** 2 <= radius * radius && Math.abs(b.z - o.z) <= BLAST_HEIGHT
-    for (const u of this.units)
-      if (u.holder === null && reached(u))
-        this.impact(u, { type: BLAST_IMPACT_TYPE, power, from: o.id })
-    for (const other of this.objects) {
-      if (other === o || other.holder !== null || other.removed || !reached(other)) continue
-      if (other.kind === 'bomb') impactBomb(other)
-      else if (other.kind === 'barrel')
-        this.stubbed = { tick: this.tick, effect: 'barrel', object: other.id }
+    this.explode({ x: o.x, y: o.y, z: o.z, sector: o.sector, ...o.blast, from: o.id })
+  }
+
+  /**
+   * An explosion (FUN_00575670 → FUN_005754e0), from a bomb, a barrel or a house or tree being
+   * destroyed:
+   * - with a radius, every element around it but its maker that it reaches (`blastReachesBody`,
+   *   FUN_005750a0: its top less than 1 away, or the line) gets MSGA_IMPACTO of its type and
+   *   power: a character with acMuerte (`impact`: it dies or is hurt, commandos too), a bomb
+   *   (`impactBomb`: it explodes on its next tick), a barrel (`impactBarrel`, if the type
+   *   explodes it). OURS: around it is the radius across and BLAST_HEIGHT above and below
+   *   (FUN_0043f300 has not been read in full).
+   * - every house and tree (the explosion detectors, FUN_00598140) whose volume it touches
+   *   (`blastTouches`) and reaches (`blastReachesVolume`) gets it too (`hit`).
+   * The push after it (FUN_005752c0) and the noise (the world's `+0x147c`) are left out.
+   */
+  private explode(blast: Blast): void {
+    const around = (b: { x: number; y: number; z: number }) =>
+      (b.x - blast.x) ** 2 + (b.y - blast.y) ** 2 <= blast.radius ** 2 &&
+      Math.abs(b.z - blast.z) <= BLAST_HEIGHT
+    const hit = { type: blast.type, power: blast.power, from: blast.from }
+    if (blast.radius > 0) {
+      for (const u of this.units) {
+        if (u.id === blast.from || u.holder !== null || !around(u)) continue
+        if (blastReachesBody(this.mesh, blast, u)) this.impact(u, hit)
+      }
+      for (const other of this.objects) {
+        if (other.id === blast.from || other.holder !== null || other.removed) continue
+        if (other.exploded || !around(other)) continue
+        if (other.kind !== 'bomb' && other.kind !== 'barrel') continue
+        if (!blastReachesBody(this.mesh, blast, other)) continue
+        if (other.kind === 'bomb') impactBomb(other)
+        else impactBarrel(other, blast.type)
+      }
     }
+    for (const d of this.destructibles)
+      if (blastTouches(blast, d) && blastReachesVolume(this.mesh, blast, d))
+        this.hit(d, blast.type, blast.from)
+  }
+
+  /**
+   * MSGA_IMPACTO on a house or a tree (`hitDestructible`); the other part of a house passes it on
+   * to the one it names (AcTransmiteImpacto `.CEREBRO`).
+   */
+  private hit(d: Destructible, type: number, from: string | null): void {
+    const target = d.forwardTo ? this.destructibles.find((t) => t.id === d.forwardTo) : d
+    if (target) hitDestructible(target, type, from)
+  }
+
+  /**
+   * A house or a tree being destroyed, its tick (`stepDestructible`): when it starts, its
+   * explosion goes off (ProductorDanoDef `m8`, FUN_00501ad0: with a radius and a type) and its
+   * `.SONFIS` sounds (0.75, where its tiles are); its tiles are swapped for its ruins once.
+   */
+  private stepRuin(d: Destructible): void {
+    const events = stepDestructible(d)
+    if (events.started) {
+      if (d.burst) this.sounds.push({ effect: d.burst, volume: BURST_VOLUME, at: d.soundAt })
+      if (d.blast && d.blast.radius > 0)
+        this.explode({ x: d.x, y: d.y, z: d.z, sector: d.sector, ...d.blast, from: d.id })
+    }
+    if (events.swapped) this.tileSwaps.push(...d.swaps)
   }
 
   /**
@@ -3175,9 +3237,9 @@ export class World {
 
   /**
    * What a shot does to the world (FUN_005d18b0): MSGA_IMPACTO to a character (`impact`: a body
-   * or one dying takes nothing, nor the boat, which has no acMuerte); to an object, nothing (OURS:
-   * a barrel would explode, which is not modelled: `stubbed`); the dust where it misses, and its
-   * sound.
+   * or one dying takes nothing, nor the boat, which has no acMuerte); to a barrel, which explodes
+   * (`impactBarrel`, a shot is type 0); to another object, nothing; the dust where it misses, and
+   * its sound.
    */
   private shotSink(): ShotSink {
     return {
@@ -3187,8 +3249,8 @@ export class World {
           this.impact(s, hit)
           return
         }
-        if (this.object(target)?.kind === 'barrel')
-          this.stubbed = { tick: this.tick, effect: 'barrel', object: target }
+        const o = this.object(target)
+        if (o) impactBarrel(o, hit.type)
       },
       effect: (anim, sequence, at, puff) => {
         this.flashes.push({

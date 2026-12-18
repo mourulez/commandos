@@ -13,7 +13,7 @@ export const useGameStore = defineStore('game', () => {
   const simSpeed = ref(1)
   /** Last status of the last selected commando, as the engine reports it; null with none. */
   const unit = ref<UnitStatus | null>(null)
-  /** The simulation (tick, speed, last stub and last shot), whatever commando is selected. */
+  /** The simulation (tick, speed and last shot), whatever commando is selected. */
   const sim = ref<SimStatus | null>(null)
   /** The soldier the eye shows, as the engine reports it, whatever commando is selected. */
   const watched = ref<WatchedReport | null>(null)

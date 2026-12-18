@@ -7,6 +7,7 @@
 
 import { finished, frameAt, type SequenceInfo } from './animation'
 import { createCraft, occupied, parkCraft, type CraftParams, type CraftState } from './craft'
+import { BARREL_BLAST, IMPACT, explodesBarrel } from './explosion'
 import { DECOY_SOUND, TICKTOCK_SOUND, type AttachedSound } from './sound'
 import type { WakeParams, WakeState } from './wake'
 
@@ -133,14 +134,15 @@ export const BARREL_SEQUENCE = 'BARRIL'
 export const BOMB_SEQUENCE = 'ARTEFACTO'
 
 /**
- * The explosion (FUN_004e5480): the bomb is drawn with EXPLOS1 and plays EXPLOSION1 once (14
- * frames in 20 ticks); then it leaves the world.
+ * The explosion (the bomb's FUN_004e5480, the barrel's FUN_004e42f0): the object is drawn with
+ * EXPLOS1 and plays EXPLOSION1 once (14 frames in 20 ticks); then it leaves the world.
  */
 export const EXPLOSION = { anim: 'EXPLOS1', sequence: 'EXPLOSION1' } as const
 
 /**
- * The hole an explosion leaves (FUN_004e4c10): BOQUETET.ANM, GRANDE, or NADA (an empty sprite)
- * when the bomb leaves none (`.SINSOCAVON`) or stands on water (sector types 1 and 3).
+ * The hole an explosion leaves (FUN_004e4c10, the barrel's FUN_004e3af0): BOQUETET.ANM, GRANDE,
+ * or NADA (an empty sprite) when the bomb leaves none (`.SINSOCAVON`) or the object stands on
+ * water (sector types 1 and 3) or on no sector.
  */
 export const CRATER = { anim: 'BOQUETET', big: 'GRANDE', none: 'NADA' } as const
 
@@ -155,6 +157,9 @@ export const DEFAULT_BLAST = { radius: 200, power: 250 } as const
 
 /** ClassAcBomba's states (`+0x24`): 1 still, 2 counting. */
 export const BOMB = { still: 1, counting: 2 } as const
+
+/** acBarrilExpl's states (`+0x2c`): 0 still, 1 hit (it explodes on its tick). */
+export const BARREL_STATE = { still: 0, hit: 1 } as const
 
 /** CEPO.ANM: PILLAR, once, 3 frames in 4 ticks, from open (ZEPO0002) to shut (ZEPO0000). */
 export const TRAP_SEQUENCE = 'PILLAR'
@@ -267,7 +272,7 @@ export interface WorldObject extends Body {
   playback: number
   /**
    * Its game action's state: ClassAcZodiac `+0x24` (RAFT), ClassAcBomba `+0x24` (BOMB),
-   * ClassAcCepo `+0x24` (TRAP); 0 for the decoy and the barrel.
+   * ClassAcCepo `+0x24` (TRAP), acBarrilExpl `+0x2c` (BARREL_STATE); 0 for the decoy.
    */
   state: number
   /** Ticks counted in its state (ClassAcZodiac `+0x28`, ClassAcBomba `+0x18`). */
@@ -276,11 +281,14 @@ export interface WorldObject extends Body {
   readonly delay: number
   /** A bomb leaves a hole when it explodes. */
   readonly crater: boolean
-  /** A bomb's explosion: how far it reaches (`.RADIO`) and how hard (`.POTENCIA`); 0 for the others. */
-  readonly blast: { readonly radius: number; readonly power: number }
   /**
-   * The bomb has exploded (`+0x3c`, and `bicho+0x228 |= 0x1001`): it plays the explosion and can
-   * no longer be taken.
+   * Its explosion: the impact type, how far it reaches and how hard. A bomb's is a bomb's (1) with
+   * its `.RADIO` and `.POTENCIA`; a barrel's, BARREL_BLAST; 0 for the others.
+   */
+  readonly blast: { readonly type: number; readonly radius: number; readonly power: number }
+  /**
+   * The bomb or the barrel has exploded (the bomb's `+0x3c`, the barrel's `+0x40`; `bicho+0x228`
+   * with 0x1000): it plays the explosion and can no longer be taken.
    */
   exploded: boolean
   /** Out of the world's lists (the explosion over): not drawn, not touched, not ticked. */
@@ -357,10 +365,13 @@ export function createObject(init: ObjectInit): WorldObject {
     blast:
       kind === 'bomb'
         ? {
+            type: IMPACT.bomb,
             radius: init.blastRadius ?? DEFAULT_BLAST.radius,
             power: init.blastPower ?? DEFAULT_BLAST.power,
           }
-        : { radius: 0, power: 0 },
+        : kind === 'barrel'
+          ? BARREL_BLAST
+          : { type: 0, radius: 0, power: 0 },
     exploded: false,
     removed: false,
     freed: false,
@@ -387,8 +398,8 @@ export const onWater = (o: WorldObject) => o.kind === 'raft'
 export const solidWhenPut = (o: WorldObject) => o.kind === 'raft'
 
 /**
- * On the map for whoever looks at it: not carried, shown, and not a bomb that has exploded (it is
- * out of the world's lists).
+ * On the map for whoever looks at it: not carried, shown, and not a bomb or a barrel that has
+ * exploded (it is out of the world's lists).
  */
 export const lying = (o: WorldObject) => o.holder === null && o.shown && !o.exploded
 
@@ -478,6 +489,19 @@ export function impactBomb(o: WorldObject): boolean {
 }
 
 /**
+ * acBarrilExpl's MSGA_IMPACTO (FUN_004e3ed0): a barrel not hit before (`+0x30`) and an impact of a
+ * type that explodes it (`explodesBarrel`): hit, it explodes on its tick (FUN_004e4440). A
+ * MSGA_IMPACTO_SALVAJE would explode it whatever the type; nothing sends one yet. Returns whether
+ * it took it.
+ */
+export function impactBarrel(o: WorldObject, type: number): boolean {
+  if (o.kind !== 'barrel' || o.exploded || o.state !== BARREL_STATE.still) return false
+  if (!explodesBarrel(type)) return false
+  o.state = BARREL_STATE.hit
+  return true
+}
+
+/**
  * MSGA_COLISION_DINAMICA on an armed trap (FUN_004f35d0): it springs (state 4) and PILLAR plays
  * forwards (`+0x74` = 1): it shuts. Returns whether it sprang. The MSGA_IMPACTO it sends whoever
  * stepped on it is the world's to deal with.
@@ -503,12 +527,12 @@ export function askToPickUp(o: WorldObject): boolean {
   return o.state === RAFT.folded
 }
 
-/** What happened to an object in its tick, for the world to answer: a bomb exploded. */
+/** What happened to an object in its tick, for the world to answer: a bomb or a barrel exploded. */
 export type ObjectEvent = 'exploded' | null
 
 /**
- * One tick of the object, after the characters. Carried, it goes with its holder. The barrel does
- * nothing else (its explosion is not modelled). A decoy on the map and on plays its sound
+ * One tick of the object, after the characters. Carried, it goes with its holder. A barrel runs
+ * acBarrilExpl's tick (FUN_004e4440, `barrelTick`). A decoy on the map and on plays its sound
  * (ClassAcSegnuelo's tick FUN_00528700 keeps it on the decoy). A trap plays PILLAR at its speed
  * (still while armed). A bomb runs ClassAcBomba's tick (FUN_004e55b0, `bombTick`). The raft
  * runs ClassAcZodiac's tick (FUN_0053e790), by its state:
@@ -530,6 +554,8 @@ export function stepObject(o: WorldObject, holder: Body | null): ObjectEvent {
     o.sound = o.on && o.holder === null ? DECOY_SOUND : null
   } else if (o.kind === 'bomb') {
     event = bombTick(o)
+  } else if (o.kind === 'barrel') {
+    event = barrelTick(o)
   } else if (o.kind === 'trap') {
     o.timePos += o.playback
     setObjectFrame(o)
@@ -580,13 +606,7 @@ export function stepObject(o: WorldObject, holder: Body | null): ObjectEvent {
  * the map, if the delay is not 0.
  */
 function bombTick(o: WorldObject): ObjectEvent {
-  if (o.exploded) {
-    o.timePos += 1
-    setObjectFrame(o)
-    const seq = o.sequences[o.sequence]
-    if (!seq || finished(seq, 0, o.timePos)) o.removed = true
-    return null
-  }
+  if (o.exploded) return explosionPlays(o)
   if (o.state !== BOMB.counting || o.holder !== null) {
     o.sound = null
     return null
@@ -596,10 +616,35 @@ function bombTick(o: WorldObject): ObjectEvent {
     return null
   }
   o.sound = null
+  return explode(o)
+}
+
+/**
+ * acBarrilExpl's tick (FUN_004e4440): hit (state 1), it explodes (FUN_004e42f0: EXPLOS1, `+0x40`,
+ * out of the world's lists); then, once EXPLOSION1 is over (FUN_004e37f0), it is hidden: removed.
+ */
+function barrelTick(o: WorldObject): ObjectEvent {
+  if (o.exploded) return explosionPlays(o)
+  if (o.state !== BARREL_STATE.hit || o.holder !== null) return null
+  o.state = BARREL_STATE.still
+  return explode(o)
+}
+
+/** It explodes: drawn with EXPLOS1 from now on, playing EXPLOSION1. */
+function explode(o: WorldObject): ObjectEvent {
   o.exploded = true
   o.anim = EXPLOSION.anim
   playObject(o, EXPLOSION.sequence, 1)
   return 'exploded'
+}
+
+/** Its explosion plays; once it is over (FUN_00553d00), it leaves the world: removed. */
+function explosionPlays(o: WorldObject): ObjectEvent {
+  o.timePos += 1
+  setObjectFrame(o)
+  const seq = o.sequences[o.sequence]
+  if (!seq || finished(seq, 0, o.timePos)) o.removed = true
+  return null
 }
 
 /**

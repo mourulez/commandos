@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
-import { BOMB, EXPLOSION, type ObjectInit } from '../objects'
+import { BARREL_STATE, BOMB, EXPLOSION, type ObjectInit } from '../objects'
 import { EXPLOSION_SOUND, TICKTOCK_SOUND } from '../sound'
 import { verbCount, verbStack, type KitInput } from '../verbs'
 import { World, type Unit, type UnitInit } from '../world'
@@ -174,8 +174,6 @@ describe('the time bomb', () => {
     expect(b.sequence).toBe(EXPLOSION.sequence)
     expect(w.takeSounds()).toEqual([{ ...EXPLOSION_SOUND, at: [171, 150] }])
     expect(w.craters).toEqual([{ id: 'BOMBA1:crater', x: 171, y: 150, z: 0, sequence: 'GRANDE' }])
-    // Nothing is left out: no barrel around it.
-    expect(w.stubbed).toBeNull()
     run(w, 19)
     expect(b.removed).toBe(false)
     expect(b.frame).toBe(13)
@@ -299,7 +297,12 @@ describe('the time bomb', () => {
 describe('the explosion', () => {
   it('kills whoever stands 200 or less from the bomb, commandos too, and not at 201; they say nothing', () => {
     // The bomb goes down at (171, 150).
-    const w = world(150, [soldier('S1', 371), soldier('S2', 372), soldier('S3', 171, 250)], [], true)
+    const w = world(
+      150,
+      [soldier('S1', 371), soldier('S2', 372), soldier('S3', 171, 250)],
+      [],
+      true,
+    )
     dropped(w)
     run(w, 199)
     expect(w.object('BOMBA1')!.exploded).toBe(true)
@@ -327,7 +330,7 @@ describe('the explosion', () => {
     expect(second.exploded).toBe(true)
   })
 
-  it('a barrel within its reach is left as it is, in the debug panel', () => {
+  it('a barrel within its reach explodes on the next tick, with its own blast and hole', () => {
     const barrel: ObjectInit = {
       id: 'BARRIL1',
       kind: 'barrel',
@@ -341,7 +344,24 @@ describe('the explosion', () => {
       y: 250,
     }
     const w = dropped(world(150, [], [barrel]))
+    const b = w.object('BARRIL1')!
     run(w, 199)
-    expect(w.stubbed).toEqual({ tick: w.tick - 1, effect: 'barrel', object: 'BARRIL1' })
+    expect(w.object('BOMBA1')!.exploded).toBe(true)
+    // Hit (MSGA_IMPACTO of type 1): it explodes on its own tick, the next one.
+    expect(b).toMatchObject({ exploded: false, state: BARREL_STATE.hit })
+    w.takeSounds()
+    w.step()
+    expect(b).toMatchObject({ exploded: true, anim: EXPLOSION.anim, sequence: EXPLOSION.sequence })
+    expect(w.takeSounds()).toEqual([{ ...EXPLOSION_SOUND, at: [250, 250] }])
+    expect(w.craters).toContainEqual({
+      id: 'BARRIL1:crater',
+      x: 250,
+      y: 250,
+      z: 0,
+      sequence: 'GRANDE',
+    })
+    // Once: hit again, it does nothing.
+    w.step()
+    expect(w.takeSounds()).toEqual([])
   })
 })

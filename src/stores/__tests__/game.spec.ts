@@ -85,7 +85,6 @@ describe('game store', () => {
       tick: 12,
       paused: false,
       ticksPerSecond: 20,
-      stubbed: null,
       lastShot: { tick: 10, shooter: 'BAP2', target: 'COMANDO', outcome: 'hit' },
     }
     bus.emit('engine:sim-status', sim)

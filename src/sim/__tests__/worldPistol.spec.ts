@@ -238,7 +238,7 @@ describe('the pistol', () => {
     expect(w.takeSaid()).toEqual([{ unit: 'B', line: 'SD' }])
   })
 
-  it('at a body, at one with no acMuerte (the boat) or at a barrel: the shot, with no effect', () => {
+  it('at a body or at one with no acMuerte (the boat): the shot, with no effect; a barrel shot explodes', () => {
     const w = world(
       [gunner(150), soldier('S', 350), soldier('N', 150, 250, { death: undefined })],
       [barrel('BARRIL1', 150, 50)],
@@ -256,11 +256,10 @@ describe('the pistol', () => {
     run(w, 5)
     expect(w.unit('N')!.energy).toBeNull()
     expect(w.lastShot).toMatchObject({ target: 'N', outcome: 'hit' })
-    expect(w.stubbed).toBeNull()
     tap(w, { x: 150, y: 50, unit: null, object: 'BARRIL1' })
     run(w, 5)
     expect(w.lastShot).toMatchObject({ target: 'BARRIL1', outcome: 'hit' })
-    expect(w.stubbed).toMatchObject({ effect: 'barrel', object: 'BARRIL1' })
+    expect(w.object('BARRIL1')!.exploded).toBe(true)
   })
 
   it('is put away by its verb touched again, or by another verb, saying NM; dying, with nothing said', () => {

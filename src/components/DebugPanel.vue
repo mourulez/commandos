@@ -168,13 +168,6 @@ function onDirection(event: Event) {
         <dl class="sim-info">
           <dt>Tick</dt>
           <dd>{{ game.sim.tick }} ({{ game.sim.ticksPerSecond }}/s)</dd>
-          <template v-if="game.sim.stubbed">
-            <dt>Pendiente</dt>
-            <dd>
-              {{ game.sim.stubbed.object }} no estalla con la explosión · tick
-              {{ game.sim.stubbed.tick }}
-            </dd>
-          </template>
           <template v-if="game.sim.lastShot">
             <dt>Último tiro</dt>
             <dd>
