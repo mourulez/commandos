@@ -94,6 +94,11 @@ const part = (id: string, x0: number, forwardTo?: string): DestructibleInit => (
   loop: FIRE_LOOP,
   soundAt: [800, 250],
   forwardTo: forwardTo ?? null,
+  // Its EXTRAINFO: tiles and wood (CASA01A of MAPA0000 gives 17, 27, 17, 20, 1).
+  debris: [
+    { at: [x0 + 50, 250, 0], anim: 'TEJAGRIS' },
+    { at: [x0 + 50, 250, 0], anim: 'MADERA' },
+  ],
 })
 
 function world() {
@@ -102,6 +107,7 @@ function world() {
   return new World(mesh, [soldier('S1', 250, 220), soldier('S2', 150, 50)], {
     objects: [barrel('BARRIL1', 250), barrel('BARRIL2', 410), barrel('BARRIL3', 950, 250)],
     destructibles: [tree, part('CASA01A', 700), part('CASA01B', 800, 'CASA01A')],
+    debrisSequences: { TEJAGRIS: ['TEJAGRIS', 'TEJAGRIS1'], MADERA: ['MADERAGRIS'] },
   })
 }
 
@@ -150,10 +156,27 @@ describe('a barrel shot', () => {
     expect(a!.state).toBe(RUIN.burning)
     expect(b!.state).toBe(RUIN.standing)
     w.takeSounds()
+    expect(w.debris).toEqual([])
     w.step()
     expect(w.takeSounds()).toEqual([{ effect: 'XCA0', volume: 0.75, at: [800, 250] }])
     expect(a!.sound).toEqual({ effect: FIRE_LOOP, volume: 0.75 })
+    // As it starts, 8 pieces of each of its materials (FUN_00483bd0), its ANM's sequences in turn.
+    expect(w.debris.map((d) => d.sequence)).toEqual([
+      ...Array.from({ length: 8 }, (_, i) => (i % 2 ? 'TEJAGRIS1' : 'TEJAGRIS')),
+      ...Array.from({ length: 8 }, () => 'MADERAGRIS'),
+    ])
+    expect(w.debris.every((d) => d.fleeting && d.id.startsWith('CASA01A:debris:'))).toBe(true)
+    expect(new Set(w.debris.map((d) => d.id)).size).toBe(16)
+    // They fly from the next tick, and go once they stop.
+    const at = w.debris.map((d) => [d.x, d.y, d.z])
+    expect(at.every(([x, y]) => Math.abs(x! - 750) <= 20 && Math.abs(y! - 250) <= 20)).toBe(true)
+    w.step()
+    expect(w.debris.map((d) => [d.x, d.y, d.z])).not.toEqual(at)
+    for (let i = 0; i < 300 && w.debris.length > 0; i++) w.step()
+    expect(w.debris).toEqual([])
     for (let i = 0; i <= SWAP_DELAY; i++) w.step()
     expect(w.tileSwaps).toEqual(a!.swaps)
+    // Neither the barrel nor the house shakes the screen.
+    expect(w.shake).toBeNull()
   })
 })

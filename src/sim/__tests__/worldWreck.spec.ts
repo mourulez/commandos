@@ -50,6 +50,9 @@ const truck = (): ObjectInit => ({
     ANDAR: seq('ANDAR', 1, 0, 0),
     EXPLOTADO: seq('EXPLOTADO', 1, 0, 0, false),
     EXPL_SOLIDA2: seq('EXPL_SOLIDA2', 11, 0, 11, false),
+    ...Object.fromEntries(
+      [1, 2, 3, 4, 5].map((n) => [`EXPLOSIONPIECE${n}`, seq(`EXPLOSIONPIECE${n}`, 1, 0, 0)]),
+    ),
   },
   radius: Math.hypot(90, 30),
   height: 41,
@@ -136,15 +139,31 @@ describe('the truck blows up (acExplotaVeh)', () => {
     // The fire's 5th tick shows the wreck.
     run(w, 4)
     expect(camion.sequence).toBe('ANDAR')
+    expect(w.debris).toEqual([])
     w.step()
     expect(camion.sequence).toBe('EXPLOTADO')
-    // Its flames, GRNDEXPL's EXPL_SOLIDA2, each for its 11 ticks.
+    // With it, 10 pieces of its ANM (FUN_00483990(bicho, 10, 20)) round it, that stay.
+    expect(w.debris.map((d) => d.sequence.slice(-1)).join('')).toBe('2345123451')
+    for (const d of w.debris) {
+      expect(d).toMatchObject({ anim: 'CAMION', fleeting: false, moving: true })
+      expect(Math.abs(d.x - 600)).toBeLessThanOrEqual(10)
+      expect(Math.abs(d.y - 150)).toBeLessThanOrEqual(10)
+    }
+    // Its flames, GRNDEXPL's EXPL_SOLIDA2, each for its 11 ticks: elements, sorted with the map.
     const flames = w.flashes.filter((f) => f.id.startsWith('CAMION:LL:'))
     expect(flames.length).toBeGreaterThan(0)
-    expect(flames[0]).toMatchObject({ anim: 'GRNDEXPL', sequence: 'EXPL_SOLIDA2', ticks: 11 })
+    expect(flames[0]).toMatchObject({
+      anim: 'GRNDEXPL',
+      sequence: 'EXPL_SOLIDA2',
+      ticks: 11,
+      element: true,
+    })
     until(w, () => state(w) === RUIN.ruined, 300)
     expect(state(w)).toBe(RUIN.ruined)
     expect(camion.sound).toBeNull()
+    // Its pieces lie on the ground; the ones that flew off this map (300 high) went with no sector.
+    expect(w.debris.length).toBeGreaterThan(0)
+    for (const d of w.debris) expect(d).toMatchObject({ moving: false, gone: false, z: 0 })
     // The wreck stays where it was, and nobody drives it.
     expect([camion.x, camion.y]).toEqual([600, 150])
     expect(w.canUse('S1', 'CAMION')).toBe(false)

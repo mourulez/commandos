@@ -99,6 +99,12 @@ export interface DestructibleInit extends Omit<Reachable, 'sector'> {
   /** Where `.SONFIS` sounds: the middle of its `.CAMBIATILES` polygons (FUN_00500df0). */
   soundAt: readonly [number, number]
   /**
+   * What it throws when it starts burning (FUN_00500df0): for each of its `.CAMBIATILES`
+   * polygons found, in order, each of its EXTRAINFO ids with an ANM (`debrisAnim`), from the
+   * polygon's centre. None if not given.
+   */
+  debris?: readonly { at: readonly [number, number, number]; anim: string }[]
+  /**
    * AcTransmiteImpacto `.CEREBRO`: the other part of a house (`CASA01B`) only passes its impacts
    * on to this one (`CASA01A`).
    */

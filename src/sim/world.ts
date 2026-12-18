@@ -71,6 +71,7 @@ import {
   containsPoint,
   DEEP_WATER,
   fitBody,
+  inwardNormal,
   locate,
   navMeshFor,
   nearestWalkablePoint,
@@ -87,6 +88,17 @@ import {
   type WallTouch,
 } from './nav/navMesh'
 import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
+import {
+  createDebris,
+  HOUSE_DEBRIS,
+  houseDebris,
+  stepDebris,
+  vehicleDebris,
+  type Debris,
+  type DebrisGround,
+  type DebrisLaunch,
+} from './debris'
+import { BOMB_SHAKE, startShake, stepShake, type Shake } from './shake'
 import { findPath, type Route } from './nav/path'
 import {
   BARREL_LIFT_SOUND,
@@ -111,7 +123,7 @@ import {
   type DestructibleInit,
   type TileSwap,
 } from './destructible'
-import { hitWreck, stepWreck } from './wreck'
+import { DEBRIS, hitWreck, stepWreck } from './wreck'
 import {
   blastAround,
   blastReachesBody,
@@ -886,6 +898,11 @@ export interface Flash {
   readonly tick: number
   /** Ticks it plays: then it goes. */
   readonly ticks: number
+  /**
+   * An element of the world (a vehicle's flame, `<name>_LL`): drawn sorted with the map and the
+   * characters, as a point. The shots' effects are drawn over them.
+   */
+  readonly element?: boolean
   /** Whose muzzle it comes out of; none for the dust. */
   readonly shooter?: string
   /** The shooter's sequence whose hot spot is the muzzle: DISPARAPISTOLA if not given. */
@@ -1029,6 +1046,8 @@ export interface WorldOptions {
   houses?: readonly HouseInit[]
   /** The houses and the trees an explosion destroys. */
   destructibles?: readonly DestructibleInit[]
+  /** The sequences of each ANM a house's debris may use, in the ANM's order (FUN_00483bd0). */
+  debrisSequences?: Readonly<Record<string, readonly string[]>>
 }
 
 /**
@@ -1100,6 +1119,15 @@ export class World {
   readonly tileSwaps: TileSwap[] = []
   /** The effects of the shots still playing (`Flash`), in order. */
   readonly flashes: Flash[] = []
+  /** The pieces the explosions have thrown (`Debris`), in order: the gone ones leave. */
+  readonly debris: Debris[] = []
+  /** The screen's shake (the world's `+0x144`), or null before a bomb sets it off. */
+  shake: Shake | null = null
+  /** The debris' random numbers (the game's `rand`; OURS: seeded with a name). */
+  private debrisSeed = footprintSeed('PSTExpl')
+  /** Pieces thrown so far: their ids. */
+  private debrisThrown = 0
+  private readonly debrisSequences: Readonly<Record<string, readonly string[]>>
   /** The last shot, fired or refused; null before the first. */
   lastShot: ShotReport | null = null
   /** The logical footprints the commandos have left (AcDejarRastro), oldest first. */
@@ -1139,6 +1167,7 @@ export class World {
     this.destructibles = (options.destructibles ?? []).map((d) =>
       createDestructible(d, locate(mesh, d.x, d.y, d.z)),
     )
+    this.debrisSequences = options.debrisSequences ?? {}
     // The pilots start in their vehicles.
     inits.forEach((init, i) => {
       const o = init.inside ? this.object(init.inside) : undefined
@@ -1313,6 +1342,11 @@ export class World {
       o.prevY = o.y
       o.prevZ = o.z
     }
+    for (const d of this.debris) {
+      d.prevX = d.x
+      d.prevY = d.y
+      d.prevZ = d.z
+    }
     // The shots' effects whose sequence is over go (OURS: as the game's one-shot elements end).
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i]!
@@ -1358,20 +1392,29 @@ export class World {
       const event = stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
       if (event === 'exploded') exploded.push(o)
     }
+    // The pieces thrown in this tick fly from the next one (ASSUMED: their action is added to the
+    // list after the ones that run now).
+    const flying = this.debris.length
     const burning = this.destructibles.filter((d) => d.state === RUIN.burning)
     const wrecking = this.objects.filter((o) => o.wreck?.state === RUIN.burning)
     for (const o of exploded) this.exploded(o)
     for (const d of burning) this.stepRuin(d)
     for (const o of wrecking) this.stepWreck(o)
+    // The pieces thrown (ClassAcBoundAround), with the other actions; the gone ones leave.
+    const ground = this.debrisGround()
+    for (let i = 0; i < flying; i++) stepDebris(this.debris[i]!, ground)
+    for (let i = this.debris.length - 1; i >= 0; i--) if (this.debris[i]!.gone) this.debris.splice(i, 1)
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
-    const ground = this.footprints
-    if (ground) {
+    const marks = this.footprints
+    if (marks) {
       for (const u of this.units)
         if (u.footprints && !u.aboard && !u.house && !u.climb?.motor)
-          leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
-      for (const pool of ground.pools) pool.tick()
+          leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], marks)
+      for (const pool of marks.pools) pool.tick()
     }
+    // The shake counts its ticks (FUN_0059bad0 → FUN_0062e520).
+    if (this.shake?.on) stepShake(this.shake)
     // The logical footprints: the old ones age, the commandos leave new ones.
     ageTrail(this.trail)
     for (const u of this.units) {
@@ -2679,6 +2722,8 @@ export class World {
    * (FUN_0062e540(10, 1.0)) and the barrel's FUN_00558d40(-1.0, 40.0) are left out.
    */
   private exploded(o: WorldObject): void {
+    // Only the bomb shakes the screen (FUN_004e5480; the barrel's FUN_004e42f0 does not).
+    if (o.kind === 'bomb') this.shake = startShake(BOMB_SHAKE.ticks, BOMB_SHAKE.amplitude)
     this.sounds.push({ ...EXPLOSION_SOUND, at: [o.x, o.y] })
     const type = this.mesh.sectors[o.sector]?.typeId
     const water = type === SHALLOW_WATER || type === DEEP_WATER
@@ -2750,8 +2795,50 @@ export class World {
       if (d.burst) this.sounds.push({ effect: d.burst, volume: BURST_VOLUME, at: d.soundAt })
       if (d.blast && d.blast.radius > 0)
         this.explode({ x: d.x, y: d.y, z: d.z, sector: d.sector, ...d.blast, from: d.id })
+      for (const { at, anim } of d.debris ?? []) {
+        const [pieces, seed] = houseDebris(
+          this.debrisSeed,
+          at,
+          anim,
+          this.debrisSequences[anim] ?? [],
+          HOUSE_DEBRIS.pieces,
+          HOUSE_DEBRIS.height,
+        )
+        this.debrisSeed = seed
+        this.throwDebris(d.id, pieces)
+      }
     }
     if (events.swapped) this.tileSwaps.push(...d.swaps)
+  }
+
+  /** The pieces thrown, each in the sector under it (FUN_00483060). */
+  private throwDebris(from: string, pieces: readonly DebrisLaunch[]): void {
+    for (const piece of pieces) {
+      const [x, y, z] = piece.at
+      const id = `${from}:debris:${this.debrisThrown++}`
+      this.debris.push(createDebris(id, piece, locate(this.mesh, x, y, z)))
+    }
+  }
+
+  /** The SEC as the pieces see it: its sectors' outlines, planes, water and edges. */
+  private debrisGround(): DebrisGround {
+    const sectors = this.mesh.sectors
+    return {
+      inside: (s, x, y) => {
+        const sector = sectors[s]
+        if (!sector) return false
+        const b = sector.bounds
+        return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && containsPoint(sector.points, x, y)
+      },
+      locate: (x, y, z) => locate(this.mesh, x, y, z),
+      floor: (s, x, y) => sectorZ(sectors[s]!, x, y),
+      water: (s) => sectors[s]?.water ?? false,
+      edges: (s) => {
+        const sector = sectors[s]
+        if (!sector) return []
+        return sector.points.map((from, i) => ({ from, normal: inwardNormal(sector, i) }))
+      },
+    }
   }
 
   /**
@@ -2786,11 +2873,23 @@ export class World {
       if (w.blast && w.blast.radius > 0)
         this.explode({ x: o.x, y: o.y, z: o.z, sector: o.sector, ...w.blast, from: o.id })
     }
-    if (events.wrecked && o.sequences[w.wreckSequence]) {
-      o.sequence = w.wreckSequence
-      o.frame = 0
-      o.timePos = 0
-      o.playback = 1
+    if (events.wrecked) {
+      if (o.sequences[w.wreckSequence]) {
+        o.sequence = w.wreckSequence
+        o.frame = 0
+        o.timePos = 0
+        o.playback = 1
+      }
+      const [pieces, seed] = vehicleDebris(
+        this.debrisSeed,
+        [o.x, o.y, o.z],
+        o.anim,
+        (sequence) => sequence in o.sequences,
+        DEBRIS.pieces,
+        DEBRIS.height,
+      )
+      this.debrisSeed = seed
+      this.throwDebris(o.id, pieces)
     }
     const ticks = o.sequences[w.flameSequence]?.duration ?? 0
     events.flames.forEach(([x, y, z], i) =>
@@ -2804,6 +2903,7 @@ export class World {
         angle: 0,
         tick: this.tick,
         ticks,
+        element: true,
       }),
     )
     o.sound = w.sound
