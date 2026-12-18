@@ -72,7 +72,9 @@ export function extraSequences(entities: readonly MissionEntity[]): Record<strin
 /**
  * The ANMs a mission needs that no entity names: a bomb (`acBomba`) or a barrel (`acBarrilExpl`)
  * explodes with EXPLOS1 and leaves a hole of BOQUETET (FUN_004e5480, FUN_004e4c10, FUN_004e42f0),
- * and what its explosion destroys burns with the flames of EXPLCASA (FUN_00503580); whoever dies (`acMuerte`) leaves a pool
+ * and what its explosion destroys burns with the flames of EXPLCASA (FUN_00503580); a vehicle that
+ * blows up (`acExplotaVeh`) burns with those of GRNDEXPL (AnimLlamaradasDinamico, FUN_00501ed0);
+ * whoever dies (`acMuerte`) leaves a pool
  * of SANGRE (FUN_005129d0); a commando with `AuGarfio` carries a body drawn with the graphic of
  * the table at `0x750898` for its own (`BODY_ON_BACK`: COMANDO → MUERTO-C), and the spy also the
  * one of its disguise (ESPIADES → MUERT-ED), which it looks up while disguised; whoever fires the
@@ -85,6 +87,7 @@ export function extraAnims(entities: readonly MissionEntity[]): string[] {
   const out: string[] = []
   if (entities.some((e) => has(e, 'ACBOMBA') || has(e, 'ACBARRILEXPL')))
     out.push('EXPLOS1', 'BOQUETET', 'EXPLCASA')
+  if (entities.some((e) => has(e, 'ACEXPLOTAVEH'))) out.push('GRNDEXPL')
   if (entities.some((e) => entityDeath(e) !== null)) out.push('SANGRE')
   if (firedWeapons(entities).has('PISTOLA')) out.push('DISPARO', 'DISPFALL')
   for (const e of entities) {
