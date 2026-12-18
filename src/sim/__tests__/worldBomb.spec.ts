@@ -295,11 +295,11 @@ describe('the time bomb', () => {
 })
 
 describe('the explosion', () => {
-  it('kills whoever stands 200 or less from the bomb, commandos too, and not at 201; they say nothing', () => {
+  it('kills whoever is closer than 200 and their own radius (10) to the bomb, commandos too, and not at 210; they say nothing', () => {
     // The bomb goes down at (171, 150).
     const w = world(
       150,
-      [soldier('S1', 371), soldier('S2', 372), soldier('S3', 171, 250)],
+      [soldier('S1', 380), soldier('S2', 381), soldier('S3', 171, 250)],
       [],
       true,
     )

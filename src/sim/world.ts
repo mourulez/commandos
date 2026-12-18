@@ -111,7 +111,7 @@ import {
   type TileSwap,
 } from './destructible'
 import {
-  BLAST_HEIGHT,
+  blastAround,
   blastReachesBody,
   blastReachesVolume,
   blastTouches,
@@ -2696,16 +2696,14 @@ export class World {
    *   FUN_005750a0: its top less than 1 away, or the line) gets MSGA_IMPACTO of its type and
    *   power: a character with acMuerte (`impact`: it dies or is hurt, commandos too), a bomb
    *   (`impactBomb`: it explodes on its next tick), a barrel (`impactBarrel`, if the type
-   *   explodes it). OURS: around it is the radius across and BLAST_HEIGHT above and below
-   *   (FUN_0043f300 has not been read in full).
+   *   explodes it). Around it is `blastAround` (FUN_0043f300): by each one's volume, a cylinder
+   *   of its radius and height.
    * - every house and tree (the explosion detectors, FUN_00598140) whose volume it touches
    *   (`blastTouches`) and reaches (`blastReachesVolume`) gets it too (`hit`).
    * The push after it (FUN_005752c0) and the noise (the world's `+0x147c`) are left out.
    */
   private explode(blast: Blast): void {
-    const around = (b: { x: number; y: number; z: number }) =>
-      (b.x - blast.x) ** 2 + (b.y - blast.y) ** 2 <= blast.radius ** 2 &&
-      Math.abs(b.z - blast.z) <= BLAST_HEIGHT
+    const around = (b: Body) => blastAround(blast, b)
     const hit = { type: blast.type, power: blast.power, from: blast.from }
     if (blast.radius > 0) {
       for (const u of this.units) {

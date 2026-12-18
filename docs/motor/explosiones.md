@@ -32,11 +32,23 @@ En el port, el barril estalla con un tiro, con una bomba o con otra explosión. 
 `FUN_00575670(emisor, tipo, radio, potencia)` → `FUN_005754e0(x, y, z, tipo, radio, potencia, emisor)`, desde el punto del emisor. Con radio > 0 hace tres cosas:
 
 1. **Los elementos de alrededor.**
-   - Los busca con `FUN_0043f300`: radio en horizontal y hasta `z + 40` de alto. La función no está leída entera.
-   - Cada uno, **menos el emisor**, pasa por `FUN_005750a0`. Si la pasa, recibe `MSGA_IMPACTO` con el tipo y la potencia.
-   - `FUN_005750a0` dice que sí si lo alto del elemento (su `z` más su altura, `bicho+0x58`) está a menos de 1 del punto. Si no, prueba la línea (`FUN_00612840`, §1.3) desde el punto hasta lo alto del elemento, en el sector de cada uno.
+   - Los busca con `FUN_0043f300(ctx, punto, 0, volumen, FUN_00575210, 0)`. El volumen es un **cilindro de radio R y alto R**, con el pie en el punto de la explosión.
+     - Recorre la rejilla de elementos del mundo (celdas de 256, desplazadas 128) sobre el rectángulo punto ± (R + 0,5).
+     - A cada elemento le pasa `FUN_0043f230`, que lo prueba con `FUN_0043e170` contra su volumen de colisión (`bicho+0x50`), en su punto y su ángulo.
+     - En altura, el pie del elemento no puede estar más alto que `z + R`, y lo alto del elemento tiene que quedar por encima de `z`.
+     - Contra un **cilindro** (caso 2), en horizontal: `|dx| ≤ R + r`, `|dy| < R + r` y `dx² + dy² < (R + r)²`. Aquí **sí cuenta el radio del elemento**, al revés que en §1.4.
+     - Contra un **prisma** (caso 6): primero `dx² + dy² < (R + cota)²`, y luego el círculo contra el polígono (`FUN_0043db30`).
+   - El ctx que recibe la función de vuelta (`FUN_00575210`) guarda el punto de la explosión **subido 40** (`0x6e2568`; `ctx+0x14`, `+0x18` y `+0x1c`).
+   - `FUN_00575210` se salta **el emisor**. Los demás pasan por `FUN_005750a0`; si la pasan, reciben `MSGA_IMPACTO` con el tipo y la potencia (`FUN_00587990` si hay emisor, `FUN_005878b0` desde el punto si no).
+   - `FUN_005750a0` dice que sí si lo alto del elemento (su `z` más su altura, `+0x58` de su volumen) está a menos de 1 del punto **en horizontal**: solo entran `dx² + dy²`.
+   - Si no, prueba la línea (`FUN_00612840`, §1.3) desde el punto subido 40, en el sector de la explosión, hasta lo alto del elemento, en el sector que da `FUN_00612dd0` a partir del suyo (`+0xe4`).
    - Así les llega a los personajes, a las bombas y a los barriles.
-2. **El empujón**: `FUN_005752c0(sector, radio, 10000.0)`, no leída.
+2. **El empujón, la onda expansiva** (`FUN_005752c0(sector, radio, 10000.0)`):
+   - Crea un bicho invisible, `ONDEXP`, en el punto de la explosión: cilindro de radio 1 y alto 1, sector en `+0xe4`, motor `MotorObjeto .EXPLOTA 1 .FIJO 1 .NOCAE 1` (con `.EXPLOTA 1`, `motor+0x80` = 1) y una acción `FUN_0053bdd0(bicho, mundo, 0xca, 999, 10)` (**inf.**: lo quita a los 10 ticks).
+   - Le manda `MSGO_MOTOR_EXPLOTAR(radio, 10000.0, 999)`. `MotorObjeto` (`0x44b839`) guarda el radio (`+0x84`) y la fuerza (`+0x8c`), y un paso `max(fuerza / 6, 40)` (`0x6de358`, `0x6dd31c`), y pasa al estado 2.
+   - Cada tick del estado 2 (`FUN_0044bd90`), el radio de la onda (`+0x90`) crece un paso y se lo pasa, con la fuerza, a su cuerpo físico (`SimExplosion`, `FUN_0045e470`: `+0x138` = 1, `+0xa8` = radio, `+0x13c` = fuerza). Cuando pasa del radio de la explosión, estado 3. Con fuerza 10000, el paso es 1666: **un solo tick**.
+   - Al chocar con otro cuerpo (`FUN_0045e500`), si ese cuerpo lo admite (su método 1, `sim+0x1c`), le suma a su inercia (`sim+0x4c`, `sim+0x50`, la estructura que da su método 8) `fuerza · 30 · (dx, dy) / d²` (`0x6dfc38`; d² al menos 1), desde la onda hacia fuera.
+   - **Abierto:** quién tiene `sim+0x1c`, cómo se integra esa inercia (masa, rozamiento) y si los peatones la notan. El port no tiene inercias: no lo modela.
 3. **Los detectores de explosiones**, `FUN_00598140` (§1.4). Antes llama a `+0x147c` del mundo con el punto, que es **inf.** el ruido que oyen los soldados.
 
 ### 1.3 La línea de una explosión, `FUN_00612840` (obs.)
@@ -60,9 +72,11 @@ Son los elementos de la lista de `FUN_00619880`: las casas y los árboles del VO
   - Contra un **prisma** (`FUN_0061ed50`): el círculo y el polígono se solapan, porque el punto está dentro o hay una arista o una esquina a menos de R.
 - **¿Llega?** (`FUN_005932e0`).
   - Desde lo alto del elemento hacia el punto de la explosión subido **40** (`0x6e2568`), busca dónde sale la recta de su volumen:
-    - en un cilindro, a `radio / longitud` (`FUN_0041d1f0`);
+    - en un cilindro, a `radio / longitud`; la longitud (`FUN_0041d1f0`) es **en horizontal**, `√(x² + y²)`;
     - en un prisma, en la arista más lejana que corta (`FUN_00437540`).
-  - Luego prueba la línea (§1.3) desde el punto subido, en el sector de la explosión, hasta ese punto, en el suyo (`FUN_00612dd0`).
+  - En un prisma, gira los puntos del volumen según el ángulo del elemento.
+  - Si lo alto del elemento está a menos de 1 en horizontal del punto subido (la `z` no cuenta), llega.
+  - Si no, prueba la línea (§1.3) desde el punto subido, en el sector de la explosión, hasta ese punto, en el suyo (`FUN_00612dd0`).
 - Si se tocan y llega, el elemento recibe `MSGA_IMPACTO` (§1.6).
 
 ### 1.5 El barril, `acBarrilExpl` (obs.)
@@ -175,7 +189,9 @@ Se monta al cargar la misión, después de los elementos del MIS. Un polígono n
     - una bomba explota en su tick siguiente (`impactBomb`);
     - un barril se marca como tocado (`impactBarrel`).
   - A los **destructibles** que `blastTouches` y `blastReachesVolume` (§1.4) les llega `hit`. Si son la parte de otro (`forwardTo`), el impacto pasa a esa otra.
-  - **Nuestro**: «alrededor» es el radio en horizontal y ±40 (`BLAST_HEIGHT`) de alto, porque `FUN_0043f300` no está leída entera.
+  - «Alrededor» es `blastAround`, la prueba de `FUN_0043e170` de §1.2 con dos cilindros: el de la explosión y el del cuerpo, con su radio y su alto (los personajes, `UNIT_RADIUS` 10 y `UNIT_HEIGHT` 40; los objetos, los suyos).
+    - Una bomba de radio 200 mata a un personaje de pie en el suelo hasta a menos de 210 en horizontal.
+  - **Nuestro**: no hay rejilla. El mundo mira a todos los personajes y objetos, con el mismo resultado.
 - **El barril** (`barrelTick`): `BARREL_BLAST` = `{ tipo 2, radio 100, potencia 20000 }`, su boquete y `XPLO`. Lo revientan:
   - el tiro de pistola (`DISPARO`, desde `shotSink`);
   - la bomba;
@@ -201,13 +217,15 @@ Se monta al cargar la misión, después de los elementos del MIS. Un polígono n
 - **Conversor:** `tools/elements.ts` añade `EXPLOS1`, `BOQUETET` y `EXPLCASA` a toda misión con bomba o barril.
 - **Sonido:** `convert:audio` exporta `OLEAJE`, `DERRUMBE`, `MEGAEXPL` y `LLAMAS` ([src/audio/effects.ts](../../src/audio/effects.ts)).
 - **Consecuencia inferida:** la explosión de una casa o de un árbol del VOL tiene potencia 0 (`.DANO` por defecto).
-  - A un personaje no lo mata. Le hace la herida de daño 0: `HERIDO1` y `SD` o `HERI`, porque en `FUN_00513210` no se ha visto que mire si la potencia es > 0.
+  - A un personaje no lo mata. Le hace la herida de daño 0: `HERIDO1` y `SD` o `HERI`.
+    - **Obs.:** `FUN_00513210` no mira si la potencia es > 0. Con la energía por encima, la resta, pone el estado 5 (`TOCADO`) y toca `HERIDO1` (salvo con `bicho+0x138` o el bit `0x20000`) y la voz.
+    - **Inf.:** que la potencia sea 0 es por el `.DANO` por defecto.
   - Sí revienta barriles y casas que no sean fuertes: `EXPLOTAVEH` y `EXPLOTACASA` cuentan.
 
 ## 3. Abierto
 
-- `FUN_0043f300` (la forma exacta de la zona de búsqueda), el empujón (`FUN_005752c0`) y el ruido (`+0x147c` del mundo).
-- **Inf.**: la longitud por la que `FUN_0041d1f0` divide el radio es la 3D, como la de la prueba anterior. Falta confirmarlo.
+- El empujón (`FUN_005752c0`, §1.2): quién lo nota y cómo se integra. Y el ruido (`+0x147c` del mundo).
+- Si las casas y los árboles del VOL también están en la rejilla de `FUN_0043f300`. Si lo están, recibirían el impacto dos veces: por §1.2 y por §1.4. El port solo se lo pasa por §1.4.
 - Los escombros (`FUN_00483bd0`, `FUN_00628540`, `EXTRAINFO` del VOL) y la sacudida de la cámara (`FUN_0062e540`).
 - `.VOLESTATICO` de `RADIOEXP` y `AcTransmiteImpacto` sin `.CEREBRO` (`DEPO_SUB`).
 - `FUN_00558d40(-1, 40)` del barril.

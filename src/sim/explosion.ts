@@ -93,16 +93,29 @@ export interface Blast {
 export const BARREL_BLAST = { type: IMPACT.minorBlast, radius: 100, power: 20000 } as const
 
 /**
- * OURS: how far above and below its point an explosion looks for the characters and objects
- * around it. The game looks up to `z + 40` (FUN_0043f300, not read in full).
- */
-export const BLAST_HEIGHT = 40
-
-/**
- * How high above an explosion's point the line to a house or a tree starts (FUN_00598140, the
- * `+ 40.0` of `0x6e2568`).
+ * How high above an explosion's point its lines start (`0x6e2568`, 40.0): to the characters and
+ * objects around it (FUN_005754e0 keeps the point 40 higher in what it passes FUN_005750a0) and
+ * to the houses and trees (FUN_00598140).
  */
 export const BLAST_EYE_HEIGHT = 40
+
+/**
+ * FUN_0043f300 → FUN_0043f230: an element around the explosion, by its volume of collision against
+ * a cylinder of the explosion's radius across and high, standing on its point (FUN_0043e170 with
+ * two cylinders): its foot no higher than the cylinder's top and its top above the cylinder's
+ * foot, and closer across than the two radii together. The game walks its grid of elements (cells
+ * of 256, FUN_00583e70) over the point ± (radius + 0.5) first.
+ */
+export function blastAround(
+  blast: Blast,
+  body: { x: number; y: number; z: number; radius: number; height: number },
+): boolean {
+  if (body.z > blast.z + blast.radius || !(blast.z < body.z + body.height)) return false
+  const reach = blast.radius + body.radius
+  const dx = Math.abs(body.x - blast.x)
+  const dy = Math.abs(body.y - blast.y)
+  return dx <= reach && dy < reach && dx * dx + dy * dy < reach * reach
+}
 
 /**
  * A volume of collision (`bicho+0x50`): a cylinder (type 2: `+0x54` radius, `+0x58` height) or a
@@ -209,9 +222,10 @@ function sectorAt(mesh: NavMesh, sector: number, x: number, y: number, z: number
 }
 
 /**
- * FUN_005750a0: the explosion reaches a character or an object it found around it. Yes if its
- * top (its foot plus its height) is less than 1 from the explosion's point; otherwise the line
- * (`explosionLine`) from the point to its top.
+ * FUN_005750a0: the explosion reaches a character or an object it found around it
+ * (`blastAround`). Yes if its top (its foot plus its height) is less than 1 across from the
+ * explosion's point; otherwise the line (`explosionLine`) from the point raised BLAST_EYE_HEIGHT to
+ * its top.
  */
 export function blastReachesBody(
   mesh: NavMesh,
@@ -219,8 +233,8 @@ export function blastReachesBody(
   body: { x: number; y: number; z: number; height: number; sector: number },
 ): boolean {
   const top: Vec3 = [body.x, body.y, body.z + body.height]
-  const from: Vec3 = [blast.x, blast.y, blast.z]
-  if (Math.hypot(top[0] - from[0], top[1] - from[1], top[2] - from[2]) < 1) return true
+  const from: Vec3 = [blast.x, blast.y, blast.z + BLAST_EYE_HEIGHT]
+  if (Math.hypot(top[0] - from[0], top[1] - from[1]) < 1) return true
   const toSector = sectorAt(mesh, body.sector, top[0], top[1], top[2])
   return explosionLine(mesh, from, blast.sector, top, toSector)
 }
@@ -228,10 +242,9 @@ export function blastReachesBody(
 /**
  * FUN_005932e0: the explosion reaches a house or a tree its volume touches (`blastTouches`). From
  * the element's top towards the explosion's point raised BLAST_EYE_HEIGHT, the point where that
- * line leaves its volume (a cylinder: its radius over the distance; a prism: the farthest edge
- * the line crosses); then the line (`explosionLine`) from the raised point to that one. Less than
- * 1 from it, yes. ASSUMED: the length FUN_0041d1f0 divides the radius by is the 3D one, as the
- * test before it.
+ * line leaves its volume (a cylinder: its radius over the distance across, FUN_0041d1f0; a prism:
+ * the farthest edge the line crosses); then the line (`explosionLine`) from the raised point to
+ * that one. Less than 1 across from it, yes.
  */
 export function blastReachesVolume(mesh: NavMesh, blast: Blast, element: Reachable): boolean {
   const from: Vec3 = [blast.x, blast.y, blast.z + BLAST_EYE_HEIGHT]
@@ -239,11 +252,11 @@ export function blastReachesVolume(mesh: NavMesh, blast: Blast, element: Reachab
   const dx = from[0] - top[0]
   const dy = from[1] - top[1]
   const dz = from[2] - top[2]
-  const length = Math.hypot(dx, dy, dz)
-  if (length < 1) return true
+  const across = Math.hypot(dx, dy)
+  if (across < 1) return true
   const { volume } = element
   let t = 0
-  if (volume.kind === 'cylinder') t = volume.radius / length
+  if (volume.kind === 'cylinder') t = volume.radius / across
   else {
     const n = volume.points.length
     for (let i = 0; i < n; i++) {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BARREL_BLAST,
   IMPACT,
+  blastAround,
   blastReachesBody,
   blastReachesVolume,
   blastTouches,
@@ -138,12 +139,40 @@ describe('the line of an explosion (FUN_00612840)', () => {
   })
 })
 
+describe('around the explosion (FUN_0043f300 → FUN_0043e170)', () => {
+  const body = (x: number, y: number, z = 0) => ({ x, y, z, radius: 10, height: 40 })
+
+  it('across, closer than its radius and the body\'s together', () => {
+    expect(blastAround(blast(0, 0), body(109, 0))).toBe(true)
+    expect(blastAround(blast(0, 0), body(110, 0))).toBe(false)
+    expect(blastAround(blast(0, 0), body(0, 109.9))).toBe(true)
+    expect(blastAround(blast(0, 0), body(0, 110))).toBe(false)
+    // A circle, not a square.
+    expect(blastAround(blast(0, 0), body(78, 78))).toBe(false)
+    expect(blastAround(blast(0, 0), body(77, 77))).toBe(true)
+  })
+
+  it('high: the body\'s foot no higher than the point and the radius, its top above the point', () => {
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 200))).toBe(true)
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 201))).toBe(false)
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 61))).toBe(true)
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 60))).toBe(false)
+  })
+})
+
 describe('the explosion reaches', () => {
-  it('a body whose top is less than 1 away, wherever it is', () => {
+  it('a body whose top is less than 1 away across, whatever its height', () => {
     const m = mesh()
-    expect(blastReachesBody(m, blast(0, 0, 40), { x: 0, y: 0, z: 0, height: 40, sector: -1 })).toBe(
-      true,
-    )
+    const at = (z: number) => ({ x: 0.5, y: 0.5, z, height: 40, sector: -1 })
+    expect(blastReachesBody(m, blast(0, 0, 40), at(0))).toBe(true)
+    expect(blastReachesBody(m, blast(0, 0, 0), at(140))).toBe(true)
+    expect(blastReachesBody(m, blast(0, 0, 0), { ...at(0), x: 1 })).toBe(false)
+  })
+
+  it('a tree right above or below its point, less than 1 away across', () => {
+    const m = mesh()
+    expect(blastReachesVolume(m, blast(0, 0, 0), cylinder(0.5, 0, 150))).toBe(true)
+    expect(blastReachesVolume(m, blast(0, 0, 0), cylinder(1, 0, 150))).toBe(false)
   })
 
   it('a body by the line to its top, which a wall stops', () => {
