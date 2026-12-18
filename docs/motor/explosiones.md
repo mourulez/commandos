@@ -181,15 +181,79 @@ Se monta al cargar la misión, después de los elementos del MIS. Un polígono n
   - Las casas `CASA01` y `CASA03`–`CASA06`.
   - Los cuatro barriles de al lado de `CASA04` estallan juntos y queman la casa y el árbol `ARBOL05`.
 
+### 1.10 Los vehículos que revientan, `acExplotaVeh` (obs.)
+
+`ClassAcExplotaVeh` (vtable `0x6ed6a4`) es la misma `ClassAcExplotaBase` de §1.6, con sus tres piezas cambiadas. Las monta su lector, `FUN_00506380`:
+
+- **El receptor, `ReceptorImpactosVeh`** (vtable `0x6ed680`).
+  - Trae `DISPARO` 30, `BOMBA` 1 y `EXPLOSIONMENOR` 1; el resto, −1. `.IMPACTOS` los cambia.
+  - Su impacto (`FUN_00506230`) es el de §1.6 (`FUN_005001f0`), salvo un `ATROPELLO` (3) de alguien con `+0x224` menor que el suyo, que no cuenta.
+  - Al ceder (`FUN_00506290`), antes de lo de la base (`FUN_005018f0`), sale de la lista de `FUN_006199d0` y pierde el bit `0x800` de `bicho+0x228`.
+  - Lo de la base: el método `+0x44` del bicho con 0, sale de las listas de `FUN_006197b0` y `FUN_00619940`, se oculta (`FUN_00559340(0)`) si su `.QUITAPINTABLE` es 1, y se manda `MSG_DESACTUAR` a sí mismo.
+- **Su explosión, `ProductorDanoDef`**, con `EXPLOTAVEH` (`0x10`) si no se da `.TIPOIMPACTO`.
+- **El fuego, `AnimLlamaradasDinamico`** (vtable `0x6ed3ac`, constructor `FUN_00501ed0`, lector `FUN_00500990`). Sus claves y lo que vale si faltan:
+  - `.ANM` (`GRNDEXPL`) y `.SEC` (`EXPL_SOLIDA2`): las llamas;
+  - `.TIEMPO` (48);
+  - `.SECEXPLO` (`EXPLOTADO`): la secuencia de los restos;
+  - `.SONFIS` (ninguno): una vez, a 0,75;
+  - `.SONFISBUCLADO`: el bucle, `YAMA` si no se da (lo pone `FUN_00506380` antes de leer).
+  - `+0xcc` = 4 (los restos salen 4 ticks después de empezar).
+
+`GRNDEXPL.ANM` tiene `EXPL_SOLIDA2`: 11 fotogramas, una vez, sumados (bit 2). Son los mismos sprites y desplazamientos que los de `EXPLCASA.ANM`.
+
+**El tick** es el de la base (`FUN_004ff6b0`), con estos pasos:
+
+1. **Empieza** (`FUN_00500ca0`): el contador pasa a `.TIEMPO`, suena `.SONFIS` a 0,75 en su sitio y empieza el bucle. Se dispara su explosión.
+2. **Arde** (`FUN_00502380`), cada tick:
+   - con el contador en `.TIEMPO − 4`, una vez: su secuencia pasa a `.SECEXPLO` (el nombre en `bicho+0x1b0`, fotograma 0) y lanza sus escombros (`FUN_00483990(bicho, 10, 20)`, abajo);
+   - llamas nuevas alrededor de su volumen, cada una con `FUN_005020b0` (abajo):
+     - un **cilindro**: 8 intentos; con `rand % 301 > 200`, una en el borde (su radio, a un ángulo que sale de otro número), 1 más abajo en el mapa;
+     - un **polígono**, girado por su ángulo: empieza en la última esquina. Para cada esquina, con `rand % 301 > 100`: si su `x` girada es menor que la de la esquina guardada, una llama en un punto al azar del segmento entre las dos (2 más abajo); y la esquina pasa a ser la guardada. Sin ese número, la esquina se salta y la guardada sigue siendo la anterior;
+     - de alto, entre 5 y la altura de su volumen sobre su pie, al azar;
+   - con el contador entre 0 y 8, el volumen del bucle es `contador · 0,09375`;
+   - el contador baja. Con su volumen de otro tipo o con el contador a 0, pasa al paso 3.
+3. **Se apaga** (`FUN_004ff9f0`): para el bucle. Queda en el **estado 2**, explotado.
+
+Los números al azar son los de `FUN_005c0930`.
+
+**Cada llama** (`FUN_005020b0`) es un bicho nuevo, `<nombre>_LL`, en su punto:
+
+- con la animación `.ANM`, la secuencia `.SEC` desde el fotograma 0 y el bit `0x100000` en `+0x228`;
+- con una acción `FUN_0053bdd0(bicho, mundo, 0xca, 400, 0)`; **inf.**: la que lo quita;
+- y `FUN_00558d40(40, 40)`, que no está leída.
+
+**Los escombros** (`FUN_00483990(bicho, n, alto)`): si la ANM del bicho tiene `EXPLOSIONPIECE1`, `n` trozos.
+
+- Cada uno lleva la secuencia siguiente, de `EXPLOSIONPIECE2` en adelante, y vuelve a la 1 cuando no hay más. El camión tiene 5.
+- Salen desde su punto ± 10 en horizontal y entre 0 y 20 de alto.
+- Su velocidad: ± 5 en horizontal y entre 10 y 10 + alto/2 hacia arriba, con el `rand` de MSVC.
+- Los lanza `FUN_00483060`, que no está leída.
+
+**Los que van dentro.** `acPilotaje` no pasa los impactos a los pasajeros si no tiene `.REPARTEIMPACTO` (por defecto 0; lo tienen las balsas). Lo hace en `FUN_0051d9d0`, que:
+
+- reparte la potencia entre los vivos;
+- les manda `MSGA_VEHICULO_EN_APUROS`, que nadie atiende;
+- manda al vehículo `MSGA_ULTIMO_PASAJERO_MUERTO` si mueren todos.
+
+**Abierto**: si la explosión del propio vehículo los alcanza. Lo haría si siguen en la rejilla de `FUN_0043f300`.
+
+**En los datos:**
+
+- El camión (`CAMION.MAC` y `CAMION_V.MAC`) tiene `acExplotaVeh [ .RADIO 200 .DANO 180 .TIEMPO 200 .IMPACTOS [ .ATROPELLO 1 .DISPARO 30 .BOMBA 1 .PEPINAZOTANQUE 1 .EXPLOSIONMENOR 1 ] .SONFIS XPLO ]`, con `.CARISMA` 900 y 200.
+- Su ANM, `CAMION.ANM`, tiene `EXPLOTADO` (un sprite, `CMND0000`) y `EXPLOSIONPIECE1`–`5`.
+- La lancha de MAPA0001 no tiene `acExplotaVeh`: no revienta.
+
 ## 2. Lo que hace el port
 
 - **La explosión** (`World.explode`, con un `Blast`: punto, sector, tipo, radio, potencia y emisor).
   - A los **personajes** y a los **objetos** de alrededor (sin el emisor ni lo que va dentro de otro) que alcanza `blastReachesBody` (§1.2):
     - un personaje con `acMuerte` recibe `World.impact` ([muerte.md](muerte.md));
     - una bomba explota en su tick siguiente (`impactBomb`);
-    - un barril se marca como tocado (`impactBarrel`).
+    - un barril se marca como tocado (`impactBarrel`);
+    - un vehículo con `acExplotaVeh` cuenta el impacto (`hitWreck`, §1.10).
   - A los **destructibles** que `blastTouches` y `blastReachesVolume` (§1.4) les llega `hit`. Si son la parte de otro (`forwardTo`), el impacto pasa a esa otra.
-  - «Alrededor» es `blastAround`, la prueba de `FUN_0043e170` de §1.2 con dos cilindros: el de la explosión y el del cuerpo, con su radio y su alto (los personajes, `UNIT_RADIUS` 10 y `UNIT_HEIGHT` 40; los objetos, los suyos).
+  - «Alrededor» es `blastAround`, la prueba de `FUN_0043e170` de §1.2: el cilindro de la explosión contra el del cuerpo, con su radio y su alto (los personajes, `UNIT_RADIUS` 10 y `UNIT_HEIGHT` 40; los objetos, los suyos), o contra su casco, en un vehículo.
+    - **Inf.**: en el casco, el círculo contra el polígono de `FUN_0043db30` es el mismo que el de §1.4.
     - Una bomba de radio 200 mata a un personaje de pie en el suelo hasta a menos de 210 en horizontal.
   - **Nuestro**: no hay rejilla. El mundo mira a todos los personajes y objetos, con el mismo resultado.
 - **El barril** (`barrelTick`): `BARREL_BLAST` = `{ tipo 2, radio 100, potencia 20000 }`, su boquete y `XPLO`. Lo revientan:
@@ -197,6 +261,13 @@ Se monta al cargar la misión, después de los elementos del MIS. Un polígono n
   - la bomba;
   - otro barril;
   - la explosión de lo que se destruye.
+- **El camión** (`Wreck`, en [src/sim/wreck.ts](../../src/sim/wreck.ts); `wreckOf` lee su `acExplotaVeh` del MIS y de la macro). Es §1.10 tal cual:
+  - lo revientan 30 tiros de pistola (`shotSink`), una bomba o una explosión menor (la de un barril);
+  - al ceder (`hitVehicle`), su motor se para y se calla; ya no se sube nadie ni se conduce (`wrecked`). **Nuestro**: sigue siendo sólido donde quedó, y los que van dentro pueden bajar;
+  - su tick (`stepWreck`): `XPLO` y su explosión (200, 180, `EXPLOTAVEH`), su secuencia `EXPLOTADO` a los 4 ticks, las llamas y el bucle `YAMA`, que baja al final;
+  - **nuestro**: cada llama es un efecto (`Flash`), como un fogonazo, que dura su secuencia (11 ticks), y no un elemento. La semilla es la de su nombre;
+  - **nuestro**: los que van dentro están en su sitio, así que su explosión los alcanza (al conductor de la 2, si lo revientan mientras llega). Ver §1.10;
+  - sin los escombros: falta `FUN_00483060`.
 - **Lo que se destruye** (`Destructible`, en `destructible.ts`):
   - el receptor y el tick de §1.6, con los mismos pasos, contadores y números al azar;
   - **nuestro**: la semilla es `footprintSeed(nombre)`, determinista.
@@ -229,6 +300,13 @@ Se monta al cargar la misión, después de los elementos del MIS. Un polígono n
 - Los escombros (`FUN_00483bd0`, `FUN_00628540`, `EXTRAINFO` del VOL) y la sacudida de la cámara (`FUN_0062e540`).
 - `.VOLESTATICO` de `RADIOEXP` y `AcTransmiteImpacto` sin `.CEREBRO` (`DEPO_SUB`).
 - `FUN_00558d40(-1, 40)` del barril.
-- Lo que hace `acCasaLogica`, `AcExplotaTilesBarrera` y `acExplotaVeh` (el camión y la lancha no explotan).
+- Lo que hace `acCasaLogica` y `AcExplotaTilesBarrera`.
+- Del vehículo (§1.10):
+  - los escombros (`FUN_00483060`);
+  - la acción que quita cada llama;
+  - `FUN_00558d40(40, 40)`;
+  - qué listas son las que deja al ceder (¿deja de ser sólido?);
+  - qué hace `MSG_DESACTUAR` con su `acPilotaje` y con los que van dentro;
+  - si su explosión los alcanza.
 - Las otras animaciones de `acExplotaEstatico`, sin `.VOLTOKENLLAMAS`.
 - Que los soldados oigan la explosión y reaccionen a ella.

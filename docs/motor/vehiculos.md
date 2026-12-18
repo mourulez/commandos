@@ -319,7 +319,8 @@ Supuestos y diferencias:
 - **El casco para los que andan** (nuestro): el casco de cada vehículo que no es la balsa, donde está, es un obstáculo dinámico del CHOQ: los que andan chocan con él y lo rodean, y no tapa la vista ni los tiros. En el original es la fase `0x10` (un bicho polígono), sin leer. Como con cualquier obstáculo del CHOQ, si el que anda se atasca en su búsqueda local, el seguidor da el destino por imposible y la orden acaba ahí.
 - **Dónde subir** (nuestro): el punto del borde del casco más cercano, a un radio del comando + 1 por fuera; el original va al centro del vehículo.
 - Una casa oculta a quien entra, que no choca ni deja pisadas; no se ha leído `acCasa` más allá de sus dos puntos.
-- No están: atropellar (`ATROPELLA`, `FUERZA`), chocar con otros cuerpos (el método 34 y el borrado de inercias), la explosión (`acExplotaVeh`), las rodadas en la nieve (`acPisar .VEHICLE`, el grupo B de huellas, `FUN_0057b790`), el bando (`CHIVABANDO`, `NOSIGUECHIVANDO`), el claxon (`MSGA_ESPERA_OBSTACULO`) y la vista del camión (`Vista02`).
+- **Revienta** con 30 tiros, una bomba o una explosión menor (`acExplotaVeh`): se para, arde y queda en sus restos ([explosiones.md §1.10](explosiones.md#110-los-vehículos-que-revientan-acexplotaveh-obs)). La lancha no lo tiene.
+- No están: atropellar (`ATROPELLA`, `FUERZA`), chocar con otros cuerpos (el método 34 y el borrado de inercias), las rodadas en la nieve (`acPisar .VEHICLE`, el grupo B de huellas, `FUN_0057b790`), el bando (`CHIVABANDO`, `NOSIGUECHIVANDO`), el claxon (`MSGA_ESPERA_OBSTACULO`) y la vista del camión (`Vista02`).
 
 ## Pendiente
 
