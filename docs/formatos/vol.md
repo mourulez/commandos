@@ -16,7 +16,7 @@ MAPTABPOLYS
   POLYZOOM "n",cx,cy,cz,zoom,altura,nVert,nTiles
     POINT x,y                  nVert líneas, relativas al centro, coordenadas de mundo
     RADIO r                    opcional
-    EXTRAINFO a,b,c,d,e,f,g,h  opcional: 8 ids de escombros para destrucciones (sin uso todavía)
+    EXTRAINFO a,b,c,d,e,f,g,h  opcional: 8 ids de escombros (un byte cada uno), la ANM de cada trozo que lanza al destruirse
     TILE x,y,ancho,alto,offX,offY,brillo,"SPRITE","TRANSF"   nTiles líneas
 }
 EXTRASPRITE "NOMBRE.RLE"       opcional, fuera del bloque de polígonos (no aparece en MAPA0000)
@@ -95,5 +95,5 @@ Mismo formato. Son obstáculos pequeños (troncos…) que repiten tiles que ya e
 - Si la altura desplaza la proyección, y el offset exacto. **La Z sí:** las partículas del juego proyectan `Δy = Δy·cos 50° − Δz·sin 50°`, y las entidades usan una matriz de cámara que probablemente lleva los mismos coeficientes ([ejecutable-gameplay.md](../motor/ejecutable-gameplay.md#5-reglas-de-paso-sobre-el-sec)).
 - Escala real de `brillo` (el visor supone que ±20 es un 20 % hacia blanco o negro).
 - Qué hace al pintar el bit `0x08` (`L`; el visor lo pinta en modo aditivo). Es el mismo bit que el 1 de `flags` en el ANM.
-- Uso de `EXTRAINFO` (**inf.**: los escombros de la destrucción) y `EXTRASPRITE`. `RADIO` es el radio del cilindro de un árbol (`FUN_00556d90`, [explosiones.md §1.8](../motor/explosiones.md#18-qué-se-puede-destruir-en-un-mapa-obs)).
+- Uso de `EXTRASPRITE`. `EXTRAINFO` (confirmado): los escombros que lanza el polígono cuando arde su casa; cada id es una ANM de la tabla de `FUN_00628540` ([explosiones.md §1.11](../motor/explosiones.md#111-los-escombros-obs)). `RADIO` es el radio del cilindro de un árbol (`FUN_00556d90`, [explosiones.md §1.8](../motor/explosiones.md#18-qué-se-puede-destruir-en-un-mapa-obs)).
 - `-EXPLO00.RLE` (tiles ocultos de `ARBOL27EXP1`) no está en `FASE0000.WAD`; vendrá de otro WAD. No hace falta para pintar: la llama es `EXPLCASA.ANM`.

@@ -45,7 +45,7 @@ Vale 0, 1, 2 o 3. El juego no guarda `flags` tal cual: lo traduce a los bits de 
 | `flags & 2` | `0x08` | `L` del `TRANSF` |
 
 - **El bit 0 es el espejo horizontal**, el mismo que la `X` de los TILE.
-- **El bit 1 es la misma marca que la `L` de los TILE.** Solo aparece en efectos (`DISPARO`, `EXPLOS1`, `FUEGO`, `CHAPOTEO`, `HELICE`, `LINTENNA`…). Qué hace al pintar (el visor supone mezcla aditiva) está [abierto](vol.md#abierto) en el VOL; la respuesta vale para los dos.
+- **El bit 1 es la misma marca que la `L` de los TILE.** Solo aparece en efectos (`DISPARO`, `EXPLOS1`, `FUEGO`, `CHAPOTEO`, `HELICE`, `LINTENNA`…). Qué hace al pintar (el visor supone mezcla aditiva) está [abierto](vol.md#abierto) en el VOL; la respuesta vale para los dos. El port pinta sumado todo sprite con ese bit, también los vivos (`LiveUnitView`: la explosión de la bomba y del barril, las llamas del camión).
 - El ANM no tiene equivalente del volteo vertical (`Y` del VOL, bit `0x20`).
 
 Se guarda tal cual en `flags`, y `mirror = flags & 1`.

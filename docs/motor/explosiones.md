@@ -121,6 +121,7 @@ La clase base la comparten `ClassAcExplotaCasa` (casas, `acExplotaCasa`) y `Clas
    - el contador del fuego pasa a `.TIEMPO`;
    - se dispara su explosión;
    - suena `.SONFIS` una vez, a 0,75, en el centro de los polígonos de `.CAMBIATILES`;
+   - en el mismo recorrido de esos polígonos, cada uno lanza sus escombros (§1.11);
    - empieza el bucle del fuego.
    - Pasa al paso 2.
 2. **Arde** (`FUN_005036c0`):
@@ -222,12 +223,12 @@ Los números al azar son los de `FUN_005c0930`.
 - con una acción `FUN_0053bdd0(bicho, mundo, 0xca, 400, 0)`; **inf.**: la que lo quita;
 - y `FUN_00558d40(40, 40)`, que no está leída.
 
-**Los escombros** (`FUN_00483990(bicho, n, alto)`): si la ANM del bicho tiene `EXPLOSIONPIECE1`, `n` trozos.
+**Los escombros** (`FUN_00483990(bicho, n, alto)`): si la ANM del bicho (su gráfico) tiene `EXPLOSIONPIECE1`, `n` trozos de esa ANM. Si `alto >> 1` es 0, ninguno.
 
-- Cada uno lleva la secuencia siguiente, de `EXPLOSIONPIECE2` en adelante, y vuelve a la 1 cuando no hay más. El camión tiene 5.
-- Salen desde su punto ± 10 en horizontal y entre 0 y 20 de alto.
-- Su velocidad: ± 5 en horizontal y entre 10 y 10 + alto/2 hacia arriba, con el `rand` de MSVC.
-- Los lanza `FUN_00483060`, que no está leída.
+- Cada uno lleva la secuencia siguiente, de `EXPLOSIONPIECE2` en adelante, y vuelve a la 1 cuando no hay más. El camión tiene 5: salen `2 3 4 5 1 2 3 4 5 1`.
+- Salen desde su punto más `rand % 20 − 10` en x y en y, y `rand % 20` de alto.
+- Su velocidad: `rand % 10 − 5` en x y en y, y `rand % (alto >> 1) + 10` hacia arriba (`rand`, el de la CRT).
+- Los lanza `FUN_00483060(…, 1, 1, 0)` (§1.11): con chispas, y se quedan donde paran.
 
 **Los que van dentro.** `acPilotaje` no pasa los impactos a los pasajeros si no tiene `.REPARTEIMPACTO` (por defecto 0; lo tienen las balsas). Lo hace en `FUN_0051d9d0`, que:
 
@@ -242,6 +243,65 @@ Los números al azar son los de `FUN_005c0930`.
 - El camión (`CAMION.MAC` y `CAMION_V.MAC`) tiene `acExplotaVeh [ .RADIO 200 .DANO 180 .TIEMPO 200 .IMPACTOS [ .ATROPELLO 1 .DISPARO 30 .BOMBA 1 .PEPINAZOTANQUE 1 .EXPLOSIONMENOR 1 ] .SONFIS XPLO ]`, con `.CARISMA` 900 y 200.
 - Su ANM, `CAMION.ANM`, tiene `EXPLOTADO` (un sprite, `CMND0000`) y `EXPLOSIONPIECE1`–`5`.
 - La lancha de MAPA0001 no tiene `acExplotaVeh`: no revienta.
+
+### 1.11 Los escombros (obs.)
+
+**De una casa** (`FUN_00500df0`, al empezar a arder, §1.6). Para cada polígono de `.CAMBIATILES` encontrado, en orden, y cada uno de sus 8 ids de `EXTRAINFO` (un byte cada uno, en `poli+0xf8`), `FUN_00628540(id)` da una ANM (la tabla de `0x772bc8`, 35 entradas): 0 y de 35 en adelante, ninguna.
+
+| ids | ANM |
+| --- | --- |
+| 1–7 | `TEJAGRIS`, `TEJAROJA`, `HIERRAZU`, `ANTENA`, `HIERAMAR`, `ALAMBRE`, `HIEROXID` |
+| 8–14 | `CEMTOSCU`, `CEMENTO`, `ADOBCLAR`, `ADOBOSCU`, `CONGLOME`, `LADRILLO`, `LADRGRIS` |
+| 15–21 | `LADRAMAR`, `MADERA`, `MADEGRIS`, `MADEOSCU`, `HIERAZUL`, `CHAPA`, `CHAPAMAR` |
+| 22–28 | `CHAPBLAN`, `CHAPOXID`, `CHAPROJA`, `CHAPVERD`, `CHAPMARR`, `CHAPGRIS`, `ROCAS` |
+| 29–34 | `BISMROT1`–`BISMROT6` |
+
+Con cada una, `FUN_00483bd0(centro del polígono, ANM, 8, 20)`:
+
+- carga la ANM y recorre sus secuencias en su orden, una por trozo, volviendo a la primera al acabar; sin secuencias, ninguno;
+- 8 trozos, cada uno en el centro más `rand % 40 − 20` en x y en y, y `rand % 40` de alto;
+- su velocidad, `rand % 10 − 5` en x y en y, y `rand % 10 + 10` hacia arriba (`alto >> 1` = 10);
+- los lanza `FUN_00483060(…, 0, 0, 1)`: sin chispas, y se van.
+
+En los datos, todas las secuencias de esas ANM son de un fotograma.
+
+**Cada trozo** (`FUN_00483060(punto, velocidad, ANM, secuencia, chispas, b, se_va)`) es un bicho nuevo, `PSTExpl`:
+
+- en el punto, en el sector que hay debajo (`FUN_00612b50`), con el bit 1 en `+0x228`;
+- con la ANM y la secuencia, a una velocidad de animación `rand % 100 / 100 + 0,5`;
+- volumen: un cilindro de radio 20 y alto 10; `FUN_00558d40(0, 20)`;
+- con `b` = 0 (los de una casa), el bit 1 en `+4` de `gráfico+0x4c`, que no está leído;
+- la acción **`ClassAcBoundAround`** (vtable `0x6eb9c4`, constructor `FUN_004e5c90`): su velocidad, gravedad `(0, 0, rand % 1000 · 0,001 − 1,5)` (entre −1,5 y −0,501), `+0x40` = `se_va`, 300 ticks de vida (`+0x48`) y 0 botes (`+0x44`);
+- con `chispas`, un `ClassAcPSChispas` (`FUN_00521070`, vtable `0x6ee7f0`): `.CHISPAS [ [ .POS [0 0] .GRAV [0 g] .ANG -90 .ANGRAND a .POSRAND 1 .NPARTICLES 32 .PARTICLELIFE 32 .PARTICLETYPE DPIXEL .COLOR [255 200 96] ] ] .START 1`, con `g = rand % 400 / 1000 + 0,2` y `a = rand % 60 + 10`.
+
+**El tick de `ClassAcBoundAround`** (`FUN_004e5da0`), mientras su estado es 2:
+
+1. Con la velocidad a 0, **para** (el método `+0x4c` del bicho) y, si `se_va`, se manda `MSG_DESTRUIR`; si no, su estado pasa a 0. Pasa también en lo alto de un tiro recto hacia arriba, si la velocidad llega justo a 0.
+2. Si `se_va`, la vida baja; a 0, para y se va.
+3. Sin sector, para.
+4. La velocidad suma la gravedad y el punto nuevo es el de antes más la velocidad.
+5. Si el punto nuevo no está en su sector (`FUN_00610870`, en planta), busca el de debajo. Sin sector, se destruye (`MSG_DESTRUIR`) y ya. Si su z queda **por debajo del suelo** de ese sector (una pared, un escalón):
+   - toma una arista del sector: la última cuya distancia `a·x + b·y + c` es menor que la de la primera, o la primera (compara siempre con la primera);
+   - lleva el punto al de la recta de la arista más cercano, más 0,1 hacia donde estaba (`FUN_00428b40`), y busca el sector otra vez (sin él, se destruye);
+   - su velocidad en planta queda igual de larga, con el ángulo `−(ángulo de la velocidad − ángulo de la normal)`, en grados entre 0 y 360 (`FUN_0041efc0`, `FUN_004e5750`, `FUN_0042c8f0`). La z no cambia.
+6. Si baja (`vz` < 0) y queda por debajo del suelo de su sector, **bota**: la velocidad de la animación por 0,4, un bote más, `vx` y `vy` por 0,8 y `vz` por −0,4.
+   - En agua (tipos 1 y 3) se destruye.
+   - Si no, se queda en el suelo; con `vz` < 1, o más de 5 botes si `se_va`, la velocidad pasa a 0, para, su animación también y, si `se_va`, se destruye.
+7. Queda en el punto nuevo.
+
+**Inf.**: la normal de la arista (`edge[2]`, `edge[3]`) apunta hacia dentro del sector, como en la corrección del casco ([vehiculos.md](vehiculos.md#el-casco-contra-las-paredes-observado)) y en `inwardNormal`. Con ella, la arista que elige es la más cercana (o una más cercana que la primera), y el trozo que choca de frente sigue hacia el escalón y sube a su suelo al caer.
+
+### 1.12 La sacudida (obs.)
+
+Solo la bomba la da (`FUN_004e5480` llama a `FUN_0062e540(10, 1.0)` sobre el objeto `mundo+0x144`); el barril no.
+
+- `FUN_0062e540(n, a)`: en marcha, `n` ticks, amplitud `a`; el contador global `DAT_007d10bc` a 0.
+- Cada tick del mundo (`FUN_0059bad0` → `FUN_0062e520`): el contador sube y, pasado `n`, se para.
+- Al pintar (`FUN_0061ce20` → … → `FUN_006224e0`), `FUN_0062e570(contador, n, a)` da lo que se mueve:
+  - la fase es `(contador % n) · 150 / n`;
+  - la curva (`0x772e50`) tiene los puntos (10, 1), (20, 2), (25, 3), (30, 2), (35, 1), (45, 3), (50, 9), (55, 5), (75, 2), (85, 1) y (100, 0);
+  - el código toma el primer punto **menor o igual** que la fase, que, pasado 10, siempre es el primero, e interpola desde 0: da `fase / 10 · a`. Con la bomba: 0; 1,5; 3; … 13,5 y 0 a los 10.
+- Con eso, `FUN_006224e0` guarda la vista, la mueve `rand / 32767 · valor` (truncado) en x y en y, divide el valor por 3 y, antes de pintar **cada pieza** de su lista, la mueve otra vez desde la guardada, `rand / 32767 · valor / 3`. Al acabar, la deja como estaba.
 
 ## 2. Lo que hace el port
 
@@ -265,14 +325,14 @@ Los números al azar son los de `FUN_005c0930`.
   - lo revientan 30 tiros de pistola (`shotSink`), una bomba o una explosión menor (la de un barril);
   - al ceder (`hitVehicle`), su motor se para y se calla; ya no se sube nadie ni se conduce (`wrecked`). **Nuestro**: sigue siendo sólido donde quedó, y los que van dentro pueden bajar;
   - su tick (`stepWreck`): `XPLO` y su explosión (200, 180, `EXPLOTAVEH`), su secuencia `EXPLOTADO` a los 4 ticks, las llamas y el bucle `YAMA`, que baja al final;
-  - **nuestro**: cada llama es un efecto (`Flash`), como un fogonazo, que dura su secuencia (11 ticks), y no un elemento. La semilla es la de su nombre;
+  - cada llama es un `Flash` con `element`: dura su secuencia (11 ticks) y se pinta ordenado con el mapa y los personajes (`LiveEffects`). **Nuestro**: como un punto (el original no le da volumen) y sin la acción que la quita. La semilla es la de su nombre;
   - **nuestro**: los que van dentro están en su sitio, así que su explosión los alcanza (al conductor de la 2, si lo revientan mientras llega). Ver §1.10;
-  - sin los escombros: falta `FUN_00483060`.
+  - sus escombros, al enseñar los restos (§1.11). **Nuestro**: sin las chispas.
 - **Lo que se destruye** (`Destructible`, en `destructible.ts`):
   - el receptor y el tick de §1.6, con los mismos pasos, contadores y números al azar;
   - **nuestro**: la semilla es `footprintSeed(nombre)`, determinista.
   - El mundo reacciona a lo que devuelve su tick (`stepRuin`):
-    - al empezar, `.SONFIS` en su sitio y su explosión;
+    - al empezar, `.SONFIS` en su sitio, su explosión y sus escombros (`DestructibleInit.debris`, que `missionRuins` saca del `EXTRAINFO` de sus polígonos de `.CAMBIATILES`);
     - en el cambio de teselas, añade sus `.CAMBIATILES` a `World.tileSwaps`;
     - el bucle del fuego va en `sound`, como los demás sonidos unidos a algo.
   - Lo que empieza a destruirse en un tick tiene su primer tick en el siguiente.
@@ -284,8 +344,19 @@ Los números al azar son los de `FUN_005c0930`.
   - El cambio de §1.7 cambia sus sprites. `NADA` los oculta. Otro nombre los vuelve a crear con su recorte.
   - Las `-R` se muestran: el atlas ya las trae con el guion.
   - Después reordena, vuelve a cocer el mapa e invalida los ocluyentes, que se clonan solo con lo visible.
-- **Las llamas** (`FlameLayer`): cada tesela `-E` de `.VOLTOKENLLAMAS` pinta, sumado, el fotograma de `EXPL_SOLIDA2` que da `Destructible.flames`, en su centro menos el desplazamiento del fotograma 0. **Nuestro**: en una capa sobre el mapa cocido y bajo los personajes, sin ordenarse con el mapa como la tesela del original.
-- **Conversor:** `tools/elements.ts` añade `EXPLOS1`, `BOQUETET` y `EXPLCASA` a toda misión con bomba o barril.
+- **Las llamas** (`FlameLayer`): cada tesela `-E` de `.VOLTOKENLLAMAS` pinta, sumado, el fotograma de `EXPL_SOLIDA2` que da `Destructible.flames`, en su centro menos el desplazamiento del fotograma 0.
+  - Como son teselas de ese polígono, van donde va él en el orden del mapa: lo que el mapa cocido pinta después del polígono se pinta otra vez encima (recortado a las llamas, `OccluderOverlay`), y los personajes se ordenan con el polígono.
+  - **Nuestro**: si el polígono no está entre lo cocido (todas sus teselas ocultas), decide la comparación de volúmenes, como con un personaje.
+- **Los escombros** (`Debris`, en [src/sim/debris.ts](../../src/sim/debris.ts); `World.debris`): §1.11 tal cual, con su tabla de ANM ([src/formats/debris.ts](../../src/formats/debris.ts)), sus números, su gravedad, sus botes, la pared y el agua.
+  - Se pintan como un elemento más (`LiveEffects`, con su cilindro de 20 × 10), ordenados con el mapa y los personajes.
+  - Los SEC que miran: su sector en planta (`containsPoint`), el de debajo (`locate`, **nuestro** entre sectores que se solapan: el más cercano en z), su plano, el agua y las normales de `inwardNormal`.
+  - **Nuestro**: el `rand` es el de MSVC con una semilla del mundo (`PSTExpl`), no el global. Los lanzados en un tick vuelan desde el siguiente. No chocan con nada que no sea el SEC.
+  - **Nuestro**: sin las chispas de los del vehículo, sin la velocidad de su animación (todas sus secuencias son de un fotograma) y sin el bit de `gráfico+0x4c`.
+- **La sacudida** (`Shake`, en [src/sim/shake.ts](../../src/sim/shake.ts); `World.shake`): la bomba la pone en marcha y el mundo cuenta sus ticks después de las pisadas. La curva, `shakeAmplitude`, es la de §1.12, tal como está en el código.
+  - El motor, en cada fotograma, mueve el mapa entero `shakeOffset` píxeles del mapa (`rand · valor / 3`, truncado, en x y en y) con `GameSessionContext.shake`.
+  - **Nuestro**: el mapa entero, no cada pieza por su cuenta; y nada en pausa.
+- **Lo que se pinta vivo** (`LiveUnitView`): un sprite con el bit 2 de los flags de su ANM se pinta sumado, como los fogonazos y las llamas. Solo lo llevan las ANM de efectos (explosiones, fuego, disparos, hélices), así que la explosión de la bomba y del barril también.
+- **Conversor:** `tools/elements.ts` añade `EXPLOS1`, `BOQUETET` y `EXPLCASA` a toda misión con bomba o barril, y las ANM de escombros de los `EXTRAINFO` de su VOL (`debrisAnims`: de todos los polígonos que tienen, se destruyan o no).
 - **Sonido:** `convert:audio` exporta `OLEAJE`, `DERRUMBE`, `MEGAEXPL` y `LLAMAS` ([src/audio/effects.ts](../../src/audio/effects.ts)).
 - **Consecuencia inferida:** la explosión de una casa o de un árbol del VOL tiene potencia 0 (`.DANO` por defecto).
   - A un personaje no lo mata. Le hace la herida de daño 0: `HERIDO1` y `SD` o `HERI`.
@@ -297,13 +368,15 @@ Los números al azar son los de `FUN_005c0930`.
 
 - El empujón (`FUN_005752c0`, §1.2): quién lo nota y cómo se integra. Y el ruido (`+0x147c` del mundo).
 - Si las casas y los árboles del VOL también están en la rejilla de `FUN_0043f300`. Si lo están, recibirían el impacto dos veces: por §1.2 y por §1.4. El port solo se lo pasa por §1.4.
-- Los escombros (`FUN_00483bd0`, `FUN_00628540`, `EXTRAINFO` del VOL) y la sacudida de la cámara (`FUN_0062e540`).
+- Las chispas de los escombros de un vehículo (`ClassAcPSChispas`, `FUN_00521070`: su sistema de partículas `DPIXEL`).
+- El bit 1 de `gráfico+0x4c` de los escombros de una casa, y `FUN_00558d40(0, 20)`.
+- Cómo ordena el original un trozo que está dentro del prisma de una casa (en el port, detrás de ella).
+- Si el tick de la sacudida (`FUN_0059bad0`) va antes o después de las acciones (en el port, después: la bomba la deja con el contador en 1).
 - `.VOLESTATICO` de `RADIOEXP` y `AcTransmiteImpacto` sin `.CEREBRO` (`DEPO_SUB`).
 - `FUN_00558d40(-1, 40)` del barril.
 - Lo que hace `acCasaLogica` y `AcExplotaTilesBarrera`.
 - Del vehículo (§1.10):
-  - los escombros (`FUN_00483060`);
-  - la acción que quita cada llama;
+  - la acción que quita cada llama (`FUN_0053bdd0(…, 0xca, 400, 0)`);
   - `FUN_00558d40(40, 40)`;
   - qué listas son las que deja al ceder (¿deja de ser sólido?);
   - qué hace `MSG_DESACTUAR` con su `acPilotaje` y con los que van dentro;
