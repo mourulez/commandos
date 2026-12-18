@@ -407,7 +407,7 @@ export function createGameSession(
       if (!view.root.visible && (state!.commandos.includes(unit) || settings.othersVisible))
         view.root.visible = true
       view.setRiding(unit.grapple?.state === GRAPPLE.carrying)
-      view.update(unit, alpha)
+      view.update(unit, alpha, sim.destinationZ(unit))
     })
   }
 

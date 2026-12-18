@@ -169,8 +169,11 @@ export class LiveUnitView {
     this.clones.clear()
   }
 
-  /** Draws `unit` between its last two ticks (`alpha` 0 → previous, 1 → current). */
-  update(unit: Unit | WorldObject | LiveScenery, alpha: number): void {
+  /**
+   * Draws `unit` between its last two ticks (`alpha` 0 → previous, 1 → current); its destination
+   * marker at the height `destinationZ` (on the top of a wall, not on the ground under it).
+   */
+  update(unit: Unit | WorldObject | LiveScenery, alpha: number, destinationZ = 0): void {
     const x = unit.prevX + (unit.x - unit.prevX) * alpha
     const y = unit.prevY + (unit.y - unit.prevY) * alpha
     const z = unit.prevZ + (unit.z - unit.prevZ) * alpha
@@ -182,7 +185,7 @@ export class LiveUnitView {
     // cells of a local search and back.
     const end = 'destination' in unit ? unit.destination : null
     this.destination.visible = this.selected && end !== null
-    if (end) this.destination.position.set(...screenAnchor(end[0], end[1]))
+    if (end) this.destination.position.set(...screenAnchor(end[0], end[1], destinationZ))
 
     const frameSize = (frame: string) => {
       const texture = this.sheet.textures[frame]

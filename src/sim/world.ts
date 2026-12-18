@@ -1263,6 +1263,18 @@ export class World {
     return u.diving ? this.waterMesh() : this.mesh
   }
 
+  /**
+   * The height of the unit's destination, to draw it where it is: on its route's last sector, or
+   * on its own without a route (the order is then in its sector); its own height without either.
+   */
+  destinationZ(u: Unit): number {
+    const end = u.destination
+    if (!end) return u.z
+    const sector = u.route ? u.route.sectors[u.route.sectors.length - 1]! : u.sector
+    const s = sector >= 0 ? this.meshOf(u).sectors[sector] : undefined
+    return s ? sectorZ(s, end[0], end[1]) : u.z
+  }
+
   /** Queues an order for the next tick. */
   command(command: Command): void {
     this.queue.push(command)

@@ -244,6 +244,8 @@ describe('walking on the top of the wall of MAPA0000', () => {
     })
     sim.step()
     expect(u.destination).not.toBeNull()
+    // The marker is drawn on the top, where the tap was, not on the ground under it.
+    expect(sim.destinationZ(u)).toBeCloseTo(70)
     for (let t = 0; t < 200 && u.path.length > 0; t++) sim.step()
     expect(Math.hypot(u.x - top[0], u.y - top[1])).toBeLessThan(2)
     expect(u.z).toBe(70)
