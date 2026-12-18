@@ -14,6 +14,9 @@ export interface SequenceInfo {
   /** `b`: ticks per cycle; 0 if it does not advance with time. */
   duration: number
   loop: boolean
+  /** A CHAINSEQUENCE's: the sequences it goes from and on to (ESCALAR_EMPIEZA → ESCALAR_CICLICO). */
+  from?: string
+  to?: string
 }
 
 /** The sequences of an ANM, by name, with only what the simulation needs. */
@@ -29,6 +32,8 @@ export function sequenceTable(anm: AnmFile): Record<string, SequenceInfo> {
       distance: s.unknown[0],
       duration: s.unknown[1],
       loop: s.kind === 'loop',
+      ...(s.kind === 'chain' && s.from !== undefined ? { from: s.from } : {}),
+      ...(s.kind === 'chain' && s.to !== undefined ? { to: s.to } : {}),
     }
   }
   return table

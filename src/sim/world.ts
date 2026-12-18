@@ -4,6 +4,22 @@
 
 import { finished, frameAt, type SequenceInfo } from './animation'
 import {
+  climbableEdges,
+  climbFoot,
+  climbsUp,
+  CLIMB_TURN_TICKS,
+  faceHit,
+  faceWall,
+  landing,
+  startClimb,
+  stepClimb,
+  turnClimb,
+  wallFaces,
+  type ClimbEdge,
+  type ClimbMotor,
+  type WallFace,
+} from './climb'
+import {
   BOARD_USE,
   chooseSeat,
   CRAFT_TYPE,
@@ -244,6 +260,12 @@ export const SEQ = {
   drawPistol: 'DESENFUNDAPISTOLA',
   aimPistol: 'APUNTAPISTOLA',
   firePistol: 'DISPARAPISTOLA',
+  /**
+   * AuEscalar's (COMANDO.ANM): taking hold of the wall (a chain, 4 ticks, on to the loop), climbing
+   * (a loop of 14 ticks) and getting over the top (a chain of 16, on to ANDAR).
+   */
+  climbStart: 'ESCALAR_EMPIEZA',
+  climbEnd: 'ESCALAR_FIN',
 } as const
 
 /** Sector types (SEC) the verbs look at: shallow water (diving), snow or sand (camouflage). */
@@ -288,6 +310,29 @@ interface UseAction extends Reach {
    * instead of the element. Null for the others.
    */
   board: [number, number] | null
+}
+
+/**
+ * AuEscalar climbing a wall (ClassAUEscalar, docs/motor/escalar.md), for a commando with
+ * `.ESCALAMUROS SI`. Its state (`+0x28`): 0 idle, 2 walking to the foot of the wall, 3 turning to
+ * it, 4 climbing (the motor's `climb`).
+ */
+export interface ClimbAction {
+  state: 0 | 2 | 3 | 4
+  /** The edge it goes to climb (`+0x30`…), on the side it starts from. */
+  edge: ClimbEdge | null
+  /** Where it walks to: CLIMB_FOOT into that side from the tapped point. */
+  foot: Point | null
+  /** State 3: the facing it turns to (`+0x168`) and the ticks it still waits for it (`+0x16c`). */
+  angle: number
+  ticks: number
+  /**
+   * `+0x99`: the climbing animation is on (ESCALAR_EMPIEZA and its loop); cleared when it asks for
+   * ESCALAR_FIN, which asks for ESCALAR_EMPIEZA again if it goes on climbing.
+   */
+  animating: boolean
+  /** The motor's climbing (MotorAliado mode 4); null when it is not climbing. */
+  motor: ClimbMotor | null
 }
 
 /**
@@ -687,6 +732,8 @@ export interface Unit {
   grapple: GrappleCarry | null
   /** auUsar on its way to an element (a plain tap on it), or null. */
   use: UseAction | null
+  /** Its AuEscalar, if its MIS lets it climb walls (`.ESCALAMUROS SI`): only the green beret's. */
+  climb: ClimbAction | null
   /** Its AuManejaBomba, if it has one: the bombs it drops and picks up. */
   bombs: BombHandler | null
   /** Its AuManejaCepo, if it has one: the start of its trap's name. */
@@ -886,6 +933,24 @@ const radians = (deg: number) => (deg * Math.PI) / 180
 /** Into [−180, 180) (FUN_00441070). */
 const wrap180 = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
 
+/** AuEscalar with nothing to do (its method 13, FUN_004285a0). */
+const idleClimb = (): ClimbAction => ({
+  state: 0,
+  edge: null,
+  foot: null,
+  angle: 0,
+  ticks: 0,
+  animating: false,
+  motor: null,
+})
+
+/**
+ * AuEscalar's walk is over (its "ir a"'s bit 1, OURS: as the route follower ends) if it ended
+ * within this of the point it walked to: the body's radius and CLIMB_FOOT, since the walker stops
+ * against the wall before it reaches the point. Farther, the walk failed (bit 2).
+ */
+const CLIMB_REACHED = UNIT_RADIUS + 6
+
 const freshFollower = (): FollowerMemory => ({
   messages: 0,
   failAt: -100,
@@ -921,6 +986,11 @@ export type Command =
    * on it (FUN_005de4d0). The barrel, for the green beret: he picks it up.
    */
   | { type: 'use'; unit: string; object: string }
+  /**
+   * A tap on a wall's face (`World.wallAt`): AuEscalar goes to climb it (MSGA_ESCALAMURO,
+   * FUN_005de580). `face` is the index of the face; (x, y, z), the point the tap found on it.
+   */
+  | { type: 'climb'; unit: string; face: number; x: number; y: number; z: number }
 
 export interface WorldOptions {
   /** Snow marks: where they go. Without it nobody leaves any. */
@@ -1016,6 +1086,10 @@ export class World {
   /** Particles made so far: the game's counter that seeds their colour (`0x77c8e4`). */
   private particlesMade = 0
   private readonly project: WorldOptions['project'] | null
+  /** The edges of the SEC that can be climbed (`climbableEdges`), `sector:edge`. */
+  private readonly climbable: ReadonlySet<string>
+  /** The walls' faces a tap finds (`wallFaces`): built on the first look, with `project`. */
+  private faces: WallFace[] | null = null
 
   constructor(
     readonly mesh: NavMesh,
@@ -1025,6 +1099,7 @@ export class World {
     // The follower remembers obstacles by id: `choq:<index>`, also for ones built without it.
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
     this.project = options.project ?? null
+    this.climbable = climbableEdges(mesh)
     this.brains = options.brains ?? new SoldierBrains()
     this.choq = obstacles ?? []
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
@@ -1071,6 +1146,8 @@ export class World {
       }
       const trap = init.kit?.trap
       if (u.kit.charisma.AUMANEJACEPO !== undefined && trap) u.trap = { token: trap }
+      // AuEscalar climbs walls only with `.ESCALAMUROS SI` (bit 1 of `bicho+0x30c`).
+      if (u.kit.charisma.AUESCALAR !== undefined && init.kit?.climbsWalls) u.climb = idleClimb()
     })
     for (const u of this.units) this.askActions(u)
     this.footprints = options.footprints ?? null
@@ -1115,6 +1192,38 @@ export class World {
     if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') return false
     if (o.craft) return this.canBoard(u, o, o.craft)
     return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
+  }
+
+  /**
+   * The wall a tap at map pixel (mx, my) finds for this commando to climb (FUN_005de580, with the
+   * list of faces FUN_00570500 builds and FUN_005703d0's hit test), or null: it has to climb walls
+   * (`.ESCALAMUROS SI`), be alive and on foot, and not be climbing already (AuEscalar's method 10
+   * refuses in its state 4: there the tap is a point, which turns it back or not). The first face
+   * that holds the tap, and the point on it.
+   */
+  wallAt(
+    unitId: string,
+    mx: number,
+    my: number,
+  ): { face: number; x: number; y: number; z: number } | null {
+    const u = this.unit(unitId)
+    if (!u?.climb || u.death || u.aboard || u.house || u.holder !== null || u.climb.state === 4)
+      return null
+    const faces = this.wallFaceList()
+    for (let i = 0; i < faces.length; i++) {
+      const hit = faceHit(this.mesh, faces[i]!, mx, my)
+      if (hit) return { face: i, x: hit[0], y: hit[1], z: hit[2] }
+    }
+    return null
+  }
+
+  /** The walls' faces (`wallFaces`), none without a projection. */
+  private wallFaceList(): WallFace[] {
+    if (!this.faces) {
+      const project = this.project
+      this.faces = project ? wallFaces(this.mesh, this.climbable, project) : []
+    }
+    return this.faces
   }
 
   /**
@@ -1204,14 +1313,14 @@ export class World {
     const ground = this.footprints
     if (ground) {
       for (const u of this.units)
-        if (u.footprints && !u.aboard && !u.house)
+        if (u.footprints && !u.aboard && !u.house && !u.climb?.motor)
           leaveFootprint(u.footprints, u, this.mesh.sectors[u.sector], ground)
       for (const pool of ground.pools) pool.tick()
     }
     // The logical footprints: the old ones age, the commandos leave new ones.
     ageTrail(this.trail)
     for (const u of this.units) {
-      if (!u.trail || u.death || u.holder !== null || u.aboard) continue
+      if (!u.trail || u.death || u.holder !== null || u.aboard || u.climb?.motor) continue
       const print = leaveTrail(u.trail, u, this.mesh.sectors[u.sector]?.typeId)
       if (print) this.trail.push(print)
     }
@@ -1542,6 +1651,7 @@ export class World {
       barrel: null,
       grapple: null,
       use: null,
+      climb: null,
       bombs: null,
       trap: null,
       wake: init.wake ? this.createWake(init.wake) : null,
@@ -1686,6 +1796,7 @@ export class World {
       u.use = null
       u.arbiter.release(this.useClaim(u))
     }
+    if (u.climb && u.climb.state !== 0) this.stepClimbing(u, u.climb)
     const action = u.verb
     if (action && action.phase !== 'end') {
       let over = false
@@ -2622,6 +2733,8 @@ export class World {
   private die(u: Unit, d: DeathState): void {
     // ClassAcUsaHabitaculo's tick, dying (`bicho+0x228 & 0x1000`, FUN_0053a240): out of the vehicle.
     if (u.aboard) this.leaveCraft(u, u.aboard, true)
+    // Climbing, it lets go of the wall (OURS: it drops onto the ground under it).
+    if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, null)
     if (u.arbiter) this.dropAll(u, u.arbiter)
     this.endOrder(u)
     u.turnTo = null
@@ -3379,12 +3492,166 @@ export class World {
    * it; AuGarfio's method 13 does nothing more and keeps it).
    */
   private takeOver(u: Unit): boolean {
+    // AuEscalar's method 10 (FUN_00428210) refuses while it climbs (state 4); before, method 13
+    // calls it off.
+    if (u.climb && u.climb.state === 4) return false
+    if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, null)
     if (u.use) {
       this.endOrder(u)
       u.use = null
       u.arbiter?.release(this.useClaim(u))
     }
     return this.putDownBarrel(u) && this.putDownBody(u)
+  }
+
+  /** AuEscalar's claim on the motor: its `.CARISMA`. */
+  private climbClaim(u: Unit): MotorClaim {
+    return this.claim(u, 'auEscalar', u.kit?.charisma.AUESCALAR ?? CHARISMA.player)
+  }
+
+  /**
+   * A tap on a wall's face (FUN_005de580): the commando's current action is cancelled (methods 10
+   * and 13) and AuEscalar becomes its action (action 0x29), with MSGA_ESCALAMURO (FUN_00428870):
+   * of the face's edge and its twin, it takes the one of the side it climbs from (`climbFoot`),
+   * and walks to CLIMB_FOOT from the tapped point into that side, saying MV (method 24); state 2.
+   */
+  private startClimbing(u: Unit, c: Extract<Command, { type: 'climb' }>): void {
+    const climb = u.climb
+    const face = this.wallFaceList()[c.face]
+    if (!climb || !face || !u.arbiter || u.holder !== null || climb.state === 4) return
+    if (u.verb && u.verb.phase !== 'end' && !this.cancelVerb(u)) return
+    if (!this.takeOver(u)) return
+    const foot = climbFoot(this.mesh, face, [c.x, c.y, c.z], u.z)
+    const claim = this.climbClaim(u)
+    if (!foot || !u.arbiter.claim(claim)) {
+      u.arbiter.release(claim)
+      return
+    }
+    Object.assign(climb, idleClimb(), { state: 2, edge: foot.edge, foot: foot.point })
+    this.say(u, 'MV')
+    this.walkTo(u, foot.point[0], foot.point[1], false, undefined, foot.sector)
+  }
+
+  /**
+   * AuEscalar is over (method 13, FUN_004285a0): on its way, the walk stops; turning, so does the
+   * turn; climbing, the motor lets go (MSGO_MOTOR_SETTREPAR 0) and the animation it asked for goes.
+   * It says `line`, if any.
+   */
+  private endClimb(u: Unit, climb: ClimbAction, line: 'NM' | 'IM' | null): void {
+    if (climb.state === 2) this.endOrder(u)
+    if (climb.state === 3) u.turnTo = null
+    if (climb.state >= 3) u.pose = null
+    if (climb.motor) this.updateSector(u)
+    Object.assign(climb, idleClimb())
+    u.arbiter?.release(this.climbClaim(u))
+    if (line) this.say(u, line)
+  }
+
+  /**
+   * One tick of AuEscalar (FUN_00429600), by its state:
+   * - 2: walking to the wall. Arrived (`CLIMB_REACHED`), it turns its face to the edge
+   *   (FUN_00428700: MSGO_MOTOR_SETANG, against the edge's normal), with CLIMB_TURN_TICKS to wait;
+   *   then 3. The walk failed: IM, and it is over.
+   * - 3: facing the wall, or once the wait has run out, it holds ANDAR's first frame (speed 0) and
+   *   sends MSGO_MOTOR_SETTREPAR (FUN_00428ce0): up if the other side, where its point meets the
+   *   edge's line, is not lower than it (`climbsUp`), down otherwise. If the motor starts climbing
+   *   (`startClimb`): state 4, and going up it asks for ESCALAR_EMPIEZA. If not: IM, and it is over.
+   * - 4: once the motor no longer climbs, NM, and it is over (`endClimb`). Meanwhile it asks for
+   *   the animation by the motor's phase (FUN_00428260): going up or down the wall (7, 12),
+   *   ESCALAR_EMPIEZA if it was not on; getting over the top (8), ESCALAR_FIN; getting down from it
+   *   (11), ESCALAR_FIN backwards.
+   */
+  private stepClimbing(u: Unit, climb: ClimbAction): void {
+    const edge = climb.edge!
+    if (climb.state === 2) {
+      if (u.path.length > 0) return
+      const [fx, fy] = climb.foot!
+      if (Math.hypot(fx - u.x, fy - u.y) > CLIMB_REACHED) {
+        this.endClimb(u, climb, 'IM')
+        return
+      }
+      climb.angle = faceWall(edge)
+      u.turnTo = climb.angle
+      climb.ticks = CLIMB_TURN_TICKS
+      climb.state = 3
+      return
+    }
+    if (climb.state === 3) {
+      if (Math.abs(wrap180(u.angle - climb.angle)) >= 0.001 && climb.ticks-- >= 1) return
+      u.turnTo = null
+      this.requestPose(u, SEQ.walk, 0)
+      const up = climbsUp(this.mesh, edge, u.x, u.y, u.z)
+      const motor = startClimb(this.mesh, this.climbable, edge, up, u)
+      if (!motor) {
+        this.endClimb(u, climb, 'IM')
+        return
+      }
+      climb.motor = motor
+      climb.state = 4
+      if (up) this.requestPose(u, SEQ.climbStart, 1)
+      else climb.animating = true
+      return
+    }
+    const m = climb.motor
+    if (!m) {
+      this.endClimb(u, climb, 'NM')
+      return
+    }
+    if (m.phase === 7 || m.phase === 12) {
+      if (!climb.animating) this.requestPose(u, SEQ.climbStart, 1)
+      climb.animating = true
+    } else if (m.phase === 8 || m.phase === 11) {
+      if (climb.animating) this.requestPose(u, SEQ.climbEnd, m.phase === 8 ? 1 : -1)
+      climb.animating = false
+    } else climb.animating = true
+  }
+
+  /**
+   * MSGA_ACTUASOBREPUNTO to AuEscalar while it climbs (FUN_00429260 → FUN_00429110): up if the
+   * commando is not above the tapped point on the screen, down if it is (`turnClimb`). Called off
+   * (down while it still turns to the wall), the motor stops where it is.
+   */
+  private turnClimbTo(u: Unit, climb: ClimbAction, x: number, y: number): void {
+    const m = climb.motor
+    if (!m || !this.project) return
+    const s = locate(this.mesh, x, y, u.z)
+    const z = s >= 0 ? sectorZ(this.mesh.sectors[s]!, x, y) : u.z
+    const [, ty] = this.project(x, y, z)
+    const [, uy] = this.project(u.x, u.y, u.z)
+    if (turnClimb(m, !(uy < ty), u.z) === 'over') climb.motor = null
+  }
+
+  /**
+   * The motor's tick while it climbs (MotorAliado mode 4, `stepClimb`): the body goes up or down
+   * the wall with no physics, and the animation the action asked for plays, from a chain on to the
+   * next sequence (ESCALAR_EMPIEZA to ESCALAR_CICLICO). Over, it stands on the sector under it.
+   */
+  private climbStep(u: Unit, climb: ClimbAction, m: ClimbMotor): void {
+    const x0 = u.x
+    const y0 = u.y
+    const over = stepClimb(m, u)
+    u.heading = u.angle
+    u.stepDistance = Math.hypot(u.x - x0, u.y - y0)
+    if (over) {
+      climb.motor = null
+      const s = landing(this.mesh, m)
+      if (s >= 0) u.sector = s
+      this.updateSector(u)
+    }
+    if (!u.pose) {
+      this.idle(u)
+      return
+    }
+    this.playPose(u)
+    // A chain plays on into its next sequence (forwards) or back into the one it comes from
+    // (backwards, ASSUMPTION), at the same pace.
+    const pose = u.pose
+    const seq = u.sequences[pose.name]
+    if (!seq) return
+    if (pose.speed > 0 && seq.to && u.sequences[seq.to] && finished(seq, 0, u.timePos))
+      u.pose = { name: seq.to, speed: pose.speed }
+    else if (pose.speed < 0 && seq.from && u.sequences[seq.from] && u.timePos <= 0)
+      u.pose = { name: seq.from, speed: -pose.speed }
   }
 
   /**
@@ -3581,6 +3848,10 @@ export class World {
       this.startUse(u, command.object)
       return
     }
+    if (command.type === 'climb') {
+      this.startClimbing(u, command)
+      return
+    }
     u.turnTo = null
     if (u.vehicle) {
       this.driveOrder(u, u.vehicle, command)
@@ -3605,6 +3876,15 @@ export class World {
       u.orderSpeed = command.speed ?? null
     } else {
       if (u.sector < 0) return
+      // Climbing, the tap is AuEscalar's (FUN_00429260, MSGA_ACTUASOBREPUNTO in its state 4): it
+      // goes up or down from where it is (`turnClimbTo`), and does not walk.
+      if (u.climb && u.climb.state === 4) {
+        this.turnClimbTo(u, u.climb, command.x, command.y)
+        return
+      }
+      // On its way to the wall, the game swallows the tap (and the right button calls the climb
+      // off, saying NM). OURS: with no right button, the tap calls it off and the commando walks.
+      if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, 'NM')
       // Lifting or carrying the barrel, the tap is AuCogeBarril's (its method 4, FUN_00423fa0,
       // takes MSGA_ACTUASOBREPUNTO): it walks there with it, saying MV (method 24), always walking
       // (it passes the point's sector where a run would go: the double tap walks too). Taking or
@@ -4348,6 +4628,7 @@ export class World {
     if (u.aboard || u.house) return
     let stuck = false
     if (u.vehicle) this.drive(u, u.vehicle)
+    else if (u.climb?.motor) this.climbStep(u, u.climb, u.climb.motor)
     else if (u.held) {
       // Stopped by an action this tick: it stands, with its order kept.
       u.held = false

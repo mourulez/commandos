@@ -235,6 +235,8 @@ export interface KitInput {
   trap?: string | null
   /** Its ClassAUManejaItem (`auManejaBalsa`): `.OTOK`, `.ITTOK`, `.BICHOSOLTAR`. */
   item?: { object: string; verb: string; release: string } | null
+  /** `auEscalar .ESCALAMUROS SI`: it climbs walls. */
+  climbsWalls?: boolean
 }
 
 /** One verb of a commando: whether it shows, and the slot it shares. */
