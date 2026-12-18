@@ -158,6 +158,11 @@ export interface CommandoLoadout {
    * put it down (backwards to pick it up). Null if it has none.
    */
   item: ItemHandling | null
+  /**
+   * `auEscalar .ESCALAMUROS SI` (FUN_004284b0: bit 1 of `bicho+0x30c`): it climbs the walls the
+   * SEC marks. Only the green beret's MIS gives it.
+   */
+  climbsWalls: boolean
 }
 
 /** The `.OTOK`, `.ITTOK` and `.BICHOSOLTAR` of ClassAUManejaItem (read by FUN_0042d710). */
@@ -230,5 +235,6 @@ export function commandoLoadout(
       .filter((e) => e.carried && e.parent === commando.token)
       .map((e) => ({ token: e.token, macro: e.macro })),
     item,
+    climbsWalls: asString(param(action('auEscalar'), 'ESCALAMUROS'))?.toUpperCase() === 'SI',
   }
 }
