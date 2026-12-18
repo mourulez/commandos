@@ -974,6 +974,12 @@ export type Command =
        * and acPatrulla send it): only the soldiers' motor and the physics.
        */
       direct?: boolean
+      /**
+       * The point's sector, as the interface found it under the tap (the game sends it with the
+       * click, MSGA_ACTUASOBREPUNTO's `[9]`): the top of a wall, not the ground under it. Without
+       * it, the sector there nearest the walker's height.
+       */
+      sector?: number
     }
   | { type: 'crouch'; unit: string; crouched: boolean }
   | { type: 'stop'; unit: string }
@@ -991,6 +997,12 @@ export type Command =
    * FUN_005de580). `face` is the index of the face; (x, y, z), the point the tap found on it.
    */
   | { type: 'climb'; unit: string; face: number; x: number; y: number; z: number }
+  /**
+   * A tap on the map while the commando climbs (`World.climbing`): AuEscalar's
+   * (MSGA_ACTUASOBREPUNTO in its state 4, FUN_00429260), which sends him up or down from where he
+   * is by whether he is above `my`, the tap's map pixel, on the screen.
+   */
+  | { type: 'climbTurn'; unit: string; my: number }
 
 export interface WorldOptions {
   /** Snow marks: where they go. Without it nobody leaves any. */
@@ -1215,6 +1227,16 @@ export class World {
       if (hit) return { face: i, x: hit[0], y: hit[1], z: hit[2] }
     }
     return null
+  }
+
+  /**
+   * Whether this commando is on a wall (AuEscalar in its state 4): a tap on the map is the
+   * climb's (`climbTurn`), not a point to walk to, nor a wall, nor an element (FUN_005e0570 gives
+   * it to the action that runs).
+   */
+  climbing(unitId: string): boolean {
+    const u = this.unit(unitId)
+    return !!u && !u.death && u.climb?.state === 4
   }
 
   /** The walls' faces (`wallFaces`), none without a projection. */
@@ -3528,6 +3550,7 @@ export class World {
       return
     }
     Object.assign(climb, idleClimb(), { state: 2, edge: foot.edge, foot: foot.point })
+    if (u.kit) u.kit.climbing = true
     this.say(u, 'MV')
     this.walkTo(u, foot.point[0], foot.point[1], false, undefined, foot.sector)
   }
@@ -3543,6 +3566,7 @@ export class World {
     if (climb.state >= 3) u.pose = null
     if (climb.motor) this.updateSector(u)
     Object.assign(climb, idleClimb())
+    if (u.kit) u.kit.climbing = false
     u.arbiter?.release(this.climbClaim(u))
     if (line) this.say(u, line)
   }
@@ -3611,14 +3635,11 @@ export class World {
    * commando is not above the tapped point on the screen, down if it is (`turnClimb`). Called off
    * (down while it still turns to the wall), the motor stops where it is.
    */
-  private turnClimbTo(u: Unit, climb: ClimbAction, x: number, y: number): void {
+  private turnClimbTo(u: Unit, climb: ClimbAction, my: number): void {
     const m = climb.motor
     if (!m || !this.project) return
-    const s = locate(this.mesh, x, y, u.z)
-    const z = s >= 0 ? sectorZ(this.mesh.sectors[s]!, x, y) : u.z
-    const [, ty] = this.project(x, y, z)
     const [, uy] = this.project(u.x, u.y, u.z)
-    if (turnClimb(m, !(uy < ty), u.z) === 'over') climb.motor = null
+    if (turnClimb(m, !(uy < my), u.z) === 'over') climb.motor = null
   }
 
   /**
@@ -3852,6 +3873,10 @@ export class World {
       this.startClimbing(u, command)
       return
     }
+    if (command.type === 'climbTurn') {
+      if (u.climb?.state === 4) this.turnClimbTo(u, u.climb, command.my)
+      return
+    }
     u.turnTo = null
     if (u.vehicle) {
       this.driveOrder(u, u.vehicle, command)
@@ -3876,12 +3901,8 @@ export class World {
       u.orderSpeed = command.speed ?? null
     } else {
       if (u.sector < 0) return
-      // Climbing, the tap is AuEscalar's (FUN_00429260, MSGA_ACTUASOBREPUNTO in its state 4): it
-      // goes up or down from where it is (`turnClimbTo`), and does not walk.
-      if (u.climb && u.climb.state === 4) {
-        this.turnClimbTo(u, u.climb, command.x, command.y)
-        return
-      }
+      // Climbing, a tap is AuEscalar's (`climbTurn`): it does not walk.
+      if (u.climb && u.climb.state === 4) return
       // On its way to the wall, the game swallows the tap (and the right button calls the climb
       // off, saying NM). OURS: with no right button, the tap calls it off and the commando walks.
       if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, 'NM')
@@ -3895,7 +3916,7 @@ export class World {
         (u.grapple && u.grapple.state !== GRAPPLE.idle)
       ) {
         this.say(u, 'MV')
-        this.walkTo(u, command.x, command.y, false)
+        this.walkTo(u, command.x, command.y, false, undefined, command.sector)
         return
       }
       // auUsar on its way: the tap stops it and the commando walks (INFERRED: the interface
@@ -3923,7 +3944,7 @@ export class World {
       }
       // FUN_0041e7d0 (method 24 of the walking actions, the dive's too) says MV, not when running.
       if (u.kit && !command.run) this.say(u, 'MV')
-      this.walkTo(u, command.x, command.y, command.run, command.speed)
+      this.walkTo(u, command.x, command.y, command.run, command.speed, command.sector)
     }
   }
 
