@@ -701,6 +701,31 @@ describe('the trucks (CAMION)', () => {
     ])
   })
 
+  it.each([
+    ['0000', 'CAMION_V'],
+    ['0001', 'CAMION'],
+  ])('mission %s: blows up as its %s.MAC says (acExplotaVeh); the patrol boat does not', (id) => {
+    const { sim } = mission(id)
+    const wreck = sim.object('CAMION')!.wreck!
+    expect(wreck).toMatchObject({
+      blast: { type: 0x10, radius: 200, power: 180 },
+      burnTime: 200,
+      burst: 'XPLO',
+      loop: 'YAMA',
+      wreckSequence: 'EXPLOTADO',
+      flameAnim: 'GRNDEXPL',
+      flameSequence: 'EXPL_SOLIDA2',
+    })
+    // DISPARO 30, BOMBA, EXPLOSIONMENOR, ATROPELLO and PEPINAZOTANQUE 1; the rest, never.
+    expect(wreck.counts.slice(0, 4)).toEqual([30, 1, 1, 1])
+    expect(wreck.counts[IMPACT.tankShell]).toBe(1)
+    expect(wreck.counts.filter((n) => n > 0)).toHaveLength(5)
+    const truck = sim.object('CAMION')!
+    expect(truck.sequences.EXPLOTADO).toBeDefined()
+    expect(truck.sequences.EXPL_SOLIDA2).toMatchObject({ frames: 11, duration: 11 })
+    expect(sim.objects.filter((o) => o.wreck).map((o) => o.id)).toEqual(['CAMION'])
+  })
+
   it('level 1: the driver gets in at the wheel, drives it, and CAMION gets him out on foot', () => {
     const { sim } = mission('0000')
     for (const u of sim.units) if (!u.kit) u.gun = null

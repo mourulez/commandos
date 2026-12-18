@@ -156,7 +156,11 @@ export function createDestructible(init: DestructibleInit, sector: number): Dest
  * counts it down when the type counts (above 0), and it gives way when it reaches 0. Returns
  * whether it starts being destroyed: the world ticks it from the next tick.
  */
-export function hitDestructible(d: Destructible, type: number, from: string | null): boolean {
+export function hitDestructible(
+  d: Pick<Destructible, 'id' | 'state' | 'step' | 'left'>,
+  type: number,
+  from: string | null,
+): boolean {
   if (d.state !== RUIN.standing || from === d.id || !blowsUp(type)) return false
   if (type < 0 || type >= d.left.length || d.left[type]! <= 0) return false
   if (--d.left[type]! !== 0) return false

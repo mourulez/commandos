@@ -20,6 +20,7 @@ import {
   type TileSwap,
 } from '@/sim/destructible'
 import { impactTypeByName, type Volume } from '@/sim/explosion'
+import { VEHICLE_BLAST_TYPE, VEHICLE_IMPACTS, WRECK_DEFAULTS, type WreckInit } from '@/sim/wreck'
 
 /** The polygons by name (FUN_00617b70 with its last argument 1: the name itself). */
 type Polys = ReadonlyMap<string, VolPoly>
@@ -264,6 +265,40 @@ function impactsOf(params: MisList): Record<string, number> {
     if (isMisEntry(item) && typeof item.value === 'number') out[item.key.toUpperCase()] = item.value
   }
   return out
+}
+
+/**
+ * A vehicle that blows up: its acExplotaVeh (FUN_00506380), or null without one. Its receptor
+ * (ReceptorImpactosVeh: VEHICLE_IMPACTS and `.IMPACTOS`), its explosion (ProductorDanoDef:
+ * `.RADIO`, `.DANO`, `.TIPOIMPACTO`, EXPLOTAVEH if not given) and its fire (AnimLlamaradasDinamico,
+ * FUN_00500990: `.ANM`, `.SEC`, `.TIEMPO`, `.SECEXPLO`, `.SONFIS`, `.SONFISBUCLADO`). The truck's
+ * (CAMION.MAC, CAMION_V.MAC): 30 shots, a bomb, a tank's shell or a minor explosion (and a run-over),
+ * an explosion of 200 and 180, 200 ticks of fire, XPLO.
+ */
+export function wreckOf(e: MissionEntity): WreckInit | null {
+  const action = e.actions.find((a) => a.name.toUpperCase() === 'ACEXPLOTAVEH')
+  if (!action) return null
+  const { params } = action
+  const typeName = str(params, 'TIPOIMPACTO')
+  const type = typeName !== undefined ? impactTypeByName(typeName) : -1
+  const radius = num(params, 'RADIO') ?? DEFAULT_DAMAGE.radius
+  return {
+    counts: impactCounts(VEHICLE_IMPACTS, impactsOf(params)),
+    blast:
+      radius > 0
+        ? {
+            type: type >= 0 ? type : VEHICLE_BLAST_TYPE,
+            radius,
+            power: num(params, 'DANO') ?? DEFAULT_DAMAGE.power,
+          }
+        : null,
+    burnTime: num(params, 'TIEMPO') ?? WRECK_DEFAULTS.burnTime,
+    burst: str(params, 'SONFIS') ?? null,
+    loop: str(params, 'SONFISBUCLADO') ?? WRECK_DEFAULTS.loop,
+    wreckSequence: str(params, 'SECEXPLO') ?? WRECK_DEFAULTS.wreckSequence,
+    flameAnim: str(params, 'ANM') ?? WRECK_DEFAULTS.flameAnim,
+    flameSequence: str(params, 'SEC') ?? WRECK_DEFAULTS.flameSequence,
+  }
 }
 
 /** The element's collision as a volume on the map, turned by its angle. */

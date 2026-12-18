@@ -10,6 +10,7 @@ import { createCraft, occupied, parkCraft, type CraftParams, type CraftState } f
 import { BARREL_BLAST, IMPACT, explodesBarrel } from './explosion'
 import { DECOY_SOUND, TICKTOCK_SOUND, type AttachedSound } from './sound'
 import type { WakeParams, WakeState } from './wake'
+import { createWreck, type Wreck, type WreckInit } from './wreck'
 
 /**
  * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO),
@@ -236,6 +237,8 @@ export interface ObjectInit {
   craft?: CraftParams | null
   /** Its AcPSTail (the raft's): the wake it leaves on deep water. */
   wake?: WakeParams | null
+  /** Its acExplotaVeh (the truck's): it blows up. */
+  wreck?: WreckInit | null
 }
 
 export interface WorldObject extends Body {
@@ -315,6 +318,8 @@ export interface WorldObject extends Body {
   craft: CraftState | null
   /** AcPSTail's particles (the world makes them), null without one. */
   wake: WakeState | null
+  /** Its acExplotaVeh, null without one. */
+  wreck: Wreck | null
 }
 
 export function createObject(init: ObjectInit): WorldObject {
@@ -380,6 +385,7 @@ export function createObject(init: ObjectInit): WorldObject {
     sound: null,
     craft: init.craft ? createCraft(init.craft) : null,
     wake: null,
+    wreck: init.wreck ? createWreck(init.id, init.wreck) : null,
   }
 }
 

@@ -26,6 +26,7 @@ import {
   craftUse,
   DIVE_OUT_USE,
   exitCandidates,
+  parkCraft,
   pastHull,
   shoreCandidates,
   type CraftState,
@@ -110,6 +111,7 @@ import {
   type DestructibleInit,
   type TileSwap,
 } from './destructible'
+import { hitWreck, stepWreck } from './wreck'
 import {
   blastAround,
   blastReachesBody,
@@ -1357,8 +1359,10 @@ export class World {
       if (event === 'exploded') exploded.push(o)
     }
     const burning = this.destructibles.filter((d) => d.state === RUIN.burning)
+    const wrecking = this.objects.filter((o) => o.wreck?.state === RUIN.burning)
     for (const o of exploded) this.exploded(o)
     for (const d of burning) this.stepRuin(d)
+    for (const o of wrecking) this.stepWreck(o)
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const ground = this.footprints
@@ -2712,10 +2716,12 @@ export class World {
       }
       for (const other of this.objects) {
         if (other.id === blast.from || other.holder !== null || other.removed) continue
-        if (other.exploded || !around(other)) continue
-        if (other.kind !== 'bomb' && other.kind !== 'barrel') continue
+        if (other.kind !== 'bomb' && other.kind !== 'barrel' && !other.wreck) continue
+        if (other.exploded || !blastAround(blast, { ...other, polygon: this.hullOf(other) }))
+          continue
         if (!blastReachesBody(this.mesh, blast, other)) continue
-        if (other.kind === 'bomb') impactBomb(other)
+        if (other.wreck) this.hitVehicle(other, blast.type, blast.from)
+        else if (other.kind === 'bomb') impactBomb(other)
         else impactBarrel(other, blast.type)
       }
     }
@@ -2746,6 +2752,61 @@ export class World {
         this.explode({ x: d.x, y: d.y, z: d.z, sector: d.sector, ...d.blast, from: d.id })
     }
     if (events.swapped) this.tileSwaps.push(...d.swaps)
+  }
+
+  /**
+   * MSGA_IMPACTO on a vehicle that blows up (`hitWreck`). When it gives way it is out of use
+   * (`wrecked`): its motor stops, and its sound.
+   */
+  private hitVehicle(o: WorldObject, type: number, from: string | null): void {
+    if (!o.wreck || !hitWreck(o.wreck, type, from)) return
+    if (o.craft) parkCraft(o.craft)
+    o.sound = null
+  }
+
+  /**
+   * A vehicle blowing up, its tick (`stepWreck`): when it starts, its `.SONFIS` sounds (0.75, at
+   * its place) and its explosion goes off; then it shows its wreck once, and its flames come out
+   * round its volume, each playing its sequence once (OURS: as an effect, like a muzzle flash; the
+   * game makes each one an element, `<name>_LL`, FUN_005020b0). Its fire's loop is its sound.
+   */
+  private stepWreck(o: WorldObject): void {
+    const w = o.wreck!
+    const events = stepWreck(w, {
+      x: o.x,
+      y: o.y,
+      z: o.z,
+      angle: o.angle,
+      height: o.height,
+      hull: o.craft?.vehicle.hull ?? [],
+      radius: o.radius,
+    })
+    if (events.started) {
+      if (w.burst) this.sounds.push({ effect: w.burst, volume: BURST_VOLUME, at: [o.x, o.y] })
+      if (w.blast && w.blast.radius > 0)
+        this.explode({ x: o.x, y: o.y, z: o.z, sector: o.sector, ...w.blast, from: o.id })
+    }
+    if (events.wrecked && o.sequences[w.wreckSequence]) {
+      o.sequence = w.wreckSequence
+      o.frame = 0
+      o.timePos = 0
+      o.playback = 1
+    }
+    const ticks = o.sequences[w.flameSequence]?.duration ?? 0
+    events.flames.forEach(([x, y, z], i) =>
+      this.flashes.push({
+        id: `${o.id}:LL:${this.tick}:${i}`,
+        anim: w.flameAnim,
+        sequence: w.flameSequence,
+        x,
+        y,
+        z,
+        angle: 0,
+        tick: this.tick,
+        ticks,
+      }),
+    )
+    o.sound = w.sound
   }
 
   /**
@@ -3248,7 +3309,8 @@ export class World {
           return
         }
         const o = this.object(target)
-        if (o) impactBarrel(o, hit.type)
+        if (o?.wreck) this.hitVehicle(o, hit.type, hit.from)
+        else if (o) impactBarrel(o, hit.type)
       },
       effect: (anim, sequence, at, puff) => {
         this.flashes.push({
@@ -4156,8 +4218,27 @@ export class World {
    * the water.
    */
   private drivable(o: WorldObject): boolean {
-    if (o.holder !== null || !o.shown || o.removed) return false
+    if (o.holder !== null || !o.shown || o.removed || this.wrecked(o)) return false
     return o.kind !== 'raft' || o.state === RAFT.afloat
+  }
+
+  /**
+   * The vehicle is blowing up or blown up (its acExplotaVeh has given way): ClassAcExplotaBase's
+   * start (FUN_005018f0, with FUN_00506290) takes it out of the world's lists and sends it
+   * MSG_DESACTUAR. OURS: nobody gets into it or drives it any more, and its motor stops.
+   */
+  private wrecked(o: WorldObject): boolean {
+    return o.wreck !== null && o.wreck.state !== RUIN.standing
+  }
+
+  /** Its hull (`.VOLCOLISION`), turned by its angle, where it is; null without one. */
+  private hullOf(o: WorldObject): Point[] | null {
+    const hull = o.craft?.vehicle.hull
+    if (!hull || hull.length < 3) return null
+    const a = (o.angle * Math.PI) / 180
+    const cos = Math.cos(a)
+    const sin = Math.sin(a)
+    return hull.map(([x, y]) => [o.x + x * cos - y * sin, o.y + x * sin + y * cos] as Point)
   }
 
   /**
@@ -4170,11 +4251,10 @@ export class World {
   private placeHulls(): void {
     const hulls: Obstacle[] = []
     for (const o of this.objects) {
-      const hull = o.craft?.vehicle.hull
-      if (!hull || hull.length < 3 || !this.drivable(o) || o.kind === 'raft') continue
-      const a = (o.angle * Math.PI) / 180
-      const cos = Math.cos(a)
-      const sin = Math.sin(a)
+      // A wreck stays where it is, solid (OURS).
+      if (o.kind === 'raft' || !(this.drivable(o) || (this.wrecked(o) && o.shown))) continue
+      const polygon = this.hullOf(o)
+      if (!polygon) continue
       hulls.push({
         id: `object:${o.id}`,
         dynamic: true,
@@ -4182,7 +4262,7 @@ export class World {
         y: o.y,
         z: o.z,
         height: o.height,
-        polygon: hull.map(([x, y]) => [o.x + x * cos - y * sin, o.y + x * sin + y * cos] as Point),
+        polygon,
         radius: o.craft!.vehicle.radius,
       })
     }

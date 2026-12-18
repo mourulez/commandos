@@ -101,19 +101,35 @@ export const BLAST_EYE_HEIGHT = 40
 
 /**
  * FUN_0043f300 → FUN_0043f230: an element around the explosion, by its volume of collision against
- * a cylinder of the explosion's radius across and high, standing on its point (FUN_0043e170 with
- * two cylinders): its foot no higher than the cylinder's top and its top above the cylinder's
- * foot, and closer across than the two radii together. The game walks its grid of elements (cells
- * of 256, FUN_00583e70) over the point ± (radius + 0.5) first.
+ * a cylinder of the explosion's radius across and high, standing on its point (FUN_0043e170): its
+ * foot no higher than the cylinder's top and its top above the cylinder's foot, and across:
+ * - a cylinder (case 2): closer than the two radii together;
+ * - a prism (`polygon`, its points on the map; case 6): closer than the explosion's radius and the
+ *   farthest of its points (`radius`, `+0x54`) together, and then the circle of the explosion and
+ *   the polygon overlap (FUN_0043db30; INFERRED: the same overlap as FUN_0061ed50's).
+ * The game walks its grid of elements (cells of 256, FUN_00583e70) over the point ± (radius + 0.5)
+ * first.
  */
 export function blastAround(
   blast: Blast,
-  body: { x: number; y: number; z: number; radius: number; height: number },
+  body: {
+    x: number
+    y: number
+    z: number
+    radius: number
+    height: number
+    polygon?: readonly Point[] | null
+  },
 ): boolean {
   if (body.z > blast.z + blast.radius || !(blast.z < body.z + body.height)) return false
   const reach = blast.radius + body.radius
   const dx = Math.abs(body.x - blast.x)
   const dy = Math.abs(body.y - blast.y)
+  if (body.polygon && body.polygon.length >= 3)
+    return (
+      dx * dx + dy * dy < reach * reach &&
+      circleTouchesPolygon(blast.x, blast.y, blast.radius, body.polygon)
+    )
   return dx <= reach && dy < reach && dx * dx + dy * dy < reach * reach
 }
 

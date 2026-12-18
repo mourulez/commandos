@@ -42,6 +42,7 @@ import type { DestructibleInit } from '@/sim/destructible'
 import { World, type Behaviour, type HouseInit, type Unit } from '@/sim/world'
 import { isDrawable } from '../map/entityPose'
 import { worldToScreen } from '../map/projection'
+import { wreckOf } from './missionRuins'
 import { squadOrder } from './selection'
 
 /**
@@ -232,6 +233,7 @@ export function missionObjects(
         ...bombParams(e),
         craft: craftOf(e),
         wake: entityWake(e),
+        wreck: wreckOf(e),
       },
     ]
   })
@@ -469,13 +471,16 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
       project: worldToScreen,
       objects: input.objects.map((o) => {
         const anm = anims[o.anim]
-        // A bomb or a barrel plays its explosion with EXPLOS1 (`tools/elements.ts` converts it).
+        // A bomb or a barrel plays its explosion with EXPLOS1, a vehicle that blows up its flames
+        // with GRNDEXPL (`tools/elements.ts` converts them).
         const blast = o.kind === 'bomb' || o.kind === 'barrel' ? anims[EXPLOSION.anim] : undefined
+        const flames = o.wreck ? anims[o.wreck.flameAnim] : undefined
         return {
           ...o,
           sequences: {
             ...(anm ? sequenceTable(anm) : {}),
             ...(blast ? sequenceTable(blast) : {}),
+            ...(flames ? sequenceTable(flames) : {}),
           },
         }
       }),
