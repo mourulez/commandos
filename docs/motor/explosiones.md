@@ -1,0 +1,216 @@
+# Explosiones y destrucción del paisaje
+
+Qué hace el original cuando algo explota, a quién llega la explosión y cómo arden y se quedan en ruinas las casas, los árboles y otros elementos del mapa. Las explosiones son siempre la misma: la de la bomba ([verbos.md §1.13](verbos.md)), la del barril y la de lo que se destruye. Solo cambian el tipo de impacto, el radio y la potencia.
+
+En el port, el barril estalla con un tiro, con una bomba o con otra explosión. Las casas, los árboles y los elementos del MIS que lo admiten arden y se quedan en ruinas. La explosión de lo que se destruye sigue la cadena. Código: [src/sim/explosion.ts](../../src/sim/explosion.ts), [src/sim/destructible.ts](../../src/sim/destructible.ts), `World.explode` en [src/sim/world.ts](../../src/sim/world.ts), [src/engine/game/missionRuins.ts](../../src/engine/game/missionRuins.ts) y [src/engine/game/flameLayer.ts](../../src/engine/game/flameLayer.ts).
+
+## 1. El original
+
+### 1.1 Los tipos de impacto (obs.)
+
+`MSGA_IMPACTO` lleva un tipo, una potencia y quien lo manda. Los nombres son los de la tabla de `0x76afc0`, la que lee `.IMPACTOS` (`FUN_00587840`):
+
+| Tipo | Nombre | Tipo | Nombre |
+| --- | --- | --- | --- |
+| 0 | `DISPARO` | 9 | `JERINGUILLALETAL` |
+| 1 | `BOMBA` | `0xa` | `APLASTAMIENTO` |
+| 2 | `EXPLOSIONMENOR` | `0xb` | `PEPINAZOTANQUE` |
+| 3 | `ATROPELLO` | `0xc` | `BALLESTA` |
+| 4 | `MORDISCO` | `0xd` | `ARPON` |
+| 5 | `FUEGO` | `0xe` | `CEPO` |
+| 6 | `ELECTRICO` | `0xf` | `LANZALLAMAS` |
+| 7 | `CUCHILLADA` | `0x10` | `EXPLOTAVEH` |
+| 8 | `JERINGUILLA` | `0x11` | `EXPLOTACASA` |
+
+- **«Revienta cosas»** (`FUN_004d5e50`): los tipos 0, 1, 2, 3, 5, `0xa`, `0xb`, `0x10` y `0x11`. Es la prueba de las casas y los árboles, y la primera del barril.
+- **La segunda prueba del barril** (`FUN_004e37a0`) añade el 6 (eléctrico) y el `0xf` (lanzallamas).
+- Ni el cuchillo ni el cepo revientan nada.
+- A un personaje, el tipo le dice si muere al instante o recibe daño ([muerte.md §1.4](muerte.md#14-la-explosión-y-el-cepo-obs)).
+
+### 1.2 La explosión (obs.)
+
+`FUN_00575670(emisor, tipo, radio, potencia)` → `FUN_005754e0(x, y, z, tipo, radio, potencia, emisor)`, desde el punto del emisor. Con radio > 0 hace tres cosas:
+
+1. **Los elementos de alrededor.**
+   - Los busca con `FUN_0043f300`: radio en horizontal y hasta `z + 40` de alto. La función no está leída entera.
+   - Cada uno, **menos el emisor**, pasa por `FUN_005750a0`. Si la pasa, recibe `MSGA_IMPACTO` con el tipo y la potencia.
+   - `FUN_005750a0` dice que sí si lo alto del elemento (su `z` más su altura, `bicho+0x58`) está a menos de 1 del punto. Si no, prueba la línea (`FUN_00612840`, §1.3) desde el punto hasta lo alto del elemento, en el sector de cada uno.
+   - Así les llega a los personajes, a las bombas y a los barriles.
+2. **El empujón**: `FUN_005752c0(sector, radio, 10000.0)`, no leída.
+3. **Los detectores de explosiones**, `FUN_00598140` (§1.4). Antes llama a `+0x147c` del mundo con el punto, que es **inf.** el ruido que oyen los soldados.
+
+### 1.3 La línea de una explosión, `FUN_00612840` (obs.)
+
+Recorre el SEC a lo largo del segmento, de sector en sector, por la arista por la que sale cada uno (`FUN_00612130`, con el `t` del segmento entero). En cada paso:
+
+- Si `t ≥ 1` (el punto de llegada está en el sector actual), devuelve si la subida máxima vista es ≤ la pendiente del segmento.
+- Si la arista no tiene vecino, devuelve 0.
+- Si el vecino es el sector de llegada, devuelve 1.
+- Si no, compara la subida, `(max(alto del sector, alto del vecino) − z₀) / (t · longitud en horizontal)`, con la pendiente del segmento, `dz / longitud`. Si la subida es mayor, devuelve 0. El alto de un sector es su plano en el centroide (`sector+0x10`).
+
+A diferencia de la línea de un disparo (`FUN_006149e0`, [disparo.md](disparo.md)), no la paran los sectores con el bit `0x10` ni los troncos del CHOQ. La para el suelo que sube por encima de la línea y el borde del mapa.
+
+### 1.4 Los detectores de explosiones, `FUN_00598140` (obs.)
+
+Son los elementos de la lista de `FUN_00619880`: las casas y los árboles del VOL (§1.8) y los del MIS con `.DETECTAEXPLOSION 1`. A cada uno:
+
+- **¿Se tocan?** (`FUN_0061efe0`). La explosión es un cilindro de radio R y altura R, con el pie en `z − R · 0,5` (`0x6dcdb8`).
+  - En altura: el pie del elemento no puede estar más alto que lo alto del cilindro, ni lo alto del elemento más bajo que su pie.
+  - Contra un **cilindro** (`FUN_0061dbc0`): la distancia en horizontal entre los dos puntos tiene que ser < R. **El radio del elemento no cuenta**: el ensamblador solo usa el del primer volumen, que es el de la explosión.
+  - Contra un **prisma** (`FUN_0061ed50`): el círculo y el polígono se solapan, porque el punto está dentro o hay una arista o una esquina a menos de R.
+- **¿Llega?** (`FUN_005932e0`).
+  - Desde lo alto del elemento hacia el punto de la explosión subido **40** (`0x6e2568`), busca dónde sale la recta de su volumen:
+    - en un cilindro, a `radio / longitud` (`FUN_0041d1f0`);
+    - en un prisma, en la arista más lejana que corta (`FUN_00437540`).
+  - Luego prueba la línea (§1.3) desde el punto subido, en el sector de la explosión, hasta ese punto, en el suyo (`FUN_00612dd0`).
+- Si se tocan y llega, el elemento recibe `MSGA_IMPACTO` (§1.6).
+
+### 1.5 El barril, `acBarrilExpl` (obs.)
+
+- **`MSGA_IMPACTO`** (`FUN_004e3ed0`): si el tipo pasa cualquiera de las dos pruebas de §1.1, se marca como tocado (`+0x2c` = 1). Explota una sola vez (`+0x30`).
+- **Su tick** (`FUN_004e4440` → `FUN_004e42f0`), tocado:
+  - un boquete `BOQUETET` `GRANDE`, o `NADA` si está en el agua (sectores de tipo 1 y 3) o fuera del SEC;
+  - pasa a `EXPLOS1` con la secuencia `EXPLOSION1`;
+  - suena `XPLO` a 0,75;
+  - la explosión `FUN_00575670(barril, 2, 100.0, 20000.0)`: **`EXPLOSIONMENOR`, radio 100, potencia 20000**. Está fija en el código, porque `BARRIL.MAC` no trae parámetros.
+- Al acabar la animación desaparece (`FUN_00553d00`), como la bomba.
+- Así, el barril tocado explota **en su tick siguiente**, como la bomba alcanzada por otra explosión.
+
+### 1.6 Lo que se destruye, `ClassAcExplotaBase` (obs.)
+
+La clase base la comparten `ClassAcExplotaCasa` (casas, `acExplotaCasa`) y `ClassAcExplotaEstatico` (árboles y otros, `acExplotaEstatico`). Tiene tres piezas.
+
+**El receptor** (`ReceptorImpactosPorNumero`, `FUN_005001f0`): 18 contadores, uno por tipo; −1 es inmune.
+
+- `MSGA_IMPACTO` (`FUN_00501b40` → `FUN_00500750`) no hace nada si viene de sí mismo, si el tipo no revienta cosas (§1.1) o si ya no está en pie.
+- Si no, el contador del tipo baja si es > 0. Al llegar a 0 empieza a destruirse: estado 1, paso 1, y entra en la lista de los que tienen tick.
+- Lo que trae por defecto (el resto, −1):
+  - una casa (`FUN_00503b40`): `BOMBA` 1, `EXPLOSIONMENOR` 1, `PEPINAZOTANQUE` 1;
+  - un árbol (`FUN_00503f00`): `BOMBA` 1, `EXPLOSIONMENOR` 1, `FUEGO` 8.
+- `.IMPACTOS [ .NOMBRE n … ]` (`FUN_005000e0`) cambia esos valores.
+
+**Su explosión** (`ProductorDanoDef`, `FUN_00501a10`): `.RADIO` (100), `.DANO` (0) y `.TIPOIMPACTO`. Si no se da `.TIPOIMPACTO`, vale `EXPLOTACASA` (`0x11`) en una casa y `EXPLOTAVEH` (`0x10`) en un árbol. Se dispara (`m8`, `FUN_00501ad0`: `FUN_00575670(bicho, tipo, radio, daño)`) si el radio es > 0.
+
+**El fuego** (`AnimLlamaradasTiles`, `FUN_004ffa60`):
+
+- Parámetros:
+  - `.TIEMPO`: 48 si falta;
+  - `.CAMBIATILES [ [ .MAPA poli .TILES [ de a … ] ] … ]`;
+  - `.VOLTOKENLLAMAS poli`: sus llamas son las teselas de ese polígono cuyo sprite empieza por `-E` (`FUN_00501000`).
+- Un `.TILES` vacío o con un número impar de nombres no da pares (`FUN_004ffd30`), pero el polígono sigue en la lista.
+- Usa su propio generador de números, el `rand` de MSVC.
+
+**El tick** (`FUN_004ff6b0`), mientras se destruye:
+
+1. **Empieza** (`FUN_00500df0`):
+   - cada llama toma un contador al azar (`rand % 11`) y se enciende;
+   - el contador del fuego pasa a `.TIEMPO`;
+   - se dispara su explosión;
+   - suena `.SONFIS` una vez, a 0,75, en el centro de los polígonos de `.CAMBIATILES`;
+   - empieza el bucle del fuego.
+   - Pasa al paso 2.
+2. **Arde** (`FUN_005036c0`):
+   - con el contador en `.TIEMPO − 4` cambia las teselas (§1.7), una vez;
+   - vuelve a encender una llama (`FUN_004ffbc0`): hasta 5 intentos con dos números al azar cada uno, uno para el polígono de llamas y otro para la llama; la primera apagada vuelve al fotograma 0;
+   - quema (`FUN_00503580`);
+   - con el contador entre 0 y 8, el volumen del bucle es `contador · 0,09375` (`0x6ed478`);
+   - el contador baja. Al llegar a 0, pasa al paso 3.
+3. **Se apaga**: quema sin volver a encender. Cuando no queda ninguna encendida (`FUN_005037c0`), para el bucle y pasa al **estado 2, en ruinas**.
+
+**Quemar** (`FUN_00503580` → `FUN_00502ff0`):
+
+- Cada llama encendida con el contador ≥ 11 se apaga y su tesela no enseña nada.
+- Si no, su tesela enseña el fotograma `contador` de `EXPL_SOLIDA2` de `EXPLCASA.ANM` (11 fotogramas, dibujados sumados), y el contador sube.
+- La llama es la propia tesela `-E…` con otro sprite. Se coloca en su centro menos el desplazamiento de la tabla de `0x769650`, que es el del fotograma desde el centro menos el del fotograma 0.
+
+### 1.7 El cambio de teselas (obs.)
+
+`FUN_0061a4a0` → `FUN_00619120`, por cada entrada de `.CAMBIATILES`:
+
+1. Para cada par (de, a), en orden, toda tesela del polígono con el sprite `de` (comparación exacta) pasa a `a` (`FUN_00618570`). `NADA` es no pintar nada.
+2. Toda tesela cuyo sprite empiece por `-R` (en mayúsculas) pasa al mismo nombre sin el guion (`FUN_00618680`). Aparecen las ruinas, que el VOL trae ocultas.
+
+Por eso un `.TILES` vacío también tiene efecto: muestra las ruinas.
+
+### 1.8 Qué se puede destruir en un mapa (obs.)
+
+Se monta al cargar la misión, después de los elementos del MIS. Un polígono no se usa si algún elemento del MIS ya tiene su nombre.
+
+- **Los árboles** (`FUN_00556d90`). Cada polígono del VOL que se llame `ARBOL` y solo dígitos detrás:
+  - un cilindro de su `RADIO` y su altura, truncados, en su centro;
+  - `acExplotaEstatico` con `.TIEMPO 50`;
+  - `.CAMBIATILES`: en `ARBOLnn` y en su sombra `ARBOLnnS`, la primera tesela no oculta pasa a `NADA`;
+  - `.VOLTOKENLLAMAS ARBOLnnEXP1`;
+  - sin sonido.
+- **Las casas** (`FUN_0056ee30`), con la lista de la cabecera del MIS (`0x76aab4`, que llena `FUN_005ad030`):
+  - **`.AUTOEXPCASAS [ [ .MAPA poli .TILES [ … ] ] … ]`**: el polígono de ese nombre es una casa con esas teselas.
+  - **Cada polígono que empieza por `CASA`**, salvo los de llamas: el sufijo es lo que sigue a las 4 letras y los dígitos, y `EXP1` es el de las llamas.
+    - Sin sufijo, o con uno que empieza por `A` (`CASA01A`), es una casa del prefijo (`FUN_0056e5d0`, `CASA01`). Su `.CAMBIATILES` lista todos los polígonos que empiezan por el prefijo, salvo los de llamas, cada uno con los `.TILES` dados (ninguno en este caso). Lleva además `.CARISMA 1000`, `.TIEMPO 50` y `.VOLTOKENLLAMAS <prefijo>EXP1`.
+    - Con otro sufijo (`CASA01B`), es `AcTransmiteImpacto .CEREBRO <prefijo>A`: pasa sus impactos a la parte `A`.
+  - Sus contadores: una casa de **`.CASASFUERTES`** solo cae con una bomba (`BOMBA` 1; `EXPLOSIONMENOR`, `PEPINAZOTANQUE` y `EXPLOTAVEH`, −1). Las demás tienen esos cuatro a 1, así que la explosión de un árbol las tira.
+  - Su volumen (`FUN_0056e9a0`): un prisma sobre los puntos del polígono, tan alto como el polígono, con el bicho en el centro de los puntos.
+  - Su sonido: `.SONFIS` o, si falta, uno según el radio del volumen (`bicho+0x54`): hasta 70, `XCA0` (`OLEAJE.WAV`); hasta 140, `XCA1` (`DERRUMBE.WAV`); más, `XCA2` (`MEGAEXPL.WAV`). El bucle es `YAMA` (`LLAMAS.WAV`). Un árbol no tiene sonido.
+- Todos entran en la lista de detectores (§1.4).
+
+### 1.9 En `MAPA0000` y `MAPA0001` (obs., de los datos)
+
+- **`MAPA0000`:**
+  - `RADIOEXP`, la radio: `acExplotaCasa` con `.RADIO 150`, `.DANO 200` y `.TIEMPO 50`; tres polígonos de `.CAMBIATILES` (la radio y su sombra pasan a `NADA`); 22 llamas en `RADIO01EXP1`; cilindro de radio 10 y alto 40.
+  - 32 árboles.
+  - Las casas `CASA01`, `CASA02` y `CASA03`, cada una con su parte `B`.
+  - El barril `BARRIL1` está al lado de `CASA02` y la tira; `BARRIL4`, al lado de `CASA01`.
+- **`MAPA0001`:**
+  - `DEPOSITO`: `.RADIO 250`, `.DANO 200`.
+  - `CASA_CARCEL`: `acExplotaCasa` sin parámetros.
+  - 18 árboles.
+  - `.AUTOEXPCASAS` con `LONA` (`CAJA0000.RLE` → `NADA`), `CASETA` y `CARCEL01`.
+  - Las casas `CASA01` y `CASA03`–`CASA06`.
+  - Los cuatro barriles de al lado de `CASA04` estallan juntos y queman la casa y el árbol `ARBOL05`.
+
+## 2. Lo que hace el port
+
+- **La explosión** (`World.explode`, con un `Blast`: punto, sector, tipo, radio, potencia y emisor).
+  - A los **personajes** y a los **objetos** de alrededor (sin el emisor ni lo que va dentro de otro) que alcanza `blastReachesBody` (§1.2):
+    - un personaje con `acMuerte` recibe `World.impact` ([muerte.md](muerte.md));
+    - una bomba explota en su tick siguiente (`impactBomb`);
+    - un barril se marca como tocado (`impactBarrel`).
+  - A los **destructibles** que `blastTouches` y `blastReachesVolume` (§1.4) les llega `hit`. Si son la parte de otro (`forwardTo`), el impacto pasa a esa otra.
+  - **Nuestro**: «alrededor» es el radio en horizontal y ±40 (`BLAST_HEIGHT`) de alto, porque `FUN_0043f300` no está leída entera.
+- **El barril** (`barrelTick`): `BARREL_BLAST` = `{ tipo 2, radio 100, potencia 20000 }`, su boquete y `XPLO`. Lo revientan:
+  - el tiro de pistola (`DISPARO`, desde `shotSink`);
+  - la bomba;
+  - otro barril;
+  - la explosión de lo que se destruye.
+- **Lo que se destruye** (`Destructible`, en `destructible.ts`):
+  - el receptor y el tick de §1.6, con los mismos pasos, contadores y números al azar;
+  - **nuestro**: la semilla es `footprintSeed(nombre)`, determinista.
+  - El mundo reacciona a lo que devuelve su tick (`stepRuin`):
+    - al empezar, `.SONFIS` en su sitio y su explosión;
+    - en el cambio de teselas, añade sus `.CAMBIATILES` a `World.tileSwaps`;
+    - el bucle del fuego va en `sound`, como los demás sonidos unidos a algo.
+  - Lo que empieza a destruirse en un tick tiene su primer tick en el siguiente.
+- **Qué se destruye en cada misión** (`missionRuins`, en el motor y sin Pixi): §1.8 tal cual, a partir del VOL, de las entidades y de `houseExplosions` (`.AUTOEXPCASAS` y `.CASASFUERTES`, que lee `resolveHouseExplosions` de [src/formats/mis.ts](../../src/formats/mis.ts) y que el conversor deja en `mission.json`).
+  - De los elementos del MIS: `.DETECTAEXPLOSION` con `acExplotaCasa`, o con `acExplotaEstatico` y su `.CAMBIATILES` o `.VOLTOKENLLAMAS`.
+  - Con `AcTransmiteImpacto` y `.CEREBRO`, pasa sus impactos.
+  - El volumen sale de su colisión, girado según su ángulo.
+- **En el mapa** ([src/engine/scenes/mapViewer.ts](../../src/engine/scenes/mapViewer.ts), `swapTiles`): cada tesela guarda el sprite que enseña ahora (`TileRecord.current`).
+  - El cambio de §1.7 cambia sus sprites. `NADA` los oculta. Otro nombre los vuelve a crear con su recorte.
+  - Las `-R` se muestran: el atlas ya las trae con el guion.
+  - Después reordena, vuelve a cocer el mapa e invalida los ocluyentes, que se clonan solo con lo visible.
+- **Las llamas** (`FlameLayer`): cada tesela `-E` de `.VOLTOKENLLAMAS` pinta, sumado, el fotograma de `EXPL_SOLIDA2` que da `Destructible.flames`, en su centro menos el desplazamiento del fotograma 0. **Nuestro**: en una capa sobre el mapa cocido y bajo los personajes, sin ordenarse con el mapa como la tesela del original.
+- **Conversor:** `tools/elements.ts` añade `EXPLOS1`, `BOQUETET` y `EXPLCASA` a toda misión con bomba o barril.
+- **Sonido:** `convert:audio` exporta `OLEAJE`, `DERRUMBE`, `MEGAEXPL` y `LLAMAS` ([src/audio/effects.ts](../../src/audio/effects.ts)).
+- **Consecuencia inferida:** la explosión de una casa o de un árbol del VOL tiene potencia 0 (`.DANO` por defecto).
+  - A un personaje no lo mata. Le hace la herida de daño 0: `HERIDO1` y `SD` o `HERI`, porque en `FUN_00513210` no se ha visto que mire si la potencia es > 0.
+  - Sí revienta barriles y casas que no sean fuertes: `EXPLOTAVEH` y `EXPLOTACASA` cuentan.
+
+## 3. Abierto
+
+- `FUN_0043f300` (la forma exacta de la zona de búsqueda), el empujón (`FUN_005752c0`) y el ruido (`+0x147c` del mundo).
+- **Inf.**: la longitud por la que `FUN_0041d1f0` divide el radio es la 3D, como la de la prueba anterior. Falta confirmarlo.
+- Los escombros (`FUN_00483bd0`, `FUN_00628540`, `EXTRAINFO` del VOL) y la sacudida de la cámara (`FUN_0062e540`).
+- `.VOLESTATICO` de `RADIOEXP` y `AcTransmiteImpacto` sin `.CEREBRO` (`DEPO_SUB`).
+- `FUN_00558d40(-1, 40)` del barril.
+- Lo que hace `acCasaLogica`, `AcExplotaTilesBarrera` y `acExplotaVeh` (el camión y la lancha no explotan).
+- Las otras animaciones de `acExplotaEstatico`, sin `.VOLTOKENLLAMAS`.
+- Que los soldados oigan la explosión y reaccionen a ella.

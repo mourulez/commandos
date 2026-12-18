@@ -36,7 +36,7 @@ EXTRASPRITE "NOMBRE.RLE"       opcional, fuera del bloque de polígonos (no apar
 - `offX,offY`: recorte dentro del sprite.
 - En texturas `.BMP` el rectángulo puede ser mayor que la textura: **se repite en mosaico** empezando en `(offX mod ancho, offY mod alto)`. En MAPA0000, 157 tiles BMP se salen de su textura. El manejador de `TILE` del juego hace esa misma normalización (`offX mod anchoTextura`, pasado a positivo) cuando la textura es de mosaico; después recorta un ancho a `anchoTextura − offX`, sin saber aún si es el de origen o el de destino.
 - `brillo`: 0 normal, +20 blanco, −20 negro. En MAPA0000 siempre vale 0.
-- Prefijo `-` en el nombre del sprite → oculto (estado tras una destrucción). **No se pinta.** El guion forma parte del nombre en el WAD.
+- Prefijo `-` en el nombre del sprite → oculto. **No se pinta.** El guion forma parte del nombre en el WAD. Al destruirse lo del polígono, las `-R…` aparecen sin el guion (las ruinas), y las `-E…` del polígono `…EXP1` son las llamas: el juego les pone los fotogramas de `EXPL_SOLIDA2` de `EXPLCASA.ANM` ([explosiones.md §1.6 y §1.7](../motor/explosiones.md#16-lo-que-se-destruye-classacexplotabase-obs)). Confirmado (ejecutable).
 - `TRANSF`: `X` = espejo horizontal; `Y` = volteo vertical; `L` = explosión o luz (en MAPA0000 solo lo llevan tiles ocultos).
 
 ### `TRANSF` — confirmado (ejecutable)
@@ -95,5 +95,5 @@ Mismo formato. Son obstáculos pequeños (troncos…) que repiten tiles que ya e
 - Si la altura desplaza la proyección, y el offset exacto. **La Z sí:** las partículas del juego proyectan `Δy = Δy·cos 50° − Δz·sin 50°`, y las entidades usan una matriz de cámara que probablemente lleva los mismos coeficientes ([ejecutable-gameplay.md](../motor/ejecutable-gameplay.md#5-reglas-de-paso-sobre-el-sec)).
 - Escala real de `brillo` (el visor supone que ±20 es un 20 % hacia blanco o negro).
 - Qué hace al pintar el bit `0x08` (`L`; el visor lo pinta en modo aditivo). Es el mismo bit que el 1 de `flags` en el ANM.
-- Uso de `RADIO`, `EXTRAINFO` y `EXTRASPRITE`.
-- `-EXPLO00.RLE` (tiles ocultos de `ARBOL27EXP1`) no está en `FASE0000.WAD`; vendrá de otro WAD.
+- Uso de `EXTRAINFO` (**inf.**: los escombros de la destrucción) y `EXTRASPRITE`. `RADIO` es el radio del cilindro de un árbol (`FUN_00556d90`, [explosiones.md §1.8](../motor/explosiones.md#18-qué-se-puede-destruir-en-un-mapa-obs)).
+- `-EXPLO00.RLE` (tiles ocultos de `ARBOL27EXP1`) no está en `FASE0000.WAD`; vendrá de otro WAD. No hace falta para pintar: la llama es `EXPLCASA.ANM`.
