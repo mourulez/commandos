@@ -16,7 +16,7 @@ describe('extraAnims', () => {
     expect(extraAnims(entities('[ .CLASS BICHO .TOKEN B .GRAPH [ .ANIM BARRIL ] ]'))).toEqual([])
   })
 
-  it("adds the explosion and the hole for a bomb, the blood for anyone who dies", () => {
+  it('adds the explosion, the hole and the flames for a bomb, the blood for anyone who dies', () => {
     expect(
       extraAnims(
         entities(
@@ -24,7 +24,13 @@ describe('extraAnims', () => {
             ' [ .CLASS BICHO .TOKEN S .ACCIONES [ [ AcMuerte [ .CARISMA 999 ] ] ] ]',
         ),
       ),
-    ).toEqual(['EXPLOS1', 'BOQUETET', 'SANGRE'])
+    ).toEqual(['EXPLOS1', 'BOQUETET', 'EXPLCASA', 'SANGRE'])
+  })
+
+  it('adds the explosion, the hole and the flames of what it destroys for a barrel', () => {
+    expect(
+      extraAnims(entities('[ .CLASS BICHO .TOKEN B .ACCIONES [ [ acBarrilExpl [ ] ] ] ]')),
+    ).toEqual(['EXPLOS1', 'BOQUETET', 'EXPLCASA'])
   })
 
   it('adds the body on the back of a commando with AuGarfio, by its graphic', () => {

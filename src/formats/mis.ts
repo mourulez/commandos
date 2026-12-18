@@ -230,3 +230,50 @@ export function resolveWater(tree: MisList): MissionWater | null {
     sinInc: Math.trunc(num('SININC')),
   }
 }
+
+/**
+ * The houses the game makes destructible from the mission's header (FUN_005ad030, read when the
+ * mission loads; docs/motor/explosiones.md):
+ * - `.AUTOEXPCASAS [ [ .MAP name .TILES [ from to … ] ] … ]`: the VOL polygon `name` and the ones
+ *   whose name starts with it are a house, with those tile pairs (FUN_0056e4c0 keeps the name and
+ *   the pairs as text);
+ * - `.CASASFUERTES [ [ .MAP prefix ] … ]`: the strong houses, which only a bomb destroys
+ *   (FUN_0056e530, FUN_0056e0f0).
+ */
+export interface MissionHouseExplosions {
+  auto: { map: string; tiles: string[] }[]
+  strong: string[]
+}
+
+export function resolveHouseExplosions(tree: MisList): MissionHouseExplosions {
+  const phase = phaseBlock(tree).value
+  const entries = (key: string): MisList[] => {
+    const list = misGet(phase, key)
+    return Array.isArray(list) ? list.filter((e): e is MisList => Array.isArray(e)) : []
+  }
+  const name = (entry: MisList) => {
+    const value = misGet(entry, 'MAP')
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : null
+  }
+  return {
+    auto: entries('AUTOEXPCASAS').flatMap((entry) => {
+      const map = name(entry)
+      if (map === null) return []
+      const tiles = misGet(entry, 'TILES')
+      return [
+        {
+          map,
+          tiles: Array.isArray(tiles)
+            ? tiles.flatMap((t) =>
+                typeof t === 'string' || typeof t === 'number' ? [String(t)] : [],
+              )
+            : [],
+        },
+      ]
+    }),
+    strong: entries('CASASFUERTES').flatMap((entry) => {
+      const map = name(entry)
+      return map === null ? [] : [map]
+    }),
+  }
+}

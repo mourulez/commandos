@@ -22,7 +22,12 @@ import { fileURLToPath } from 'node:url'
 
 import { missionPhase, type EntitiesFile } from '../src/formats/entities.ts'
 import { resolveInterface } from '../src/formats/interface.ts'
-import { parseMis, resolveMissionFiles, resolveWater } from '../src/formats/mis.ts'
+import {
+  parseMis,
+  resolveHouseExplosions,
+  resolveMissionFiles,
+  resolveWater,
+} from '../src/formats/mis.ts'
 import { parseSec } from '../src/formats/sec.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
 import { parseVol, type VolFile } from '../src/formats/vol.ts'
@@ -149,6 +154,8 @@ function main(id: string | undefined) {
     mapWidth: vol.mapWidth,
     mapHeight: vol.mapHeight,
     water,
+    // The houses the header makes destructible (`.AUTOEXPCASAS`, `.CASASFUERTES`).
+    houseExplosions: resolveHouseExplosions(misTree),
     counts: {
       polys: vol.polys.length,
       tiles: tiles.length,
