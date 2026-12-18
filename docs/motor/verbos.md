@@ -94,7 +94,7 @@ La lista completa de objetos (qué se suelta, se recoge y se usa, y en qué misi
 
 | Comando | Verbos (en alguna misión) | Notas |
 | --- | --- | --- |
-| Boina verde | postura, pistola, cuchillo, mano, señuelo (+ encender/apagar), camuflarse, piolet (misiones 2 y 4) | carga cuerpos y barriles con la mano; escala muros |
+| Boina verde | postura, pistola, cuchillo, mano, señuelo (+ encender/apagar), camuflarse, piolet (misiones 2 y 4) | carga cuerpos y barriles con la mano; escala muros tocándolos, sin verbo (`auEscalar .ESCALAMUROS SI`, [escalar.md](escalar.md)) |
 | Marine | postura, pistola, cuchillo, mano, arpón (infinito), traje de buzo, balsa | |
 | Conductor | postura, pistola, mano, metralleta (a veces no disponible), botiquín | conduce y usa armas fijas: es contexto, no verbo |
 | Francotirador | postura, pistola, mano, mirilla (`MUNMIRILLA` de 3 a 8), botiquín (misiones 7, 8, 17) | |

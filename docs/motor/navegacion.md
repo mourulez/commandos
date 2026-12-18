@@ -81,7 +81,7 @@ En los dos casos la dirección del paso se recalcula cada tick (`FUN_0041efc0`) 
 
 ## MAPA0000
 
-Hay 6 componentes conexos y 10 portales que no sirven para la ruta por estrechos. El del comando (78 sectores) es la zona del sur y está cerrada por el bosque (sectores con flags 276 = 256 + 16 + 4). La única salida es un muro escalable: dos sectores a z = 70 con el flag 64 (pared escalable), que el comando sube con `auEscalar` (`ESCALAMUROS SI` en el MIS). Escalar queda fuera de esta fase, así que andando no puede salir de esa zona: una orden fuera de ella no tiene ruta y el comando se para (en una prueba con 150 destinos al azar en todo el mapa, 116).
+Hay 6 componentes conexos y 10 portales que no sirven para la ruta por estrechos. El del comando (78 sectores) es la zona del sur y está cerrada por el bosque (sectores con flags 276 = 256 + 16 + 4). La única salida es un muro escalable: el sector 393, a z = 70, con el flag 64 (pared escalable), que el boina verde sube y baja con `auEscalar` (`ESCALAMUROS SI` en el MIS) tocando la cara del muro ([escalar.md](escalar.md)). Andando no sale de esa zona: una orden fuera de ella no tiene ruta y el comando se para (en una prueba con 150 destinos al azar en todo el mapa, 116).
 
 ## Depuración
 

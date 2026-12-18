@@ -45,7 +45,7 @@ Al cargar el SEC, los sectores de tipo 2 guardan en `sector+0x4c` el polígono `
 | 2 | puente (un sector encima de otro) | `SUPERPUESTO` |
 | 4 | no transitable | `NOTRANSITABLE` |
 | 16 | oclusor (no se ve a través) |
-| 64 | pared escalable |
+| 64 | pared escalable: el cargador marca sus bordes con desnivel ([escalar.md](../motor/escalar.md#2-los-bordes-escalables-obs)) |
 | 128, 256 | desconocidos; 384 (128 + 256) es lo normal |
 
 MAPA0000: 384 ×437, 276 ×92, 260 ×12, 4 ×8, 385 ×2, 448 ×1.
