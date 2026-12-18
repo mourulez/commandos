@@ -846,6 +846,15 @@ export function createGameSession(
         return
       }
 
+      // A wall that the lone commando climbs (`.ESCALAMUROS SI`, FUN_005de580): the tap on its
+      // face is not a point but AuEscalar's, which goes to climb it, up or down.
+      const wall = lone.length === 1 ? state.sim.wallAt(lone[0]!.id, mx, my) : null
+      if (wall) {
+        lastTap = null
+        state.sim.command({ type: 'climb', unit: lone[0]!.id, ...wall })
+        return
+      }
+
       const now = performance.now()
       const run =
         lastTap !== null &&
