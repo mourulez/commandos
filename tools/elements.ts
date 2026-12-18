@@ -13,9 +13,11 @@ import {
   resolveEntities,
   type MissionEntity,
 } from '../src/formats/entities.ts'
+import { debrisAnim } from '../src/formats/debris.ts'
 import { parseMac } from '../src/formats/mac.ts'
 import { misGet, sameKey, type MisList } from '../src/formats/mis.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
+import type { VolFile } from '../src/formats/vol.ts'
 import { decodeWadImage, parseWad, type WadImage } from '../src/formats/wad.ts'
 import type { AtlasInput } from './atlas.ts'
 
@@ -101,10 +103,21 @@ export function extraAnims(entities: readonly MissionEntity[]): string[] {
   return out
 }
 
+/**
+ * The ANMs of the pieces the VOL's polygons throw when their house burns: the ANM of each of their
+ * EXTRAINFO ids (FUN_00628540). Every polygon with one, destroyable or not.
+ */
+export function debrisAnims(vol: VolFile): string[] {
+  const ids = vol.polys.flatMap((p) => (p.extraInfo ?? []).slice(0, 8))
+  return [...new Set(ids.flatMap((id) => debrisAnim(id) ?? []))]
+}
+
+/** `extra`: other ANMs the mission draws (`debrisAnims`). */
 export function convertElements(
   misTree: MisList,
   missionsDir: string,
   elemDir: string,
+  extra: readonly string[] = [],
 ): ElementsOutput {
   const missing: string[] = []
   const warnings: string[] = []
@@ -143,6 +156,7 @@ export function convertElements(
     ...new Set([
       ...resolved.entities.flatMap((e) => e.graphics.map((g) => g.anim)),
       ...extraAnims(resolved.entities),
+      ...extra,
     ]),
   ]
   animNames.sort()

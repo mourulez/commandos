@@ -33,7 +33,7 @@ import { decodeLatin1 } from '../src/formats/text.ts'
 import { parseVol, type VolFile } from '../src/formats/vol.ts'
 import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
 import { packAtlas, spritesheetJson } from './atlas.ts'
-import { convertElements } from './elements.ts'
+import { convertElements, debrisAnims } from './elements.ts'
 import { encodePng } from './png.ts'
 import { buildSpriteIndex } from './spriteIndex.ts'
 
@@ -101,7 +101,7 @@ function main(id: string | undefined) {
   }
 
   // 6. Entities and their graphics. Missing files are reported, not fatal.
-  const elements = convertElements(misTree, MISSIONS_DIR, ELEM_DIR)
+  const elements = convertElements(misTree, MISSIONS_DIR, ELEM_DIR, debrisAnims(vol))
   // Up to 4096 high: MAPA0001's characters, with a bomb's explosion (EXPLOS1), do not fit in 2048.
   // 2048 × 4096 is within what every WebGL device takes.
   const elemAtlas = packAtlas(elements.atlasInputs, 2048, ELEM_ATLAS_MAX_HEIGHT)
