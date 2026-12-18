@@ -27,6 +27,7 @@ import type { NavMesh } from '@/sim/nav/navMesh'
 import { seatPose, type SeatParams } from '@/sim/craft'
 import { FLAME, type DestructibleInit, type TileSwap } from '@/sim/destructible'
 import { CRATER, type ObjectInit, type WorldObject } from '@/sim/objects'
+import { shakeAmplitude, shakeOffset } from '@/sim/shake'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
@@ -36,11 +37,13 @@ import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
+import type { SortablePoly } from '../map/sortPolys'
 import { FlameLayer } from './flameLayer'
 import { FlashLayer } from './flashLayer'
 import { FootprintLayer } from './footprintLayer'
 import { GroundMarkLayer } from './groundMarkLayer'
 import { groundPick } from './groundPick'
+import { LiveEffects } from './liveEffects'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
@@ -136,6 +139,8 @@ export interface GameSessionContext {
   addToGround(layer: Container): void
   /** Takes the camera to centre this map pixel, keeping the zoom. */
   focus(x: number, y: number): void
+  /** Moves the whole map by these map pixels (the shake; 0, 0 puts it back). */
+  shake?(dx: number, dy: number): void
 }
 
 export interface GameSession {
@@ -204,6 +209,10 @@ export function createGameSession(
     flashes: FlashLayer
     /** The flames of what burns. */
     flames: FlameLayer
+    /** The debris and the vehicles' flames, sorted with the characters. */
+    effects: LiveEffects
+    /** The shake's move on the last frame drawn. */
+    shaken: [number, number]
     /** How many of the world's tile swaps the map has had. */
     swapped: number
     /** The boats' wakes, and the systems it draws. */
@@ -357,14 +366,23 @@ export function createGameSession(
       state.context.swapTiles(sim.tileSwaps.slice(state.swapped))
       state.swapped = sim.tileSwaps.length
     }
-    state.flames.update(sim.destructibles)
+    const lit = state.flames.update(sim.destructibles)
     state.flashes.update(sim.flashes, loop.tick, (id) => sim.unit(id)?.anim ?? null)
+    const effects = state.effects.update(sim.debris, sim.flashes, loop.tick, loop.alpha)
     updateUnits(sim, views, loop.alpha)
     updateObjects(sim, objectViews, loop.alpha, state.context.anims)
     state.craters.update(sim.craters, loop.tick)
     state.blood.update(sim.bloodPools, loop.tick)
     updateScenery(scenery, loop.tick, state.context.anims)
-    sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
+    sortLive([...views, ...objectViews, ...scenery.map((s) => s.view), ...effects, ...lit], live)
+    // The shake: a new random move on every frame drawn while it runs (OURS: the whole map, the
+    // game moves each piece by its own; and none while paused).
+    const amplitude = loop.paused ? 0 : shakeAmplitude(sim.shake)
+    const [dx, dy] = shakeOffset(amplitude, Math.random)
+    if (dx !== state.shaken[0] || dy !== state.shaken[1]) {
+      state.shaken = [dx, dy]
+      state.context.shake?.(dx, dy)
+    }
     const unit = primary()
     if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
@@ -531,7 +549,10 @@ export function createGameSession(
    * Puts the views shown in draw order, the hidden ones after them (only touches the container if
    * it changed).
    */
-  function sortLive(all: readonly LiveUnitView[], live: Container) {
+  function sortLive(
+    all: readonly { root: Container; sortable: SortablePoly | null }[],
+    live: Container,
+  ) {
     const views = all.filter((v) => v.root.visible)
     const volumes = views.map((v) => v.sortable)
     if (volumes.some((v) => v === null)) return
@@ -752,14 +773,16 @@ export function createGameSession(
       const flashes = new FlashLayer(anims, context.elemSheet)
       context.addToMap(flashes.view)
       context.addToMap(live)
-      // Under the characters, over the baked map (OURS).
+      // Sorted with the characters.
       const flames = new FlameLayer(
         sim.destructibles,
         context.volPolys,
         anims[FLAME.anim],
         context.elemSheet,
+        context.occluders,
+        live,
       )
-      context.addToMap(flames.view)
+      const effects = new LiveEffects(anims, context.elemSheet, context.occluders, live)
       // Each layer goes right over the baked map, under the ones added before.
       context.addToMap(vision.view)
       state = {
@@ -779,6 +802,8 @@ export function createGameSession(
         blood,
         flashes,
         flames,
+        effects,
+        shaken: [0, 0],
         swapped: 0,
         wakes,
         tapMark,
@@ -936,6 +961,8 @@ export function createGameSession(
         ...(state?.scenery ?? []).map((s) => s.view),
       ]
       for (const view of views) view.invalidate()
+      state?.effects.invalidate()
+      state?.flames.invalidate()
       state?.vision.invalidate()
     },
 
@@ -985,6 +1012,8 @@ export function createGameSession(
       state.blood.destroy()
       state.flashes.destroy()
       state.flames.destroy()
+      state.effects.destroy()
+      state.context.shake?.(0, 0)
       state.wakes.layer.destroy()
       state.tapMark.destroy()
       state.vision.destroy()

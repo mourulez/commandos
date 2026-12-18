@@ -47,6 +47,8 @@ export class FlashLayer {
   update(flashes: readonly Flash[], tick: number, shooterAnim: (id: string) => string | null) {
     const live = new Set<string>()
     for (const f of flashes) {
+      // The elements of the world are sorted with the characters (`LiveEffects`).
+      if (f.element) continue
       live.add(f.id)
       let sprite = this.sprites.get(f.id)
       if (!sprite) {

@@ -465,6 +465,15 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
       brains,
       houses: input.houses,
       destructibles: input.destructibles,
+      // The sequences of the debris' ANMs, in their order (`tools/elements.ts` converts them).
+      debrisSequences: Object.fromEntries(
+        (input.destructibles ?? []).flatMap((d) =>
+          (d.debris ?? []).map(({ anim }) => [
+            anim,
+            anims[anim]?.sequences.map((q) => q.name) ?? [],
+          ]),
+        ),
+      ),
       footprints: ground,
       obstacles: obstaclesFromVol(input.obstacles),
       water: input.water,

@@ -1,7 +1,8 @@
 // A character drawn live over the baked map: selection ring, sprite (and the body it carries on its
 // back), the map items in front of it drawn again (clipped to its rectangle) and the destination
-// marker. An object of the world (the
-// decoy) and animated scenery (a flag) are drawn the same way, never selected. Reads the
+// marker. An object of the world (the decoy), animated scenery (a flag) and what the world throws
+// or lights (debris, a vehicle's flames) are drawn the same way, never selected. A sprite with the
+// bit 2 of its ANM flags is drawn added to what is behind (docs/formatos/anm.md, open). Reads the
 // simulation, never changes it.
 
 import { Container, Graphics, Sprite, type Spritesheet } from 'pixi.js'
@@ -10,17 +11,12 @@ import type { AnmFile } from '@/formats/anm'
 import type { WorldObject } from '@/sim/objects'
 import { seeThrough, type Unit } from '@/sim/world'
 import { framePlacement, screenAnchor } from '../map/entityPose'
-import { itemsInFront, prepareOccluders, type OccluderItem } from '../map/occlusion'
+import { itemsInFront } from '../map/occlusion'
 import { PROJECTION_Y_SCALE } from '../map/projection'
 import type { SortablePoly } from '../map/sortPolys'
+import { OccluderOverlay, type OccluderSource, type ScreenRect } from './occluderOverlay'
 
-/** What the baked map is made of, to draw parts of it again. */
-export interface OccluderSource {
-  /** Current draw order of the baked map. */
-  order(): readonly SortablePoly[]
-  /** The sprites the baked map drew for an item (cloned, never moved). */
-  sprites(item: SortablePoly): readonly Sprite[]
-}
+export type { OccluderSource } from './occluderOverlay'
 
 /** Scenery drawn live (a flag): where it stands, and the frame of its loop. */
 export interface LiveScenery {
@@ -51,13 +47,7 @@ export interface RiderAnim {
   anm: AnmFile | undefined
 }
 
-/** A box on the screen, in map pixels. */
-interface Rect {
-  x0: number
-  y0: number
-  x1: number
-  y1: number
-}
+type Rect = ScreenRect
 
 export class LiveUnitView {
   readonly root = new Container({ label: 'live-unit' })
@@ -69,12 +59,7 @@ export class LiveUnitView {
   /** The body carried on the back, over the sprite. */
   private readonly riderSprite = new Sprite()
   private riding = false
-  private readonly occluders = new Container({ label: 'occluders' })
-  private readonly clip = new Graphics()
-  private items: OccluderItem[] | null = null
-  private readonly clones = new Map<SortablePoly, Container>()
-  private occluderKey = ''
-  private clipKey = ''
+  private readonly occluders: OccluderOverlay
   /** The character as a volume on its last drawn frame, to sort it among the others. */
   private volume: SortablePoly | null = null
   /**
@@ -87,7 +72,7 @@ export class LiveUnitView {
     private anim: string,
     private anm: AnmFile | undefined,
     private readonly sheet: Spritesheet,
-    private readonly source: OccluderSource,
+    source: OccluderSource,
     private readonly radius: number,
     /** A selected character: selection ring and destination marker. */
     private selected = true,
@@ -121,14 +106,14 @@ export class LiveUnitView {
     this.ringOver.visible = false
     this.ring.visible = selected
     this.riderSprite.visible = false
-    this.occluders.mask = this.clip
+    this.occluders = new OccluderOverlay(source)
     this.root.addChild(
       this.destination,
       this.ring,
       this.sprite,
       this.riderSprite,
-      this.occluders,
-      this.clip,
+      this.occluders.view,
+      this.occluders.clip,
       this.ringOver,
     )
   }
@@ -162,11 +147,7 @@ export class LiveUnitView {
 
   /** The baked map changed (layers, hidden tiles): rebuild the occluder data and clones. */
   invalidate(): void {
-    this.items = null
-    this.occluderKey = ''
-    this.occluders.removeChildren()
-    for (const clone of this.clones.values()) clone.destroy({ children: true })
-    this.clones.clear()
+    this.occluders.invalidate()
   }
 
   /**
@@ -207,6 +188,9 @@ export class LiveUnitView {
     }
     this.sprite.visible = true
     this.sprite.texture = this.sheet.textures[placement.frame]!
+    const sequence = this.anm?.sequences.find((s) => s.name === unit.sequence)
+    const drawn = sequence?.frames[Math.min(unit.frame, sequence.frames.length - 1)]?.[placement.dir]
+    this.sprite.blendMode = drawn && drawn.flags & 2 ? 'add' : 'normal'
     // The game's 50 % blend with what is behind (camouflaged).
     this.sprite.alpha = 'camouflaged' in unit && seeThrough(unit) ? 0.5 : 1
     // A mirrored sprite is flipped in place, inside the same rectangle (docs/formatos/anm.md).
@@ -290,48 +274,13 @@ export class LiveUnitView {
 
   destroy(): void {
     this.invalidate()
-    this.root.destroy({ children: true })
+    // Its Graphics' own contexts too: views come and go (the debris).
+    this.root.destroy({ children: true, context: true })
   }
 
-  private updateOccluders(
-    unit: SortablePoly,
-    rect: { x0: number; y0: number; x1: number; y1: number },
-  ) {
-    this.items ??= prepareOccluders(this.source.order())
-    const front = itemsInFront(this.items, unit, rect)
-    const key = front.map((e) => e.index).join(',')
-    if (key !== this.occluderKey) {
-      this.occluderKey = key
-      this.occluders.removeChildren()
-      for (const { item } of front) this.occluders.addChild(this.cloneOf(item))
-    }
-    const clipKey = `${rect.x0},${rect.y0},${rect.x1},${rect.y1}`
-    if (clipKey !== this.clipKey) {
-      this.clipKey = clipKey
-      this.clip
-        .clear()
-        .rect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0)
-        .fill(0xffffff)
-    }
-    this.occluders.visible = front.length > 0
-    this.ringOver.visible = this.selected && front.length > 0
-  }
-
-  private cloneOf(item: SortablePoly): Container {
-    let clone = this.clones.get(item)
-    if (!clone) {
-      clone = new Container({ label: item.name })
-      for (const s of this.source.sprites(item)) {
-        if (!s.visible) continue
-        const copy = new Sprite(s.texture)
-        copy.position.copyFrom(s.position)
-        copy.scale.copyFrom(s.scale)
-        copy.blendMode = s.blendMode
-        copy.tint = s.tint
-        clone.addChild(copy)
-      }
-      this.clones.set(item, clone)
-    }
-    return clone
+  private updateOccluders(unit: SortablePoly, rect: Rect) {
+    const front = itemsInFront(this.occluders.items, unit, rect)
+    const any = this.occluders.show(front, rect)
+    this.ringOver.visible = this.selected && any
   }
 }

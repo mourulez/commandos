@@ -9,7 +9,7 @@ import type { VolFile } from '@/formats/vol'
 import { FIRE_LOOP, HOUSE_IMPACTS, STATIC_IMPACTS, impactCounts } from '@/sim/destructible'
 import { missionRuins } from '../missionRuins'
 
-const files = import.meta.glob<unknown>('@assets/missions/*/{entities,vol,mission}.json', {
+const files = import.meta.glob<unknown>('@assets/missions/*/{entities,vol,mission,anims}.json', {
   eager: true,
   import: 'default',
 })
@@ -132,6 +132,44 @@ describe('missionRuins', () => {
       flamePoly: 'LONAEXP1',
       flameCount: 6,
     })
+  })
+
+  it("throws its .CAMBIATILES polygons' EXTRAINFO, from their centres (FUN_00500df0)", () => {
+    const list = ruins('0000')
+    const vol = new Map(load<VolFile>('0000', 'vol').polys.map((p) => [p.name, p]))
+    const centre = (name: string) => {
+      const p = vol.get(name)!
+      return [p.cx, p.cy, p.cz]
+    }
+    // CASA01A: 17, 27, 17, 20, 1; CASA01B: 17, 27, 17, 1, 20.
+    expect(list.find((d) => d.id === 'CASA01A')!.debris).toEqual([
+      ...['MADEGRIS', 'CHAPGRIS', 'MADEGRIS', 'CHAPA', 'TEJAGRIS'].map((anim) => ({
+        at: centre('CASA01A'),
+        anim,
+      })),
+      ...['MADEGRIS', 'CHAPGRIS', 'MADEGRIS', 'TEJAGRIS', 'CHAPA'].map((anim) => ({
+        at: centre('CASA01B'),
+        anim,
+      })),
+    ])
+    // The radio's: RADIO01A (1, 27) and RADIO01B (4, 4, 1); the trees have none.
+    expect(list.find((d) => d.id === 'RADIOEXP')!.debris!.map((d) => d.anim)).toEqual([
+      'TEJAGRIS',
+      'CHAPGRIS',
+      'ANTENA',
+      'ANTENA',
+      'TEJAGRIS',
+    ])
+    expect(trees(list).every((d) => d.debris!.length === 0)).toBe(true)
+  })
+
+  it('every ANM of the debris is converted', () => {
+    for (const id of ['0000', '0001']) {
+      const anims = load<Record<string, unknown>>(id, 'anims')
+      const used = ruins(id).flatMap((d) => (d.debris ?? []).map((p) => p.anim))
+      expect(used.length).toBeGreaterThan(0)
+      expect(used.filter((anim) => !(anim in anims))).toEqual([])
+    }
   })
 
   it('every flame polygon and every swapped polygon is in the VOL', () => {

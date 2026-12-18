@@ -19,6 +19,7 @@ import {
   type DestructibleInit,
   type TileSwap,
 } from '@/sim/destructible'
+import { debrisAnim } from '@/formats/debris'
 import { impactTypeByName, type Volume } from '@/sim/explosion'
 import { VEHICLE_BLAST_TYPE, VEHICLE_IMPACTS, WRECK_DEFAULTS, type WreckInit } from '@/sim/wreck'
 
@@ -40,6 +41,21 @@ function soundPoint(polys: Polys, swaps: readonly TileSwap[], x: number, y: numb
   const sx = found.reduce((a, p) => a + p.cx, 0) / found.length
   const sy = found.reduce((a, p) => a + p.cy, 0) / found.length
   return [sx, sy] as const
+}
+
+/**
+ * What it throws when it starts burning (FUN_00500df0): for each `.CAMBIATILES` polygon found, in
+ * order, each of its 8 EXTRAINFO ids (a byte each) that has an ANM, from the polygon's centre.
+ */
+function debrisOf(polys: Polys, swaps: readonly TileSwap[]): DestructibleInit['debris'] {
+  return swaps.flatMap((s) => {
+    const poly = polys.get(s.poly)
+    if (!poly) return []
+    return (poly.extraInfo ?? []).slice(0, 8).flatMap((id) => {
+      const anim = debrisAnim(id)
+      return anim ? [{ at: [poly.cx, poly.cy, poly.cz] as const, anim }] : []
+    })
+  })
 }
 
 /** `.TILES [ from to … ]` as pairs: an odd or empty list gives none (FUN_004ffd30). */
@@ -90,6 +106,7 @@ function trees(vol: readonly VolPoly[], polys: Polys, taken: Set<string>): Destr
         burst: null,
         loop: null,
         soundAt: soundPoint(polys, swaps, poly.cx, poly.cy),
+        debris: debrisOf(polys, swaps),
       },
     ]
   })
@@ -163,6 +180,7 @@ function house(
     burst: houseSound(at.volume.kind === 'cylinder' ? at.volume.radius : 0),
     loop: FIRE_LOOP,
     soundAt: soundPoint(polys, swaps, at.x, at.y),
+    debris: debrisOf(polys, swaps),
   }
 }
 
@@ -377,6 +395,7 @@ function elements(
         burst: sound ?? (casa ? houseSound(volume.kind === 'cylinder' ? volume.radius : 0) : null),
         loop: casa ? FIRE_LOOP : null,
         soundAt: soundPoint(polys, swaps, x, y),
+        debris: debrisOf(polys, swaps),
       },
     ]
   })

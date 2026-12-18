@@ -487,9 +487,14 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         .fill({ color: 0x000000, alpha: 0.7 })
     }
 
+    // The screen's shake, in map pixels (the game session moves it).
+    let shake: [number, number] = [0, 0]
     const applyCamera = () => {
       world.scale.set(camera.zoom)
-      world.position.set(-camera.x * camera.zoom, -camera.y * camera.zoom)
+      world.position.set(
+        (shake[0] - camera.x) * camera.zoom,
+        (shake[1] - camera.y) * camera.zoom,
+      )
       drawPick()
     }
 
@@ -689,6 +694,10 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         addToMap: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view) + 1),
         addToGround: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view)),
         focus: (x, y) => glide.start(camera, x, y),
+        shake: (dx, dy) => {
+          shake = [dx, dy]
+          applyCamera()
+        },
       })
       cleanups.push(() => game.destroy())
     }
