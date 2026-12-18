@@ -23,7 +23,7 @@ import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { TICKS_PER_SECOND } from '@/sim/constants'
 import type { GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
-import { locate, sectorZ, type NavMesh } from '@/sim/nav/navMesh'
+import type { NavMesh } from '@/sim/nav/navMesh'
 import { seatPose, type SeatParams } from '@/sim/craft'
 import { CRATER, type ObjectInit, type WorldObject } from '@/sim/objects'
 import type { VerbAction } from '@/sim/verbAction'
@@ -38,10 +38,12 @@ import { screenToWorld, worldToScreen } from '../map/projection'
 import { FlashLayer } from './flashLayer'
 import { FootprintLayer } from './footprintLayer'
 import { GroundMarkLayer } from './groundMarkLayer'
+import { groundPick } from './groundPick'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
+import { TapMarkLayer } from './tapMarkLayer'
 import { eyeAt, hasWeaponOut, objectAt, shotOrders, targetAt, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 import { WakeLayer } from './wakeLayer'
@@ -194,6 +196,8 @@ export function createGameSession(
     flashes: FlashLayer
     /** The boats' wakes, and the systems it draws. */
     wakes: { layer: WakeLayer; systems: WakeState[] }
+    /** The ice axe where a tap climbs a wall. */
+    tapMark: TapMarkLayer
     vision: VisionLayer
     /**
      * Whose cone is shown: one soldier at most, as the game's ClassVisionVista keeps a single
@@ -347,6 +351,7 @@ export function createGameSession(
     if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
     state.wakes.layer.update(state.wakes.systems)
+    state.tapMark.update(performance.now())
     // The cone in the alert colours while its soldier sees a commando (OURS).
     const watched = state.watched
     const alert =
@@ -466,18 +471,11 @@ export function createGameSession(
     bus.emit('engine:squad', squad)
   }
 
-  /**
-   * Map pixel → world: first on the ground (z = 0), then once more at the height of the sector
-   * found there.
-   */
+  /** Map pixel → world: the ground drawn there (`groundPick`). */
   function groundPoint(mx: number, my: number): [number, number] {
-    let [wx, wy] = screenToWorld(mx, my)
-    const sector = state ? locate(state.mesh, wx, wy) : -1
-    if (state && sector >= 0) {
-      const z = sectorZ(state.mesh.sectors[sector]!, wx, wy)
-      if (z !== 0) [wx, wy] = screenToWorld(mx, my, z)
-    }
-    return [wx, wy]
+    if (!state) return screenToWorld(mx, my)
+    const { x, y } = groundPick(state.mesh, mx, my)
+    return [x, y]
   }
 
   /**
@@ -729,6 +727,9 @@ export function createGameSession(
       ]
       const wakes = { layer: new WakeLayer(wakeSystems), systems: wakeSystems }
       context.addToGround(wakes.layer.view)
+      // Over everything of the game's.
+      const tapMark = new TapMarkLayer()
+      context.addToMap(tapMark.view)
       context.addToMap(route.view)
       // Over the characters, unsorted with them (OURS).
       const flashes = new FlashLayer(anims, context.elemSheet)
@@ -753,6 +754,7 @@ export function createGameSession(
         blood,
         flashes,
         wakes,
+        tapMark,
         vision,
         watched: null,
       }
@@ -834,11 +836,25 @@ export function createGameSession(
         return
       }
 
+      // A commando on a wall: the tap is the climb's (FUN_005e0570 gives it to the action that
+      // runs), which sends him up or down; never a point, a wall or an element. The ice axe
+      // marks it. With several selected, the others walk there.
+      const selection = selectedUnits()
+      const climbers = selection.filter((u) => state!.sim.climbing(u.id))
+      for (const unit of climbers) state.sim.command({ type: 'climbTurn', unit: unit.id, my })
+      if (climbers.length > 0) {
+        state.tapMark.mark(mx, my, performance.now())
+        if (climbers.length === selection.length) {
+          lastTap = null
+          return
+        }
+      }
+
       // An object that one lone commando can use (FUN_005e0570): the tap is not a point but
       // that commando's action on it (auUsar walks to it and acts on it: the barrel is lifted).
       // What it is depends on the commando: the marine walks to the barrel's foot.
       const object = objectAt(state.sim.objects, mx, my)
-      const lone = selectedUnits()
+      const lone = selection
       if (object && lone.length === 1 && state.sim.canUse(lone[0]!.id, object.id)) {
         lastTap = null
         state.sim.command({ type: 'use', unit: lone[0]!.id, object: object.id })
@@ -847,10 +863,12 @@ export function createGameSession(
       }
 
       // A wall that the lone commando climbs (`.ESCALAMUROS SI`, FUN_005de580): the tap on its
-      // face is not a point but AuEscalar's, which goes to climb it, up or down.
+      // face is not a point but AuEscalar's, which goes to climb it, up or down. The ice axe
+      // marks it, as the game's cursor over the wall (FUN_005e0f10).
       const wall = lone.length === 1 ? state.sim.wallAt(lone[0]!.id, mx, my) : null
       if (wall) {
         lastTap = null
+        state.tapMark.mark(mx, my, performance.now())
         state.sim.command({ type: 'climb', unit: lone[0]!.id, ...wall })
         return
       }
@@ -862,13 +880,17 @@ export function createGameSession(
         Math.hypot(x - lastTap.x, y - lastTap.y) <= DOUBLE_TAP_PX
       lastTap = run ? null : { time: now, x, y }
 
-      const [wx, wy] = groundPoint(mx, my)
+      // The point and its sector: the top of a wall where it is drawn, not the ground behind it.
+      const ground = groundPick(state.mesh, mx, my)
+      const sector = ground.sector >= 0 ? ground.sector : undefined
       // Every selected commando to the same point, as the game's multiple selection does
       // (ClassSubInterfaceMultiple sends each one the same MSGA_MULTIPLEACTUASOBREPUNTO).
       // Each one that starts to walk says its MV line (the world asks for it); as only one voice
       // sounds at a time, the first one talks for all.
-      for (const unit of selectedUnits())
-        state.sim.command({ type: 'moveTo', unit: unit.id, x: wx, y: wy, run })
+      for (const unit of selection) {
+        if (climbers.includes(unit)) continue
+        state.sim.command({ type: 'moveTo', unit: unit.id, x: ground.x, y: ground.y, run, sector })
+      }
     },
 
     longPress(x, y) {
@@ -936,6 +958,7 @@ export function createGameSession(
       state.blood.destroy()
       state.flashes.destroy()
       state.wakes.layer.destroy()
+      state.tapMark.destroy()
       state.vision.destroy()
       state = null
     },

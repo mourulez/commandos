@@ -9,8 +9,10 @@ import type { MissionInterface } from '@/formats/interface'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { climbableEdges, wallFaces, type ClimbPhase } from '@/sim/climb'
+import { verbStack } from '@/sim/verbs'
 import type { Unit, World } from '@/sim/world'
-import { worldToScreen } from '../../map/projection'
+import { screenToWorld, worldToScreen } from '../../map/projection'
+import { groundPick, surfaceAt } from '../groundPick'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
 const files = import.meta.glob<unknown>(
@@ -50,6 +52,9 @@ function mission(id: string) {
 function place(u: Unit, x: number, y: number, sector: number): void {
   Object.assign(u, { x, y, z: 0, prevX: x, prevY: y, prevZ: 0, sector })
 }
+
+/** The climber's map pixel y: where his feet are drawn. */
+const screenY = (u: Unit) => worldToScreen(u.x, u.y, u.z)[1]
 
 /** Steps until the climb is over; returns the motor's phases in the order they came. */
 function climb(sim: World, u: Unit, ticks = 200): ClimbPhase[] {
@@ -146,7 +151,8 @@ describe('climbing the wall of MAPA0000', () => {
     const { sim, u } = start()
     for (let t = 0; t < 20; t++) sim.step()
     expect(u.climb?.motor?.phase).toBe(7)
-    sim.command({ type: 'moveTo', unit: u.id, x: u.x, y: u.y + 60, run: false })
+    expect(sim.climbing(u.id)).toBe(true)
+    sim.command({ type: 'climbTurn', unit: u.id, my: screenY(u) + 30 })
     expect(climb(sim, u)).toEqual([12])
     expect(u.z).toBe(0)
     expect(u.sector).toBe(65)
@@ -156,9 +162,27 @@ describe('climbing the wall of MAPA0000', () => {
   it('a tap above it goes on up', () => {
     const { sim, u } = start()
     for (let t = 0; t < 20; t++) sim.step()
-    sim.command({ type: 'moveTo', unit: u.id, x: u.x, y: u.y - 200, run: false })
+    sim.command({ type: 'climbTurn', unit: u.id, my: screenY(u) - 30 })
     expect(climb(sim, u)).toEqual([7, 8, 9])
     expect(u.z).toBe(70)
+  })
+
+  it("a point to walk to does nothing while it climbs: the taps are the climb's", () => {
+    const { sim, u } = start()
+    for (let t = 0; t < 20; t++) sim.step()
+    sim.command({ type: 'moveTo', unit: u.id, x: u.x, y: u.y + 60, run: false })
+    expect(climb(sim, u)).toEqual([7, 8, 9])
+    expect(u.z).toBe(70)
+  })
+
+  it('the stack is the ice axe alone from the tap on the wall to the end of the climb', () => {
+    const { sim, u } = start()
+    const before = verbStack([u.kit!]).map((e) => e.id)
+    expect(before).not.toContain('PIOLET')
+    sim.step()
+    expect(verbStack([u.kit!]).map((e) => e.id)).toEqual(['PIOLET'])
+    climb(sim, u)
+    expect(verbStack([u.kit!]).map((e) => e.id)).toEqual(before)
   })
 
   it('no other verb starts while it climbs', () => {
@@ -178,6 +202,78 @@ describe('climbing the wall of MAPA0000', () => {
     sim.step()
     expect(u.climb?.state).toBe(0)
     expect(u.destination).not.toBeNull()
+  })
+})
+
+describe('walking on the top of the wall of MAPA0000', () => {
+  // A point on the top (sector 393, z 70: a strip some 28 wide along the wall, which runs
+  // north-west to south-east) and the map pixel it is drawn at.
+  const top = [475, 2790] as const
+  const [mx, my] = worldToScreen(top[0], top[1], 70)
+
+  it('a tap on the top finds the top, not the ground the pixel falls on at z 0', () => {
+    const { mesh } = mission('0000')
+    const pick = groundPick(mesh, mx, my)
+    expect(pick.sector).toBe(393)
+    expect(pick.x).toBe(top[0])
+    expect(pick.y).toBeCloseTo(top[1], 6)
+    expect(pick.z).toBe(70)
+    // At z 0 the same pixel is 83 to the north, off the top.
+    const [, y0] = screenToWorld(mx, my)
+    expect(top[1] - y0).toBeCloseTo(
+      (70 * Math.sin((50 * Math.PI) / 180)) / Math.cos((50 * Math.PI) / 180),
+      6,
+    )
+  })
+
+  it('the green beret, up there, walks to it and stays on the top', () => {
+    const { sim, mesh } = mission('0000')
+    const u = sim.unit('COMANDO')!
+    place(u, 440, 2790, 65)
+    sim.command({ type: 'climb', unit: u.id, ...sim.wallAt(u.id, 437, 1762)! })
+    climb(sim, u)
+    expect(u.sector).toBe(393)
+    const pick = groundPick(mesh, mx, my)
+    sim.command({
+      type: 'moveTo',
+      unit: u.id,
+      x: pick.x,
+      y: pick.y,
+      run: false,
+      sector: pick.sector,
+    })
+    sim.step()
+    expect(u.destination).not.toBeNull()
+    for (let t = 0; t < 200 && u.path.length > 0; t++) sim.step()
+    expect(Math.hypot(u.x - top[0], u.y - top[1])).toBeLessThan(2)
+    expect(u.z).toBe(70)
+  })
+
+  it('a tap on the face of the wall finds its foot, not the ground hidden behind it', () => {
+    const { mesh } = mission('0000')
+    // At z 0 the pixel falls on sector 526, behind the wall.
+    const [, y0] = screenToWorld(437, 1762)
+    expect(surfaceAt(mesh, 437, 1762)).toMatchObject({ x: 437, z: 0, sector: 65 })
+    const pick = groundPick(mesh, 437, 1762)
+    expect(pick.sector).toBe(65)
+    expect(pick.y).toBeGreaterThan(y0)
+    // On the edge between the ground in front and the top.
+    expect(pick.y).toBeCloseTo(2734 + (437 - 399) * (76 / 77), 0)
+  })
+})
+
+describe('the tops of MAPA0001', () => {
+  it('a tap where a high walkable sector is drawn finds it', () => {
+    const { mesh } = mission('0001')
+    const high = mesh.sectors.filter((s) => s.walkable && s.centreZ > 60)
+    expect(high.length).toBeGreaterThan(4)
+    for (const s of high) {
+      const [cx, cy] = s.centroid
+      const [mx, my] = worldToScreen(cx, cy, s.centreZ)
+      const pick = groundPick(mesh, mx, my)
+      expect([s.index, pick.sector]).toEqual([s.index, s.index])
+      expect(pick.y).toBeCloseTo(cy, 6)
+    }
   })
 })
 
