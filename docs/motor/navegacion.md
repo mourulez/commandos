@@ -75,13 +75,19 @@ En los dos casos la dirección del paso se recalcula cada tick (`FUN_0041efc0`) 
 | | Original | Aquí |
 | --- | --- | --- |
 | Números | `float` de 32 bits | `double`: puede cambiar un empate exacto (una apertura de 0, una distancia igual) |
-| Sector del destino | el que pasa la interfaz (bajo el cursor) | `locate` con la altura del personaje |
+| Sector del destino | el que pasa la interfaz (bajo el cursor) | el de la superficie dibujada bajo el dedo (`groundPick`, abajo); si no hay una transitable, `locate` con la altura del personaje |
 | Prueba de punto en sector al empujar el destino | `FUN_00610870` (cuadrantes) | punto en polígono convexo, bordes incluidos |
 | Colisiones con otros personajes | `ParachoquesPeaton`, fase `0x10` | ninguna |
 
 ## MAPA0000
 
 Hay 6 componentes conexos y 10 portales que no sirven para la ruta por estrechos. El del comando (78 sectores) es la zona del sur y está cerrada por el bosque (sectores con flags 276 = 256 + 16 + 4). La única salida es un muro escalable: el sector 393, a z = 70, con el flag 64 (pared escalable), que el boina verde sube y baja con `auEscalar` (`ESCALAMUROS SI` en el MIS) tocando la cara del muro ([escalar.md](escalar.md)). Andando no sale de esa zona: una orden fuera de ella no tiene ruta y el comando se para (en una prueba con 150 destinos al azar en todo el mapa, 116).
+
+## El punto de un toque (nuestro)
+
+El original manda con el clic el punto y el sector que hay bajo el cursor: `FUN_0061c610`, con el píxel del mapa (`0x7b748c`, `0x7b7490`), busca el elemento que hay debajo y elige el mensaje (`MSG_BOTON1VIRTUAL`, `0x2d`, sin elemento; `MSG_BOTON1SELECCION`, `0x34`, con él). El interfaz del comando lo recibe en `FUN_005eb880` y lo pasa como `MSGA_ACTUASOBREPUNTO` (o `…ELEMENTO`) con una estructura de 10 palabras: `[0]` el elemento, `[1…3]` el punto, `[7…8]` el píxel (el de las caras de los muros, `FUN_005dffe0`) y `[9]` el sector. Quién rellena el punto y el sector no se ha encontrado: llegan por un puntero, no por la dirección.
+
+En el port, `groundPick` ([src/engine/game/groundPick.ts](../../src/engine/game/groundPick.ts)): el píxel es una recta del mundo, y de los planos de los sectores que corta dentro de ellos, y de las caras verticales donde el suelo sube de un sector al vecino, se queda con lo que corta más alto, que es lo más cercano a la cámara y lo que se ve. En una cara da su pie, en el sector de abajo. Si eso es transitable, el `moveTo` lleva el punto y su sector; si no (un tejado, fuera del SEC), el punto se calcula como antes: a z = 0 y otra vez a la altura del sector que haya allí, sin sector. Antes se hacía siempre así, y en lo alto de un muro fallaba: a 70 de alto, el píxel cae 83 más al norte a z = 0, detrás del muro, y el comando que estaba arriba no podía andar por él.
 
 ## Depuración
 

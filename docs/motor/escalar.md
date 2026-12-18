@@ -2,7 +2,7 @@
 
 Cómo sube y baja el boina verde por los muros que marca el SEC, en el ejecutable y en el port. Las escaleras de mano (`acEscala`, `MSG_SOY_UNA_ESCALA`, MAPA0001) son otra cosa de la misma acción y no están hechas.
 
-Código: [src/sim/climb.ts](../../src/sim/climb.ts) (geometría y motor, puro), `World` en [src/sim/world.ts](../../src/sim/world.ts) (la acción `AuEscalar`: `startClimbing`, `stepClimbing`, `turnClimbTo`, `climbStep`, `wallAt`) y el toque en `tap` de [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts). Pruebas: [src/sim/\_\_tests\_\_/climb.spec.ts](../../src/sim/__tests__/climb.spec.ts) y, con los mapas de las dos misiones, [src/engine/game/\_\_tests\_\_/climb.spec.ts](../../src/engine/game/__tests__/climb.spec.ts).
+Código: [src/sim/climb.ts](../../src/sim/climb.ts) (geometría y motor, puro), `World` en [src/sim/world.ts](../../src/sim/world.ts) (la acción `AuEscalar`: `startClimbing`, `stepClimbing`, `turnClimbTo`, `climbStep`, `wallAt`, `climbing`), el toque en `tap` de [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), la marca del piolet en [tapMarkLayer.ts](../../src/engine/game/tapMarkLayer.ts) y el punto de un toque sobre lo alto del muro en [groundPick.ts](../../src/engine/game/groundPick.ts). Pruebas: [src/sim/\_\_tests\_\_/climb.spec.ts](../../src/sim/__tests__/climb.spec.ts) y, con los mapas de las dos misiones, [src/engine/game/\_\_tests\_\_/climb.spec.ts](../../src/engine/game/__tests__/climb.spec.ts).
 
 ## 1. Quién escala (obs.)
 
@@ -34,7 +34,7 @@ El toque (`FUN_005703d0`) busca la primera cara que lo contiene; el punto es el 
 - MAPA0000: dos caras, el frente del muro (65:2, 70 de alto) y, encima en pantalla, el borde de arriba del lado de atrás (393:0, 20).
 - MAPA0001: doce.
 
-En el port, `wallFaces` y `faceHit`; `World.wallAt(comando, mx, my)` las consulta. El motor lo pregunta en `tap` después de los objetos que se usan, con un solo comando seleccionado, y manda la orden `climb`.
+En el port, `wallFaces` y `faceHit`; `World.wallAt(comando, mx, my)` las consulta. El motor lo pregunta en `tap` después de los objetos que se usan, con un solo comando seleccionado, y manda la orden `climb`: como en el original, el toque sobre la cara es la acción de escalar y no un punto en el suelo de al lado.
 
 ## 4. La interfaz (obs.)
 
@@ -46,7 +46,11 @@ Mientras `AuEscalar` dure, los toques en el mapa son suyos (`MSGA_ACTUASOBREPUNT
 - en los demás estados, el toque no hace nada;
 - el botón derecho (`MSG_BOTON2VIRTUAL`): escalando, pausa (`SETTREPAR 2`, el motor deja de moverse hasta el siguiente `SETTREPAR`); si no, dice `NM` y acaba.
 
-Su método 10 (¿se deja cancelar?) responde que no en el estado 4: no se puede empezar otra cosa mientras escala.
+Su método 10 (¿se deja cancelar?) responde que no en el estado 4: no se puede empezar otra cosa mientras escala. Mientras escala, `FUN_005e0570` tampoco mira si el toque cae en una cara o en un elemento (solo lo hace sin acción, o con la del pseudoverbo `0x23`): todo toque en el mapa es de la acción.
+
+**El cursor.** Con el ratón el original enseña lo que hará el clic antes de hacerlo. `FUN_005e0f10`, sin verbo en marcha: sobre un elemento que el comando usa, el cursor `0x15`; si no hay elemento y `FUN_005dffe0` encuentra una cara que ese comando escala, el `0x20`; si no, el `0x14`. La tabla de cursores (`FUN_006d5d10`) registra cada uno con su nombre, su imagen de `CURSORES.WAD` y su punto caliente: el `0x20` es `CUR_PIOLET`, `C_PICO.RLE` (el piolet, 19×28), con el punto caliente en (1, 8), la punta; el `0x14`, `C_FLECHA.RLE`, en (0, 0). Escalando, el cursor es el que dé la acción (método 15), y el de `AuEscalar` no hace nada (`0x41cc90`, `ret 4`).
+
+En el port, sin cursor, el toque lo marca después: ver §7.
 
 ## 5. La acción `AuEscalar` (obs.)
 
@@ -90,11 +94,14 @@ En el port, `startClimb`, `stepClimb` y `turnClimb`.
 
 ## 7. Lo que el port hace distinto (nuestro)
 
+- **La marca del piolet.** Con el dedo no hay cursor que avise antes de tocar. Un toque que escala (sobre una cara: `climb`) o que da la vuelta a la escalada (escalando: `climbTurn`) enseña el cursor del piolet (`C_PICO.RLE`, con su punto caliente) donde ha caído, durante 600 ms, los 200 últimos desvaneciéndose. Así se distingue de un toque en el suelo de al lado, que no deja marca.
+- **Escalando, el toque es de la escalada.** El motor no lo convierte en un punto del suelo: manda `climbTurn` con el píxel del mapa tocado, y el mundo compara su `y` con la de los pies del comando en pantalla, como `FUN_00429110`. Un `moveTo` que le llegue escalando no hace nada. Con varios seleccionados, los que escalan dan la vuelta o no y los demás andan al punto.
+- **Lo alto del muro.** Arriba (en MAPA0000, los sectores 393 y 391, a 70; en MAPA0001, varios a 77 y 80) se anda como en cualquier sitio. El toque sobre lo alto da su punto y su sector (`groundPick`), no el suelo que hay detrás del muro a la misma altura de pantalla: ver [navegacion.md](navegacion.md#diferencias-con-el-original).
 - **Toque mientras va al muro.** El original se lo traga y se anula con el botón derecho. Sin botón derecho, el toque anula la escalada (dice `NM`) y el comando anda al punto.
 - **Pausa.** El botón derecho escalando no tiene equivalente táctil: no hay pausa.
 - **Fin del "ir a".** El original distingue llegar de fallar con las banderas de su "ir a". El port da por llegado al comando si su paseo acaba a menos de radio + 6 del punto (el andador se para contra el muro antes de llegar a él), y si no, falla (`IM`).
 - **El punto de pie.** No se mira la condición de `FUN_00594760` (§5), solo la altura.
-- **La pila de verbos.** El original pone `IT_PIOLET` de verbo en marcha; el boina verde no lo tiene, y en el port la pila no cambia (los verbos no hacen nada mientras escala).
+- **La pila de verbos.** Como en el original (`IT_PIOLET` de verbo en marcha, §4), desde el toque en el muro hasta el final de la escalada la pila es solo el piolet (`Kit.climbing`, `verbStack`), aunque el boina verde no lo tenga en estas misiones. Tocarlo no hace nada: qué hace en el original no se ha leído.
 - **Morir trepando.** Se suelta del muro y cae al suelo de debajo.
 - **Pisadas y rastro.** Mientras el motor trepa no deja ni unas ni otro.
 - **Ver al que trepa.** Los soldados lo ven a su altura, con las reglas de siempre ([vision.md](vision.md)).
