@@ -8,17 +8,21 @@ import { VOICES } from '@/audio/voices'
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
-import type { MissionWater } from '@/formats/mis'
+import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { COMMANDOS } from '@/sim/constants'
+import { RUIN } from '@/sim/destructible'
+import { IMPACT } from '@/sim/explosion'
 import { findPath } from '@/sim/nav/path'
+import { impactBarrel } from '@/sim/objects'
 import { distance3, PISTOL_RANGE, shotLine, shotPoint } from '@/sim/shot'
 import { verbStack, type VerbId } from '@/sim/verbs'
 import type { Unit } from '@/sim/world'
 import { forEachWakeDot } from '@/sim/wake'
 import { LEVELS } from '../../map/missionAssets'
 import { worldToScreen } from '../../map/projection'
+import { missionRuins } from '../missionRuins'
 import { createMissionWorld, isVehicle, missionCast, sceneryFrame } from '../missionWorld'
 
 const files = import.meta.glob<unknown>(
@@ -46,6 +50,11 @@ function mission(id: string) {
     houses: cast.houses,
     characters: cast.characters,
     water: load<{ water?: MissionWater | null }>(id, 'mission').water ?? undefined,
+    destructibles: missionRuins(
+      load<VolFile>(id, 'vol').polys,
+      entities,
+      load<{ houseExplosions: MissionHouseExplosions }>(id, 'mission').houseExplosions,
+    ),
   })
   return { cast, ...world }
 }
@@ -730,5 +739,35 @@ describe('the trucks (CAMION)', () => {
     expect(truck.craft!.pilot).toBeNull()
     expect(driver.aboard).toBeNull()
     expect(driver.house).toBe('BUNKER')
+  })
+})
+
+describe('the barrels', () => {
+  /** Shoots a barrel and lets 400 ticks go by: what is in ruins, what exploded, what was swapped. */
+  function shot(id: string, barrel: string) {
+    const { sim } = mission(id)
+    impactBarrel(sim.object(barrel)!, IMPACT.shot)
+    for (let t = 0; t < 400; t++) sim.step()
+    return {
+      ruins: sim.destructibles.filter((d) => d.state === RUIN.ruined).map((d) => d.id),
+      exploded: sim.objects.filter((o) => o.exploded).map((o) => o.id),
+      swapped: sim.tileSwaps.map((s) => s.poly),
+    }
+  }
+
+  it('level 1: BARRIL1 burns down the house next to it, CASA02 (both its parts)', () => {
+    expect(shot('0000', 'BARRIL1')).toEqual({
+      ruins: ['CASA02A'],
+      exploded: ['BARRIL1'],
+      swapped: ['CASA02A', 'CASA02B'],
+    })
+  })
+
+  it('level 2: the four barrels by CASA04 blow up together, and burn it and the tree ARBOL05', () => {
+    expect(shot('0001', 'BARRIL1')).toEqual({
+      ruins: ['ARBOL05', 'CASA04'],
+      exploded: ['BARRIL1', 'BARRIL2', 'BARRIL3', 'BARRIL4'],
+      swapped: ['ARBOL05', 'ARBOL05S', 'CASA04'],
+    })
   })
 })

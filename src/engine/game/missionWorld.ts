@@ -38,6 +38,7 @@ import type { KitInput } from '@/sim/verbs'
 import { DEFAULT_MAX_SPEED, vehicleKind, type VehicleParams } from '@/sim/vehicle'
 import { SOLDIER_EYES, type VisionParams } from '@/sim/vision'
 import type { WaterParams } from '@/sim/water'
+import type { DestructibleInit } from '@/sim/destructible'
 import { World, type Behaviour, type HouseInit, type Unit } from '@/sim/world'
 import { isDrawable } from '../map/entityPose'
 import { worldToScreen } from '../map/projection'
@@ -400,6 +401,8 @@ export interface MissionWorldInput {
   water?: WaterParams
   /** The houses a patrol goes into. */
   houses?: readonly HouseInit[]
+  /** What an explosion destroys (`missionRuins`). */
+  destructibles?: readonly DestructibleInit[]
 }
 
 export interface MissionWorld {
@@ -459,14 +462,15 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
     {
       brains,
       houses: input.houses,
+      destructibles: input.destructibles,
       footprints: ground,
       obstacles: obstaclesFromVol(input.obstacles),
       water: input.water,
       project: worldToScreen,
       objects: input.objects.map((o) => {
         const anm = anims[o.anim]
-        // A bomb plays its explosion with EXPLOS1 (`tools/elements.ts` converts it).
-        const blast = o.kind === 'bomb' ? anims[EXPLOSION.anim] : undefined
+        // A bomb or a barrel plays its explosion with EXPLOS1 (`tools/elements.ts` converts it).
+        const blast = o.kind === 'bomb' || o.kind === 'barrel' ? anims[EXPLOSION.anim] : undefined
         return {
           ...o,
           sequences: {

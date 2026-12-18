@@ -25,6 +25,7 @@ import type { GroundPolygon } from '@/sim/footprints'
 import { FixedStepLoop } from '@/sim/loop'
 import type { NavMesh } from '@/sim/nav/navMesh'
 import { seatPose, type SeatParams } from '@/sim/craft'
+import { FLAME, type DestructibleInit, type TileSwap } from '@/sim/destructible'
 import { CRATER, type ObjectInit, type WorldObject } from '@/sim/objects'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
@@ -35,6 +36,7 @@ import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
 import { screenToWorld, worldToScreen } from '../map/projection'
+import { FlameLayer } from './flameLayer'
 import { FlashLayer } from './flashLayer'
 import { FootprintLayer } from './footprintLayer'
 import { GroundMarkLayer } from './groundMarkLayer'
@@ -110,6 +112,12 @@ export interface GameSessionContext {
   objects: readonly ObjectInit[]
   /** The houses a patrol goes into (`missionHouses`). */
   houses: readonly HouseInit[]
+  /** What an explosion destroys (`missionRuins`). */
+  destructibles: readonly DestructibleInit[]
+  /** The VOL polygons: where the flames of what burns are. */
+  volPolys: readonly VolPoly[]
+  /** Swaps the map's tiles for the ruins' (`.CAMBIATILES`) and bakes the map again. */
+  swapTiles(swaps: readonly TileSwap[]): void
   /** The commando selected at the start. */
   initial: MissionEntity
   /** Every character, the commandos too: simulated and drawn live (left out of the baked map). */
@@ -194,6 +202,10 @@ export function createGameSession(
     blood: GroundMarkLayer
     /** The shots' muzzle flashes and dust. */
     flashes: FlashLayer
+    /** The flames of what burns. */
+    flames: FlameLayer
+    /** How many of the world's tile swaps the map has had. */
+    swapped: number
     /** The boats' wakes, and the systems it draws. */
     wakes: { layer: WakeLayer; systems: WakeState[] }
     /** The ice axe where a tap climbs a wall. */
@@ -327,7 +339,7 @@ export function createGameSession(
       for (const { effect, volume, at } of played)
         speech.effect(effect, volume, at && { dx: at[0] - lx, dy: at[1] - ly })
       speech.attach(
-        [...state.sim.units, ...state.sim.objects].flatMap((u) =>
+        [...state.sim.units, ...state.sim.objects, ...state.sim.destructibles].flatMap((u) =>
           u.sound ? [{ id: u.id, ...u.sound, dx: u.x - lx, dy: u.y - ly }] : [],
         ),
       )
@@ -340,6 +352,12 @@ export function createGameSession(
     }
     const { sim, views, objectViews, scenery, live, loop } = state
     dropTheDead()
+    // The ruins the world has swapped in since the last frame.
+    if (sim.tileSwaps.length > state.swapped) {
+      state.context.swapTiles(sim.tileSwaps.slice(state.swapped))
+      state.swapped = sim.tileSwaps.length
+    }
+    state.flames.update(sim.destructibles)
     state.flashes.update(sim.flashes, loop.tick, (id) => sim.unit(id)?.anim ?? null)
     updateUnits(sim, views, loop.alpha)
     updateObjects(sim, objectViews, loop.alpha, state.context.anims)
@@ -567,14 +585,14 @@ export function createGameSession(
   }
 
   /**
-   * The simulation (tick, pause, speed, the last stub and the last shot): the world's, not any
+   * The simulation (tick, pause, speed and the last shot): the world's, not any
    * character's, so it goes whatever is selected. The tick waits for the interval.
    */
   function sendSim(force: boolean) {
     if (!state) return
     const { loop, sim } = state
     const now = performance.now()
-    const key = `${loop.paused}|${loop.speed}|${sim.stubbed?.tick}|${sim.lastShot?.tick}`
+    const key = `${loop.paused}|${loop.speed}|${sim.lastShot?.tick}`
     if (!force && key === lastSimKey && now - lastSim < STATUS_INTERVAL_MS) return
     lastSim = now
     lastSimKey = key
@@ -582,7 +600,6 @@ export function createGameSession(
       tick: loop.tick,
       paused: loop.paused,
       ticksPerSecond: TICKS_PER_SECOND * loop.speed,
-      stubbed: sim.stubbed && { ...sim.stubbed },
       lastShot: sim.lastShot && { ...sim.lastShot },
     }
     bus.emit('engine:sim-status', status)
@@ -735,6 +752,14 @@ export function createGameSession(
       const flashes = new FlashLayer(anims, context.elemSheet)
       context.addToMap(flashes.view)
       context.addToMap(live)
+      // Under the characters, over the baked map (OURS).
+      const flames = new FlameLayer(
+        sim.destructibles,
+        context.volPolys,
+        anims[FLAME.anim],
+        context.elemSheet,
+      )
+      context.addToMap(flames.view)
       // Each layer goes right over the baked map, under the ones added before.
       context.addToMap(vision.view)
       state = {
@@ -753,6 +778,8 @@ export function createGameSession(
         craters,
         blood,
         flashes,
+        flames,
+        swapped: 0,
         wakes,
         tapMark,
         vision,
@@ -957,6 +984,7 @@ export function createGameSession(
       state.craters.destroy()
       state.blood.destroy()
       state.flashes.destroy()
+      state.flames.destroy()
       state.wakes.layer.destroy()
       state.tapMark.destroy()
       state.vision.destroy()

@@ -26,11 +26,13 @@ import { createSpeech } from '@/audio/speech'
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
-import type { MissionWater } from '@/formats/mis'
+import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import { createGameSession } from '../game/gameSession'
 import { missionCast } from '../game/missionWorld'
+import { missionRuins } from '../game/missionRuins'
+import type { TileSwap } from '@/sim/destructible'
 import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { CameraGlide } from '../map/cameraGlide'
@@ -61,11 +63,14 @@ export interface MapViewer {
 /** What the viewer reads from `mission.json`. */
 interface MissionManifest {
   water?: MissionWater | null
+  houseExplosions?: MissionHouseExplosions
 }
 
 interface TileRecord {
   poly: VolPoly
   tile: VolTile
+  /** The sprite it shows now: the VOL's, until a ruin swaps it (`swapTiles`). */
+  current: string
   sprites: Sprite[]
 }
 
@@ -186,6 +191,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       anims,
       elemSheet,
       manifest.water ?? null,
+      manifest.houseExplosions,
     )
   }
 
@@ -199,6 +205,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     anims: Record<string, AnmFile>,
     elemSheet: Spritesheet,
     water: MissionWater | null,
+    houseExplosions: MissionHouseExplosions | undefined,
   ) {
     const mapWidth = vol.mapWidth
     const mapHeight = vol.mapHeight
@@ -256,37 +263,42 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     const waterTexture = water?.texture.toUpperCase()
     const waterTiles: VolTile[] = []
     const waterSprites: Sprite[] = []
+    /** The sprites a tile is drawn with, showing `name` (its own sprite, or a ruin's); null if not in the atlas. */
+    const tileSprites = (tile: VolTile, name: string): Sprite[] | null => {
+      const base = sheet.textures[name]
+      if (!base) return null
+      const repeat = name.toUpperCase().endsWith('.BMP')
+      const { flipX, flipY, light } = tile.transform
+      const pieces = tilePieces(
+        { ...tile, flipX, flipY },
+        base.frame.width,
+        base.frame.height,
+        repeat,
+      )
+      const originY = tileScreenY(tile.y)
+      return pieces.map((piece) => {
+        const sprite = new Sprite(
+          subTexture(base, name, piece.srcX, piece.srcY, piece.width, piece.height),
+        )
+        const at = placePiece(piece, { flipX, flipY })
+        sprite.position.set(tile.x + at.x, originY + at.y)
+        sprite.scale.set(at.scaleX, at.scaleY)
+        if (light) sprite.blendMode = 'add'
+        applyBrightness(sprite, tile.brightness)
+        sprite.visible = !name.startsWith('-')
+        return sprite
+      })
+    }
     for (const poly of vol.polys) {
       const polyRecords: TileRecord[] = []
       tilesByPoly.set(poly, polyRecords)
       for (const tile of poly.tiles) {
-        const base = sheet.textures[tile.sprite]
-        if (!base) {
+        const sprites = tileSprites(tile, tile.sprite)
+        if (!sprites) {
           missing.add(tile.sprite)
           continue
         }
-        const repeat = tile.sprite.toUpperCase().endsWith('.BMP')
-        const { flipX, flipY, light } = tile.transform
-        const pieces = tilePieces(
-          { ...tile, flipX, flipY },
-          base.frame.width,
-          base.frame.height,
-          repeat,
-        )
-        const originY = tileScreenY(tile.y)
-        const sprites = pieces.map((piece) => {
-          const sprite = new Sprite(
-            subTexture(base, tile.sprite, piece.srcX, piece.srcY, piece.width, piece.height),
-          )
-          const at = placePiece(piece, { flipX, flipY })
-          sprite.position.set(tile.x + at.x, originY + at.y)
-          sprite.scale.set(at.scaleX, at.scaleY)
-          if (light) sprite.blendMode = 'add'
-          applyBrightness(sprite, tile.brightness)
-          sprite.visible = !tile.hidden
-          return sprite
-        })
-        polyRecords.push({ poly, tile, sprites })
+        polyRecords.push({ poly, tile, current: tile.sprite, sprites })
         // In the game any tile with that texture changes. Only ground tiles do here (all of
         // them in the maps seen); one among the objects would stay still.
         if (tile.sprite.toUpperCase() === waterTexture && isGroundPoly(poly)) {
@@ -496,7 +508,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       for (let i = records.length - 1; i >= 0; i--) {
         const record = records[i]!
         const { tile } = record
-        if (tile.hidden && !layerVisible.hiddenTiles) continue
+        if (record.current.startsWith('-') && !layerVisible.hiddenTiles) continue
         const top = tileScreenY(tile.y)
         if (wx >= tile.x && wx < tile.x + tile.width && wy >= top && wy < top + tile.height) {
           picked = record
@@ -548,13 +560,13 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         overlays.entityMarkers!.visible = visible
         if (!visible) clearEntityPick()
       } else if (layer === 'hiddenTiles') {
-        for (const { tile, sprites } of records) {
-          if (tile.hidden) for (const s of sprites) s.visible = visible
+        for (const { current, sprites } of records) {
+          if (current.startsWith('-')) for (const s of sprites) s.visible = visible
         }
         // The baked map does not see sprite changes until it is drawn again.
         baked.rebake()
         game.invalidateOccluders()
-        if (!visible && picked?.tile.hidden) clearPick()
+        if (!visible && picked?.current.startsWith('-')) clearPick()
       } else if (layer === 'tilePicker') {
         if (!visible) clearPick()
       } else if (layer === 'navRoute') {
@@ -614,6 +626,39 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     })
     cleanups.push(detachInput)
 
+    /**
+     * A ruin's `.CAMBIATILES` (FUN_0061a4a0 → FUN_00619120): in each polygon, for each pair in turn,
+     * every tile showing `from` shows `to` (FUN_00618570; NADA, nothing); then every tile whose
+     * sprite starts with `-R` shows it without the `-` (FUN_00618680): the ruins appear. Then the
+     * map is arranged and baked again.
+     */
+    const polyByName = new Map(vol.polys.map((p) => [p.name, p]))
+    const swapTiles = (swaps: readonly TileSwap[]) => {
+      for (const swap of swaps) {
+        const poly = polyByName.get(swap.poly)
+        const polyRecords = poly ? (tilesByPoly.get(poly) ?? []) : []
+        for (const [from, to] of swap.pairs) {
+          for (const record of polyRecords) {
+            if (record.current !== from) continue
+            record.current = to
+            const made = to === 'NADA' ? null : tileSprites(record.tile, to)
+            if (made) {
+              for (const sprite of record.sprites) sprite.destroy()
+              record.sprites = made
+            } else for (const sprite of record.sprites) sprite.visible = false
+          }
+        }
+        for (const record of polyRecords) {
+          if (!record.current.toUpperCase().startsWith('-R')) continue
+          // The atlas keeps the sprite under its name in the VOL, with the `-`.
+          record.current = record.current.slice(1)
+          for (const sprite of record.sprites) sprite.visible = true
+        }
+      }
+      arrange()
+      baked.rebake()
+    }
+
     if (initial) {
       game.attach({
         camera,
@@ -626,6 +671,9 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         kits,
         objects,
         houses,
+        destructibles: missionRuins(vol.polys, entities, houseExplosions),
+        volPolys: vol.polys,
+        swapTiles,
         initial,
         characters,
         scenery,
