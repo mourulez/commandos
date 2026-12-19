@@ -125,11 +125,15 @@ En MAPA0000, de los 424 pares con rectángulos solapados (sin `BASE`), la v2 coi
 
 Hay dos variantes del filtro de pantalla con el rectángulo de la entidad en `+0xf4`…`+0x100`: mapa contra entidad (`FUN_00628780`) y entidad contra entidad (`FUN_00628ac0`, que antes compara `+0xdc` y devuelve la diferencia si no son iguales). Las dos acaban en la misma `FUN_0062df50`.
 
-`FUN_00622790` inserta un nodo en una lista global (cabeza `0x7b7554`, cola `0x7b7550`; nodos con nivel en `+0x88`, siguiente en `+0x8c` y anterior en `+0x90`). Usa `FUN_006222f0`, que filtra con `FUN_00621fe0` y guarda hasta 15 resultados de comparación por nodo. Falta entender cómo encaja esa lista con la de los volúmenes estáticos.
+`FUN_00622790` inserta un nodo en una lista global (cabeza `0x7b7554`, cola `0x7b7550`; nodos con nivel en `+0x88`, siguiente en `+0x8c` y anterior en `+0x90`). Usa `FUN_006222f0`, que filtra con `FUN_00621fe0` y guarda hasta 15 resultados de comparación por nodo.
+
+Esa lista se rehace en cada fotograma (`FUN_00622c50`): primero los volúmenes del mapa, en el orden de `FUN_00623020`, y luego los bichos, todos los que se ven, insertados uno a uno con `FUN_00622b00` → `FUN_00622790` (hasta 600). Los que tienen el bit `0x1` en sus flags (los `*EXP1` y los trozos de una casa) se guardan aparte (`FUN_006220a0`, hasta 100; no los del bit `0x4`) y se insertan al final, en su orden. Después, `FUN_006224e0` la pinta. El volumen de un bicho es el de su gráfico (`gráfico+0x4c`), que `FUN_00558d40(alto, radio)` deja en un círculo ([explosiones.md §1.13](explosiones.md#113-la-lista-de-dibujo-y-el-volumen-de-cada-bicho-obs)).
+
+**Abierto**: cómo usa los niveles (`+0x88`) la inserción.
 
 ## Abierto
 
 - El bucle de dibujo que recorre la lista ordenada: confirmar que va de la cabeza a la cola y que `BASE` no se pinta ahí (la `BASE` es una superficie aparte, ver [pisadas.md](pisadas.md)).
-- Si los volúmenes `*EXP1` (flag `0x1`) se pintan o se saltan; en todo caso sí participan en el orden.
+- Si los volúmenes `*EXP1` (flag `0x1`) se pintan o se saltan; en todo caso sí participan en el orden, insertados al final (§5).
 - `POLYZOOM` (`FUN_00618390`) y `FUN_0062db10` (ajustes de rampa).
-- La inserción de las entidades (§5).
+- Los niveles de la inserción de las entidades (§5).

@@ -221,7 +221,7 @@ Los números al azar son los de `FUN_005c0930`.
 
 - con la animación `.ANM`, la secuencia `.SEC` desde el fotograma 0 y el bit `0x100000` en `+0x228`;
 - con una acción `FUN_0053bdd0(bicho, mundo, 0xca, 400, 0)`; **inf.**: la que lo quita;
-- y `FUN_00558d40(40, 40)`, que no está leída.
+- y `FUN_00558d40(40, 40)`: el volumen con el que se ordena al pintarla, un círculo de radio 40 y alto 40 (§1.13).
 
 **Los escombros** (`FUN_00483990(bicho, n, alto)`): si la ANM del bicho (su gráfico) tiene `EXPLOSIONPIECE1`, `n` trozos de esa ANM. Si `alto >> 1` es 0, ninguno.
 
@@ -269,14 +269,15 @@ En los datos, todas las secuencias de esas ANM son de un fotograma.
 
 - en el punto, en el sector que hay debajo (`FUN_00612b50`), con el bit 1 en `+0x228`;
 - con la ANM y la secuencia, a una velocidad de animación `rand % 100 / 100 + 0,5`;
-- volumen: un cilindro de radio 20 y alto 10; `FUN_00558d40(0, 20)`;
-- con `b` = 0 (los de una casa), el bit 1 en `+4` de `gráfico+0x4c`, que no está leído;
+- volumen: un cilindro de radio 20 y alto 10;
+- `FUN_00558d40(0, 20)`: se ordena al pintarlo como un círculo **plano** de radio 20 (§1.13);
+- con `b` = 0 (los de una casa), el bit `0x1` en los flags de ese volumen de ordenación: entra en la lista de dibujo después de todo lo demás, como los `*EXP1` del mapa (§1.13);
 - la acción **`ClassAcBoundAround`** (vtable `0x6eb9c4`, constructor `FUN_004e5c90`): su velocidad, gravedad `(0, 0, rand % 1000 · 0,001 − 1,5)` (entre −1,5 y −0,501), `+0x40` = `se_va`, 300 ticks de vida (`+0x48`) y 0 botes (`+0x44`);
-- con `chispas`, un `ClassAcPSChispas` (`FUN_00521070`, vtable `0x6ee7f0`): `.CHISPAS [ [ .POS [0 0] .GRAV [0 g] .ANG -90 .ANGRAND a .POSRAND 1 .NPARTICLES 32 .PARTICLELIFE 32 .PARTICLETYPE DPIXEL .COLOR [255 200 96] ] ] .START 1`, con `g = rand % 400 / 1000 + 0,2` y `a = rand % 60 + 10`.
+- con `chispas`, un `ClassAcPSChispas` (`FUN_00521070`, vtable `0x6ee7f0`), detrás del anterior: `.CHISPAS [ [ .POS [0 0] .GRAV [0 g] .ANG -90 .ANGRAND a .POSRAND 1 .NPARTICLES 32 .PARTICLELIFE 32 .PARTICLETYPE DPIXEL .COLOR [255 200 96] ] ] .START 1` (la cadena de `0x6e2430`), con `a = rand % 60 + 10` y luego `g = rand % 400 / 1000 + 0,2` (§1.14).
 
 **El tick de `ClassAcBoundAround`** (`FUN_004e5da0`), mientras su estado es 2:
 
-1. Con la velocidad a 0, **para** (el método `+0x4c` del bicho) y, si `se_va`, se manda `MSG_DESTRUIR`; si no, su estado pasa a 0. Pasa también en lo alto de un tiro recto hacia arriba, si la velocidad llega justo a 0.
+1. Con la velocidad a 0, **para**: manda `MSGA_CHISPAS_OFF` al bicho (su método `+0x4c`) y, si `se_va`, se manda `MSG_DESTRUIR`; si no, su estado pasa a 0. Pasa también en lo alto de un tiro recto hacia arriba, si la velocidad llega justo a 0.
 2. Si `se_va`, la vida baja; a 0, para y se va.
 3. Sin sector, para.
 4. La velocidad suma la gravedad y el punto nuevo es el de antes más la velocidad.
@@ -302,6 +303,58 @@ Solo la bomba la da (`FUN_004e5480` llama a `FUN_0062e540(10, 1.0)` sobre el obj
   - la curva (`0x772e50`) tiene los puntos (10, 1), (20, 2), (25, 3), (30, 2), (35, 1), (45, 3), (50, 9), (55, 5), (75, 2), (85, 1) y (100, 0);
   - el código toma el primer punto **menor o igual** que la fase, que, pasado 10, siempre es el primero, e interpola desde 0: da `fase / 10 · a`. Con la bomba: 0; 1,5; 3; … 13,5 y 0 a los 10.
 - Con eso, `FUN_006224e0` guarda la vista, la mueve `rand / 32767 · valor` (truncado) en x y en y, divide el valor por 3 y, antes de pintar **cada pieza** de su lista, la mueve otra vez desde la guardada, `rand / 32767 · valor / 3`. Al acabar, la deja como estaba.
+- En `FUN_0059bad0`, `FUN_0062e520` va después de los métodos `+0xc` y `+0x18` del mundo, de `FUN_00629a50` y de los gestores de `+0x1448`, `+0x1444`, `+0x144c` y `+0x1450`. **Inf.**: las acciones de los bichos van en uno de esos métodos, así que la bomba deja el contador en 1 en el mismo tick.
+
+### 1.13 La lista de dibujo y el volumen de cada bicho (obs.)
+
+Cada bicho se ordena al pintarlo con un volumen propio, un `ClassVolumen` en `gráfico+0x4c` (el gráfico es `bicho+0x140`), con los mismos campos que los del mapa ([orden-dibujado.md §1](orden-dibujado.md#1-datos-de-cada-volumen-classvolumen-observado)). `FUN_00558d40(alto, radio)` → `FUN_00582030` lo deja en un círculo: sin vértices (`FUN_0062ca30(0)`), `+0xc` = alto y `+8` = radio.
+
+- Un trozo: `(0, 20)`, plano. El barril: `(−1, 40)`. Cada llama de un vehículo: `(40, 40)`.
+
+En cada fotograma, `FUN_00622c50` hace la lista de dibujo:
+
+1. Recorre los volúmenes del mapa en el orden calculado (`FUN_00623020`) y luego los bichos. Con lo que se ve en la vista (su rectángulo de pantalla, `+0xe0` o `+0xf4`):
+   - sin el bit `0x1` en sus flags, lo inserta ya (`FUN_00622b00` → `FUN_00622790`);
+   - con él, lo deja para el final (`FUN_006220a0`, hasta 100, y no si tiene el bit `0x4`, sin sprites).
+2. Inserta los que dejó, en ese orden.
+3. Pinta la lista (`FUN_006224e0`).
+
+Llevan el bit `0x1` los volúmenes `*EXP1` del mapa (`FUN_006180a0`) y los trozos de una casa (§1.11). Así, un trozo de una casa se coloca cuando ya está todo lo demás en la lista.
+
+La inserción (`FUN_00622790`) recorre la lista y compara el nuevo con cada nodo con la comparación de siempre (`FUN_0062df50`, tras el filtro de pantalla de `FUN_00621fe0`; guarda hasta 15 resultados por nodo, `FUN_006222f0`), con niveles en `+0x88`. **Inf.** (por la comparación, [orden-dibujado.md §3.4](orden-dibujado.md#34-polígono-p-contra-q-fun_0062d610); la inserción no está entera): un trozo dentro del prisma de una casa, por debajo de su techo, cae en el caso del centro dentro del polígono y, como su radio (20) es menor, la casa se pinta después y lo tapa. Así lo hace el port.
+
+### 1.14 Las chispas, `ClassAcPSChispas` (obs.)
+
+Su lector (`FUN_00521750`) lee la lista `.CHISPAS`: un sistema de partículas por entrada (`FUN_00520740`, registros de `0x30`), y `.START 1` lo deja en marcha (estado 2). Luego (`FUN_005213d0`) crea cada sistema, un **`ClassFireBolt`** (`FUN_0047e500`, vtable `0x6e2268`, de `ClassPSystem`), y hace que el gráfico del bicho lo pinte (`gráfico+0x10c`, `+0x110`: `FUN_00520df0` pinta los sistemas y luego el sprite del bicho).
+
+**El sistema** (`FUN_0047e500`, `FUN_0047dba0`, `FUN_0047e340`):
+
+- sus números al azar son propios (`+0x78`), con la semilla de `FIREBOLT` (`FUN_005c08f0`), así que todos los sistemas sacan la misma serie;
+- `NPARTICLES` chispas, todas libres; cada una con su factor `k = v · 0,5 + 0,8`, con `v = (i % 100) / 100 + (i / 100) / (100 · N)` en las pares y 0 en las impares; y su fase de color, el siguiente de un contador global de chispas (`0x77c8e4`);
+- su caja (`+0x20`…`+0x2c`): 100 alrededor de su punto (`FUN_0047df10`, sin volúmenes: 0 + 100);
+- parado (`+0x1c` = 1);
+- la tabla de 16 colores (`FUN_00480020`): de `.COLOR` al doble (`FUN_0047da10`: hasta 255) en dieciseisavos, de 0 a 8, y de vuelta: la 9 es la 7, …, la 15 es la 1. En RGB565. Con `[255 200 96]`, de `(248, 200, 96)` a `(248, 224, 144)`.
+
+**El tick de la acción** (`FUN_00521150`), cada tick del mundo, para cada sistema:
+
+1. Mueve el sistema (`FUN_0047dd20`, abajo).
+2. Si está en marcha (estado 2): lo pone en el punto del bicho proyectado en la pantalla (la matriz de `mundo+0x140`, truncado) más `.POS`; si estaba parado, cuenta 5 ticks (`+0x70`) y deja de estar parado.
+3. Si no: lo para, y si no ha movido nada y no queda ninguna viva, manda `MSGA_BURBUJAS_REALEND` al bicho (`ClassAcBoundAround` lo saca de la lista de `FUN_006197b0`).
+
+`MSGA_CHISPAS_OFF` la pasa al estado 1 (lo manda `ClassAcBoundAround` cada vez que para, §1.11), `MSGA_CHISPAS_ON` al 2 y `MSGA_ARGG` al 0.
+
+**Mover el sistema** (`FUN_0047dd20`):
+
+1. Si la cuenta llega a 0, se para. Así, mientras el trozo vuela, da a luz 4 ticks de cada 5.
+2. Si su punto cambió, la caja se mueve lo mismo (truncado).
+3. Si no hay ninguna viva y no está parado, la primera vuelve a la vida tal como estaba.
+4. Solo si se pintó en el fotograma anterior (o en el paso 3), cada chispa (`FUN_0047e470`), con la caja en coma fija (·256):
+   - una libre nace, si no está parado y han nacido menos de 5 en este tick;
+   - una viva cumple un tick (`FUN_0047e2e0`); con 32 (`PARTICLELIFE`) o fuera de la caja, renace si puede nacer y, si no, queda libre. Luego suma la gravedad y vuela (`FUN_0047c830`): su gravedad por `k`, la velocidad más eso, su punto más la velocidad; su punto en coma fija, truncado; su fase, una más, y su color, el de la tabla.
+
+**Nacer** (`FUN_0047e0d0`): ángulo `−90 + (rand % (2·ANGRAND + 1) − ANGRAND)`; velocidad `4·k` en ese ángulo (`cos`, `sin`); en el punto del sistema más `rand % 3 − 1` en y y luego en x; 0 años; su color, el de su fase.
+
+**Pintar** (`FUN_0047de20` → `FUN_004867b0`): si alguna vive y la caja se ve. Si no se movió en el último tick, las mata a todas. Con `DPIXEL` (tipo 4), cada viva es un cuadrado de 2 × 2 píxeles en su punto (`>> 8`), de su color; sin él (tipo 3), un píxel.
 
 ## 2. Lo que hace el port
 
@@ -325,9 +378,9 @@ Solo la bomba la da (`FUN_004e5480` llama a `FUN_0062e540(10, 1.0)` sobre el obj
   - lo revientan 30 tiros de pistola (`shotSink`), una bomba o una explosión menor (la de un barril);
   - al ceder (`hitVehicle`), su motor se para y se calla; ya no se sube nadie ni se conduce (`wrecked`). **Nuestro**: sigue siendo sólido donde quedó, y los que van dentro pueden bajar;
   - su tick (`stepWreck`): `XPLO` y su explosión (200, 180, `EXPLOTAVEH`), su secuencia `EXPLOTADO` a los 4 ticks, las llamas y el bucle `YAMA`, que baja al final;
-  - cada llama es un `Flash` con `element`: dura su secuencia (11 ticks) y se pinta ordenado con el mapa y los personajes (`LiveEffects`). **Nuestro**: como un punto (el original no le da volumen) y sin la acción que la quita. La semilla es la de su nombre;
+  - cada llama es un `Flash` con `element`: dura su secuencia (11 ticks) y se pinta ordenado con el mapa y los personajes (`LiveEffects`), con su círculo de 40 × 40 (§1.13). **Nuestro**: sin la acción que la quita. La semilla es la de su nombre;
   - **nuestro**: los que van dentro están en su sitio, así que su explosión los alcanza (al conductor de la 2, si lo revientan mientras llega). Ver §1.10;
-  - sus escombros, al enseñar los restos (§1.11). **Nuestro**: sin las chispas.
+  - sus escombros, al enseñar los restos (§1.11), con sus chispas.
 - **Lo que se destruye** (`Destructible`, en `destructible.ts`):
   - el receptor y el tick de §1.6, con los mismos pasos, contadores y números al azar;
   - **nuestro**: la semilla es `footprintSeed(nombre)`, determinista.
@@ -348,10 +401,14 @@ Solo la bomba la da (`FUN_004e5480` llama a `FUN_0062e540(10, 1.0)` sobre el obj
   - Como son teselas de ese polígono, van donde va él en el orden del mapa: lo que el mapa cocido pinta después del polígono se pinta otra vez encima (recortado a las llamas, `OccluderOverlay`), y los personajes se ordenan con el polígono.
   - **Nuestro**: si el polígono no está entre lo cocido (todas sus teselas ocultas), decide la comparación de volúmenes, como con un personaje.
 - **Los escombros** (`Debris`, en [src/sim/debris.ts](../../src/sim/debris.ts); `World.debris`): §1.11 tal cual, con su tabla de ANM ([src/formats/debris.ts](../../src/formats/debris.ts)), sus números, su gravedad, sus botes, la pared y el agua.
-  - Se pintan como un elemento más (`LiveEffects`, con su cilindro de 20 × 10), ordenados con el mapa y los personajes.
+  - Se pintan como un elemento más (`LiveEffects`), ordenados con el mapa y los personajes con su círculo plano de radio 20 (`DEBRIS_SORT`, §1.13). Los de una casa (`Debris.late`) entran en el orden después de los demás.
+  - **Nuestro**: el orden de lo vivo es el del port (`liveOrder`, sobre el mapa cocido), no la lista de `FUN_00622c50`; de ella, solo que los de una casa van al final.
   - Los SEC que miran: su sector en planta (`containsPoint`), el de debajo (`locate`, **nuestro** entre sectores que se solapan: el más cercano en z), su plano, el agua y las normales de `inwardNormal`.
   - **Nuestro**: el `rand` es el de MSVC con una semilla del mundo (`PSTExpl`), no el global. Los lanzados en un tick vuelan desde el siguiente. No chocan con nada que no sea el SEC.
-  - **Nuestro**: sin las chispas de los del vehículo, sin la velocidad de su animación (todas sus secuencias son de un fotograma) y sin el bit de `gráfico+0x4c`.
+  - **Nuestro**: sin la velocidad de su animación (todas sus secuencias son de un fotograma).
+- **Las chispas** (`Sparks`, en [src/sim/sparks.ts](../../src/sim/sparks.ts); `Debris.sparks`): §1.14 tal cual, con sus números al azar, sus factores, su caja, sus colores y su coma fija. El mundo las mueve después de su trozo, en su punto proyectado (`WorldOptions.project`); se apagan cuando el trozo para y se van con la última.
+  - El motor (`LiveEffects`) pinta cada viva como un sprite de 2 × 2, de su color, debajo del sprite de su trozo y en su sitio del orden. Lo que va delante del trozo las tapa también (`LiveUnitView.under`, `underBounds`).
+  - **Nuestro**: se mueven siempre, se vean o no (el original, solo si las pintó en el fotograma anterior). El contador global de las fases de color empieza en 0. La proyección es la del port ([projection.ts](../../src/engine/map/projection.ts)). Sin un `project`, no hay chispas.
 - **La sacudida** (`Shake`, en [src/sim/shake.ts](../../src/sim/shake.ts); `World.shake`): la bomba la pone en marcha y el mundo cuenta sus ticks después de las pisadas. La curva, `shakeAmplitude`, es la de §1.12, tal como está en el código.
   - El motor, en cada fotograma, mueve el mapa entero `shakeOffset` píxeles del mapa (`rand · valor / 3`, truncado, en x y en y) con `GameSessionContext.shake`.
   - **Nuestro**: el mapa entero, no cada pieza por su cuenta; y nada en pausa.
@@ -368,16 +425,13 @@ Solo la bomba la da (`FUN_004e5480` llama a `FUN_0062e540(10, 1.0)` sobre el obj
 
 - El empujón (`FUN_005752c0`, §1.2): quién lo nota y cómo se integra. Y el ruido (`+0x147c` del mundo).
 - Si las casas y los árboles del VOL también están en la rejilla de `FUN_0043f300`. Si lo están, recibirían el impacto dos veces: por §1.2 y por §1.4. El port solo se lo pasa por §1.4.
-- Las chispas de los escombros de un vehículo (`ClassAcPSChispas`, `FUN_00521070`: su sistema de partículas `DPIXEL`).
-- El bit 1 de `gráfico+0x4c` de los escombros de una casa, y `FUN_00558d40(0, 20)`.
-- Cómo ordena el original un trozo que está dentro del prisma de una casa (en el port, detrás de ella).
-- Si el tick de la sacudida (`FUN_0059bad0`) va antes o después de las acciones (en el port, después: la bomba la deja con el contador en 1).
+- La inserción por niveles de `FUN_00622790` en la lista de dibujo (§1.13), y en qué método del mundo van las acciones de los bichos (§1.12).
+- A qué lista saca `FUN_006197b0` a un trozo cuando acaban sus chispas.
 - `.VOLESTATICO` de `RADIOEXP` y `AcTransmiteImpacto` sin `.CEREBRO` (`DEPO_SUB`).
-- `FUN_00558d40(-1, 40)` del barril.
+- El volumen de ordenación del barril, `FUN_00558d40(−1, 40)` (§1.13): un círculo de radio 40 y alto −1; el port aún no lo usa.
 - Lo que hace `acCasaLogica` y `AcExplotaTilesBarrera`.
 - Del vehículo (§1.10):
   - la acción que quita cada llama (`FUN_0053bdd0(…, 0xca, 400, 0)`);
-  - `FUN_00558d40(40, 40)`;
   - qué listas son las que deja al ceder (¿deja de ser sólido?);
   - qué hace `MSG_DESACTUAR` con su `acPilotaje` y con los que van dentro;
   - si su explosión los alcanza.
