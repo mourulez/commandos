@@ -83,8 +83,9 @@ Son los elementos de la lista de `FUN_00619880`: las casas y los árboles del VO
 
 - **`MSGA_IMPACTO`** (`FUN_004e3ed0`): si el tipo pasa cualquiera de las dos pruebas de §1.1, se marca como tocado (`+0x2c` = 1). Explota una sola vez (`+0x30`).
 - **Su tick** (`FUN_004e4440` → `FUN_004e42f0`), tocado:
-  - un boquete `BOQUETET` `GRANDE`, o `NADA` si está en el agua (sectores de tipo 1 y 3) o fuera del SEC;
+  - un boquete `BOQUETET` `GRANDE`, o `NADA` si está en el agua (sectores de tipo 1 y 3) o fuera del SEC (`FUN_004e3af0`, §1.15);
   - pasa a `EXPLOS1` con la secuencia `EXPLOSION1`;
+  - su volumen de ordenación pasa a `FUN_00558d40(−1, 40)` (§1.13);
   - suena `XPLO` a 0,75;
   - la explosión `FUN_00575670(barril, 2, 100.0, 20000.0)`: **`EXPLOSIONMENOR`, radio 100, potencia 20000**. Está fija en el código, porque `BARRIL.MAC` no trae parámetros.
 - Al acabar la animación desaparece (`FUN_00553d00`), como la bomba.
@@ -97,7 +98,12 @@ La clase base la comparten `ClassAcExplotaCasa` (casas, `acExplotaCasa`) y `Clas
 **El receptor** (`ReceptorImpactosPorNumero`, `FUN_005001f0`): 18 contadores, uno por tipo; −1 es inmune.
 
 - `MSGA_IMPACTO` (`FUN_00501b40` → `FUN_00500750`) no hace nada si viene de sí mismo, si el tipo no revienta cosas (§1.1) o si ya no está en pie.
-- Si no, el contador del tipo baja si es > 0. Al llegar a 0 empieza a destruirse: estado 1, paso 1, y entra en la lista de los que tienen tick.
+- Si no, el contador del tipo baja si es > 0. Al llegar a 0 empieza a destruirse: estado 1, paso 1, y entra en la lista de los que tienen tick (`FUN_006195e0`, salvo con el bit `0x4` de `bicho+0x38`). Antes avisa a los que se lo pidieron (§1.15).
+- Otros mensajes de `FUN_00501b40`:
+  - `MSGA_IMPACTO_SALVAJE`: empieza a destruirse sin pasar por el receptor;
+  - `MSG_SET_INVENCIBLE` (`+0x3c`): invencible, solo lo destruye `MSGA_IMPACTO_SALVAJE`;
+  - `MSGA_EXPLOTA_AVISAME_AL_EXPLOTAR`: apunta al que lo manda (hasta 5, `+0x44`…`+0x54`) o, con el tercer argumento a 1, lo borra;
+  - `MSGA_COLISION_DINAMICA`: mientras arde y con `+0x38`, `FUN_004ff680`, que no está leída.
 - Lo que trae por defecto (el resto, −1):
   - una casa (`FUN_00503b40`): `BOMBA` 1, `EXPLOSIONMENOR` 1, `PEPINAZOTANQUE` 1;
   - un árbol (`FUN_00503f00`): `BOMBA` 1, `EXPLOSIONMENOR` 1, `FUEGO` 8.
@@ -309,7 +315,8 @@ Solo la bomba la da (`FUN_004e5480` llama a `FUN_0062e540(10, 1.0)` sobre el obj
 
 Cada bicho se ordena al pintarlo con un volumen propio, un `ClassVolumen` en `gráfico+0x4c` (el gráfico es `bicho+0x140`), con los mismos campos que los del mapa ([orden-dibujado.md §1](orden-dibujado.md#1-datos-de-cada-volumen-classvolumen-observado)). `FUN_00558d40(alto, radio)` → `FUN_00582030` lo deja en un círculo: sin vértices (`FUN_0062ca30(0)`), `+0xc` = alto y `+8` = radio.
 
-- Un trozo: `(0, 20)`, plano. El barril: `(−1, 40)`. Cada llama de un vehículo: `(40, 40)`.
+- Un trozo: `(0, 20)`, plano. Cada llama de un vehículo: `(40, 40)`.
+- La bomba y el barril, al estallar: el boquete (`FUN_004e4c10`, `FUN_004e3af0`) les pone `(20, 10)` y el barril lo cambia luego a `(−1, 40)` (`FUN_004e42f0`). La bomba se queda con `(20, 10)` (§1.15).
 
 En cada fotograma, `FUN_00622c50` hace la lista de dibujo:
 
@@ -355,6 +362,41 @@ Su lector (`FUN_00521750`) lee la lista `.CHISPAS`: un sistema de partículas po
 **Nacer** (`FUN_0047e0d0`): ángulo `−90 + (rand % (2·ANGRAND + 1) − ANGRAND)`; velocidad `4·k` en ese ángulo (`cos`, `sin`); en el punto del sistema más `rand % 3 − 1` en y y luego en x; 0 años; su color, el de su fase.
 
 **Pintar** (`FUN_0047de20` → `FUN_004867b0`): si alguna vive y la caja se ve. Si no se movió en el último tick, las mata a todas. Con `DPIXEL` (tipo 4), cada viva es un cuadrado de 2 × 2 píxeles en su punto (`>> 8`), de su color; sin él (tipo 3), un píxel.
+
+### 1.15 Los casos sueltos (obs.)
+
+**`.VOLESTATICO`** (el `acExplotaCasa` de `RADIOEXP`): el ejecutable no tiene esa cadena, así que nadie la lee.
+
+**`AcTransmiteImpacto`** (vtable `0x6efabc`; lector `FUN_005356b0`, mensajes `FUN_00535760`):
+
+- `.CEREBRO` (`+0x28`) es el nombre del receptor.
+- Con `MSGA_IMPACTO` o `MSGA_IMPACTO_SALVAJE`, la primera vez busca el bicho de ese nombre (`FUN_005ca5e0`) y lo guarda (`+0x4c`). Luego le pasa el mensaje tal cual, con su bicho como emisor.
+- Sin receptor, escribe `Error AcTransmiteImpacto. No existe receptor` (`FUN_0062ebc0`: un mensaje de depuración, solo con `+0x110`) y no hace nada. Es el caso de **`DEPO_SUB`**, en la 2 (sin `.CEREBRO`): no hace nada con lo que le llega.
+
+**`acCasaLogica`** (vtable `0x6ec2ec`; lector `FUN_004f0b50`, tick `FUN_004f0c00`, mensajes `FUN_004f0ce0`) une una casa del MIS, la de `acCasa` (donde entran los soldados), a lo que se destruye:
+
+1. Su primer tick (estado 3), busca el bicho de `.TOKENCASA` (`+0x2c`) y le manda `MSGA_EXPLOTA_AVISAME_AL_EXPLOTAR` (§1.6). Pasa al estado 4.
+2. Ese bicho, al empezar a destruirse (`FUN_00500750`), le manda `MSGA_EXPLOTA_AHORAEXPLOTO`.
+3. Con él:
+   - manda `MSGA_ARGG` a su bicho. Su `acCasa` (`FUN_004efd50` → `FUN_004eec60`) deja a 0 los soldados que regenera (`+0x78`) y a cada uno de los que tiene dentro (`+0x84`, la lista de `+0x9c`) le manda un impacto `BOMBA` de potencia 100, de sí mismo (`FUN_00587990`): mueren en el acto;
+   - lo cuenta `ClassIntendencia` (`mundo+0x1454`, método 3, `FUN_00466650`: por el bando de `bicho+0x22c`). **Inf.**: el recuento de la misión;
+   - se manda `MSG_DESACTUAR`: `ClassBicho` (`FUN_0055b380`) destruye sus acciones (la lista de `bicho+0x164`), así que ya no hay `acCasa` y nadie entra ni sale;
+   - sale de las listas de `FUN_00619940`, `FUN_006197b0`, `FUN_006197f0` y `FUN_00619810`.
+
+En los datos:
+
+- `MAPA0000`: `ALBERGUE01`, `02` y `03` (macro `CASA`), con `CASA01A`, `CASA02A` y `CASA03A`.
+- `MAPA0001`: `ALBERGUE_CASETA` con `CASETA`; `ALBERGUE01`, `03`, `04` y `06` con `CASA01`, `CASA03`, `CASA04` y `CASA06A`; `CARCEL_EXT` y `CASA_CARCEL` con `CARCEL01`.
+  - El `BUNKER` (macro `CUARTELG`) y `CARCEL_INT` (macro `CARCEL`) no dan `.AcCasaLogica`, y la acción de la macro queda como `$acCasaLogica`. **Inf.**: no es ninguna clase, así que no tienen.
+
+**El boquete** de la bomba (`FUN_004e4c10`) y del barril (`FUN_004e3af0`): el gráfico del bicho pasa a `BOQUETET` (su método `+0x48`), con su volumen `(20, 10)` (§1.13), que entra en la lista de `FUN_006223d0`. **Inf.**: la de las marcas del suelo.
+
+**`AcExplotaTilesBarrera`** (vtable `0x6ed614`; lector `FUN_00505cd0`, tick `FUN_00506010`, mensajes `FUN_005057e0`), la de la barrera de la 2. No tiene que ver con las explosiones:
+
+- Su lector lee `.EXPLOSIONPOINT` (`+0x28`), `.VOLMAPA` y `.TILELIST`, y con `.NPARTICLES` prepara las teselas de esos nombres que saltarán (`FUN_005053d0`, hasta 10).
+- Solo se pone en marcha con un `MSGA_IMPACTO` de tipo **3, `ATROPELLO`**, en su estado 1 (`+0x24`; **inf.**: armada): pasa al 2 y las lanza (`FUN_00505560`) hacia un lado u otro. El lado sale de comparar el `+8` del emisor (**inf.**: su x) con la x de `.EXPLOSIONPOINT`; sin emisor, el lado 1.
+- Su tick mueve las teselas (`FUN_005057b0`) y, a los 100 ticks, manda `MSG_DESORGANIZAR`, `MSG_DESACTUAR` y `MSGA_ARGG` a su bicho.
+- La otra acción de la barrera, `acBarrera` (vtable `0x6eb67c`, mensajes `FUN_004e2d90`), no atiende `MSGA_IMPACTO`. Así que una explosión no le hace nada a la barrera: la rompe el vehículo que la atraviesa.
 
 ## 2. Lo que hace el port
 
@@ -412,6 +454,9 @@ Su lector (`FUN_00521750`) lee la lista `.CHISPAS`: un sistema de partículas po
 - **La sacudida** (`Shake`, en [src/sim/shake.ts](../../src/sim/shake.ts); `World.shake`): la bomba la pone en marcha y el mundo cuenta sus ticks después de las pisadas. La curva, `shakeAmplitude`, es la de §1.12, tal como está en el código.
   - El motor, en cada fotograma, mueve el mapa entero `shakeOffset` píxeles del mapa (`rand · valor / 3`, truncado, en x y en y) con `GameSessionContext.shake`.
   - **Nuestro**: el mapa entero, no cada pieza por su cuenta; y nada en pausa.
+- **Las casas del MIS que caen** (`HouseInit.falls`, de `missionHouses`; `World.houseFalls`): §1.15 tal cual. Cuando lo de su `.TOKENCASA` empieza a ceder (una casa o un árbol, `hitDestructible`; o un vehículo, `hitWreck`), los que están dentro reciben el impacto (`BOMBA`, 100, de sí mismos) y mueren dentro, sin que se les vea, y la casa ya no deja entrar ni salir a nadie (`linkEntry`, `linkEnter`, `linkLeave`).
+  - **Nuestro**: el aviso es directo, sin la suscripción del primer tick (el resultado es el mismo). Sin el recuento de `ClassIntendencia`.
+- **El volumen de la bomba y del barril que estallan** (`explosionSort`, `EXPLOSION_SORT`): el motor los ordena con su círculo de §1.13, `(20, 10)` la bomba y `(−1, 40)` el barril (`LiveUnitView.sortHeight`, `sortRadius`).
 - **Lo que se pinta vivo** (`LiveUnitView`): un sprite con el bit 2 de los flags de su ANM se pinta sumado, como los fogonazos y las llamas. Solo lo llevan las ANM de efectos (explosiones, fuego, disparos, hélices), así que la explosión de la bomba y del barril también.
 - **Conversor:** `tools/elements.ts` añade `EXPLOS1`, `BOQUETET` y `EXPLCASA` a toda misión con bomba o barril, y las ANM de escombros de los `EXTRAINFO` de su VOL (`debrisAnims`: de todos los polígonos que tienen, se destruyan o no).
 - **Sonido:** `convert:audio` exporta `OLEAJE`, `DERRUMBE`, `MEGAEXPL` y `LLAMAS` ([src/audio/effects.ts](../../src/audio/effects.ts)).
@@ -427,9 +472,8 @@ Su lector (`FUN_00521750`) lee la lista `.CHISPAS`: un sistema de partículas po
 - Si las casas y los árboles del VOL también están en la rejilla de `FUN_0043f300`. Si lo están, recibirían el impacto dos veces: por §1.2 y por §1.4. El port solo se lo pasa por §1.4.
 - La inserción por niveles de `FUN_00622790` en la lista de dibujo (§1.13), y en qué método del mundo van las acciones de los bichos (§1.12).
 - A qué lista saca `FUN_006197b0` a un trozo cuando acaban sus chispas.
-- `.VOLESTATICO` de `RADIOEXP` y `AcTransmiteImpacto` sin `.CEREBRO` (`DEPO_SUB`).
-- El volumen de ordenación del barril, `FUN_00558d40(−1, 40)` (§1.13): un círculo de radio 40 y alto −1; el port aún no lo usa.
-- Lo que hace `acCasaLogica` y `AcExplotaTilesBarrera`.
+- La barrera de la 2 (`acBarrera`, `AcExplotaTilesBarrera`, §1.15): el port no la modela, ni el `ATROPELLO` que la rompe.
+- `FUN_004ff680`, lo que hace `MSGA_COLISION_DINAMICA` con lo que arde (§1.6), y el recuento de `ClassIntendencia`.
 - Del vehículo (§1.10):
   - la acción que quita cada llama (`FUN_0053bdd0(…, 0xca, 400, 0)`);
   - qué listas son las que deja al ceder (¿deja de ser sólido?);
