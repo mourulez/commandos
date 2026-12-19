@@ -89,7 +89,7 @@ Así que **el cabo recorre la ruta con el mismo `acPatrulla`** de los soldados s
 
 **El cabo** (`AcpSargento`, tick `FUN_00552740`, estado en `+0x28`):
 
-- **Estado 0, reunirse** (`FUN_00550f60`): para su motor (`MSGO_MOTOR_PARAR`) y manda a cada soldado a su sitio de salida (`MSGA_ORDEN_MUEVETE`). Cuando todos están a menos de **2** de su sitio, o han pasado **80** ticks (contador `+0x18`), pasa al estado 2. Como la creación los pone por delante del cabo (la fórmula reflejada de `FUN_0046aac0`), lo primero que se ve es a los soldados rodearlo para ponerse detrás.
+- **Estado 0, reunirse** (`FUN_00550f60`): para su motor (`MSGO_MOTOR_PARAR`) y manda a cada soldado a su sitio de salida (`MSGA_ORDEN_MUEVETE`). Cuando todos están a menos de **2** de su sitio, o han pasado **80** ticks (contador `+0x18`), pasa al estado 2. Como la creación los pone por delante del cabo (la fórmula reflejada de `FUN_0046aac0`), lo primero que se ve es a los soldados pasar por él para ponerse detrás: van recto (`MSGO_MOTOR_GOTO`) y entre peatones no hay rodeo, así que lo apartan; él se hace a un lado de su camino ([obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)) y sus sitios se mueven con él.
 - **Andando** (estados 1, 2, 3, 5, 6, 15 y 16, `FUN_0054cd70`): manda su sitio a los soldados que tienen la marca de orden (abajo). Para su motor ese tick si uno de los de la primera fila está a más de `FORMX + FORMY` de su sitio (`FUN_00549380`), pero solo durante los 30 primeros ticks de cada 120: no espera para siempre. Además vigila su rumbo para detectar la media vuelta (abajo).
 
 **El sitio de cada soldado** (`FUN_0054c570`, con `+0x68` columnas, `+0x6c` `FORMX` y `+0x70` `FORMY`; columnas = `min(NCOLUMNS, soldados)`):

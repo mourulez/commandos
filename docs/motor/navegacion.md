@@ -75,7 +75,7 @@ En los dos casos la dirección del paso se recalcula cada tick (`FUN_0041efc0`) 
 [walker.ts](../../src/sim/walker.ts), y `World.walkerStep` en [world.ts](../../src/sim/world.ts). El motor no mueve al personaje: le pide un paso a su simulador (`SimPeaton`, vtable `0x6dffdc`), y es el simulador el que guarda una **velocidad** de un tick a otro. La primera pasada de la física (`FUN_004406a0`) llama a los métodos 9, 13, 15 y 14 del simulador y luego a `FUN_00440430`. El método 15 (`FUN_00461ae0`) calcula la velocidad del tick:
 
 1. **La amortigua:** `v ·= 0,3` (`sim+0xc8`), y si `|v|² < 0,01`, la deja en 0. Una `v.z` positiva también se anula.
-2. **La completa** hacia el paso `m` del motor (`FUN_00435110` → `FUN_00437d00`): si `|m|² > 0,0001` y `v·m < |m|²`, hace `v += (1 − v·m/|m|²)·m`. Las fuerzas (la gravedad y las cintas del método 13) no actúan en el plano.
+2. **La completa** hacia el paso pedido `m` (`FUN_00435110` → `FUN_00437d00`): si `|m|² > 0,0001` y `v·m < |m|²`, hace `v += (1 − v·m/|m|²)·m`. `m` (`sim+0x68`) es lo que pide el motor este tick, que lo **suma** (`FUN_004354e0`), más lo que pidieron los contactos del tick anterior: apartarse del que pasa y separarse de otro peatón quieto (métodos 22 y 21, [obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)). Después de integrar, el método 14 (`FUN_00435a80`) lo vacía. Antes, `FUN_00437d00` suma a `v` las fuerzas (`sim+0x3c`, `+0x4c`, `+0x5c`) divididas por la masa; en un peatón son la gravedad y las cintas del método 13, que no actúan en el plano.
 3. **La mezcla** con la del tick anterior (`FUN_00434fb0`, con 0,8, solo si `sim+0xa0` = 0, como siempre en un peatón): `v = 0,8·v + 0,2·última`.
 4. Si `|x| + |y| + |z| < 0,001`, la deja en 0.
 
