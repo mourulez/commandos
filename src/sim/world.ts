@@ -3395,12 +3395,8 @@ export class World {
   private aimPistol(u: Unit, action: VerbAction, target: VerbTarget): void {
     const w = action.weapon
     if (!w) return
-    const o = target.object ? this.object(target.object) : undefined
-    const object = o && lying(o) ? o : null
-    const s = !object && target.unit ? this.unit(target.unit) : undefined
-    const unit = s && s !== u && s.holder === null ? s : null
+    const { object, unit, point } = this.pistolAim(u, target)
     const element: Body | null = object ?? unit
-    const point = element ? null : this.groundPoint(target.x, target.y, u.z)
     const [x, y] = element ? [element.x, element.y] : [target.x, target.y]
     action.angle = this.angleTo(u, x, y)
     u.turnTo = action.angle
@@ -3411,6 +3407,38 @@ export class World {
     w.shot = element ? 'element' : 'point'
     w.point = point
     action.state = PISTOL_STATE.aiming
+  }
+
+  /**
+   * What a tap with the pistol out aims at (`aimPistol`): the object there, lying on the map; or
+   * else the character there, not itself nor one carried; or else the point on the ground.
+   */
+  private pistolAim(
+    u: Unit,
+    target: VerbTarget,
+  ): { object: WorldObject | null; unit: Unit | null; point: [number, number, number] | null } {
+    const o = target.object ? this.object(target.object) : undefined
+    const object = o && lying(o) ? o : null
+    const s = !object && target.unit ? this.unit(target.unit) : undefined
+    const unit = s && s !== u && s.holder === null ? s : null
+    const point = object || unit ? null : this.groundPoint(target.x, target.y, u.z)
+    return { object, unit, point }
+  }
+
+  /**
+   * Whether the commando `id` could not shoot its pistol at `target` from where it is, and why:
+   * the test of its shot (`firePistol`: FUN_00426cf0, the range and the line) at what the tap
+   * aims at. The game asks it of the point under the mouse for its cursor (ClassAUDisparar's
+   * method 14, FUN_004276f0), which is CUR_NPISTOLA when the answer is no; with a finger, the
+   * engine asks it of the tap (OURS). Null for one that can, or that has no pistol out.
+   */
+  pistolBlocked(id: string, target: VerbTarget): 'range' | 'line' | null {
+    const u = this.unit(id)
+    if (u?.verb?.verb !== 'PISTOLA' || !u.verb.weapon || u.verb.phase === 'end') return null
+    const { object, unit, point } = this.pistolAim(u, target)
+    const element = object ?? unit
+    const to = element ? shotPoint(element) : point!
+    return shotBlocked(this.mesh, this.obstacles, shotPoint(u), to, u.sector, PISTOL.RANGE)
   }
 
   /** The point on the ground at (x, y): the height of the sector there, or `z` off the map. */

@@ -12,8 +12,12 @@ describe('tap mark layer', () => {
     expect([0, 149, 150, 299, 300, 450].map(at)).toEqual([0, 0, 1, 1, 0, 1])
   })
 
-  it('keeps the ice axe still', () => {
+  it('keeps the ice axe and the pistol with the stop sign still', () => {
     expect(cursorFrameAt(ui.cursors.PIOLET.frames, 0)).toBe(0)
     expect(cursorFrameAt(ui.cursors.PIOLET.frames, 1000)).toBe(0)
+    expect(ui.cursors.NPISTOLA.frames.map((f) => [f.file, f.hotspot])).toEqual([
+      ['cursors/C_NPIPA.png', [0, 11]],
+    ])
+    expect(cursorFrameAt(ui.cursors.NPISTOLA.frames, 1000)).toBe(0)
   })
 })

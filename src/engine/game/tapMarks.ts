@@ -1,10 +1,12 @@
 // Which taps the map marks, and until when (OURS). With a mouse the game shows what a click would
 // do before it is made (FUN_005e0f10): over a wall the commando climbs, the ice axe (CUR_PIOLET);
 // over an element he uses (a vehicle he gets in, a barrel he lifts), a hand pulling a lever
-// (CUR_USAR). A finger has no cursor, so the tap leaves that cursor where it landed, and it stays
-// there for as long as what it started goes on: until the commandos it was for have got in, or
-// lifted the barrel, or finished the climb, or until another order calls it off. The commandos
-// with a mark show no destination marker: the mark says where they go.
+// (CUR_USAR); with the pistol out, where it cannot shoot, the pistol with a stop sign
+// (CUR_NPISTOLA). A finger has no cursor, so the tap leaves that cursor where it landed, and it
+// stays there for as long as what it started goes on: until the commandos it was for have got in,
+// or lifted the barrel, or finished the climb, or until another order calls it off; the pistol's,
+// until another shot, or until they are not selected or have put it away. The commandos with a
+// mark show no destination marker: the mark says where they go.
 //
 // Pure: the layer that draws them is tapMarkLayer.ts.
 
@@ -22,7 +24,7 @@ export interface TapMark {
   readonly since: number
   /** The simulation tick it was made in: its orders take effect in the next one. */
   readonly tick: number
-  /** What it acts on: the object used (USAR); null for a climb. */
+  /** What it acts on: the object used (USAR); null for a climb or a shot. */
   readonly target: string | null
   /** The commandos it is for, while their action goes on. */
   readonly units: Set<string>

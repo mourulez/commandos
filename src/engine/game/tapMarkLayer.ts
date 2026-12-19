@@ -1,8 +1,9 @@
 // Draws the marks of the taps that are not a point on the ground (tapMarks.ts, OURS): the game's
 // cursor over what the tap acts on, with its hot spot where the tap landed, for as long as what it
 // started goes on. In map pixels, as the game draws its cursor at its scale of one, and with its
-// frames at the game's pace: the ice axe (CUR_PIOLET, C_PICO.RLE) stays still, the hand on the
-// lever (CUR_USAR, C_USAR1.RLE and C_USAR2.RLE) pulls it.
+// frames at the game's pace: the ice axe (CUR_PIOLET, C_PICO.RLE) and the pistol with the stop
+// sign (CUR_NPISTOLA, C_NPIPA.RLE) stay still, the hand on the lever (CUR_USAR, C_USAR1.RLE and
+// C_USAR2.RLE) pulls it.
 
 import { Assets, Container, Sprite, type Texture } from 'pixi.js'
 

@@ -229,7 +229,7 @@ export function createGameSession(
     swapped: number
     /** The boats' wakes, and the systems it draws. */
     wakes: { layer: WakeLayer; systems: WakeState[] }
-    /** The marks of the taps that climb or use something (tapMarks.ts). */
+    /** The marks of the taps that climb, use something or cannot shoot there (tapMarks.ts). */
     tapMark: TapMarkLayer
     /** The box a tap takes each character and object with, as it is drawn (unitPick.ts). */
     boxes: { units: BoxOf<Unit>; objects: BoxOf<WorldObject> }
@@ -396,6 +396,7 @@ export function createGameSession(
     state.tapMark.update(performance.now(), loop.tick, (id, mark) => {
       const unit = sim.unit(id)
       if (!unit || unit.death) return false
+      if (mark.cursor === 'NPISTOLA') return hasWeaponOut(unit) && state!.selected.includes(id)
       return mark.cursor === 'USAR' ? unit.use?.object === mark.target : !!unit.kit?.climbing
     })
     updateUnits(sim, views, loop.alpha)
@@ -913,7 +914,23 @@ export function createGameSession(
       )
       if (shots.length > 0) {
         lastTap = null
-        for (const order of shots) state.sim.command(order)
+        // The pistol with the stop sign (CUR_NPISTOLA, the game's cursor where it cannot shoot)
+        // stays where the tap landed for those that cannot shoot there, out of range or with the
+        // line cut: until another shot of theirs, or until they are not selected or have put it
+        // away. Their earlier marks go: they shoot somewhere else.
+        const sim = state.sim
+        const blocked = shots.filter(
+          (o) => o.type === 'verb' && !!o.target && sim.pistolBlocked(o.unit, o.target),
+        )
+        state.tapMark.marks.release(shots.map((o) => o.unit))
+        markTap(
+          'NPISTOLA',
+          mx,
+          my,
+          blocked.map((o) => o.unit),
+          null,
+        )
+        for (const order of shots) sim.command(order)
         return
       }
 

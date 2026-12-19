@@ -79,7 +79,9 @@ const ACTIVATION = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 6, 7, 6, 5, 6, 7, 6, 5]
  * C_PICO.RLE with its hot spot at the tip of the ice axe; the interface shows it over a wall the
  * commando climbs. CUR_USAR, id 0x15, is a hand pulling a lever, C_USAR1.RLE and C_USAR2.RLE two
  * game frames past `n` = 2 each; the interface shows it over an element the commando uses: a
- * barrel he lifts, a vehicle he gets in (FUN_005e0f10).
+ * barrel he lifts, a vehicle he gets in (FUN_005e0f10). CUR_NPISTOLA, id 0x1d, is C_NPIPA.RLE with
+ * its hot spot at (0, 11): the pistol's cursor when it cannot shoot there (ClassAUDisparar's
+ * method 14, FUN_004276f0, the test of its shot at the point under the mouse).
  */
 const CURSORS = [
   { name: 'PIOLET', frames: [{ image: 'C_PICO.RLE', hotspot: [1, 8], n: 1 }] },
@@ -90,6 +92,7 @@ const CURSORS = [
       { image: 'C_USAR2.RLE', hotspot: [0, 9], n: 2 },
     ],
   },
+  { name: 'NPISTOLA', frames: [{ image: 'C_NPIPA.RLE', hotspot: [0, 11], n: 1 }] },
 ] as const
 
 /** A frame of a cursor: its image, its hot spot in it and how many game frames (50 ms) it stays. */

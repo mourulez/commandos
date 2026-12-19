@@ -207,6 +207,24 @@ describe('the pistol', () => {
     expect(trunk.takeSounds()).toEqual([])
   })
 
+  it('tells before the tap whether it could shoot there: out of range, the line cut, or yes', () => {
+    const w = world([gunner(150), soldier('S', 451), soldier('T', 400)])
+    expect(w.pistolBlocked('A', at(w, 'T'))).toBeNull()
+    drawn(w)
+    expect(w.pistolBlocked('A', at(w, 'S'))).toBe('range')
+    expect(w.pistolBlocked('A', at(w, 'T'))).toBeNull()
+    expect(w.pistolBlocked('A', { x: 460, y: 150, unit: null, object: null })).toBe('range')
+    expect(w.pistolBlocked('A', { x: 440, y: 150, unit: null, object: null })).toBeNull()
+
+    const wall = worldOn([gunner(150), soldier('S', 450)], (c) => (c === 3 ? null : {}))
+    drawn(wall)
+    expect(wall.pistolBlocked('A', at(wall, 'S'))).toBe('line')
+    // What it says is what the shot does.
+    tap(wall, at(wall, 'S'))
+    wall.step()
+    expect(wall.lastShot).toMatchObject({ outcome: 'line' })
+  })
+
   it('at the ground, raises the dust there and hurts nobody on the line', () => {
     const w = world([gunner(150), soldier('S', 250)])
     const a = w.unit('A')!

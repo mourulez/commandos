@@ -443,6 +443,20 @@
           "ticks": 3
         }
       ]
+    },
+    "NPISTOLA": {
+      "frames": [
+        {
+          "file": "cursors/C_NPIPA.png",
+          "width": 34,
+          "height": 34,
+          "hotspot": [
+            0,
+            11
+          ],
+          "ticks": 2
+        }
+      ]
     }
   }
 }
