@@ -144,6 +144,23 @@ describe('step correction', () => {
     expect(vy).toBeCloseTo(0)
   })
 
+  it('right on the centre, takes the way from three numbers of the physics generator', () => {
+    // FUN_0043cd70: d² < 0.0001 counts as 0.01 away; the step gets r·0.5/32767 − 0.25 and each
+    // component of the direction r·0.2/32767 − 0.1, not made unit again. On the circle (c = 1),
+    // the point is the centre plus ρ times that direction.
+    const draws = [32767, 32767, 0]
+    let used = 0
+    const random = () => draws[used++]!
+    const [vx, vy] = orbit([300, 50], 0, 0, 300, 50, 20.01, random)
+    expect(used).toBe(3)
+    expect(vx).toBeCloseTo(20.01 * 0.1)
+    expect(vy).toBeCloseTo(-20.01 * 0.1)
+    // Without a generator (OURS): out to the east, the whole radius.
+    const [ex, ey] = orbit([300, 50], 0, 0, 300, 50, 20.01)
+    expect(ex).toBeCloseTo(20.01)
+    expect(ey).toBeCloseTo(0)
+  })
+
   it('slides along an edge at the radius + 0.1, no further than the step', () => {
     const edge = { x: 290, y: 50, nx: -1, ny: 0 }
     const [vx, vy] = slide([281, 50], 2, 3, edge, 10)

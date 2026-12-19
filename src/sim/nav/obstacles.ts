@@ -266,12 +266,21 @@ export class ObstacleField {
 /**
  * The step `(vx, vy)` from `p` corrected after touching an obstacle, as the peaton's answer 3
  * (FUN_0043e9d0): an orbit around a circle (radius of both + 0.01, FUN_0043cd70) or a polygon
- * vertex (the body's radius + 0.01), or a slide along a polygon edge (FUN_0043c720).
+ * vertex (the body's radius + 0.01), or a slide along a polygon edge (FUN_0043c720). `random`
+ * is the physics' generator, for a body right on the centre (`orbit`).
  */
-export function deflect(contact: Contact, p: Point, vx: number, vy: number, body: Body): Point {
+export function deflect(
+  contact: Contact,
+  p: Point,
+  vx: number,
+  vy: number,
+  body: Body,
+  random?: () => number,
+): Point {
   if (contact.kind === 'circle')
-    return orbit(p, vx, vy, contact.x, contact.y, body.radius + contact.radius + 0.01)
-  if (contact.kind === 'vertex') return orbit(p, vx, vy, contact.x, contact.y, body.radius + 0.01)
+    return orbit(p, vx, vy, contact.x, contact.y, body.radius + contact.radius + 0.01, random)
+  if (contact.kind === 'vertex')
+    return orbit(p, vx, vy, contact.x, contact.y, body.radius + 0.01, random)
   return slide(p, vx, vy, contact, body.radius)
 }
 
@@ -280,6 +289,12 @@ export function deflect(contact: Contact, p: Point, vx: number, vy: number, body
  * as the step was long (where that circle meets the circle of the step's length around `p`),
  * on the side the step was heading. A step too short to reach the circle goes straight out to it;
  * one too long ends a quarter turn round, on a circle of radius step + distance.
+ *
+ * Right on the centre (`d² < 0.0001`) the game breaks the tie with three numbers of the physics'
+ * generator (`0x7772c8`, FUN_005c0930, each 0…32767): the step, at least 1, gets
+ * `r·0.5/32767 − 0.25`, and each component of the direction (the tiny `(p − c)/0.01`, not made
+ * unit again) `r·0.2/32767 − 0.1`. `random` gives those numbers; without it (OURS, for callers with
+ * no generator) the direction is east.
  */
 export function orbit(
   p: Point,
@@ -288,19 +303,29 @@ export function orbit(
   cx: number,
   cy: number,
   rho: number,
+  random?: () => number,
 ): Point {
   const rx = p[0] - cx
   const ry = p[1] - cy
   let d2 = rx * rx + ry * ry
-  // Right on the centre the game breaks the tie with random numbers; here, always east.
   const onCentre = d2 < 0.0001
   if (onCentre) d2 = 0.0001
   const d = Math.sqrt(d2)
-  const ux = onCentre ? 1 : rx / d
-  const uy = onCentre ? 0 : ry / d
+  let ux = rx / d
+  let uy = ry / d
   let radius = Math.max(rho, 1)
   let step = Math.hypot(vx, vy)
-  if (onCentre) step = Math.max(step, 1)
+  if (onCentre) {
+    step = Math.max(step, 1)
+    if (random) {
+      step += (random() * 0.5) / 32767 - 0.25
+      ux += (random() * 0.2) / 32767 - 0.1
+      uy += (random() * 0.2) / 32767 - 0.1
+    } else {
+      ux = 1
+      uy = 0
+    }
+  }
   let c = (step * step - d2 - radius * radius) / (0.0001 - 2 * d * radius)
   if (c > 1) c = 1
   else if (c < 0) {
