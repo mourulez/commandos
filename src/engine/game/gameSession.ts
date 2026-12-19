@@ -905,7 +905,7 @@ export function createGameSession(
       const climbers = selection.filter((u) => state!.sim.climbing(u.id))
       for (const unit of climbers) state.sim.command({ type: 'climbTurn', unit: unit.id, my })
       if (climbers.length > 0) {
-        state.tapMark.mark(mx, my, performance.now())
+        state.tapMark.mark('PIOLET', mx, my, performance.now())
         if (climbers.length === selection.length) {
           lastTap = null
           return
@@ -913,12 +913,16 @@ export function createGameSession(
       }
 
       // An object that one lone commando can use (FUN_005e0570): the tap is not a point but
-      // that commando's action on it (auUsar walks to it and acts on it: the barrel is lifted).
-      // What it is depends on the commando: the marine walks to the barrel's foot.
+      // that commando's action on it (auUsar walks to it and acts on it: the barrel is lifted,
+      // the vehicle boarded). What it is depends on the commando: the marine walks to the
+      // barrel's foot. The hand on the lever marks it, as the game's cursor over what he uses
+      // (CUR_USAR, FUN_005e0f10). With several selected, it is a point for each one
+      // (MSGA_MULTIPLEACTUASOBREPUNTO looks for no element).
       const object = objectAt(state.sim.objects, mx, my)
       const lone = selection
       if (object && lone.length === 1 && state.sim.canUse(lone[0]!.id, object.id)) {
         lastTap = null
+        state.tapMark.mark('USAR', mx, my, performance.now())
         state.sim.command({ type: 'use', unit: lone[0]!.id, object: object.id })
         sendVerbs(true)
         return
@@ -930,7 +934,7 @@ export function createGameSession(
       const wall = lone.length === 1 ? state.sim.wallAt(lone[0]!.id, mx, my) : null
       if (wall) {
         lastTap = null
-        state.tapMark.mark(mx, my, performance.now())
+        state.tapMark.mark('PIOLET', mx, my, performance.now())
         state.sim.command({ type: 'climb', unit: lone[0]!.id, ...wall })
         return
       }
