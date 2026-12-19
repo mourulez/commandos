@@ -162,9 +162,15 @@ export class LiveUnitView {
 
   /**
    * Draws `unit` between its last two ticks (`alpha` 0 → previous, 1 → current); its destination
-   * marker at the height `destinationZ` (on the top of a wall, not on the ground under it).
+   * marker at the height `destinationZ` (on the top of a wall, not on the ground under it), unless
+   * `showDestination` is false (a tap's mark says where it goes: tapMarks.ts).
    */
-  update(unit: Unit | WorldObject | LiveScenery, alpha: number, destinationZ = 0): void {
+  update(
+    unit: Unit | WorldObject | LiveScenery,
+    alpha: number,
+    destinationZ = 0,
+    showDestination = true,
+  ): void {
     const x = unit.prevX + (unit.x - unit.prevX) * alpha
     const y = unit.prevY + (unit.y - unit.prevY) * alpha
     const z = unit.prevZ + (unit.z - unit.prevZ) * alpha
@@ -175,7 +181,7 @@ export class LiveUnitView {
     // The order's destination, not the end of the points being walked: that one moves to the
     // cells of a local search and back.
     const end = 'destination' in unit ? unit.destination : null
-    this.destination.visible = this.selected && end !== null
+    this.destination.visible = this.selected && showDestination && end !== null
     if (end) this.destination.position.set(...screenAnchor(end[0], end[1], destinationZ))
 
     const frameSize = (frame: string) => {
@@ -199,7 +205,8 @@ export class LiveUnitView {
     this.sprite.visible = true
     this.sprite.texture = this.sheet.textures[placement.frame]!
     const sequence = this.anm?.sequences.find((s) => s.name === unit.sequence)
-    const drawn = sequence?.frames[Math.min(unit.frame, sequence.frames.length - 1)]?.[placement.dir]
+    const drawn =
+      sequence?.frames[Math.min(unit.frame, sequence.frames.length - 1)]?.[placement.dir]
     this.sprite.blendMode = drawn && drawn.flags & 2 ? 'add' : 'normal'
     // The game's 50 % blend with what is behind (camouflaged).
     this.sprite.alpha = 'camouflaged' in unit && seeThrough(unit) ? 0.5 : 1

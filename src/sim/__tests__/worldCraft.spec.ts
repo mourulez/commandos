@@ -142,6 +142,18 @@ describe('getting into the raft, driving it and getting out', () => {
     expect(a.sequence).toBe('EMBARCADO')
   })
 
+  it('two commandos sent to it in the same tick both get in, the marine at the helm', () => {
+    const w = world()
+    const a = w.unit('LANCHERO')!
+    const b = w.unit('COMANDO')!
+    w.command({ type: 'use', unit: 'COMANDO', object: 'BALSA' })
+    w.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    w.step()
+    until(w, () => a.use === null && b.use === null)
+    expect(a.aboard).toMatchObject({ craft: 'BALSA', seat: 0, pilot: true })
+    expect(b.aboard).toMatchObject({ craft: 'BALSA', pilot: false })
+  })
+
   it('a passenger sits behind, cannot row, and shares BARCA with the pilot', () => {
     const w = world()
     const a = w.unit('LANCHERO')!

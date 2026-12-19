@@ -1,25 +1,16 @@
-// The mark of a tap that is not a point on the ground (OURS). With a mouse the game shows what a
-// click would do before it is made (FUN_005e0f10): over a wall the commando climbs, the cursor is
-// the ice axe (CUR_PIOLET, C_PICO.RLE); over an element he uses (a barrel he lifts, a vehicle he
-// gets in), a hand pulling a lever (CUR_USAR, C_USAR1.RLE and C_USAR2.RLE, animated). A finger has
-// no cursor, so the map shows that cursor for a moment where the tap landed, with its hot spot on
-// it: the commando climbs, or goes to use what was tapped; he does not walk to the ground near it.
-// In map pixels, as the game draws its cursor at its scale of one, and with its frames at the
-// game's pace.
+// Draws the marks of the taps that are not a point on the ground (tapMarks.ts, OURS): the game's
+// cursor over what the tap acts on, with its hot spot where the tap landed, for as long as what it
+// started goes on. In map pixels, as the game draws its cursor at its scale of one, and with its
+// frames at the game's pace: the ice axe (CUR_PIOLET, C_PICO.RLE) stays still, the hand on the
+// lever (CUR_USAR, C_USAR1.RLE and C_USAR2.RLE) pulls it.
 
 import { Assets, Container, Sprite, type Texture } from 'pixi.js'
 
 import ui from '@assets/ui/ui.json'
-
-/** How long a mark stays (ms), and the last part of it, when it fades out. */
-export const TAP_MARK_MS = 600
-const TAP_MARK_FADE_MS = 200
+import { TapMarks, type MarkHolds, type TapCursor } from './tapMarks'
 
 /** A game frame (ms): the frame limiter's (FUN_00647540). A cursor's frame stays a few of them. */
 const GAME_FRAME_MS = 50
-
-/** The cursors a tap is marked with (`ui.json`'s `cursors`). */
-export type TapCursor = keyof typeof ui.cursors
 
 /** A frame of a cursor: how many game frames it stays. */
 interface CursorTiming {
@@ -37,12 +28,6 @@ function cursorUrl(file: string): string {
   const found = Object.entries(cursorUrls).find(([path]) => path.endsWith(`/ui/${file}`))
   if (!found) throw new Error(`${file} has not been generated (pnpm convert:ui)`)
   return found[1]
-}
-
-/** How opaque a mark is `elapsed` ms after its tap: whole, then fading out; 0 when it is over. */
-export function tapMarkAlpha(elapsed: number): number {
-  if (elapsed < 0 || elapsed >= TAP_MARK_MS) return 0
-  return Math.min(1, (TAP_MARK_MS - elapsed) / TAP_MARK_FADE_MS)
 }
 
 /**
@@ -70,15 +55,13 @@ interface LoadedFrame {
 
 export class TapMarkLayer {
   readonly view = new Container({ label: 'tap-mark' })
-  private readonly sprite = new Sprite()
+  readonly marks = new TapMarks()
+  /** One sprite per mark, in the order of `marks.marks`; more are made as they are needed. */
+  private readonly sprites: Sprite[] = []
   private readonly cursors = new Map<TapCursor, LoadedFrame[]>()
-  private cursor: TapCursor = 'PIOLET'
-  private since: number | null = null
   private destroyed = false
 
   constructor() {
-    this.sprite.visible = false
-    this.view.addChild(this.sprite)
     for (const name of Object.keys(ui.cursors) as TapCursor[]) {
       const frames: LoadedFrame[] = ui.cursors[name].frames.map((frame) => ({
         url: cursorUrl(frame.file),
@@ -94,31 +77,36 @@ export class TapMarkLayer {
     }
   }
 
-  /** Marks the tap at map pixel (`mx`, `my`) with `cursor`, at time `now` (ms). */
-  mark(cursor: TapCursor, mx: number, my: number, now: number): void {
-    this.cursor = cursor
-    this.sprite.position.set(Math.round(mx), Math.round(my))
-    this.since = now
-  }
-
-  /** Shows the mark as it is at time `now` (ms). */
-  update(now: number): void {
-    const frames = this.cursors.get(this.cursor)!
-    const elapsed = this.since === null ? 0 : now - this.since
-    const frame = frames[cursorFrameAt(frames, elapsed)]!
-    // Until its image has loaded the mark waits, hidden.
-    const alpha = this.since === null || !frame.texture ? 0 : tapMarkAlpha(elapsed)
-    if (alpha === 0 && frame.texture) this.since = null
-    if (frame.texture && this.sprite.texture !== frame.texture) {
-      this.sprite.texture = frame.texture
-      this.sprite.pivot.set(frame.hotspot[0], frame.hotspot[1])
+  /**
+   * Shows the marks as they are at time `now` (ms) and simulation tick `tick`: first those whose
+   * actions are over go (`holds`).
+   */
+  update(now: number, tick: number, holds: MarkHolds): void {
+    this.marks.prune(tick, holds)
+    const marks = this.marks.marks
+    while (this.sprites.length < marks.length) {
+      const sprite = new Sprite()
+      this.sprites.push(sprite)
+      this.view.addChild(sprite)
     }
-    this.sprite.visible = alpha > 0
-    this.sprite.alpha = alpha
+    this.sprites.forEach((sprite, i) => {
+      const mark = marks[i]
+      const frames = mark && this.cursors.get(mark.cursor)!
+      const frame = mark && frames![cursorFrameAt(frames!, now - mark.since)]!
+      // Until its image has loaded the mark waits, hidden.
+      sprite.visible = !!frame?.texture
+      if (!mark || !frame?.texture) return
+      sprite.position.set(Math.round(mark.x), Math.round(mark.y))
+      if (sprite.texture !== frame.texture) {
+        sprite.texture = frame.texture
+        sprite.pivot.set(frame.hotspot[0], frame.hotspot[1])
+      }
+    })
   }
 
   destroy(): void {
     this.destroyed = true
+    this.marks.clear()
     this.view.destroy({ children: true })
     for (const frames of this.cursors.values())
       for (const frame of frames) void Assets.unload(frame.url)

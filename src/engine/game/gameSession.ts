@@ -49,6 +49,7 @@ import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
 import { TapMarkLayer } from './tapMarkLayer'
+import type { TapCursor } from './tapMarks'
 import { eyeAt, hasWeaponOut, objectAt, shotOrders, targetAt, unitAt } from './unitPick'
 import { VisionLayer } from './visionLayer'
 import { WakeLayer } from './wakeLayer'
@@ -249,6 +250,15 @@ export function createGameSession(
   const selectedUnits = (): Unit[] =>
     state ? state.selected.flatMap((id) => state!.sim.unit(id) ?? []) : []
 
+  /** Marks a tap at map pixel (`mx`, `my`) that starts `units`' action on `target` (tapMarks.ts). */
+  const markTap = (
+    cursor: TapCursor,
+    mx: number,
+    my: number,
+    units: readonly string[],
+    target: string | null,
+  ) => state?.tapMark.marks.add(cursor, mx, my, units, target, performance.now(), state.loop.tick)
+
   const onPause = () => {
     settings.paused = true
     if (state) state.loop.paused = true
@@ -369,6 +379,12 @@ export function createGameSession(
     const lit = state.flames.update(sim.destructibles)
     state.flashes.update(sim.flashes, loop.tick, (id) => sim.unit(id)?.anim ?? null)
     const effects = state.effects.update(sim.debris, sim.flashes, loop.tick, loop.alpha)
+    // The marks first: a commando with one shows no destination marker.
+    state.tapMark.update(performance.now(), loop.tick, (id, mark) => {
+      const unit = sim.unit(id)
+      if (!unit || unit.death) return false
+      return mark.cursor === 'USAR' ? unit.use?.object === mark.target : !!unit.kit?.climbing
+    })
     updateUnits(sim, views, loop.alpha)
     updateObjects(sim, objectViews, loop.alpha, state.context.anims)
     state.craters.update(sim.craters, loop.tick)
@@ -391,7 +407,6 @@ export function createGameSession(
     if (unit) state.route.update(unit)
     state.footprints.update(state.sim.footprints?.pools ?? [])
     state.wakes.layer.update(state.wakes.systems)
-    state.tapMark.update(performance.now())
     // The cone in the alert colours while its soldier sees a commando (OURS).
     const watched = state.watched
     const alert =
@@ -447,7 +462,7 @@ export function createGameSession(
       if (!view.root.visible && (state!.commandos.includes(unit) || settings.othersVisible))
         view.root.visible = true
       view.setRiding(unit.grapple?.state === GRAPPLE.carrying)
-      view.update(unit, alpha, sim.destinationZ(unit))
+      view.update(unit, alpha, sim.destinationZ(unit), !state!.tapMark.marks.has(unit.id))
     })
   }
 
@@ -905,37 +920,55 @@ export function createGameSession(
       const climbers = selection.filter((u) => state!.sim.climbing(u.id))
       for (const unit of climbers) state.sim.command({ type: 'climbTurn', unit: unit.id, my })
       if (climbers.length > 0) {
-        state.tapMark.mark('PIOLET', mx, my, performance.now())
+        markTap(
+          'PIOLET',
+          mx,
+          my,
+          climbers.map((u) => u.id),
+          null,
+        )
         if (climbers.length === selection.length) {
           lastTap = null
           return
         }
       }
+      const walkers = selection.filter((u) => !climbers.includes(u))
 
-      // An object that one lone commando can use (FUN_005e0570): the tap is not a point but
-      // that commando's action on it (auUsar walks to it and acts on it: the barrel is lifted,
-      // the vehicle boarded). What it is depends on the commando: the marine walks to the
-      // barrel's foot. The hand on the lever marks it, as the game's cursor over what he uses
-      // (CUR_USAR, FUN_005e0f10). With several selected, it is a point for each one
-      // (MSGA_MULTIPLEACTUASOBREPUNTO looks for no element).
+      // An object that the commandos can use (FUN_005e0570): for each one that can, the tap is
+      // not a point but its action on it (auUsar walks to it and acts on it: the vehicle is got
+      // into, the barrel lifted); the others walk to it. What it is depends on the commando: the
+      // marine walks to the barrel's foot. The game does it only for one selected: with several,
+      // MSGA_MULTIPLEACTUASOBREPUNTO looks for no element and each one walks to the point. OURS,
+      // decided: several selected get into the vehicle together. The hand on the lever marks it
+      // until they have got in, as the game's cursor over what he uses (CUR_USAR, FUN_005e0f10).
       const object = objectAt(state.sim.objects, mx, my)
-      const lone = selection
-      if (object && lone.length === 1 && state.sim.canUse(lone[0]!.id, object.id)) {
+      const users = object ? walkers.filter((u) => state!.sim.canUse(u.id, object.id)) : []
+      if (object && users.length > 0) {
         lastTap = null
-        state.tapMark.mark('USAR', mx, my, performance.now())
-        state.sim.command({ type: 'use', unit: lone[0]!.id, object: object.id })
+        for (const unit of users)
+          state.sim.command({ type: 'use', unit: unit.id, object: object.id })
+        markTap(
+          'USAR',
+          mx,
+          my,
+          users.map((u) => u.id),
+          object.id,
+        )
         sendVerbs(true)
-        return
+        if (users.length === walkers.length) return
       }
 
       // A wall that the lone commando climbs (`.ESCALAMUROS SI`, FUN_005de580): the tap on its
       // face is not a point but AuEscalar's, which goes to climb it, up or down. The ice axe
-      // marks it, as the game's cursor over the wall (FUN_005e0f10).
-      const wall = lone.length === 1 ? state.sim.wallAt(lone[0]!.id, mx, my) : null
+      // marks it until the climb is over, as the game's cursor over the wall (FUN_005e0f10).
+      const wall =
+        users.length === 0 && selection.length === 1
+          ? state.sim.wallAt(selection[0]!.id, mx, my)
+          : null
       if (wall) {
         lastTap = null
-        state.tapMark.mark('PIOLET', mx, my, performance.now())
-        state.sim.command({ type: 'climb', unit: lone[0]!.id, ...wall })
+        markTap('PIOLET', mx, my, [selection[0]!.id], null)
+        state.sim.command({ type: 'climb', unit: selection[0]!.id, ...wall })
         return
       }
 
@@ -953,8 +986,8 @@ export function createGameSession(
       // (ClassSubInterfaceMultiple sends each one the same MSGA_MULTIPLEACTUASOBREPUNTO).
       // Each one that starts to walk says its MV line (the world asks for it); as only one voice
       // sounds at a time, the first one talks for all.
-      for (const unit of selection) {
-        if (climbers.includes(unit)) continue
+      for (const unit of walkers) {
+        if (users.includes(unit)) continue
         state.sim.command({ type: 'moveTo', unit: unit.id, x: ground.x, y: ground.y, run, sector })
       }
     },
