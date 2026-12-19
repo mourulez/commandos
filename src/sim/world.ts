@@ -116,7 +116,9 @@ import {
 import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
 import {
   BURST_VOLUME,
+  burnsOnContact,
   createDestructible,
+  FIRE_IMPACT_TYPE,
   hitDestructible,
   RUIN,
   stepDestructible,
@@ -130,6 +132,8 @@ import {
   blastReachesBody,
   blastReachesVolume,
   blastTouches,
+  bodyTouches,
+  IMPACT,
   type Blast,
 } from './explosion'
 import {
@@ -491,7 +495,7 @@ const TRAP_IMPACT_TYPE = 0xe
  * What acCasa gives each one inside when its house falls (MSGA_ARGG, FUN_004eec60 →
  * FUN_00587990): `BOMBA` (1), power 100, from themselves.
  */
-const HOUSE_FALL_IMPACT = { type: 1, power: 100 } as const
+const HOUSE_FALL_IMPACT = { type: IMPACT.bomb, power: 100 } as const
 /** The tick of ClassAUAcuchillar's animation that strikes (FUN_0041f570: the counter at 6). */
 const KNIFE_STRIKE_TICK = 6
 
@@ -1399,6 +1403,7 @@ export class World {
     for (const u of this.units) if (u.aboard) this.followCraft(u, u.aboard)
     this.touchOthers()
     this.springTraps()
+    this.burnOnContact()
     // The bombs and barrels that explode hit what is around them once every object has had its
     // tick, and the houses and trees being destroyed have had theirs: what they reach explodes,
     // or starts being destroyed, on the next one.
@@ -2729,6 +2734,24 @@ export class World {
    * do not spring it (the game only does with a moving one's contact). It springs, SWCH sounds at
    * its place, and whoever stepped on it gets MSGA_IMPACTO of type `0xe`: it dies.
    */
+  /**
+   * MSGA_COLISION_DINAMICA on what is being destroyed (`burnsOnContact`): every character that
+   * touches it (`bodyTouches`, where it ended up) gets its fire, every tick it touches it
+   * (ASSUMPTION: the physics tells of a contact every tick it lasts, as `touchOthers`).
+   * Inside a vehicle or a house, carried or dead, it does not touch it. No element of the game's
+   * data gives `.QUEMA`, so in the two missions it does nothing.
+   */
+  private burnOnContact(): void {
+    for (const d of this.destructibles) {
+      const power = burnsOnContact(d)
+      if (power === 0) continue
+      for (const u of this.units) {
+        if (u.death || u.holder !== null || u.aboard || u.house) continue
+        if (bodyTouches(u, d)) this.impact(u, { type: FIRE_IMPACT_TYPE, power, from: d.id })
+      }
+    }
+  }
+
   private springTraps(): void {
     for (const o of this.objects) {
       if (o.kind !== 'trap' || !lying(o)) continue

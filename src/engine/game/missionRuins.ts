@@ -345,7 +345,7 @@ function entityVolume(e: MissionEntity): Volume {
  * the list FUN_00619880 fills) with acExplotaCasa (RADIOEXP in MAPA0000) or acExplotaEstatico (with
  * `.CAMBIATILES` or `.VOLTOKENLLAMAS`: the other kind of animation is not modelled). Its reader's
  * keys: `.TIEMPO`, `.CAMBIATILES`, `.VOLTOKENLLAMAS`, `.IMPACTOS`, `.SONFIS`, and ProductorDanoDef's
- * `.RADIO`, `.DANO` and `.TIPOIMPACTO` (`.VOLESTATICO`, RADIOEXP's, is read by nobody: the game has
+ * `.RADIO`, `.DANO`, `.QUEMA` and `.TIPOIMPACTO` (`.VOLESTATICO`, RADIOEXP's, is read by nobody: the game has
  * no such string). AcTransmiteImpacto with a `.CEREBRO` passes its impacts on; without one
  * (DEPO_SUB in MAPA0001) it finds no receiver on its first impact (FUN_00535760: a debug message)
  * and does nothing, so it is left out.
@@ -398,6 +398,7 @@ function elements(
         loop: casa ? FIRE_LOOP : null,
         soundAt: soundPoint(polys, swaps, x, y),
         debris: debrisOf(polys, swaps),
+        burns: num(params, 'QUEMA') ?? 0,
       },
     ]
   })

@@ -5,7 +5,7 @@
 // impacts and answers its events. docs/motor/explosiones.md.
 
 import { footprintSeed, nextRandom } from './footprints'
-import { IMPACT_TYPE_NAMES, blowsUp, type Reachable } from './explosion'
+import { IMPACT, IMPACT_TYPE_NAMES, blowsUp, type Reachable } from './explosion'
 import type { AttachedSound } from './sound'
 
 /** The number of impact types a receptor counts (ReceptorImpactosPorNumero, `counts[18]`). */
@@ -109,7 +109,15 @@ export interface DestructibleInit extends Omit<Reachable, 'sector'> {
    * on to this one (`CASA01A`).
    */
   forwardTo?: string | null
+  /**
+   * ProductorDanoDef's `.QUEMA` (`+0x14`, 0 if not given: no element of the game's data gives it):
+   * the power of the fire (`FUEGO`) it gives whoever touches it while it burns (`burnsOnContact`).
+   */
+  burns?: number
 }
+
+/** The impact type of what burns on contact (ProductorDanoDef, FUN_005004c0): `FUEGO`. */
+export const FIRE_IMPACT_TYPE = IMPACT.fire
 
 /** ClassAcExplotaBase's state (`[10]`): 0 standing, 1 being destroyed, 2 destroyed. */
 export const RUIN = { standing: 0, burning: 1, ruined: 2 } as const
@@ -173,6 +181,17 @@ export function hitDestructible(
   d.state = RUIN.burning
   d.step = 1
   return true
+}
+
+/**
+ * MSGA_COLISION_DINAMICA on it (FUN_00501b40): while it is being destroyed (`[10]` = 1) and once
+ * its tick has made its ProductorDanoDef (`+0x38`, FUN_004ff6b0: from its first tick), it passes
+ * the contact on to it (FUN_004ff680), whose method 1 (FUN_005004c0) sends whoever touches it
+ * MSGA_IMPACTO of type `FUEGO` and power `.QUEMA`, from itself (FUN_00587990), if `.QUEMA` is not
+ * 0. Returns that power, or 0 for nothing.
+ */
+export function burnsOnContact(d: Pick<Destructible, 'state' | 'step' | 'burns'>): number {
+  return d.state === RUIN.burning && d.step > 1 ? (d.burns ?? 0) : 0
 }
 
 /** What a destructible's tick asks of the world. */

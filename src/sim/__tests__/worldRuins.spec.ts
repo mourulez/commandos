@@ -12,6 +12,7 @@ import {
   STATIC_BLAST_TYPE,
   STATIC_IMPACTS,
   SWAP_DELAY,
+  hitDestructible,
   impactCounts,
   type DestructibleInit,
 } from '../destructible'
@@ -222,5 +223,39 @@ describe('the volume an explosion is sorted with (FUN_00558d40)', () => {
     expect(explosionSort(b)).toEqual({ height: -1, radius: 40 })
     expect(explosionSort({ ...b, kind: 'bomb' })).toEqual(EXPLOSION_SORT.bomb)
     expect(EXPLOSION_SORT.bomb).toEqual({ height: 20, radius: 10 })
+  })
+})
+
+describe('what burns whoever touches it (.QUEMA)', () => {
+  function burning(burns?: number) {
+    const cells = Array.from({ length: 30 }, (_, i) => ({ c: i % 10, r: Math.floor(i / 10) }))
+    const mesh = buildNavMesh(gridSec(cells, 10, 3))
+    const w = new World(mesh, [soldier('NEAR', 340, 150), soldier('FAR', 150, 50)], {
+      destructibles: [{ ...tree, burns }],
+    })
+    const d = w.destructibles[0]!
+    hitDestructible(d, IMPACT.bomb, null)
+    return { w, near: w.unit('NEAR')!, far: w.unit('FAR')! }
+  }
+
+  it('from its first tick of fire, FUEGO of .QUEMA every tick, to who touches it only', () => {
+    const { w, near, far } = burning(40)
+    // The tick it gives way it has no ProductorDanoDef yet; its first tick makes it.
+    w.step()
+    expect(near.energy!.current).toBe(100)
+    w.step()
+    expect(near.energy!.current).toBe(60)
+    w.step()
+    expect(near.energy!.current).toBe(20)
+    w.step()
+    expect(near.death?.phase).toBe('dying')
+    expect(far.energy!.current).toBe(100)
+  })
+
+  it('without .QUEMA (all of the game data) it burns nobody', () => {
+    const { w, near } = burning()
+    for (let i = 0; i < 10; i++) w.step()
+    expect(near.energy!.current).toBe(100)
+    expect(near.death).toBeNull()
   })
 })
