@@ -85,7 +85,7 @@ En el original, el clic selecciona a un comando y Ctrl + clic lo añade. Aquí, 
 
 `ClassSubInterfaceMultiple` (vtable `0x6f9054`) es el interfaz con varios comandos seleccionados. Su método 9 (`FUN_005e40f0`) recorre la lista de seleccionados (`this+0xd80`, entradas de 8 bytes `{id, flags}`) y manda a cada uno **el mismo mensaje con el mismo punto** (`MSGA_MULTIPLEACTUASOBREPUNTO`, o `…DBLCLK` con doble clic). No calcula formación ni desplazamientos. Cada comando lo recibe en su `ClassSubInterfaceAliado` (método 9, `FUN_005e0570`), que lo trata como un clic suyo sobre ese punto.
 
-Así que **no se conservan las distancias entre ellos**: todos van al mismo punto. Su simulador es `SimPeaton`, de prioridad 1, y como un peatón no rodea a otro de prioridad 1 ([obstaculos-choq.md](obstaculos-choq.md)), al llegar se juntan (inferido). Aquí se hace igual: `moveTo` al mismo punto para cada seleccionado; el doble toque los hace correr a todos.
+Así que **no se conservan las distancias entre ellos**: todos van al mismo punto. Su simulador es `SimPeaton`, de prioridad 1, y un peatón no rodea a otro de prioridad 1: por el camino se atraviesan. Al llegar, en cambio, no se quedan uno encima de otro. En la segunda pasada de la física, el parachoques del que ya no pide moverse corrige su velocidad para sacarlo del otro (`ParachoquesPeaton` método 6, [obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)), y se separan hasta quedar tocándose. Aquí se hace igual: `moveTo` al mismo punto para cada seleccionado, y el doble toque los hace correr a todos.
 
 ## Interfaz (nuestro)
 
@@ -113,4 +113,4 @@ Al seleccionar a uno solo y al mandarlo andar, el comando habla: [voces.md](voce
 
 - Dónde cronometra el juego la animación de los retratos, y qué es el `5` de `+0x44` del descriptor.
 - Si `.INFOCARAS` es de verdad el orden en que el juego pone las caras (inferido).
-- Si algo separa a los comandos que llegan al mismo punto.
+- **En el juego:** cómo quedan los comandos que llegan al mismo punto. Según el código, separados por la segunda pasada de la física.

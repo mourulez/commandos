@@ -113,7 +113,7 @@ El registro de la orden (`FUN_0054c570`, `0x780c10`) lleva referencia, derecha y
 **El soldado** (`AcpAndar`, `FUN_00540150`), con `d` la distancia a su sitio y `s` la velocidad de la orden:
 
 - **su copia del rumbo** (`+0x6c`, `FUN_0053efe0`): cada tick se acerca al rumbo de la referencia **2° como mucho**, por el lado corto; a menos de 2°, lo copia. El sitio se mide con ella. Al doblar una esquina el cabo gira en uno o dos ticks, pero los sitios de los soldados giran a su alrededor despacio, y el de fuera no salta 30 o 40 unidades;
-- va **en línea recta** (`MSGO_MOTOR_GOTO`, sin A* ni seguidor de ruta). En el port es un `moveTo` con `direct`: el motor y la física, sin la parada de un tick al cruzar de sector que tiene el seguidor;
+- va **en línea recta** (`MSGO_MOTOR_GOTO`, sin A* ni seguidor de ruta). En el port es un `moveTo` con `direct`: el motor y la física, sin el tick sin paso al cruzar de sector que tiene el seguidor, y con la fase 4 de paredes (subestado 1, máscara `0xff`: [obstaculos-choq.md](obstaculos-choq.md#la-máscara-de-fases-del-motor-observado));
 - velocidad `v = s`, y si `d > 2`, `v = s + (d − 2)/5`. `s` es 2,5 al crearse (`FUN_0053f4b0`, el float de andar de `0x6dc054`), pero la orden la cambia con `MSGA_ANDAR_SETVEL`: con el cabo a 1,5 (el `.VEL` por defecto), **`s` = 2**;
 - si `d > v`, va hacia el sitio (`MSGO_MOTOR_GOTO` + `MSGO_MOTOR_SETVEL`) a `v`, como mucho `2s`, con `CORRE` si `v` supera 2,8 y `d ≥ 10` (14 si `d < 10`, es decir, nunca), o con `ANDAR`;
 - si no, tras 5 ticks así (`+0x30`) se para y gira hacia su copia del rumbo, como mucho 5° por tick (`MSGO_MOTOR_SETDIR`);
@@ -124,7 +124,7 @@ El registro de la orden (`FUN_0054c570`, `0x780c10`) lleva referencia, derecha y
 
 - **Detectarla** (`FUN_0054cd70`): el cabo guarda su rumbo del tick anterior (`+0x80`). Cuando empieza a cambiar, apunta el rumbo de partida (`+0x7c`) y marca que está girando (`+0x84`). Cuando dos ticks seguidos coinciden, el giro ha terminado: si en total pasa de **135°**, llama a `FUN_00549430`.
 - **Reordenar** (`FUN_00549430`): con más de una columna, **invierte el orden de los soldados dentro de cada fila** (la última puede tener menos) y los marca para mandarles su sitio nuevo. Las filas no cambian de orden. Al dar media vuelta, la derecha y la izquierda del cabo se cambian; con la reordenación, cada soldado se queda en su lado de la marcha en vez de cruzarse con el otro. Con una sola columna (`pat_cond0`) no hace nada: el soldado rodea al cabo para volver a quedar detrás.
-- Como los peatones se atraviesan ([obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)), el cabo pasa entre sus soldados al darse la vuelta sin desviarse.
+- Como los peatones se atraviesan ([obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)), el cabo pasa entre sus soldados al darse la vuelta sin desviarse. El que está parado no lo atraviesa sin más: la segunda pasada de la física corrige su velocidad y lo aparta. Al que anda no se le corrige.
 
 ### En el port
 

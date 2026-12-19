@@ -230,11 +230,16 @@ Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
 | Lista de la física | `[0x7b72f0]+0x218`, bit 2 de `bicho+0x38`; entrar `FUN_00619830`, salir `FUN_00619940` | la llena `CHOC` de `.LISTAS`; la dejan `ClassAcMuerte` (cuerpo), `ClassAUCamuflarse`, subir a un vehículo (`FUN_005375c0`), los receptores de lo que se destruye, la bomba y el barril |
 | Leer `.LISTAS` | `FUN_005aa0f0` (`lstrcmpiA`) | `EJEC` `FUN_006195e0`, `CHOC` `FUN_00619830`, `SELE` `FUN_00619710`, `VISI` `FUN_00619980` (también `.OCLU 1`), `TIP` `FUN_00619760`; el editor la escribe en `FUN_004a5060`; `FUN_005690b0`, igual, sin llamadas |
 | Bando de un bicho | `FUN_0040893b` = `FUN_00559320` | `bicho+0x108`, o `+0x10c` si es 0 |
-| Respuesta a otro bicho | `ParachoquesPeaton` método 6, `FUN_00460840` | 3 (corregir el paso), salvo `FUN_004365c0` (mismo objeto) |
+| Respuesta a otro bicho | `ParachoquesPeaton` método 6, `FUN_00460840` | 3 (corregir la velocidad), salvo `FUN_004365c0` (mismo objeto), el otro de prioridad 1 con `parachoques+0x20` (el motor pidió moverse) o el bit `0x10` de `+0x24` |
 | Seguidor: mensajes | `FUN_0048f250` | `MSGA_COLISION_DINAMICA` si `[0x18]` (ruta, `FUN_0048d1c0`), el otro sólido, prioridad > 1 (5 por defecto) y delante a menos de 30° |
 | Respuesta del peatón | `ParachoquesPeaton` método 5 (`0x4607e0`) | 3 = corregir el paso (`FUN_0043e9d0`) |
 | Corregir el paso | `FUN_0043e9d0` → `FUN_0043d110` / `FUN_0043c720` | órbita `FUN_0043cd70`; parar `FUN_004356b0` |
 | Límite del paso / bloqueado | `SimPeaton` método 16 (`0x460b70`) / método 12 (`0x4355e0`) | paso ≤ radio, giro ≤ 45°; `sim+0xa8 = 1` |
+| Simulador del peatón | `SimPeaton`, vtable `0x6dffdc`, constructor `FUN_00461070` | un solo `ParachoquesPeaton` (vtable `0x6dff98`) en `sim+0x24` (`FUN_00434f80`, método 3); prioridad `sim+0xc` = 1 (método 6 `0x435070` devuelve `sim+8`) |
+| Velocidad del peatón | `SimPeaton` método 15 `FUN_00461ae0` → `FUN_00435110` (`FUN_00437d00`), `FUN_00434fb0`; la última, en el método 10 (`FUN_00435d80` → `FUN_004350a0`, `sim+0x90`) | `v·0,3`; completar hasta el paso del motor; `0,8·v + 0,2·última` ([navegacion.md](../motor/navegacion.md#el-paso-del-simulador-observado)) |
+| Máscara de fases del motor | `FUN_00460980(máscara, reiniciar)`; la ponen `FUN_004421c0` (comando) y `FUN_004474e0` (`MotorAndante`), y `FUN_00442a60` al llegar | `0xfb` siguiendo una ruta (`motor+0xa4`), `0xff` si no; `sim+0xb4` → `+0xb8` en `FUN_00461220`; el método 9 (`FUN_00460c70`) da al parachoques `+0x20 = sim+0xa4`, `+0x24 = ~sim+0xb8 \| sim+0xbc`, `+0x28 = 0`; el método 10 hace `sim+0xbc &= +0x28` |
+| Generador de la física | `0x7772c8` (MSVC, `FUN_005c0930`); semilla `"FISICA_SEED"` en cada paso (`FUN_004367d0`) | desempate de la órbita con el bicho en el centro |
+| Obstáculos de la rejilla del seguidor | `FUN_0048a390`, prioridad `FUN_00437410` | fuera los `FL_NOSOLIDO` y los de prioridad ≤ 1 (los peatones) |
 | Búsqueda en rejilla | lanzar `FUN_0048e1b0`, preparar `FUN_004882c0`, buscar `FUN_00489430`, camino `FUN_0048a0c0` | celda 25 (`0x6e263c`); mensajes en `FUN_0048f250` |
 | Rodear (motor) | `MotorAliado` método 33 (`FUN_00446060`) → `FUN_00444790` / `FUN_00444200` | modo `motor+0xdc = 2`, radio `+0xf0`, lado `+0xf8`, desvío `+0xf4` |
 | ¿Línea recta de A a B? | `FUN_005b2f30` | SEC + CHOQ; la usan `SeekToPoint` (`FUN_004880d0`), `SeekBackToPath` y el seguidor de ruta `FUN_0048daa0` |
