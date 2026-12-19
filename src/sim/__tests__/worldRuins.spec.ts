@@ -18,7 +18,7 @@ import {
 import { IMPACT } from '../explosion'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
-import { BARREL_STATE, impactBarrel, type ObjectInit } from '../objects'
+import { BARREL_STATE, EXPLOSION_SORT, explosionSort, impactBarrel, type ObjectInit } from '../objects'
 import { EXPLOSION_SOUND } from '../sound'
 import { World, type UnitInit } from '../world'
 
@@ -180,5 +180,47 @@ describe('a barrel shot', () => {
     expect(w.tileSwaps).toEqual(a!.swaps)
     // Neither the barrel nor the house shakes the screen.
     expect(w.shake).toBeNull()
+  })
+})
+
+describe('a house that falls (acCasaLogica)', () => {
+  it('kills who is inside when the house it names gives way, and lets nobody in again', () => {
+    const cells = Array.from({ length: 30 }, (_, i) => ({ c: i % 10, r: Math.floor(i / 10) }))
+    const mesh = buildNavMesh(gridSec(cells, 10, 3))
+    const w = new World(mesh, [soldier('IN', 550, 50), soldier('OUT', 350, 50)], {
+      objects: [barrel('BARRIL3', 950, 250)],
+      destructibles: [part('CASA01A', 700), part('CASA01B', 800, 'CASA01A')],
+      houses: [
+        { id: 'ALBERGUE01', entry: [550, 50, 0], exit: [550, 50, 0], falls: 'CASA01A' },
+        { id: 'BUNKER', entry: [350, 50, 0], exit: [350, 50, 0] },
+      ],
+    })
+    const inside = w.unit('IN')!
+    expect(w.linkEnter(inside, 'ALBERGUE01', [550, 50])).toBe(true)
+    expect(inside.house).toBe('ALBERGUE01')
+    impactBarrel(w.object('BARRIL3')!, IMPACT.shot)
+    w.step()
+    // CASA01A gives way (through its other part): who is inside dies (BOMBA, at once) and stays
+    // inside, unseen.
+    expect(w.destructibles.find((d) => d.id === 'CASA01A')!.state).toBe(RUIN.burning)
+    expect(inside.death?.phase).toBe('dying')
+    expect(inside.house).toBe('ALBERGUE01')
+    // Its acCasa is gone: no way in for anyone. The other house is still there.
+    const out = w.unit('OUT')!
+    expect(w.linkEntry(out, 'ALBERGUE01')).toBeNull()
+    expect(w.linkEntry(out, 'BUNKER')).toEqual({ point: [350, 50], house: true })
+  })
+})
+
+describe('the volume an explosion is sorted with (FUN_00558d40)', () => {
+  it("is its body's until it explodes; then the barrel's (−1, 40), the bomb's (20, 10)", () => {
+    const w = world()
+    const b = w.object('BARRIL1')!
+    expect(explosionSort(b)).toBeNull()
+    impactBarrel(b, IMPACT.shot)
+    w.step()
+    expect(explosionSort(b)).toEqual({ height: -1, radius: 40 })
+    expect(explosionSort({ ...b, kind: 'bomb' })).toEqual(EXPLOSION_SORT.bomb)
+    expect(EXPLOSION_SORT.bomb).toEqual({ height: 20, radius: 10 })
   })
 })

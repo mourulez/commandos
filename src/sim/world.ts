@@ -487,6 +487,11 @@ const INSTANT_DEATH = new Set([1, 9, 0xa, 0xd, 0xe])
 export const KNIFE_IMPACT = { type: 7, power: 120 } as const
 /** The trap's (FUN_004f35d0): type `0xe`. */
 const TRAP_IMPACT_TYPE = 0xe
+/**
+ * What acCasa gives each one inside when its house falls (MSGA_ARGG, FUN_004eec60 →
+ * FUN_00587990): `BOMBA` (1), power 100, from themselves.
+ */
+const HOUSE_FALL_IMPACT = { type: 1, power: 100 } as const
 /** The tick of ClassAUAcuchillar's animation that strikes (FUN_0041f570: the counter at 6). */
 const KNIFE_STRIKE_TICK = 6
 
@@ -570,6 +575,11 @@ export interface HouseInit {
   id: string
   entry: readonly [number, number, number]
   exit: readonly [number, number, number]
+  /**
+   * Its acCasaLogica's `.TOKENCASA`: the house or tree that, giving way, takes this one with it
+   * (`World.houseFalls`). Null or absent: none.
+   */
+  falls?: string | null
 }
 
 /**
@@ -1096,6 +1106,8 @@ export class World {
   private hullKey = ''
   /** The houses a patrol may go into. */
   private readonly houses: readonly HouseInit[]
+  /** The houses that have fallen (`houseFalls`): their acCasa is gone, nobody goes in or out. */
+  private readonly fallenHouses = new Set<string>()
   /** The sea's ripple clock, or null if the mission has no `.WATER`. */
   readonly water: WaterState | null
   /** Ticks run so far. */
@@ -2735,8 +2747,8 @@ export class World {
   /**
    * A bomb (FUN_004e5480) or a barrel (FUN_004e42f0) has exploded: XPLO sounds at its place, it
    * leaves a hole (GRANDE; NADA on water, types 1 and 3, a barrel also on no sector, a bomb with
-   * `.SINSOCAVON`), and its explosion goes off (`explode`). The camera's shake of the bomb
-   * (FUN_0062e540(10, 1.0)) and the barrel's FUN_00558d40(-1.0, 40.0) are left out.
+   * `.SINSOCAVON`), and its explosion goes off (`explode`); the bomb shakes the screen
+   * (FUN_0062e540(10, 1.0)). The volume it is drawn with is `explosionSort`'s.
    */
   private exploded(o: WorldObject): void {
     // Only the bomb shakes the screen (FUN_004e5480; the barrel's FUN_004e42f0 does not).
@@ -2798,7 +2810,31 @@ export class World {
    */
   private hit(d: Destructible, type: number, from: string | null): void {
     const target = d.forwardTo ? this.destructibles.find((t) => t.id === d.forwardTo) : d
-    if (target) hitDestructible(target, type, from)
+    if (target && hitDestructible(target, type, from)) this.houseFalls(target.id)
+  }
+
+  /**
+   * One that gives way (FUN_00500750) sends MSGA_EXPLOTA_AHORAEXPLOTO to the ones that asked it
+   * to (MSGA_EXPLOTA_AVISAME_AL_EXPLOTAR, up to 5): the acCasaLogica of the houses whose
+   * `.TOKENCASA` it is (FUN_004f0c00). Each one (FUN_004f0ce0) sends MSGA_ARGG to its house, whose
+   * acCasa kills everyone inside (FUN_004eec60: `HOUSE_FALL_IMPACT`, from themselves) and lets no
+   * more soldiers come out of it (`+0x78` = 0); then MSG_DESACTUAR does away with the house's
+   * actions (ClassBicho, FUN_0055b380), and it leaves the world's lists. ClassIntendencia's count
+   * of it (`mundo+0x1454`, method 3) is not modelled.
+   */
+  private houseFalls(name: string): void {
+    for (const h of this.houses) {
+      if (h.falls !== name || this.fallenHouses.has(h.id)) continue
+      this.fallenHouses.add(h.id)
+      for (const u of this.units)
+        if (u.house === h.id) this.impact(u, { ...HOUSE_FALL_IMPACT, from: u.id })
+    }
+  }
+
+  /** A house that is standing (`acCasa`), by id; null if there is none or it has fallen. */
+  private standingHouse(id: string | null): HouseInit | null {
+    if (id === null || this.fallenHouses.has(id)) return null
+    return this.houses.find((h) => h.id === id) ?? null
   }
 
   /**
@@ -2864,12 +2900,14 @@ export class World {
 
   /**
    * MSGA_IMPACTO on a vehicle that blows up (`hitWreck`). When it gives way it is out of use
-   * (`wrecked`): its motor stops, and its sound.
+   * (`wrecked`): its motor stops, and its sound. Like a house, it tells the houses that asked
+   * (`houseFalls`).
    */
   private hitVehicle(o: WorldObject, type: number, from: string | null): void {
     if (!o.wreck || !hitWreck(o.wreck, type, from)) return
     if (o.craft) parkCraft(o.craft)
     o.sound = null
+    this.houseFalls(o.id)
   }
 
   /**
@@ -4816,7 +4854,7 @@ export class World {
    */
   linkEntry(u: Unit, name: string): { point: [number, number]; house: boolean } | null {
     const o = this.object(name)
-    const h = this.houses.find((x) => x.id === name)
+    const h = this.standingHouse(name)
     const at = o ?? (h && { x: h.entry[0], y: h.entry[1] })
     if (!at || (u.x - at.x) ** 2 + (u.y - at.y) ** 2 >= LINK_REACH * LINK_REACH) return null
     if (o?.craft) {
@@ -4840,7 +4878,7 @@ export class World {
       this.board(u, o, o.craft)
       return u.aboard !== null
     }
-    if (!this.houses.some((h) => h.id === name)) return false
+    if (!this.standingHouse(name)) return false
     this.endOrder(u)
     u.house = name
     u.unlisted = true
@@ -4874,7 +4912,7 @@ export class World {
       this.leaveCraft(u, u.aboard, false, place)
       return true
     }
-    const h = u.house && this.houses.find((x) => x.id === u.house)
+    const h = this.standingHouse(u.house)
     if (!h) return false
     const [x, y, z] = h.exit
     Object.assign(u, { x, y, z, prevX: x, prevY: y, prevZ: z, house: null, unlisted: false })

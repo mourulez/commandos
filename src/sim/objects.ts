@@ -147,6 +147,22 @@ export const EXPLOSION = { anim: 'EXPLOS1', sequence: 'EXPLOSION1' } as const
  */
 export const CRATER = { anim: 'BOQUETET', big: 'GRANDE', none: 'NADA' } as const
 
+/**
+ * The volume an exploded bomb or barrel is sorted with when drawn (FUN_00558d40(height, radius) on
+ * its graphic's `+0x4c`): a circle. Making the hole (FUN_004e4c10, the barrel's FUN_004e3af0) sets
+ * (20, 10), and the barrel's explosion (FUN_004e42f0) then (−1, 40); the bomb's keeps the first.
+ */
+export const EXPLOSION_SORT = {
+  bomb: { height: 20, radius: 10 },
+  barrel: { height: -1, radius: 40 },
+} as const
+
+/** The volume it is sorted with now: EXPLOSION_SORT once exploded, null otherwise (its body's). */
+export function explosionSort(o: WorldObject): { height: number; radius: number } | null {
+  if (!o.exploded) return null
+  return o.kind === 'bomb' || o.kind === 'barrel' ? EXPLOSION_SORT[o.kind] : null
+}
+
 /** ClassAcBomba's `.RETARDO` when the MIS gives none (the factory's argument, `0x5c19b6`). */
 export const DEFAULT_BOMB_DELAY = 150
 
