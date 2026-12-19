@@ -7,7 +7,7 @@ import type { Obstacle } from '../nav/obstacles'
 import { gridSec, type CellSpec } from '../nav/__tests__/fixtures'
 import type { ObjectInit } from '../objects'
 import type { KitInput } from '../verbs'
-import { World, type Behaviour, type UnitInit } from '../world'
+import { World, type Behaviour, type UnitInit, type WorldOptions } from '../world'
 
 export const seq = (
   name: string,
@@ -182,13 +182,14 @@ export function world(
   units: UnitInit[],
   objects: ObjectInit[] = [],
   types: (c: number, r: number) => number = () => 0,
+  options: Omit<WorldOptions, 'objects'> = {},
 ) {
   const cells = Array.from({ length: 30 }, (_, i) => {
     const c = i % 10
     const r = Math.floor(i / 10)
     return { c, r, typeId: types(c, r) }
   })
-  return new World(buildNavMesh(gridSec(cells, 10, 3)), units, { objects })
+  return new World(buildNavMesh(gridSec(cells, 10, 3)), units, { ...options, objects })
 }
 
 /**

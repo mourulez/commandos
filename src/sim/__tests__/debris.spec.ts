@@ -51,6 +51,7 @@ const piece = (over: Partial<DebrisLaunch> = {}): DebrisLaunch => ({
   speed: [0, 0, 10],
   gravity: -1,
   fleeting: true,
+  late: true,
   ...over,
 })
 

@@ -4,6 +4,7 @@
 // for a house's, goes. Pure: the world gives the ground. docs/motor/explosiones.md, "Los escombros".
 
 import { nextRandom } from './footprints'
+import type { Sparks, SparksLaunch } from './sparks'
 export { DEBRIS_ANIMS, debrisAnim } from '@/formats/debris'
 import type { Vec3 } from './explosion'
 import type { Point } from './nav/navMesh'
@@ -17,6 +18,11 @@ export const DEBRIS_LIFE = 300
 /** Its volume (FUN_00483060): a cylinder 20 round, 10 high. */
 export const DEBRIS_RADIUS = 20
 export const DEBRIS_HEIGHT = 10
+/**
+ * The volume it is drawn in order with (FUN_00558d40(0, 20) → FUN_00582030: its graph's
+ * ClassVolumen `+0xc`, `+8`): a flat circle 20 round.
+ */
+export const DEBRIS_SORT = { radius: 20, height: 0 } as const
 /** On a bounce it keeps this much of its speed across, and this much of it up, turned. */
 const KEEP_ACROSS = 0.8
 const KEEP_UP = -0.4
@@ -63,6 +69,13 @@ export interface Debris {
   readonly frame: 0
   readonly angle: 0
   readonly height: number
+  /** Its sparks (a vehicle's), while there are any. */
+  sparks: Sparks | null
+  /**
+   * It goes into the draw order after everything else (bit 1 of its ClassVolumen's `+4`, as the
+   * map's `*EXP1`; FUN_00622c50 → FUN_006220a0): a house's.
+   */
+  readonly late: boolean
 }
 
 /** A piece as it is thrown. */
@@ -73,6 +86,10 @@ export interface DebrisLaunch {
   speed: Vec3
   gravity: number
   fleeting: boolean
+  /** A vehicle's piece throws sparks (`.CHISPAS`). */
+  sparks?: SparksLaunch
+  /** It is sorted after everything else (FUN_00483060's sixth argument, 0: a house's). */
+  late: boolean
 }
 
 /**
@@ -118,7 +135,7 @@ export function houseDebris(
     const speed: Vec3 = [(roll() % 10) - 5, (roll() % 10) - 5, (roll() % up) + 10]
     let gravity: number
     ;[gravity, s] = gravityOf(s)
-    out.push({ anim, sequence, at: [x, y, z], speed, gravity, fleeting: true })
+    out.push({ anim, sequence, at: [x, y, z], speed, gravity, fleeting: true, late: true })
   }
   return [out, s]
 }
@@ -126,8 +143,8 @@ export function houseDebris(
 /**
  * A vehicle's pieces (FUN_00483990): none unless its ANM has EXPLOSIONPIECE1; then `pieces` of
  * EXPLOSIONPIECE2, 3… and back to 1 after the last one there is, each `rand % 20 − 10` across and
- * `rand % 20` up from `at`, thrown as a house's. They stay (FUN_00483060(…, 1, 1, 0)); their
- * sparks (`.CHISPAS`, ClassAcPSChispas) are left out.
+ * `rand % 20` up from `at`, thrown as a house's. They stay (FUN_00483060(…, 1, 1, 0)) and throw
+ * sparks: `.ANGRAND` `rand % 60 + 10` and `.GRAV` `rand % 400 / 1000 + 0.2`.
  */
 export function vehicleDebris(
   seed: number,
@@ -160,16 +177,29 @@ export function vehicleDebris(
     const speed: Vec3 = [(roll() % 10) - 5, (roll() % 10) - 5, (roll() % up) + 10]
     let gravity: number
     ;[gravity, s] = gravityOf(s)
-    // The sparks' two numbers (`rand % 60`, `rand % 400`).
-    ;[, s] = nextRandom(s)
-    ;[, s] = nextRandom(s)
-    out.push({ anim, sequence, at: [x, y, z], speed, gravity, fleeting: false })
+    const angleRand = (roll() % 60) + 10
+    const sparkGravity = (roll() % 400) / 1000 + 0.2
+    out.push({
+      anim,
+      sequence,
+      at: [x, y, z],
+      speed,
+      gravity,
+      fleeting: false,
+      sparks: { angleRand, gravity: sparkGravity },
+      late: false,
+    })
   }
   return [out, s]
 }
 
-/** A piece thrown, in the sector found under it (FUN_00612b50; −1 if none). */
-export function createDebris(id: string, launch: DebrisLaunch, sector: number): Debris {
+/** A piece thrown, in the sector found under it (FUN_00612b50; −1 if none), with its sparks. */
+export function createDebris(
+  id: string,
+  launch: DebrisLaunch,
+  sector: number,
+  sparks: Sparks | null = null,
+): Debris {
   const [x, y, z] = launch.at
   return {
     id,
@@ -194,6 +224,8 @@ export function createDebris(id: string, launch: DebrisLaunch, sector: number): 
     frame: 0,
     angle: 0,
     height: DEBRIS_HEIGHT,
+    sparks,
+    late: launch.late,
   }
 }
 

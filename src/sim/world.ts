@@ -98,6 +98,7 @@ import {
   type DebrisGround,
   type DebrisLaunch,
 } from './debris'
+import { createSparks, stepSparks, type Sparks } from './sparks'
 import { BOMB_SHAKE, startShake, stepShake, type Shake } from './shake'
 import { findPath, type Route } from './nav/path'
 import {
@@ -1127,6 +1128,8 @@ export class World {
   private debrisSeed = footprintSeed('PSTExpl')
   /** Pieces thrown so far: their ids. */
   private debrisThrown = 0
+  /** Sparks made so far (`0x77c8e4`): their colour phases (OURS: from 0). */
+  private sparksMade = 0
   private readonly debrisSequences: Readonly<Record<string, readonly string[]>>
   /** The last shot, fired or refused; null before the first. */
   lastShot: ShotReport | null = null
@@ -1402,7 +1405,21 @@ export class World {
     for (const o of wrecking) this.stepWreck(o)
     // The pieces thrown (ClassAcBoundAround), with the other actions; the gone ones leave.
     const ground = this.debrisGround()
-    for (let i = 0; i < flying; i++) stepDebris(this.debris[i]!, ground)
+    // Each one's sparks (ClassAcPSChispas) after it: on while it flies (MSGA_CHISPAS_OFF when it
+    // stops), gone with it.
+    for (let i = 0; i < flying; i++) {
+      const d = this.debris[i]!
+      stepDebris(d, ground)
+      const sparks = d.sparks
+      if (!sparks) continue
+      if (d.gone || !this.project) {
+        d.sparks = null
+        continue
+      }
+      sparks.on = sparks.on && d.moving
+      stepSparks(sparks, sparks.on ? this.project(d.x, d.y, d.z) : null)
+      if (sparks.done) d.sparks = null
+    }
     for (let i = this.debris.length - 1; i >= 0; i--) if (this.debris[i]!.gone) this.debris.splice(i, 1)
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
@@ -2816,7 +2833,11 @@ export class World {
     for (const piece of pieces) {
       const [x, y, z] = piece.at
       const id = `${from}:debris:${this.debrisThrown++}`
-      this.debris.push(createDebris(id, piece, locate(this.mesh, x, y, z)))
+      let sparks: Sparks | null = null
+      if (piece.sparks && this.project) {
+        ;[sparks, this.sparksMade] = createSparks(piece.sparks, this.sparksMade)
+      }
+      this.debris.push(createDebris(id, piece, locate(this.mesh, x, y, z), sparks))
     }
   }
 

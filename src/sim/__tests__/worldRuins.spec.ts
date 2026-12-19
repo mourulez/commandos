@@ -166,6 +166,8 @@ describe('a barrel shot', () => {
       ...Array.from({ length: 8 }, () => 'MADERAGRIS'),
     ])
     expect(w.debris.every((d) => d.fleeting && d.id.startsWith('CASA01A:debris:'))).toBe(true)
+    // FUN_00483060(…, 0, 0, 1): no sparks, and sorted after the rest (bit 1 of its volume).
+    expect(w.debris.every((d) => d.late && d.sparks === null)).toBe(true)
     expect(new Set(w.debris.map((d) => d.id)).size).toBe(16)
     // They fly from the next tick, and go once they stop.
     const at = w.debris.map((d) => [d.x, d.y, d.z])

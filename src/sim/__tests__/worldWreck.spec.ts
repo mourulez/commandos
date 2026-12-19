@@ -169,6 +169,36 @@ describe('the truck blows up (acExplotaVeh)', () => {
     expect(w.canUse('S1', 'CAMION')).toBe(false)
   })
 
+  it('its pieces throw sparks while they fly, on the screen, and they end after they stop', () => {
+    const project = (x: number, y: number, z: number) => [x, y * 0.64 - z * 0.77] as const
+    const w = world([], [truck(), barrel('BARRIL1', 720)], () => 0, { project })
+    run(w, 2)
+    impactBarrel(w.object('BARRIL1')!, IMPACT.shot)
+    until(w, () => w.debris.length > 0, 20)
+    // FUN_00483060(…, 1, 1, 0): sparks, and sorted in turn (not after the rest, as a house's).
+    for (const d of w.debris) {
+      expect(d.late).toBe(false)
+      expect(d.sparks).toMatchObject({ on: true, free: 32 })
+    }
+    run(w, 3)
+    const flying = w.debris.find((d) => d.moving && d.sparks)!
+    expect(flying.sparks!.sparks.some((p) => p.live)).toBe(true)
+    const [sx, sy] = project(flying.x, flying.y, flying.z)
+    expect([flying.sparks!.x, flying.sparks!.y]).toEqual([Math.trunc(sx), Math.trunc(sy)])
+    // Once every piece has stopped, their sparks die out and go.
+    until(w, () => w.debris.every((d) => !d.moving), 300)
+    run(w, 40)
+    for (const d of w.debris) expect(d.sparks).toBeNull()
+  })
+
+  it('throws no sparks without the screen to put them on', () => {
+    const w = world([], [truck(), barrel('BARRIL1', 720)])
+    run(w, 2)
+    impactBarrel(w.object('BARRIL1')!, IMPACT.shot)
+    until(w, () => w.debris.length > 0, 20)
+    for (const d of w.debris) expect(d.sparks).toBeNull()
+  })
+
   it('stops where it is, with its driver inside; OURS: its explosion reaches him too', () => {
     const w = world([driver(400)], [truck(), barrel('BARRIL1', 720)])
     w.command({ type: 'use', unit: 'D', object: 'CAMION' })
