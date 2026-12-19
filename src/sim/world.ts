@@ -98,7 +98,8 @@ import {
   type WallHit,
   type WallTouch,
 } from './nav/navMesh'
-import { deflect, ObstacleField, orbit, slide, type Obstacle } from './nav/obstacles'
+import { deflect, ObstacleField, orbit, slide, type Contact, type Obstacle } from './nav/obstacles'
+import { driveRound, freshGotoMotor, planCircle, planEdge, type GotoMotor } from './goRound'
 import {
   createDebris,
   HOUSE_DEBRIS,
@@ -719,6 +720,11 @@ export interface Unit {
   timePos: number
   /** Where a `face` order turns the unit to while it stands (MotorAndante state 2); null: none. */
   turnTo: number | null
+  /**
+   * The soldiers' motor (MotorAndante) on an MSGO_MOTOR_GOTO, the direct orders (`gotoOrder`):
+   * where it goes, and its go-round (goRound.ts).
+   */
+  goto: GotoMotor
   /** Getting down (AGACHARSE forwards) or up (backwards, ASSUMPTION): the unit does not move. */
   transition: { reverse: boolean } | null
   /**
@@ -1816,6 +1822,7 @@ export class World {
       transition: null,
       ambient: null,
       turnTo: null,
+      goto: freshGotoMotor(x, y),
       // The game seeds it with the character's name (FUN_00520230 → FUN_005c08f0).
       footprints: (init.leavesFootprints ?? true) ? createFootprintWalker(name) : null,
       vision: init.vision ? createVision(init.vision) : null,
@@ -3251,6 +3258,7 @@ export class World {
   private chase(u: Unit, s: Unit): void {
     const goal: Point = [s.x, s.y]
     if (u.sector >= 0 && u.sector === s.sector) {
+      this.dropGoto(u)
       u.route = null
       u.path = [goal]
       u.destination = goal
@@ -4240,6 +4248,7 @@ export class World {
       if (u.climb?.state === 4) this.turnClimbTo(u, u.climb, command.my)
       return
     }
+    const turnTo = u.turnTo
     u.turnTo = null
     if (u.vehicle) {
       this.driveOrder(u, u.vehicle, command)
@@ -4253,15 +4262,7 @@ export class World {
     } else if (command.type === 'crouch') {
       this.setCrouched(u, command.crouched)
     } else if (command.direct) {
-      // The motor itself sees whether it is already there (seekPoint).
-      u.route = null
-      u.destination = [command.x, command.y]
-      u.path = [[command.x, command.y]]
-      u.leg = -1
-      u.grid = null
-      u.follower = freshFollower()
-      u.running = command.run && !u.crouched
-      u.orderSpeed = command.speed ?? null
+      this.gotoOrder(u, command.x, command.y, command.run, command.speed, turnTo)
     } else {
       if (u.sector < 0) return
       // Climbing, a tap is AuEscalar's (`climbTurn`): it does not walk.
@@ -4898,8 +4899,8 @@ export class World {
   /**
    * Whether the unit's motor has reported the point reached (MSGA_MOTOR_PUNTOALCANZADO, which
    * acPatrulla takes when its point is the leg's, FUN_00517cd0): a vehicle's, when it stopped
-   * nearer than its speed (`stepVehicle`); a walker's, when it stopped within GOTO_REACH of it
-   * (MotorAndante).
+   * nearer than its speed (`stepVehicle`); a walker's, when its GOTO to the point was the last
+   * one it reported reached (MotorAndante, `gotoOrder`, `seekGoto`).
    */
   arrivedAt(u: Unit, x: number, y: number): boolean {
     // In a vehicle, the patrol hears the vehicle's motor (it sent it the point).
@@ -4908,7 +4909,8 @@ export class World {
       const reached = v.reached
       return reached !== null && reached[0] === x && reached[1] === y
     }
-    return u.path.length === 0 && Math.hypot(x - u.x, y - u.y) < GOTO_REACH
+    const reached = u.goto.reached
+    return reached !== null && reached[0] === x && reached[1] === y
   }
 
   /** In a vehicle or a house (`bicho+0x138`), as acPatrulla asks. */
@@ -5003,6 +5005,7 @@ export class World {
     speed?: number,
     sector?: number,
   ): void {
+    this.dropGoto(u)
     const route = findPath(this.meshOf(u), [u.x, u.y], u.sector, [x, y], sector)
     // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
     // order is gone too.
@@ -5056,6 +5059,9 @@ export class World {
       walking = true
       this.walk(u, motor)
     } else this.idle(u, motor)
+    // The end of MotorAndante's method 16 (FUN_00449ed0), whatever its state: more than 11 ticks
+    // after it last drove round something, it no longer remembers it.
+    if (this.tick - u.goto.round.tick > 11) u.goto.round.mode = 0
     // Out of the physics' list (camouflaged, a body) the physics does not move it at all
     // (FUN_004406a0 goes through that list, nor does its method 10 count). OURS: its simulator
     // is left at rest.
@@ -5082,7 +5088,8 @@ export class World {
       u.stall = { stuck: 0, free: 0 }
       u.sim.vx = 0
       u.sim.vy = 0
-      this.unreachable(u)
+      if (u.goto.pending) this.gotoStalled(u)
+      else this.unreachable(u)
     }
     if (u.stall.free > FREE_TICKS) u.stall = { stuck: 0, free: 0 }
   }
@@ -5130,6 +5137,10 @@ export class World {
    * the unit (`walkerStep`).
    */
   private walk(u: Unit, motor: MotorStep): void {
+    if (u.goto.pending) {
+      this.seekGoto(u, motor)
+      return
+    }
     if (!u.grid && u.route && !this.follow(u)) return
     if (u.path.length === 0) return
     const [px, py] = u.path[0]!
@@ -5199,9 +5210,9 @@ export class World {
    * a cell. A point less than 1 away is reached: the motor reports it and asks for nothing this
    * tick (the simulator still carries the unit on, `walkerStep`); the next point comes on the next
    * tick. Reached, the motor turns phase 4 on again (FUN_00460980(0xff, 0)) and stops (state 0).
-   * A direct order is the soldiers' MSGO_MOTOR_GOTO (MotorAndante method 20, 0x448710: state 3,
-   * sub-state 1, phase 4 on), and their motor (FUN_00449ed0) takes its point as reached nearer
-   * than GOTO_REACH. Within four steps of the point
+   * Without a route (a walking action going straight to an element in its sector, `chase`), the
+   * point is reached nearer than GOTO_REACH. The soldiers' direct orders are their own motor's
+   * (`seekGoto`). Within four steps of the point
    * it asks for equal steps that end on it; in water (sector types 1 and 3) at half that. The
    * simulator speeds up to them, so the unit does not land on the point.
    *
@@ -5233,6 +5244,193 @@ export class World {
     motor.dx = (px - u.x) * k
     motor.dy = (py - u.y) * k
     motor.turn = turn
+  }
+
+  /**
+   * MSGO_MOTOR_GOTO to the soldiers' motor (MotorAndante method 20, FUN_00448710), with
+   * MSGO_MOTOR_SETVEL when the order gives a speed: the motor's speed is its own again
+   * (`+0x58 = +0x8c`) unless one is given. The same point again while it is walking to it or
+   * going round on the way (`+0x78`, not along a route: `going`) changes nothing else, so the
+   * go-round goes on. Otherwise a point nearer than GOTO_REACH (`+0x88` = 4, squared) is reported
+   * reached at once (MSGA_MOTOR_PUNTOALCANZADO) and the motor goes on as it was, a turn in place
+   * included. A farther one is the new objective and target (`+0xa0`, `+0x60`, not intermediate),
+   * the motor faces it (`+0x5c`) and walks (state 3, sub-state 1); a point other than the last
+   * objective forgets the go-round it remembers (`+0xb4`).
+   */
+  private gotoOrder(
+    u: Unit,
+    x: number,
+    y: number,
+    run: boolean,
+    speed: number | undefined,
+    turnTo: number | null,
+  ): void {
+    const m = u.goto
+    u.running = run && !u.crouched
+    u.orderSpeed = speed ?? null
+    const same = m.objective[0] === x && m.objective[1] === y
+    if (same && this.going(u)) return
+    if ((x - u.x) ** 2 + (y - u.y) ** 2 < GOTO_REACH * GOTO_REACH) {
+      m.reached = [x, y]
+      u.turnTo = turnTo
+      return
+    }
+    m.objective = [x, y]
+    m.target = [x, y]
+    m.intermediate = false
+    m.pending = true
+    m.reached = null
+    if (!same) m.round.mode = 0
+    m.round.active = false
+    u.heading = degrees(Math.atan2(y - u.y, x - u.x))
+    u.route = null
+    u.destination = [x, y]
+    u.path = [[x, y]]
+    u.leg = -1
+    u.grid = null
+    u.follower = freshFollower()
+  }
+
+  /** A GOTO is under way: walking to its point or going round on the way (`+0x9c`). */
+  private going(u: Unit): boolean {
+    return u.goto.pending && u.path.length > 0
+  }
+
+  /** Another kind of order replaces the GOTO (the motor leaves state 3, sub-state 1). */
+  private dropGoto(u: Unit): void {
+    u.goto.pending = false
+    u.goto.round.active = false
+  }
+
+  /**
+   * The soldiers' motor on a GOTO, each tick (MotorAndante method 16, FUN_00449ed0, state 3):
+   * - nearer than GOTO_REACH to the objective, it reports it reached and stops (`gotoReached`);
+   * - going round (sub-state 4), it drives round (`driveRound`, FUN_00448210) and notes the tick
+   *   (`+0xf8`);
+   * - otherwise (sub-state 1, FUN_00447cf0 with `+0x88` = 4) it walks straight to its target at
+   *   its speed: within four steps of it, in equal steps that end on it; in water (sector types 1
+   *   and 3) at half that, and half the turn. It turns to the heading, the direction to the target
+   *   taken while it is farther than √1.5 of its radius. The simulator speeds up to the step, so
+   *   the unit does not land on the point. Nearer than GOTO_REACH to the target: the objective is
+   *   reached; an intermediate target (`+0x94`), the order fails. Then the motor faces the
+   *   objective, its back, or stays as it is (`+0x98`); a turn of 4° or more is made in place
+   *   (state 2) and the order ends with no message; a smaller one (or a negative one: the game
+   *   compares the turn, not its size) is not made, and the order ends with
+   *   MSGA_MOTOR_DESTINOINALCANZABLE. OURS: both end the order alike (no listener tells them
+   *   apart); only the point reached is kept (`GotoMotor.reached`).
+   */
+  private seekGoto(u: Unit, motor: MotorStep): void {
+    const m = u.goto
+    const [ox, oy] = m.objective
+    const reach2 = GOTO_REACH * GOTO_REACH
+    if ((ox - u.x) ** 2 + (oy - u.y) ** 2 < reach2) {
+      this.gotoReached(u)
+      return
+    }
+    let v = World.baseSpeed(u)
+    const water = this.slowedByWater(u)
+    const g = m.round
+    if (g.active) {
+      g.tick = this.tick
+      const step = driveRound(g, u, water ? v * WATER_SPEED_FACTOR : v)
+      if (step) {
+        motor.dx = step.dx
+        motor.dy = step.dy
+        motor.turn = step.turn
+      }
+      return
+    }
+    const [tx, ty] = m.target
+    const d2 = (tx - u.x) ** 2 + (ty - u.y) ** 2
+    if (d2 >= reach2) {
+      if (d2 > 1.5 * u.radius * u.radius) u.heading = degrees(Math.atan2(ty - u.y, tx - u.x))
+      let turn = wrap180(u.heading - u.angle)
+      const d = Math.sqrt(d2)
+      if (d2 < ARRIVAL_TICKS * ARRIVAL_TICKS * v * v && v > 0.001) v = d / Math.ceil(d / v)
+      if (water) {
+        v *= WATER_SPEED_FACTOR
+        turn *= WATER_SPEED_FACTOR
+      }
+      const a = Math.atan2(ty - u.y, tx - u.x)
+      motor.dx = Math.cos(a) * v
+      motor.dy = Math.sin(a) * v
+      motor.turn = turn
+      return
+    }
+    if (!m.intermediate) {
+      this.gotoReached(u)
+      return
+    }
+    const toObjective = degrees(Math.atan2(oy - u.y, ox - u.x))
+    const heading = m.facing === 1 ? toObjective : m.facing === 2 ? toObjective + 180 : u.angle
+    u.heading = heading
+    const turn = wrap180(heading - u.angle) >= 4
+    this.endOrder(u)
+    if (turn) u.turnTo = ((heading % 360) + 360) % 360
+  }
+
+  /** MSGA_MOTOR_PUNTOALCANZADO: the objective is reached; the motor stops (state 0). */
+  private gotoReached(u: Unit): void {
+    u.goto.reached = [u.goto.objective[0], u.goto.objective[1]]
+    this.endOrder(u)
+  }
+
+  /**
+   * The motor told the body is stuck (method 30, FUN_00448cf0): going round, it gives the
+   * go-round up and walks to its target again (state 3, sub-state 1); otherwise its target counts
+   * as intermediate and it stops, MSGA_MOTOR_DESTINOINALCANZABLE.
+   */
+  private gotoStalled(u: Unit): void {
+    if (u.goto.round.active) {
+      u.goto.round.active = false
+      return
+    }
+    u.goto.intermediate = true
+    this.endOrder(u)
+  }
+
+  /**
+   * The motor told of a contact: method 33 (FUN_0044a2c0) from the CHOQ phase of the step
+   * (ParachoquesPeaton method 5 → SimPeaton method 20 → FUN_004351e0), method 34 (FUN_0044a370)
+   * from the contacts' pass (SimPeaton method 21 → FUN_00435af0), for what is not under way. With
+   * a GOTO under way (`+0x9c`, never along a route: `+0x74`), whatever it is doing, it plans the
+   * go-round: round a circle or a vertex (`planCircle`), along an edge (`planEdge`, which may stop
+   * the GOTO: state 0 and MSGA_MOTOR_CRISIS, which nobody here listens to).
+   */
+  private gotoContact(
+    u: Unit,
+    c: Contact | { kind: 'circle'; x: number; y: number; radius: number },
+  ): void {
+    const m = u.goto
+    if (!this.going(u)) return
+    if (c.kind === 'edge') {
+      if (planEdge(m, u, c.ax, c.ay, c.bx, c.by, c.nx, c.ny) === 'stop') this.endOrder(u)
+      return
+    }
+    const r = c.kind === 'circle' ? c.radius : 0
+    planCircle(m, u, c.x, c.y, r, (x, y) => this.roundFits(u, x, y))
+  }
+
+  /**
+   * Whether the body could stand at (x, y), for the way round a circle (FUN_00440270 with the
+   * point, no step and all the simulator's phases, `0xff`). INFERRED (the phases with no step are
+   * not read): its centre on a sector a walker can be on, no wall stopping it (phase 4), no CHOQ
+   * volume (phase 8) and no barrel or trap lying there (phase 0x10: the pedestrians, which the
+   * bumper does not answer while the motor asks to move, are left out).
+   */
+  private roundFits(u: Unit, x: number, y: number): boolean {
+    const mesh = this.meshOf(u)
+    const sector = locate(mesh, x, y, u.z)
+    if (!mesh.sectors[sector]?.walkable) return false
+    if (walkerWall(mesh, x, y, u.z, u.radius, sector, u.sector)) return false
+    if (this.obstacles?.contact(x, y, u.z, u)) return false
+    for (const o of this.objects) {
+      if (!this.inContacts(o)) continue
+      const reach = u.radius + o.radius
+      if ((o.x - x) ** 2 + (o.y - y) ** 2 >= reach * reach) continue
+      if (o.z <= u.z + u.height && u.z < o.z + o.height) return false
+    }
+    return true
   }
 
   /**
@@ -5314,7 +5512,13 @@ export class World {
     const dx = u.x - x0
     const dy = u.y - y0
     if (walking || dx !== 0 || dy !== 0) this.updateSector(u)
-    for (const obstacle of step.contacts) this.bumped(u, `choq:${obstacle}`)
+    // Each contact goes to the motor (method 33, `gotoContact`; OURS: not a vehicle's hull, whose
+    // contact in the game is a bicho's, method 34, with its simulator's priority, not read) and
+    // to the route follower.
+    for (const contact of step.contacts) {
+      if (!this.obstacles?.obstacles[contact.obstacle]?.dynamic) this.gotoContact(u, contact)
+      this.bumped(u, `choq:${contact.obstacle}`)
+    }
     u.stepDistance = Math.hypot(dx, dy)
     // Turned in place to the angle it was told (`face`, MotorAndante state 2).
     if (motor.facing && u.angle !== angle0) u.heading = u.angle
@@ -5352,8 +5556,8 @@ export class World {
     u: Body & { angle: number; blocked: boolean },
     step: BodyStep,
     physics: BodyPhysics,
-  ): { contacts: number[]; step: BodyStep } {
-    const contacts: number[] = []
+  ): { contacts: Contact[]; step: BodyStep } {
+    const contacts: Contact[] = []
     let { dx: vx, dy: vy, turn } = step
     for (let attempt = 0; attempt < 3; attempt++) {
       const len = Math.hypot(vx, vy)
@@ -5395,7 +5599,7 @@ export class World {
       if (physics.hullBlocked?.(cx, cy, angle)) break
       const contact = physics.obstacles ? this.obstacles?.contact(cx, cy, u.z, u) : null
       if (contact) {
-        contacts.push(contact.obstacle)
+        contacts.push(contact)
         const bent = deflect(contact, [u.x, u.y], vx, vy, u, this.physicsRandom)
         vx = bent[0]
         vy = bent[1]
@@ -5560,7 +5764,9 @@ export class World {
    * stand are pushed apart and out of the way of those that walk. Between pedestrians, whatever
    * the answer, the other is asked to step aside across this one's way if it stands (its method
    * 22, `makeWay`); and after an answer that is not 0, this one, if it stands, is asked to get
-   * away from the other (its method 21, `standOff`): both are asked of the next tick's step. The
+   * away from the other (its method 21, `standOff`): both are asked of the next tick's step.
+   * Against a barrel or a trap, method 21 tells the motor (its method 34, `gotoContact`): a
+   * soldier on a direct order goes round it. The
    * first answer that is not 0 ends this character's contacts (FUN_00440010 returns). Only the
    * walkers of this tick (`walkers`, the pedestrians' simulators) are corrected and take part in
    * methods 21 and 22; the others (a boat, a climber) still send their contacts (OURS: in the
@@ -5597,6 +5803,10 @@ export class World {
         if (o.kind === 'trap' && !springs.has(o) && !u.kit && u.side !== 0) springs.set(o, u)
         if (corrects) {
           this.pushOff(u, o)
+          // Method 21 → FUN_00435af0 → the motor's method 34: the other's priority (5, it has no
+          // simulator) is above 1, and it is not under way (MSGO_MOTOR_GETENMARCHA, asked of it,
+          // has nobody to answer it): its contact is its cylinder's, a circle (type 5).
+          this.gotoContact(u, { kind: 'circle', x: o.x, y: o.y, radius: o.radius })
           break
         }
       }
@@ -5726,6 +5936,7 @@ export class World {
 
   /** The order is over: done, given up or stopped (FUN_0048d750, FUN_0048d060). */
   private endOrder(u: Unit): void {
+    this.dropGoto(u)
     u.destination = null
     u.path = []
     u.leg = -1
