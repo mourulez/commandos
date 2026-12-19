@@ -174,7 +174,48 @@ Es lo que resuelve un punto que el cuerpo no puede alcanzar: el destino corregid
 
 **Con el seguidor de ruta el motor no rodea.** El seguidor manda los puntos entre sectores con el método 22 (`FUN_00443d70`, estado 3 con **subestado 3**) y el destino y las celdas con el método 21 (`0x443f80`, **subestado 2**); en los dos `+0xa4 = 1`: `FUN_00446060` no atiende los contactos y la [máscara de fases](#la-máscara-de-fases-del-motor-observado) es `0xfb`. Detalle en [navegacion.md](navegacion.md#andar-la-ruta). El rodeo del motor es para movimientos directos (subestado 1). Cuando el comando sigue una ruta, los troncos los resuelven la corrección del paso (arriba) y la búsqueda en rejilla del seguidor (§3).
 
-`MotorAndante`, `MotorPablo` y `MotorPerro` tienen el mismo par de métodos (33 y 34). Que el método 20 del bicho sea el que pasa el contacto al motor es inferido.
+`MotorAndante`, `MotorPablo` y `MotorPerro` tienen el mismo par de métodos (33 y 34). El contacto de la fase 8 llega al motor así: el método 5 de `ParachoquesPeaton` (`0x4607e0`) llama al método 20 del simulador (`SimPeaton`, `0x460b50`), que, si `sim+0xbc` no tiene el bit 8 (nunca lo tiene: las máscaras son `0xff` y `0xfb`), llama a `FUN_004351e0` → método 33 del motor, con 1 si el parachoques es el principal (`sim+0x24`) y el registro del obstáculo; luego marca `+0x28 |= 8` y responde 3.
+
+### El motor de los soldados rodea lo que toca (`MotorAndante`, observado)
+
+Los soldados andan con `MotorAndante` (vtable `0x6de47c`), sin seguidor de ruta: las patrullas, las formaciones y el cerebro le mandan `MSGO_MOTOR_GOTO` (método 20) con el punto. Su rodeo es distinto del del comando.
+
+**La orden** (método 20, `FUN_00448710`): la velocidad vuelve a la suya (`+0x58 = +0x8c`; `MSGO_MOTOR_SETVEL`, si llega, la cambia después). El mismo punto (`+0xa0`) mientras anda hacia él o rodea por el camino (`+0x78` y no por ruta, `+0x74 = 0`) no cambia nada más: el rodeo sigue (solo suma `+0xf4`). Si no, un punto a menos de 2 (`+0x88` = 4, el float de `0x6de414`, al cuadrado) es `MSGA_MOTOR_PUNTOALCANZADO` en el acto y **el motor sigue como estaba**; uno más lejos es el objetivo y el destino inmediato (`+0xa0` y `+0x60`), `+0x94 = 0`, `+0x9c = 1`, el rumbo hacia él, y estado 3 con subestado 1. Un punto distinto del objetivo anterior borra el rodeo recordado (`+0xb4`).
+
+**Cada tick** (método 16, `FUN_00449ed0`, estado 3): a menos de 2 del **objetivo**, `PUNTOALCANZADO` y estado 0. Si no, con el subestado 1, `FUN_00447cf0(+0x88)`: a 2 o más del **destino inmediato**, el paso recto hacia él a su velocidad (en pasos iguales en los últimos 4, `d / ⌈d/v⌉`; la mitad en agua, y la mitad del giro) y el giro hasta el rumbo, que se renueva a más de √1,5 radios. Más cerca: si el destino era el objetivo, `PUNTOALCANZADO` y estado 0; si era **intermedio** (`+0x94`), el motor mira según `+0x98` (0, como está; 1, al objetivo; 2, de espaldas) y, si el giro es de 4° o más (compara el giro, no su tamaño: uno negativo no cuenta), se gira en el sitio (estado 2) y acaba sin mensaje; si no, estado 0 con `MSGA_MOTOR_DESTINOINALCANZABLE`. Con el subestado 4 (rodeando) apunta el tick (`+0xf8`) y conduce el rodeo (`FUN_00448210`). Al final, en cualquier estado, si han pasado más de 11 ticks desde `+0xf8`, olvida el rodeo (`+0xb4 = 0`).
+
+**Lo avisan** (los dos necesitan un objetivo pendiente, `+0x9c`, y no ir por ruta, `+0x74 = 0`; no miran si ya está rodeando):
+
+- el **método 33** (`FUN_0044a2c0`), desde la fase 8 (arriba): tipo 5 → círculo `(cx, cy, r)`; tipo 3 → círculo `(x, y, 0)`; tipo 4 → arista;
+- el **método 34** (`FUN_0044a370`), desde la segunda pasada de la física (`SimPeaton` método 21 → `FUN_00435af0`, tras una respuesta distinta de 0): si la prioridad del otro es mayor que 1 (5 sin simulador) y el otro **no está en marcha**: le pregunta `MSGO_MOTOR_GETENMARCHA` a él (`FUN_0041d100`, a su receptor `bicho+0x208`), y la respuesta empieza en 0. El de un motor es `(motor+0x1c >> 1) & 1`, que el método 16 enciende en los estados 1 y 3. Un barril o un cepo no tienen motor: se rodean siempre. Después, por el tipo, como el 33. Con dos cilindros (`FUN_0043e170`), el registro del otro es de tipo 5.
+
+**Rodear un círculo** (`FUN_00449270(cx, cy, r)`):
+
+1. Si recuerda un círculo (`+0xb4 = 2`) con ese mismo centro, se rinde (`FUN_004470d0`: el destino inmediato es donde está, intermedio, `+0x98 = 0`) **sin cambiar de estado**: si estaba rodeando, sigue rodeando.
+2. `+0xb4 = 2`, centro (`+0xc0`, `+0xc4`) y `ρ = radioBicho + r + 2` (`+0xc8`).
+3. Con `f` = objetivo − centro y `D = |f|`: `θ = acos(ρ/D)` en grados; 90 si `D² ≤ 1e-6`; y si `ρ/D ≥ 1` (el objetivo dentro), `θ = 0` y el destino inmediato pasa a ser `objetivo + (ρ/D)·f`, tal cual (no intermedio). `φ` es el ángulo polar de `f`.
+4. El lado: con `r ≥ 2`, prueba el cuerpo (`FUN_00440270` con el punto, sin paso, y todas las fases del simulador) en `centro + ρ·(cos φ, −sin φ)` y en `centro − ρ·(cos φ, −sin φ)` (así, con el signo del seno cambiado: no son los puntos de los lados). Si solo vale el segundo, lado 1; si el segundo no vale, lado 0. Si valen los dos, o con `r < 2`, el lado recordado (el de la arista, `+0xd8`, o el del círculo, `+0xd0`) o, sin él, `cos φ·(y − cy) − sin φ·(x − cx) < 0` → lado 0, si no 1.
+5. Lado 1: salida `φ + θ`; lado 0: `φ − θ` (`+0xcc`, lado en `+0xd0`). Estado 3, subestado 4.
+
+**Ir a lo largo de una arista** (`FUN_00448d40(A, B, n, 1)`): A y B son los extremos que da el registro (`FUN_0043db30`, abajo: A el vértice posterior, B el anterior) y `n` la normal hacia fuera; `t = (n.y, −n.x)` va de A a B. Con `c = radioBicho + 2` y medidas a lo largo de `t` desde A: `s` del objetivo, `m` del bicho, `L` de B; `h = n·(objetivo − A)`.
+
+- `h > c` (el objetivo, de este lado y lejos): nada.
+- El objetivo frente a la arista (`0 ≤ s ≤ L`, `h < c`): el final es `s`, hacia B si `m < s` y hacia A si `s ≤ m` (cada uno solo si no va contra el lado recordado), y el destino inmediato es `A + s·t + c·n`, intermedio y mirando al objetivo al llegar (`FUN_00446ab0`). Con el objetivo detrás de una cara, el soldado va a ponerse frente a él y ahí **se rinde**.
+- Si no: pasado el extremo más cercano, `L + c` hacia B o `−1,000001·c` hacia A (o `s`, si queda antes y el objetivo está a menos de `c` por detrás); el destino inmediato vuelve a ser el objetivo.
+- `+0xb4 = 1`. La recta va a `c` de la arista desde A (hacia B, `+0xd8 = 1`) o desde B (hacia A, `+0xd8 = 0`, con el final como `L − final`), con su dirección (`+0xc8`, `+0xcc`) y el rumbo (`+0xd4`, el de `t`, o +180); si el final queda a menos de un radio de `m`, el rumbo es el ángulo del bicho.
+- Si va contra el lado recordado, o `|final − m| < 2,5` (con `m` medida desde A también hacia A, como lo hace el juego), estado 0 y `MSGA_MOTOR_CRISIS` (`FUN_00446af0`); si no, estado 3, subestado 4.
+
+**Conducir el rodeo** (`FUN_00448210`), a su velocidad (la mitad en agua; el giro no):
+
+- Arista: `s` = la proyección del bicho sobre la recta; si pasa del final, vuelve al estado guardado (`+0xb8`, `+0xbc`: el 3 con subestado 1) o a 0 sin objetivo. El paso es al punto de la recta `s + velocidad`, y el giro, hasta el rumbo.
+- Círculo: `a` = su ángulo polar; el siguiente, `a ∓ velocidad/ρ` (en grados; lado 1, restando). Si cruza la salida (antes de un lado, después del otro) y queda a menos de 90° de ella, vuelve al estado guardado. El paso es al punto de la circunferencia con el ángulo siguiente, mirando a lo largo (±90°).
+- En los dos, el paso de ese tick se da aunque el rodeo acabe.
+
+**Atascado** (método 30, `FUN_00448cf0`): rodeando (3, 4), vuelve a (3, 1); si no, `+0x94 = 1` y estado 0 (`DESTINOINALCANZABLE`).
+
+`FUN_004474e0(estado, subestado)` guarda el estado anterior al entrar en rodeo desde uno que no lo es, pone la máscara de fases (`0xfb` solo por ruta) y, en el estado 0, borra `+0xf4` y el objetivo (`+0x9c`), con `DESTINOINALCANZABLE` si el destino era intermedio. Entrar más de 11 veces en el estado 1 lo hace rendirse (`FUN_004470d0`).
+
+**El contacto círculo–polígono** (`FUN_0043db30`): recorre las aristas de la anterior a la siguiente, `e = siguiente − anterior`, `n = (e.y, −e.x)/|e|` (hacia fuera). Si el centro del círculo está a una distancia de la recta entre 0 y su radio y se proyecta dentro del tramo, es la arista: registro del polígono de tipo 4, con la siguiente en `[6],[7]`, la anterior en `[8],[9]` y `n`; el del círculo, tipo 5 con `−n`. Si no, el vértice más cercano, si está a menos del radio (tipo 3, normal del vértice al centro). Con el centro dentro y sin vértice a tiro, tipo 1.
 
 ### Choque entre bichos (fase `0x10`, observado)
 
@@ -310,32 +351,36 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
    - **Contactos** (`World.touchOthers`, la segunda pasada): con todos ya movidos, cada personaje de la lista de la física contra los demás y contra los barriles y los cepos tumbados. Avisa al seguidor, pide al otro peatón que se aparte (`makeWay`, método 22) y, si el parachoques responde 3, corrige su velocidad con la órbita (`pushOff`) desde donde estaba antes del paso y, contra un peatón, se pide separarse de él (`standOff`, método 21). Lo pedido (`WalkerSim.pushX`, `pushY`) se suma al paso del motor en el tick siguiente (`integrateWalker`).
    - **Atasco** (`World.closePhysics` → `World.countStall`): más de 16 ticks atascados (con no más de 4 libres entre medias) dejan la velocidad a cero y son `DESTINOINALCANZABLE`: búsqueda local sin obstáculo por la ruta, o fin de la orden.
 3. **Seguidor** (`World.bumped`, `localSearch`, `backToRoute`): cada contacto es un mensaje al seguidor. Si el obstáculo ocupa el punto al que va, termina la orden (destino) o salta el punto (celda). Si no, lanza la búsqueda: en el sector del destino, `seekToPoint` hasta él; si no, `seekBackToPath` y luego los puntos siguientes de la ruta, con las mismas distancias, esperas y orden que el original. Al acabar las celdas retoma la ruta desde el sector en que esté, rehaciendo el embudo desde ahí; si ese sector no está en la ruta, termina la orden.
-4. **Rejilla** (`gridSeek.ts`): celda de 25, zona y alineación de `FUN_00487dc0` y `FUN_00489b60`, obstáculos de la zona (16 como mucho), celda libre a 14,75, aristas con el tramo alargado un 8 % (SEC y CHOQ a z = 0), onda con los mismos órdenes de vecinos, diagonales y límite de 64 por frente, y camino de vuelta igual.
+4. **El motor de los soldados** ([goRound.ts](../../src/sim/goRound.ts); `World.gotoOrder`, `seekGoto`, `gotoContact`, `gotoStalled`): la orden directa (`MSGO_MOTOR_GOTO`) es la de `MotorAndante`, con su objetivo, su destino inmediato y su rodeo (`Unit.goto`). Cada contacto con un tronco del CHOQ es su método 33, y cada contacto con un barril o un cepo tumbado, en la segunda pasada, su método 34: rodea el círculo (`planCircle`) o va a lo largo de la arista (`planEdge`) y conduce el rodeo (`driveRound`), como arriba. `World.arrivedAt` (lo que pregunta la patrulla) es el último punto que el motor dio por alcanzado.
+5. **Rejilla** (`gridSeek.ts`): celda de 25, zona y alineación de `FUN_00487dc0` y `FUN_00489b60`, obstáculos de la zona (16 como mucho), celda libre a 14,75, aristas con el tramo alargado un 8 % (SEC y CHOQ a z = 0), onda con los mismos órdenes de vecinos, diagonales y límite de 64 por frente, y camino de vuelta igual.
 
 **Lo que no es igual:**
 
 | | Original | Port |
 | --- | --- | --- |
 | Orden de los contactos | recorrido del quadtree | por índice |
-| Contacto círculo–polígono | `FUN_0043db30`, sin leer | el punto más cercano del contorno: vértice o arista |
+| Contacto círculo–polígono | `FUN_0043db30`: la arista si el centro está fuera, a menos del radio y frente al tramo; si no, el vértice más cercano; dentro y sin vértice a tiro, tipo 1 | el punto más cercano del contorno: vértice o arista (dentro, la arista más cercana); los extremos de la arista, como en el registro |
 | Quitar obstáculos de la meta (`FUN_00487ff0`) | prueba `FUN_0043c110`, sin leer | el obstáculo contiene la meta |
 | Contador de mensajes | todos los mensajes del seguidor | contactos y puntos alcanzados |
 | Fase `0x10`: quién entra y en qué orden | la lista de la física, por su rejilla (`FUN_00583e70`) | primero los personajes de la física, por su índice; luego los barriles y los cepos tumbados (`inContacts`); no los vehículos |
 | Prioridad del otro bicho en `MSGA_COLISION_DINAMICA` | `sim+0xc`: 1 en los peatones (`SimPeaton`) | `Unit.priority`, 1 en todos: los personajes se atraviesan |
 | Desempate de los métodos 21 y 22 en el mismo sitio | el id del bicho (`bicho+4`, su sitio en el registro de objetos) | **nuestro**: el orden de las unidades |
 | Métodos 21 y 22 con quien no es un peatón andando este tick (el escalador, el que va en un vehículo) | con su paso y su simulador | no se llaman |
-| `FUN_00435af0` contra lo que tiene más prioridad (un barril, un cepo) | el método 34 del motor (`MSGO_MOTOR_GETENMARCHA` y, parado, vuelve a ir al punto del contacto) y el impulso del método 27 | no están |
+| `FUN_00435af0` contra lo que tiene más prioridad (un barril, un cepo) | el método 34 del motor (rodear lo que no está en marcha, `MSGO_MOTOR_GETENMARCHA` preguntado al otro) y el impulso del método 27 | el método 34 del motor de los soldados, contra los barriles y los cepos; el del comando (que nunca actúa: siempre va por ruta) y el impulso no están |
+| El casco de un vehículo para el motor de los soldados | un bicho: el método 34, con la prioridad de su simulador (sin leer) y si está en marcha | **nuestro**: no se rodea (el casco es un obstáculo del CHOQ que solo corrige el paso y avisa al seguidor) |
+| Dónde cabe el cuerpo, para elegir el lado del círculo | `FUN_00440270` con el punto, sin paso y con todas las fases | **inferido**: un sector por el que se anda, sin pared que lo frene, sin tronco del CHOQ ni barril o cepo (no los peatones) |
+| Mensajes del motor de los soldados | `PUNTOALCANZADO`, `DESTINOINALCANZABLE`, `CRISIS` | **nuestro**: los tres acaban la orden igual; se guarda el último punto alcanzado (`GotoMotor.reached`) |
 | Bichos que no chocan (`FUN_004365c0`, `FL_NOSOLIDO`) | mismo grupo (`sim+0x10`) y rango (`sim+0x14`) menor; en los peatones los dos valen 0 | no se usa |
 | Cintas transportadoras en la fase 4 | excepciones del parachoques y empuje de 8 (`FUN_00460de0`, `FUN_00461790`) | no hay cintas |
 | Lista de sectores tocados del motor | `FUN_00440ff0`, sin uso conocido | no se guarda |
-| Bordeo de una pared por el motor | `FUN_00445f20` → `FUN_00444200`, solo sin ruta (`+0xa4 = 0`) | no hay: el comando solo se mueve por ruta |
+| Bordeo de una pared por el motor del comando | `FUN_00445f20` → `FUN_00444200`, solo sin ruta (`+0xa4 = 0`) | no hay: el comando solo se mueve por ruta |
 | `MSGA_COLISION_MURO` | lo manda el bicho; "ir a" lo ignora, lo usan el lanzallamas y el misil | no se manda |
 | Arista con bit `0x100` tocada | `FUN_005f0d80`, sin leer | nada |
 | Cola de sectores de la fase 4 | 1023 como mucho | sin límite |
 | Segundo volumen del parachoques (`ctx[8…10]`) | se prueba igual que el primero | solo el cilindro del personaje |
-| Rodeo del motor al rendirse en estado de bordeo | vuelve al estado anterior (`FUN_004441a0`) | no hay bordeo |
+| Rodeo del motor al rendirse en estado de bordeo | vuelve al estado anterior (`FUN_004441a0`; `FUN_00448cf0` en el de los soldados) | el de los soldados, igual (`gotoStalled`); el del comando no rodea |
 | Empuje hacia la arista buena (`SimPeaton` método 17, `FUN_00461de0`) | si el paso va a cruzar a un sector que no es el del punto (`sim+0xe8`, `FUN_004609f0`), suma al paso un empuje hacia la mitad de la arista que lleva a él | no hay |
-| Motor en modo "rodear" | solo en movimientos directos (subestado 1) | no hay: el comando solo se mueve por ruta |
+| Motor en modo "rodear" | solo en movimientos directos (subestado 1) | el de los soldados, igual; el del comando no: siempre va por ruta |
 
 **Medido antes** de clonar el simulador del peatón y la máscara de fases, cuando los puntos se apartaban de las paredes con un ajuste propio (`fitBody`, ya quitado); hay que repetirlo. **Con MAPA0000** (300 toques al azar sobre la zona del comando, desde su posición del MIS, con troncos y paredes): 148 caen donde no hay ruta y el comando no se mueve. De los 125 destinos exactos en suelo abierto, 119 llegan, 3 acaban a menos de 20 y 3 lejos; de los 27 pegados a una pared o corregidos, todos acaban junto a ella, salvo uno. Ninguno se queda congelado. Los 4 que acaban lejos empiezan con un choque con un tronco: o la rejilla acaba en un sector que no está en la ruta y la orden termina (`FUN_0048dfb0`), o la rejilla tiene más de 8 celdas y el seguro del seguidor la termina (`[5]`). Las dos cosas son lo que dice el código; no se han comprobado en el juego.
 
@@ -343,7 +388,9 @@ La capa de depuración "Obstáculos CHOQ" los pinta, y "Ruta y sectores del coma
 
 ## Abierto
 
-- El contacto círculo–polígono (`FUN_0043db30`) y la prueba de punto en forma de `FUN_00487ff0` (`FUN_0043c110`).
+- La prueba de punto en forma de `FUN_00487ff0` (`FUN_0043c110`).
+- `FUN_00440270` con un punto y sin paso (el lado del rodeo de un círculo de los soldados): qué hacen las fases 1, 2 y `0x10` sin paso.
+- **En el juego:** un soldado con orden directa cuyo punto queda detrás de la cara de un tronco poligonal va a ponerse frente a él y se rinde; una patrulla le vuelve a mandar el punto cada tick, y mientras recuerde la arista (12 ticks) vuelve a rendirse. Las rutas de `MAPA0000` y `MAPA0001` no lo provocan: en 3000 ticks ningún soldado rodea nada.
 - Para qué usa el motor la lista de sectores tocados (`FUN_00440ff0`) y qué hace `FUN_005f0d80` con las aristas de bit `0x100`.
 - **En el juego:** cuánto apartan los soldados de una patrulla a su cabo al reunirse. La creación los pone delante de él y su sitio de salida está detrás, cruzados ([patrullas.md](patrullas.md)): pasan por donde está. El cabo, parado, corrige su velocidad contra ellos y se hace a un lado (método 22); aquí acaba a unas 40 de su sitio en `PATR_BUNKER` (`MAPA0001`) y en `PATR_NORTE` (`MAPA0000`), y en 3000 ticks nadie se atasca.
 - **En el juego:** si una rejilla larga (9 celdas o más, tras chocar con un tronco) termina la orden, y si el comando rebota cuando su punto queda justo tras la esquina de una pared.
