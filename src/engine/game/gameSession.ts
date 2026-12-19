@@ -50,7 +50,16 @@ import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
 import { TapMarkLayer } from './tapMarkLayer'
 import type { TapCursor } from './tapMarks'
-import { eyeAt, hasWeaponOut, objectAt, shotOrders, targetAt, unitAt } from './unitPick'
+import {
+  eyeAt,
+  hasWeaponOut,
+  objectAt,
+  selectionBoxOf,
+  shotOrders,
+  targetAt,
+  unitAt,
+  type BoxOf,
+} from './unitPick'
 import { VisionLayer } from './visionLayer'
 import { WakeLayer } from './wakeLayer'
 
@@ -126,6 +135,8 @@ export interface GameSessionContext {
   initial: MissionEntity
   /** Every character, the commandos too: simulated and drawn live (left out of the baked map). */
   characters: readonly MissionEntity[]
+  /** Every entity of the mission: the objects' `.BOXSELECCIONREL` is read from theirs. */
+  entities: readonly MissionEntity[]
   /** The scenery that plays a loop (`animatedScenery`): drawn live, left out of the baked map. */
   scenery: readonly MissionEntity[]
   /** The mission's `.WATER`, and what redraws its texture after a tick. Null if it has none. */
@@ -218,8 +229,10 @@ export function createGameSession(
     swapped: number
     /** The boats' wakes, and the systems it draws. */
     wakes: { layer: WakeLayer; systems: WakeState[] }
-    /** The ice axe where a tap climbs a wall. */
+    /** The marks of the taps that climb or use something (tapMarks.ts). */
     tapMark: TapMarkLayer
+    /** The box a tap takes each character and object with, as it is drawn (unitPick.ts). */
+    boxes: { units: BoxOf<Unit>; objects: BoxOf<WorldObject> }
     vision: VisionLayer
     /**
      * Whose cone is shown: one soldier at most, as the game's ClassVisionVista keeps a single
@@ -720,11 +733,14 @@ export function createGameSession(
             ? character.collision.vertices
             : [],
           rider && anims[rider] ? { anim: rider, anm: anims[rider] } : null,
+          selectionBoxOf(character),
         )
         if (!commandos.includes(sim.units[i]!)) view.root.visible = settings.othersVisible
         return view
       })
+      const entityOf = new Map(context.entities.map((e) => [e.token, e]))
       const objectViews = sim.objects.map((o) => {
+        const entity = entityOf.get(o.id)
         const view = new LiveUnitView(
           o.anim,
           anims[o.anim],
@@ -734,6 +750,8 @@ export function createGameSession(
           false,
           // The truck is sorted as its hull, turned by its facing (the raft is round).
           o.kind === 'vehicle' ? (o.craft?.vehicle.hull ?? []) : [],
+          null,
+          entity ? selectionBoxOf(entity) : null,
         )
         if (o.kind === 'raft') view.sortHeight = RAFT_DRAW_HEIGHT
         return view
@@ -832,6 +850,10 @@ export function createGameSession(
         swapped: 0,
         wakes,
         tapMark,
+        boxes: {
+          units: (u) => views[sim.units.indexOf(u)]?.pickBox() ?? null,
+          objects: (o) => objectViews[sim.objects.indexOf(o)]?.pickBox() ?? null,
+        },
         vision,
         watched: null,
       }
@@ -865,9 +887,10 @@ export function createGameSession(
           state.sim.units,
           mx,
           my,
+          state.boxes.units,
           (u) => commandos.includes(u) || settings.othersVisible,
         )
-        const object = objectAt(state.sim.objects, mx, my)
+        const object = objectAt(state.sim.objects, mx, my, state.boxes.objects)
         const target = { x: wx, y: wy, unit: hit?.id ?? null, object: object?.id ?? null }
         for (const unit of selectedUnits())
           state.sim.command({ type: 'verb', unit: unit.id, verb, target })
@@ -885,6 +908,7 @@ export function createGameSession(
         mx,
         my,
         groundPoint(mx, my),
+        state.boxes,
         (u) => commandos.includes(u) || settings.othersVisible,
       )
       if (shots.length > 0) {
@@ -896,7 +920,7 @@ export function createGameSession(
       // A commando: selects only that one. Not an order, nor half a double tap. A dead one is
       // not a commando any more: the tap goes on.
       // One in a vehicle is selected by its portrait: a tap on the vehicle is for it.
-      const commando = unitAt(commandos, mx, my, (u) => !u.death && !u.aboard)
+      const commando = unitAt(commandos, mx, my, state.boxes.units, (u) => !u.death && !u.aboard)
       if (commando) {
         lastTap = null
         select(commando.id, false)
@@ -905,7 +929,7 @@ export function createGameSession(
 
       // The eye: a soldier that sees, shown on the map. The same one again hides its cone,
       // another one takes its place (the game keeps one). Not an order, nor half a double tap.
-      const seer = settings.othersVisible ? eyeAt(state.sim.units, commandos, mx, my) : null
+      const seer = settings.othersVisible ? eyeAt(state.sim.units, commandos, mx, my, state.boxes.units) : null
       if (seer) {
         state.watched = state.watched === seer ? null : seer
         sendWatched(true)
@@ -941,7 +965,7 @@ export function createGameSession(
       // MSGA_MULTIPLEACTUASOBREPUNTO looks for no element and each one walks to the point. OURS,
       // decided: several selected get into the vehicle together. The hand on the lever marks it
       // until they have got in, as the game's cursor over what he uses (CUR_USAR, FUN_005e0f10).
-      const object = objectAt(state.sim.objects, mx, my)
+      const object = objectAt(state.sim.objects, mx, my, state.boxes.objects)
       const users = object ? walkers.filter((u) => state!.sim.canUse(u.id, object.id)) : []
       if (object && users.length > 0) {
         lastTap = null
@@ -995,7 +1019,13 @@ export function createGameSession(
     longPress(x, y) {
       if (!state) return
       const [mx, my] = state.context.camera.screenToWorld(x, y)
-      const commando = unitAt(state.commandos, mx, my, (u) => !u.death && !u.aboard)
+      const commando = unitAt(
+        state.commandos,
+        mx,
+        my,
+        state.boxes.units,
+        (u) => !u.death && !u.aboard,
+      )
       if (!commando) return
       lastTap = null
       select(commando.id, true)

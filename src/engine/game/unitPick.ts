@@ -1,62 +1,59 @@
-// Which character or object a tap lands on: the body drawn on the screen, not only the point under
-// its feet, so a finger on a soldier's head picks it too.
+// Which character or object a tap lands on, as the game picks what is under the cursor
+// (FUN_0061c610 → FUN_00618f60): each one of its selection list takes the pixels of its box on the
+// screen (`bicho+0xe8`…`+0xf4`), and of those whose box holds the pixel, the one in front (the
+// greatest world y, `+0xc`) wins. The box (FUN_0055c370) is the one its macro gives,
+// `.BOXSELECCIONREL [ x y ancho alto ]`, around its point on the screen (the truck's, the houses'),
+// or else the rectangle of the sprite it is drawn with. The engine knows both: `boxOf` gives each
+// one's as it was last drawn (LiveUnitView.pickBox), null if it is not drawn.
 
+import { misGet } from '@/formats/mis'
+import type { MissionEntity } from '@/formats/entities'
 import { lying, type WorldObject } from '@/sim/objects'
 import type { Command, Unit } from '@/sim/world'
-import { PROJECTION_Y_SCALE, worldToScreen } from '../map/projection'
 
-/** Half the width of the body that takes a tap, at least (map pixels). */
-const PICK_HALF_WIDTH = 12
-/** How far above the feet the body takes a tap (map pixels): a standing soldier's sprite. */
-const PICK_HEIGHT = 44
-/** The same for an object on the ground: the decoy's sprite is 14 pixels high (SEGNUELO.ANM). */
-export const OBJECT_PICK_HEIGHT = 16
-/** The same for a barrel: its sprite is 24 pixels high, 22 of them above its feet (BARRIL.ANM). */
-export const BARREL_PICK_HEIGHT = 24
-
-/**
- * The same for the truck: its `.BOXSELECCIONREL [ -35 -35 70 60 ]` is 60 high (CAMION_V.MAC); its
- * sprite, some 85.
- */
-export const VEHICLE_PICK_HEIGHT = 60
-
-/** The same for a body on the ground: lying, it is about as high as a barrel (MUERTE1). */
-export const BODY_PICK_HEIGHT = 24
-
-/** What can be tapped: a body standing on the map. */
-export interface Pickable {
+/** A box on the map, in map pixels: from (x, y), `width` × `height`. */
+export interface PickBox {
   x: number
   y: number
-  z: number
-  radius: number
+  width: number
+  height: number
+}
+
+/** Each one's box as it is drawn now; null if it is not drawn (it cannot be tapped). */
+export type BoxOf<T> = (thing: T) => PickBox | null
+
+/** `.BOXSELECCIONREL [ x y ancho alto ]` of the entity (FUN_0055aa20), or null if it has none. */
+export function selectionBoxOf(entity: MissionEntity): readonly [number, number, number, number] | null {
+  const v = misGet(entity.tree, 'BOXSELECCIONREL')
+  if (!Array.isArray(v) || v.length < 4) return null
+  const [x, y, w, h] = v
+  return typeof x === 'number' &&
+    typeof y === 'number' &&
+    typeof w === 'number' &&
+    typeof h === 'number'
+    ? [x, y, w, h]
+    : null
 }
 
 /**
- * The thing whose body is under the map pixel (`mx`, `my`), the one whose middle is nearest if
- * several are; null if none. `accept` leaves some out (the selected one, the ones that are not
- * shown…); `height` is how far above the feet the body takes a tap, the same for all or each one's.
+ * The thing whose box holds the map pixel (`mx`, `my`), the one in front (the greatest world y) if
+ * several do, the first of them if they are level (FUN_00618f60); null if none. `accept` leaves
+ * some out (the selected one, the ones that are not shown…).
  */
-export function unitAt<T extends Pickable = Unit>(
-  units: readonly T[],
+export function unitAt<T extends { y: number }>(
+  things: readonly T[],
   mx: number,
   my: number,
-  accept: (unit: T) => boolean = () => true,
-  pickHeight: number | ((unit: T) => number) = PICK_HEIGHT,
+  boxOf: BoxOf<T>,
+  accept: (thing: T) => boolean = () => true,
 ): T | null {
   let best: T | null = null
-  let bestDistance = Infinity
-  for (const unit of units) {
-    if (!accept(unit)) continue
-    const height = typeof pickHeight === 'number' ? pickHeight : pickHeight(unit)
-    const [fx, fy] = worldToScreen(unit.x, unit.y, unit.z)
-    const halfWidth = Math.max(unit.radius, PICK_HALF_WIDTH)
-    const below = unit.radius * PROJECTION_Y_SCALE
-    if (Math.abs(mx - fx) > halfWidth || my < fy - height || my > fy + below) continue
-    const d = Math.hypot(mx - fx, my - (fy - height * 0.5))
-    if (d < bestDistance) {
-      bestDistance = d
-      best = unit
-    }
+  for (const thing of things) {
+    if (!accept(thing)) continue
+    const box = boxOf(thing)
+    if (!box) continue
+    if (mx < box.x || mx >= box.x + box.width || my < box.y || my >= box.y + box.height) continue
+    if (!best || thing.y > best.y) best = thing
   }
   return best
 }
@@ -65,19 +62,13 @@ export function unitAt<T extends Pickable = Unit>(
  * The object lying on the map under the map pixel (`mx`, `my`): shown, not carried and not a bomb
  * that has exploded.
  */
-export function objectAt(objects: readonly WorldObject[], mx: number, my: number) {
-  return unitAt(objects, mx, my, lying, (o) =>
-    o.kind === 'barrel'
-      ? BARREL_PICK_HEIGHT
-      : o.kind === 'vehicle'
-        ? VEHICLE_PICK_HEIGHT
-        : OBJECT_PICK_HEIGHT,
-  )
-}
-
-/** How high a character takes a tap: standing, or lying on the ground once it has fallen. */
-export function characterPickHeight(unit: Unit): number {
-  return unit.death && unit.death.phase !== 'dying' ? BODY_PICK_HEIGHT : PICK_HEIGHT
+export function objectAt(
+  objects: readonly WorldObject[],
+  mx: number,
+  my: number,
+  boxOf: BoxOf<WorldObject>,
+) {
+  return unitAt(objects, mx, my, boxOf, lying)
 }
 
 /**
@@ -88,14 +79,15 @@ export function targetAt(
   units: readonly Unit[],
   mx: number,
   my: number,
+  boxOf: BoxOf<Unit>,
   accept: (unit: Unit) => boolean = () => true,
 ): Unit | null {
   return unitAt(
     units,
     mx,
     my,
+    boxOf,
     (u) => u.holder === null && !u.aboard && !u.house && accept(u),
-    characterPickHeight,
   )
 }
 
@@ -108,8 +100,15 @@ export function eyeAt(
   commandos: readonly Unit[],
   mx: number,
   my: number,
+  boxOf: BoxOf<Unit>,
 ): Unit | null {
-  return unitAt(units, mx, my, (u) => u.vision !== null && !u.death && !commandos.includes(u))
+  return unitAt(
+    units,
+    mx,
+    my,
+    boxOf,
+    (u) => u.vision !== null && !u.death && !commandos.includes(u),
+  )
 }
 
 /** Whether the commando has its weapon out: its PISTOLA (a `held` verb) running. */
@@ -130,11 +129,12 @@ export function shotOrders(
   mx: number,
   my: number,
   point: readonly [number, number],
+  boxes: { units: BoxOf<Unit>; objects: BoxOf<WorldObject> },
   accept: (unit: Unit) => boolean = () => true,
 ): Command[] {
-  const object = objectAt(objects, mx, my)?.id ?? null
+  const object = objectAt(objects, mx, my, boxes.objects)?.id ?? null
   return selected.filter(hasWeaponOut).map((shooter) => {
-    const hit = targetAt(units, mx, my, (u) => u !== shooter && accept(u))
+    const hit = targetAt(units, mx, my, boxes.units, (u) => u !== shooter && accept(u))
     return {
       type: 'verb',
       unit: shooter.id,

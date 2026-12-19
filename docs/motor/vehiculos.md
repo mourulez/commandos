@@ -310,7 +310,7 @@ Como `BARCA` en la balsa: `CAMION` (**nuestro**, id −2, rango 0), con el sprit
 - [world.ts](../../src/sim/world.ts): al subir a un vehículo cerrado, el comando queda fuera de la vista (`unlisted`) y no se pinta; el verbo de bajar es `CAMION` o `BARCA` según el vehículo (`isExitVerb`); la salida pasa por `pastHull`; el piloto de un vehículo empieza dentro (`UnitInit.inside`); los enlaces de las patrullas (`linkEntry`, `linkEnter`, `linkStop`, `linkLeave`) y las casas (`HouseInit`, `Unit.house`).
 - [patrol.ts](../../src/sim/patrol.ts): los subestados 4 a 7 de `FUN_005177e0` y el estado 11.
 - [missionWorld.ts](../../src/engine/game/missionWorld.ts): el piloto como personaje dentro de su vehículo, las casas (`missionHouses`) y el radio de un objeto de forma polígono.
-- [gameSession.ts](../../src/engine/game/gameSession.ts): el camión se ordena para el dibujo por su casco girado; quien está en una casa no se pinta. [unitPick.ts](../../src/engine/game/unitPick.ts): el camión se toca hasta 60 px por encima de su punto.
+- [gameSession.ts](../../src/engine/game/gameSession.ts): el camión se ordena para el dibujo por su casco girado; quien está en una casa no se pinta. [unitPick.ts](../../src/engine/game/unitPick.ts): el camión se toca en su `.BOXSELECCIONREL [ -35 -35 70 60 ]` alrededor de su punto, como en el original ([navegacion.md](navegacion.md#qué-hay-bajo-el-toque-observado)).
 - Lectura del MIS en [entities.ts](../../src/formats/entities.ts): `ANGREV`, `CAPGIRO`, y `.CONT`/`.CASA` de los puntos de ruta.
 
 Con todo ello, en MAPA0001 el camión espera 300 ticks, recorre la carretera, aparca hacia (725, 903) mirando a 158° y `COND_CAMION` se baja, anda y entra en el búnker hacia el tick 780. En MAPA0000 el conductor sube tocándolo y lo lleva; a un destino a su espalda va marcha atrás (`ANGREV 110`) y, si da contra una pared del SEC, se queda empujando: ni el original ni el port cuentan como vuelta atrás un paso nulo.
@@ -326,8 +326,7 @@ Supuestos y diferencias:
 
 ## Pendiente
 
-1. **Tocar la lancha no enseña su cono.** El toque se lleva siempre al suelo. Antes de llevarlo al suelo hay que mirar si en el punto tocado hay algo sobre lo que actuar (un bicho, un objeto) y solo si no, derivarlo al suelo. Hoy `unitAt` ([unitPick.ts](../../src/engine/game/unitPick.ts)) solo acepta un rectángulo de ±12 px y 44 px de alto alrededor del punto del bicho, que en la lancha está en la popa, mientras su sprite mide 231 px: tocando el casco no se la encuentra. Habría que buscar por lo que se dibuja (el sprite o el volumen de cada bicho) antes de mapear al suelo.
-2. Lo demás de la lancha: la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
-3. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono): la lancha no lo hace; el camión, con nuestra aproximación (arriba).
-4. Los otros motores de vehículo (`MotorTanque`…). Del camión, lo que falta está [arriba](#en-el-port-el-camión).
-5. La balsa: la mochila del vehículo, la mano sobre ella, el bando que toma (`CHIVABANDO`), el pinchazo (`PINCHAR`, `MSGA_ESTOY_PINCHADA`) y el rebote sin piloto.
+1. Lo demás de la lancha: la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
+2. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono): la lancha no lo hace; el camión, con nuestra aproximación (arriba).
+3. Los otros motores de vehículo (`MotorTanque`…). Del camión, lo que falta está [arriba](#en-el-port-el-camión).
+4. La balsa: la mochila del vehículo, la mano sobre ella, el bando que toma (`CHIVABANDO`), el pinchazo (`PINCHAR`, `MSGA_ESTOY_PINCHADA`) y el rebote sin piloto.

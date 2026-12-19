@@ -15,6 +15,7 @@ import { itemsInFront } from '../map/occlusion'
 import { PROJECTION_Y_SCALE } from '../map/projection'
 import type { SortablePoly } from '../map/sortPolys'
 import { OccluderOverlay, type OccluderSource, type ScreenRect } from './occluderOverlay'
+import type { PickBox } from './unitPick'
 
 export type { OccluderSource } from './occluderOverlay'
 
@@ -76,6 +77,11 @@ export class LiveUnitView {
   readonly under = new Container()
   /** What `under` covers now, for what is in front to cover it too; null if nothing. */
   underBounds: Rect | null = null
+  /**
+   * The box a tap takes it with as it was last drawn (FUN_0055c370, `bicho+0xe8`): its
+   * `.BOXSELECCIONREL` around its point, or the sprite's rectangle. Null: not drawn.
+   */
+  private drawnBox: PickBox | null = null
 
   constructor(
     private anim: string,
@@ -92,6 +98,8 @@ export class LiveUnitView {
     private readonly footprint: readonly (readonly [number, number])[] = [],
     /** The body it draws on its back while it carries one; null if it never does. */
     private readonly rider: RiderAnim | null = null,
+    /** Its `.BOXSELECCIONREL [ x y ancho alto ]` (`selectionBoxOf`); null: its sprite's box. */
+    private readonly selectionBox: readonly [number, number, number, number] | null = null,
   ) {
     for (const [ring, alpha] of [
       [this.ring, 0.9],
@@ -139,6 +147,11 @@ export class LiveUnitView {
     this.anm = anm
   }
 
+  /** The box a tap takes it with, as it was last drawn; null if it is not drawn now. */
+  pickBox(): PickBox | null {
+    return this.root.visible ? this.drawnBox : null
+  }
+
   /** Selects or deselects it: the ring and the destination marker show only on the selected. */
   setSelected(selected: boolean): void {
     this.selected = selected
@@ -175,6 +188,10 @@ export class LiveUnitView {
     const y = unit.prevY + (unit.y - unit.prevY) * alpha
     const z = unit.prevZ + (unit.z - unit.prevZ) * alpha
     const anchor = screenAnchor(x, y, z)
+    const rel = this.selectionBox
+    this.drawnBox = rel
+      ? { x: anchor[0] + rel[0], y: anchor[1] + rel[1], width: rel[2], height: rel[3] }
+      : null
     this.ring.position.set(...anchor)
     this.ringOver.position.set(...anchor)
 
@@ -201,6 +218,12 @@ export class LiveUnitView {
       this.sprite.visible = false
       this.riderSprite.visible = false
       return
+    }
+    this.drawnBox ??= {
+      x: placement.x,
+      y: placement.y,
+      width: placement.width,
+      height: placement.height,
     }
     this.sprite.visible = true
     this.sprite.texture = this.sheet.textures[placement.frame]!

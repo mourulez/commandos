@@ -681,6 +681,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         swapTiles,
         initial,
         characters,
+        entities,
         scenery,
         water: water && waterLayer ? { params: water, layer: waterLayer } : null,
         occluders: {
