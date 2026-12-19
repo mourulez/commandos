@@ -103,13 +103,22 @@ La clase base la comparten `ClassAcExplotaCasa` (casas, `acExplotaCasa`) y `Clas
   - `MSGA_IMPACTO_SALVAJE`: empieza a destruirse sin pasar por el receptor;
   - `MSG_SET_INVENCIBLE` (`+0x3c`): invencible, solo lo destruye `MSGA_IMPACTO_SALVAJE`;
   - `MSGA_EXPLOTA_AVISAME_AL_EXPLOTAR`: apunta al que lo manda (hasta 5, `+0x44`…`+0x54`) o, con el tercer argumento a 1, lo borra;
-  - `MSGA_COLISION_DINAMICA`: mientras arde y con `+0x38`, `FUN_004ff680`, que no está leída.
+  - `MSGA_COLISION_DINAMICA`, el contacto con otro cuerpo (la fase `0x10` de la física): ver «Quemar al que lo toca», abajo.
 - Lo que trae por defecto (el resto, −1):
   - una casa (`FUN_00503b40`): `BOMBA` 1, `EXPLOSIONMENOR` 1, `PEPINAZOTANQUE` 1;
   - un árbol (`FUN_00503f00`): `BOMBA` 1, `EXPLOSIONMENOR` 1, `FUEGO` 8.
 - `.IMPACTOS [ .NOMBRE n … ]` (`FUN_005000e0`) cambia esos valores.
 
-**Su explosión** (`ProductorDanoDef`, `FUN_00501a10`): `.RADIO` (100), `.DANO` (0) y `.TIPOIMPACTO`. Si no se da `.TIPOIMPACTO`, vale `EXPLOTACASA` (`0x11`) en una casa y `EXPLOTAVEH` (`0x10`) en un árbol. Se dispara (`m8`, `FUN_00501ad0`: `FUN_00575670(bicho, tipo, radio, daño)`) si el radio es > 0.
+**Su explosión** (`ProductorDanoDef`, `FUN_00501a10`, vtable `0x6ed410`; lector `FUN_00500270`): `.RADIO` (`+8`, 100), `.DANO` (`+0xc`, 0), `.TIPOIMPACTO` (`+0x10`), `.QUEMA` (`+0x14`, 0) y `.EVENTO` (`+0x18`). Si no se da `.TIPOIMPACTO`, vale `EXPLOTACASA` (`0x11`) en una casa y `EXPLOTAVEH` (`0x10`) en un árbol. Se dispara (`m8`, `FUN_00501ad0`: `FUN_00575670(bicho, tipo, radio, daño)`) si el radio es > 0. Con `.EVENTO`, antes se lo pasa a `ClassIntendencia` (`mundo+0x1454`, método 0).
+
+Las tres piezas las da cada clase con sus métodos `+0x28` (el fuego, `+0x5c`), `+0x2c` (el receptor, `+0x60`) y `+0x30` (la explosión, `+0x64`). La base las guarda en `+0x30`, `+0x34` y `+0x38` la primera vez que las usa; la explosión, en su tick (`FUN_004ff6b0`).
+
+**Quemar al que lo toca** (`MSGA_COLISION_DINAMICA` en `FUN_00501b40`):
+
+- Solo mientras se destruye (`+0x28` = 1) y con la explosión ya en `+0x38`, es decir, desde su primer tick.
+- `FUN_004ff680` le pasa el contacto a la explosión. Su método 1 (`FUN_005004c0`), si `.QUEMA` no es 0, manda al cuerpo que lo toca un `MSGA_IMPACTO` de tipo **`FUEGO`** (5) y potencia `.QUEMA`, de sí mismo (`FUN_00587990(emisor, receptor, tipo, potencia)`).
+- **En los datos no hay ningún `.QUEMA`**: ni en las misiones, ni en las macros, ni en las cadenas con que el ejecutable monta las casas y los árboles del VOL. Así que, en el juego, tocar lo que arde no hace nada.
+- El vehículo que revienta tiene la misma pieza (`ClassAcExplotaVeh`, `+0x64`); el `CAMION` no da `.QUEMA`.
 
 **El fuego** (`AnimLlamaradasTiles`, `FUN_004ffa60`):
 
@@ -456,6 +465,9 @@ En los datos:
   - **Nuestro**: el mapa entero, no cada pieza por su cuenta; y nada en pausa.
 - **Las casas del MIS que caen** (`HouseInit.falls`, de `missionHouses`; `World.houseFalls`): §1.15 tal cual. Cuando lo de su `.TOKENCASA` empieza a ceder (una casa o un árbol, `hitDestructible`; o un vehículo, `hitWreck`), los que están dentro reciben el impacto (`BOMBA`, 100, de sí mismos) y mueren dentro, sin que se les vea, y la casa ya no deja entrar ni salir a nadie (`linkEntry`, `linkEnter`, `linkLeave`).
   - **Nuestro**: el aviso es directo, sin la suscripción del primer tick (el resultado es el mismo). Sin el recuento de `ClassIntendencia`.
+- **Quemar al que lo toca** (`DestructibleInit.burns`, de `.QUEMA` en `missionRuins`; `burnsOnContact`; `World.burnOnContact`): §1.6 tal cual. Desde su primer tick de fuego, cada personaje que toca su volumen (`bodyTouches`) recibe `FUEGO` de esa potencia, cada tick. En las dos misiones no hay `.QUEMA`, así que no pasa nunca.
+  - **Supuesto**: el contacto de la física (la fase `0x10`, sin leer) es que los volúmenes se solapan, como con el cepo, y se avisa cada tick que dura. Dentro de un vehículo o de una casa, en brazos o muerto, no se toca.
+  - **Nuestro**: el vehículo que revienta no quema (no hay `.QUEMA` en sus datos, y su casco no deja que nadie lo solape).
 - **El volumen de la bomba y del barril que estallan** (`explosionSort`, `EXPLOSION_SORT`): el motor los ordena con su círculo de §1.13, `(20, 10)` la bomba y `(−1, 40)` el barril (`LiveUnitView.sortHeight`, `sortRadius`).
 - **Lo que se pinta vivo** (`LiveUnitView`): un sprite con el bit 2 de los flags de su ANM se pinta sumado, como los fogonazos y las llamas. Solo lo llevan las ANM de efectos (explosiones, fuego, disparos, hélices), así que la explosión de la bomba y del barril también.
 - **Conversor:** `tools/elements.ts` añade `EXPLOS1`, `BOQUETET` y `EXPLCASA` a toda misión con bomba o barril, y las ANM de escombros de los `EXTRAINFO` de su VOL (`debrisAnims`: de todos los polígonos que tienen, se destruyan o no).
@@ -472,8 +484,9 @@ En los datos:
 - Si las casas y los árboles del VOL también están en la rejilla de `FUN_0043f300`. Si lo están, recibirían el impacto dos veces: por §1.2 y por §1.4. El port solo se lo pasa por §1.4.
 - La inserción por niveles de `FUN_00622790` en la lista de dibujo (§1.13), y en qué método del mundo van las acciones de los bichos (§1.12).
 - A qué lista saca `FUN_006197b0` a un trozo cuando acaban sus chispas.
-- La barrera de la 2 (`acBarrera`, `AcExplotaTilesBarrera`, §1.15): el port no la modela, ni el `ATROPELLO` que la rompe.
-- `FUN_004ff680`, lo que hace `MSGA_COLISION_DINAMICA` con lo que arde (§1.6), y el recuento de `ClassIntendencia`.
+- El contacto de la física entre cuerpos (la fase `0x10`), del que dependen el cepo y quemar al que toca lo que arde.
+- El recuento de `ClassIntendencia` y `.EVENTO`.
+- (No es de las explosiones: la barrera de la 2, `AcExplotaTilesBarrera`, la rompe un `ATROPELLO`, §1.15. El port no tiene ni la barrera ni los atropellos.)
 - Del vehículo (§1.10):
   - la acción que quita cada llama (`FUN_0053bdd0(…, 0xca, 400, 0)`);
   - qué listas son las que deja al ceder (¿deja de ser sólido?);
