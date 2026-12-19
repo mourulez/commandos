@@ -407,12 +407,41 @@
   },
   "cursors": {
     "PIOLET": {
-      "file": "cursors/C_PICO.png",
-      "width": 19,
-      "height": 28,
-      "hotspot": [
-        1,
-        8
+      "frames": [
+        {
+          "file": "cursors/C_PICO.png",
+          "width": 19,
+          "height": 28,
+          "hotspot": [
+            1,
+            8
+          ],
+          "ticks": 2
+        }
+      ]
+    },
+    "USAR": {
+      "frames": [
+        {
+          "file": "cursors/C_USAR1.png",
+          "width": 30,
+          "height": 29,
+          "hotspot": [
+            0,
+            11
+          ],
+          "ticks": 3
+        },
+        {
+          "file": "cursors/C_USAR2.png",
+          "width": 30,
+          "height": 29,
+          "hotspot": [
+            0,
+            9
+          ],
+          "ticks": 3
+        }
       ]
     }
   }

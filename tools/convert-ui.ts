@@ -72,12 +72,34 @@ const ACTIVATION = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 6, 7, 6, 5, 6, 7, 6, 5]
 
 /**
  * The cursors the map marks a tap with: the mouse's cursor over what the tap acts on, which a
- * finger does not have (OURS). Their hot spots are the game's, from its cursor table
- * (FUN_006d5d10, the pair before each one's id): CUR_PIOLET, id 0x20, is C_PICO.RLE with its hot
- * spot at the tip of the ice axe; the interface shows it over a wall the commando climbs
- * (FUN_005e0f10).
+ * finger does not have (OURS). Their images and hot spots are the game's cursor table's
+ * (FUN_006d5d10 → FUN_005ec4d0): each cursor has up to five frames `{hot spot, image, n}`, and
+ * FUN_005ec3a0, once a game frame (FUN_0059bad0 → FUN_005ebf00), moves on to the next frame when
+ * its counter goes past `n`, so a frame stays `n + 1` game frames. CUR_PIOLET, id 0x20, is
+ * C_PICO.RLE with its hot spot at the tip of the ice axe; the interface shows it over a wall the
+ * commando climbs. CUR_USAR, id 0x15, is a hand pulling a lever, C_USAR1.RLE and C_USAR2.RLE two
+ * game frames past `n` = 2 each; the interface shows it over an element the commando uses: a
+ * barrel he lifts, a vehicle he gets in (FUN_005e0f10).
  */
-const CURSORS = [{ name: 'PIOLET', image: 'C_PICO.RLE', hotspot: [1, 8] }] as const
+const CURSORS = [
+  { name: 'PIOLET', frames: [{ image: 'C_PICO.RLE', hotspot: [1, 8], n: 1 }] },
+  {
+    name: 'USAR',
+    frames: [
+      { image: 'C_USAR1.RLE', hotspot: [0, 11], n: 2 },
+      { image: 'C_USAR2.RLE', hotspot: [0, 9], n: 2 },
+    ],
+  },
+] as const
+
+/** A frame of a cursor: its image, its hot spot in it and how many game frames (50 ms) it stays. */
+export interface CursorFrame {
+  file: string
+  width: number
+  height: number
+  hotspot: [number, number]
+  ticks: number
+}
 
 export interface UiManifest {
   /** The frame, the window its portrait shows through and the slot of the energy bar. */
@@ -99,8 +121,8 @@ export interface UiManifest {
     /** Each verb's icon, by its `IT_…` name: one file per width, for a `srcset`. */
     icons: Record<string, { width: number; file: string }[]>
   }
-  /** Each cursor of CURSORS, by its name (`CUR_` off): its image and its hot spot in it. */
-  cursors: Record<string, { file: string; width: number; height: number; hotspot: [number, number] }>
+  /** Each cursor of CURSORS, by its name (`CUR_` off): its frames, which it goes round in order. */
+  cursors: Record<string, { frames: CursorFrame[] }>
 }
 
 function findFile(dir: string, name: string): string {
@@ -249,15 +271,19 @@ function main() {
   const cursorWad = parseWad(readFileSync(findFile(join(SYSTEM, 'GLOBAL'), 'CURSORES.WAD')))
   const cursors: UiManifest['cursors'] = {}
   for (const cursor of CURSORS) {
-    const { image: img, rgba } = image(cursorWad, cursor.image, 'CURSORES.WAD')
-    const file = `cursors/${cursor.image.replace(/\.[^.]+$/, '')}.png`
-    writeFileSync(join(OUT, file), encodePng(rgba, img.width, img.height))
-    cursors[cursor.name] = {
-      file,
-      width: img.width,
-      height: img.height,
-      hotspot: [cursor.hotspot[0], cursor.hotspot[1]],
-    }
+    const frames = cursor.frames.map((frame): CursorFrame => {
+      const { image: img, rgba } = image(cursorWad, frame.image, 'CURSORES.WAD')
+      const file = `cursors/${frame.image.replace(/\.[^.]+$/, '')}.png`
+      writeFileSync(join(OUT, file), encodePng(rgba, img.width, img.height))
+      return {
+        file,
+        width: img.width,
+        height: img.height,
+        hotspot: [frame.hotspot[0], frame.hotspot[1]],
+        ticks: frame.n + 1,
+      }
+    })
+    cursors[cursor.name] = { frames }
   }
 
   const manifest: UiManifest = {
