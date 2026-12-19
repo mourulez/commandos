@@ -37,13 +37,26 @@ export interface Body {
 
 /**
  * Where a step touches an obstacle, as the game's contact record of the obstacle
- * (FUN_0043e170): a circle (its centre and radius), a polygon vertex, or a polygon edge (a point
- * on it and its unit normal pointing out, towards the character).
+ * (FUN_0043e170): a circle (its centre and radius: type 5), a polygon vertex (type 3), or a
+ * polygon edge (type 4: a point on it, its unit normal pointing out, towards the character, and
+ * its ends as FUN_0043db30 writes them, `a` the later vertex in the polygon's order and `b` the
+ * earlier one, so that the normal is `a − b` turned a quarter clockwise, `(e.y, −e.x)/|e|`).
  */
 export type Contact =
   | { obstacle: number; kind: 'circle'; x: number; y: number; radius: number }
   | { obstacle: number; kind: 'vertex'; x: number; y: number }
-  | { obstacle: number; kind: 'edge'; x: number; y: number; nx: number; ny: number }
+  | {
+      obstacle: number
+      kind: 'edge'
+      x: number
+      y: number
+      nx: number
+      ny: number
+      ax: number
+      ay: number
+      bx: number
+      by: number
+    }
 
 /**
  * The CHOQ volumes as obstacles: a `POLY` with points is a polygon, one without is a circle of
@@ -407,7 +420,19 @@ function polygonContact(
     nx = -nx
     ny = -ny
   }
-  return { kind: 'edge', x: bestPoint[0], y: bestPoint[1], nx, ny }
+  // The game's record: the normal is (later − earlier) turned a quarter clockwise.
+  const [later, earlier] = (b[1] - a[1]) * nx - (b[0] - a[0]) * ny > 0 ? [b, a] : [a, b]
+  return {
+    kind: 'edge',
+    x: bestPoint[0],
+    y: bestPoint[1],
+    nx,
+    ny,
+    ax: later[0],
+    ay: later[1],
+    bx: earlier[0],
+    by: earlier[1],
+  }
 }
 
 /** Distance from a point outside a polygon to its outline. */
