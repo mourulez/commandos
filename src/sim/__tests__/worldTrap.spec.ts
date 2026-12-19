@@ -219,15 +219,46 @@ describe('the trap', () => {
     expect(w.takeSounds()).toEqual([{ ...TRAP_SOUND, at: [171, 150] }])
   })
 
-  it('is not sprung by a soldier who is dead already', () => {
+  it('is not sprung by a body: ClassAcMuerte takes it out of the physics list', () => {
     const w = dropped()
     const trap = w.object('CEPO1')!
     const s = w.unit('S')!
     w.impact(s, { type: 1, power: 0, from: null })
+    for (let t = 0; t < 100 && s.death?.phase !== 'body'; t++) w.step()
+    expect(s.death?.phase).toBe('body')
     s.x = s.prevX = trap.x
     s.y = s.prevY = trap.y
     run(w, 3)
     expect(trap.state).toBe(TRAP.armed)
+  })
+
+  it('is sprung by a soldier still falling, who is in the physics list until he is a body', () => {
+    const w = dropped()
+    const trap = w.object('CEPO1')!
+    const s = w.unit('S')!
+    s.x = s.prevX = trap.x
+    s.y = s.prevY = trap.y
+    w.impact(s, { type: 1, power: 0, from: null })
+    w.step()
+    expect(s.death?.phase).not.toBe('body')
+    expect(trap.state).toBe(TRAP.sprung)
+  })
+
+  it('is not sprung by one with no side (FUN_0040893b gives 0)', () => {
+    const cells = Array.from({ length: 30 }, (_, i) => ({ c: i % 10, r: Math.floor(i / 10) }))
+    const w = new World(
+      buildNavMesh(gridSec(cells, 10, 3)),
+      [unit('A', 150, 150, SAPPER), { ...unit('S', 850, 250, null), side: 0 }],
+      { objects: [TRAP_INIT] },
+    )
+    dropped(w)
+    const trap = w.object('CEPO1')!
+    const s = w.unit('S')!
+    s.x = s.prevX = trap.x
+    s.y = s.prevY = trap.y
+    run(w, 3)
+    expect(trap.state).toBe(TRAP.armed)
+    expect(s.death).toBeNull()
   })
 
   it('springs as soon as a soldier cylinder touches it, and shuts in 4 ticks', () => {

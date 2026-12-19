@@ -258,6 +258,17 @@ const str = (params: MisList, key: string) => {
   return typeof v === 'string' || typeof v === 'number' ? String(v) : undefined
 }
 
+/**
+ * Whether the element goes into the physics' list (`[0x7b72f0]+0x218`): its `.LISTAS` names
+ * `CHOC` (FUN_005aa0f0 compares each word with lstrcmpiA, so in any case, and puts it in with
+ * FUN_00619830). Without `.LISTAS` it goes into none (RADIOEXP in MAPA0000, DEPOSITO in MAPA0001).
+ */
+function inPhysicsList(e: MissionEntity): boolean {
+  const lists = misGet(e.tree, 'LISTAS')
+  const words = Array.isArray(lists) ? lists : [lists]
+  return words.some((w) => typeof w === 'string' && w.toUpperCase() === 'CHOC')
+}
+
 /** `.CAMBIATILES [ [ .MAPA poly .TILES [ from to … ] ] … ]`. */
 function swapsOf(params: MisList): TileSwap[] {
   const list = misGet(params, 'CAMBIATILES')
@@ -346,7 +357,8 @@ function entityVolume(e: MissionEntity): Volume {
  * `.CAMBIATILES` or `.VOLTOKENLLAMAS`: the other kind of animation is not modelled). Its reader's
  * keys: `.TIEMPO`, `.CAMBIATILES`, `.VOLTOKENLLAMAS`, `.IMPACTOS`, `.SONFIS`, and ProductorDanoDef's
  * `.RADIO`, `.DANO`, `.QUEMA` and `.TIPOIMPACTO` (`.VOLESTATICO`, RADIOEXP's, is read by nobody: the game has
- * no such string). AcTransmiteImpacto with a `.CEREBRO` passes its impacts on; without one
+ * no such string). `.QUEMA` counts only for one in the physics' list (`inPhysicsList`): nobody
+ * touches any other. AcTransmiteImpacto with a `.CEREBRO` passes its impacts on; without one
  * (DEPO_SUB in MAPA0001) it finds no receiver on its first impact (FUN_00535760: a debug message)
  * and does nothing, so it is left out.
  */
@@ -398,7 +410,8 @@ function elements(
         loop: casa ? FIRE_LOOP : null,
         soundAt: soundPoint(polys, swaps, x, y),
         debris: debrisOf(polys, swaps),
-        burns: num(params, 'QUEMA') ?? 0,
+        // Only what is in the physics' list is touched (World.burnOnContact).
+        burns: inPhysicsList(e) ? (num(params, 'QUEMA') ?? 0) : 0,
       },
     ]
   })

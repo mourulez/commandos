@@ -112,6 +112,7 @@ export interface DestructibleInit extends Omit<Reachable, 'sector'> {
   /**
    * ProductorDanoDef's `.QUEMA` (`+0x14`, 0 if not given: no element of the game's data gives it):
    * the power of the fire (`FUEGO`) it gives whoever touches it while it burns (`burnsOnContact`).
+   * Only an element in the physics' list (`CHOC`) can be touched: 0 for any other.
    */
   burns?: number
 }
@@ -184,14 +185,16 @@ export function hitDestructible(
 }
 
 /**
- * MSGA_COLISION_DINAMICA on it (FUN_00501b40): while it is being destroyed (`[10]` = 1) and once
- * its tick has made its ProductorDanoDef (`+0x38`, FUN_004ff6b0: from its first tick), it passes
+ * MSGA_COLISION_DINAMICA on it (FUN_00501b40): while it is being destroyed (`[10]` = 1, from the
+ * impact it gives way to until its receptor, once the fire is over, takes it out of the physics'
+ * list: FUN_004ff6b0's step 3, ReceptorImpactosDef method 4, FUN_00501530) and if it has a
+ * ProductorDanoDef (`+0x38`, which its tick keeps from its first tick of the mission), it passes
  * the contact on to it (FUN_004ff680), whose method 1 (FUN_005004c0) sends whoever touches it
  * MSGA_IMPACTO of type `FUEGO` and power `.QUEMA`, from itself (FUN_00587990), if `.QUEMA` is not
  * 0. Returns that power, or 0 for nothing.
  */
-export function burnsOnContact(d: Pick<Destructible, 'state' | 'step' | 'burns'>): number {
-  return d.state === RUIN.burning && d.step > 1 ? (d.burns ?? 0) : 0
+export function burnsOnContact(d: Pick<Destructible, 'state' | 'burns'>): number {
+  return d.state === RUIN.burning ? (d.burns ?? 0) : 0
 }
 
 /** What a destructible's tick asks of the world. */

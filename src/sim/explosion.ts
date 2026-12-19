@@ -172,16 +172,18 @@ export function blastTouches(blast: Blast, element: Reachable): boolean {
 
 /**
  * A character in contact with an element (MSGA_COLISION_DINAMICA, the physics' phase 0x10,
- * FUN_00440010 → FUN_0043f4a0): the heights overlap and, across, its cylinder overlaps the
- * element's cylinder or polygon. ASSUMPTION: the physics' contact has not been read; as the trap's
- * (`World.springTraps`).
+ * FUN_00440010 → FUN_0043f4a0 → FUN_0043e170, the character first): the heights overlap (the
+ * element's foot at most at the character's top, `z el ≤ z + height`, and the character's foot
+ * below the element's top, `z < z el + height el`) and, across, two cylinders overlap
+ * (`d² < (r + r el)²`). ASSUMPTION: against a polygon (FUN_0043db30, not read), the circle and the
+ * polygon overlap, as the explosion's (`blastTouches`).
  */
 export function bodyTouches(
   body: { x: number; y: number; z: number; radius: number; height: number },
   element: Omit<Reachable, 'sector'>,
 ): boolean {
   const { volume } = element
-  if (body.z > element.z + volume.height || element.z > body.z + body.height) return false
+  if (body.z >= element.z + volume.height || element.z > body.z + body.height) return false
   if (volume.kind === 'prism') return circleTouchesPolygon(body.x, body.y, body.radius, volume.points)
   const reach = body.radius + volume.radius
   return (body.x - element.x) ** 2 + (body.y - element.y) ** 2 < reach * reach

@@ -489,8 +489,8 @@ export interface Impact {
 const INSTANT_DEATH = new Set([1, 9, 0xa, 0xd, 0xe])
 /** The knife's impact (ClassAUAcuchillar, FUN_0041edc0): type 7, power 120. */
 export const KNIFE_IMPACT = { type: 7, power: 120 } as const
-/** The trap's (FUN_004f35d0): type `0xe`. */
-const TRAP_IMPACT_TYPE = 0xe
+/** The trap's (FUN_004f35d0 → FUN_00587990(trap, other, 0xe, 1)): type `0xe`, power 1. */
+const TRAP_IMPACT = { type: 0xe, power: 1 } as const
 /**
  * What acCasa gives each one inside when its house falls (MSGA_ARGG, FUN_004eec60 →
  * FUN_00587990): `BOMBA` (1), power 100, from themselves.
@@ -2727,43 +2727,61 @@ export class World {
   }
 
   /**
-   * MSGA_COLISION_DINAMICA on the armed traps (FUN_004f35d0): a character whose cylinder overlaps
-   * the trap's, at the same height, after the move. ASSUMPTION: the physics' contact, which has
-   * not been read. INFERRED: the commandos (type 2, method 8) do not spring it, and
-   * FUN_0040893b, not read, lets everyone else through. The dead and the dying, who do not move,
-   * do not spring it (the game only does with a moving one's contact). It springs, SWCH sounds at
-   * its place, and whoever stepped on it gets MSGA_IMPACTO of type `0xe`: it dies.
+   * Whether the character is in the physics' list (`[0x7b72f0]+0x218`, `CHOC` in `.LISTAS`, bit 2
+   * of `bicho+0x38`; FUN_00619830 puts it in, FUN_00619940 takes it out), the one the contacts'
+   * pass goes through: on the map (`solid`: not a body, ClassAcMuerte takes it out once it is one;
+   * not in a vehicle, FUN_005375c0; INFERRED, not in a house) and not camouflaged
+   * (ClassAUCamuflarse takes it out, FUN_004234c0). The dying, still falling, are in it.
    */
+  private inPhysics(u: Unit): boolean {
+    return this.solid(u) && !u.camouflaged
+  }
+
   /**
-   * MSGA_COLISION_DINAMICA on what is being destroyed (`burnsOnContact`): every character that
-   * touches it (`bodyTouches`, where it ended up) gets its fire, every tick it touches it
-   * (ASSUMPTION: the physics tells of a contact every tick it lasts, as `touchOthers`).
-   * Inside a vehicle or a house, carried or dead, it does not touch it. No element of the game's
-   * data gives `.QUEMA`, so in the two missions it does nothing.
+   * MSGA_COLISION_DINAMICA on what is being destroyed (`burnsOnContact`), from the contacts' pass
+   * of the physics, like the trap's (`springTraps`): every character in the physics' list that
+   * touches it (`bodyTouches`) gets its fire, every tick it touches it, the commandos too
+   * (FUN_005004c0 does not look at who it is). Only an element in that list can be touched: of the
+   * MIS, one with `CHOC` in its `.LISTAS` (missionRuins); the trees and houses of the VOL never
+   * are. No element of the game's data gives `.QUEMA`, so in the two missions it does nothing.
    */
   private burnOnContact(): void {
     for (const d of this.destructibles) {
       const power = burnsOnContact(d)
       if (power === 0) continue
       for (const u of this.units) {
-        if (u.death || u.holder !== null || u.aboard || u.house) continue
+        if (!this.inPhysics(u)) continue
         if (bodyTouches(u, d)) this.impact(u, { type: FIRE_IMPACT_TYPE, power, from: d.id })
       }
     }
   }
 
+  /**
+   * The contacts' pass of the physics on the armed traps. Every tick, with everyone already moved,
+   * each bicho of the physics' list that has a simulator (FUN_004406a0's second pass) asks for its
+   * contacts (FUN_00440270 with phase `0x10` alone → FUN_00440010): the list's bichos around it,
+   * from the physics' grid (`0x776fb8`, FUN_00583e70), each tested by FUN_0043f4a0. A character's
+   * simulator (SimPeaton) asks for every phase (`0xff`), so it is tested whether it moves or not.
+   * A trap has no simulator but is in the list (CEPO.MAC, `.LISTAS [ EJEC CHOC SELE ]`), with its
+   * cylinder (`bicho+0x50`). They touch (FUN_0043e170) when `d² < (r + r trap)²` and their heights
+   * overlap (`z trap ≤ z + height`, `z < z trap + height trap`); both get MSGA_COLISION_DINAMICA.
+   * Armed (`+0x24` = 3), the trap (FUN_004f35d0) springs if the other is not a commando (its type,
+   * method 2, is not 2, ClassBichoAliado's) and has a side (FUN_0040893b: `+0x108`, or `+0x10c`):
+   * SWCH sounds at its place and the other gets MSGA_IMPACTO of type `0xe`: it dies. The first
+   * one in the list's order springs it. NOT DONE: the vehicles, which have a simulator too.
+   */
   private springTraps(): void {
     for (const o of this.objects) {
       if (o.kind !== 'trap' || !lying(o)) continue
       const u = this.units.find((u) => {
-        if (u.kit || u.death || u.holder !== null) return false
+        if (u.kit || u.side === 0 || !this.inPhysics(u)) return false
         const reach = u.radius + o.radius
         if ((u.x - o.x) ** 2 + (u.y - o.y) ** 2 >= reach * reach) return false
-        return u.z <= o.z + o.height && o.z < u.z + u.height
+        return o.z <= u.z + u.height && u.z < o.z + o.height
       })
       if (!u || !springTrap(o)) continue
       this.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
-      this.impact(u, { type: TRAP_IMPACT_TYPE, power: 0, from: o.id })
+      this.impact(u, { ...TRAP_IMPACT, from: o.id })
     }
   }
 
@@ -3159,8 +3177,9 @@ export class World {
   }
 
   /**
-   * Whether others bump into it: not a body (out of the world's lists once it is one, INFERRED
-   * from FUN_00619940 and FUN_006197b0) and not in a container.
+   * Whether others bump into it: not a body (ClassAcMuerte takes it out of the physics' list,
+   * FUN_00619940, once it is one) and not in a container. NOT DONE: a camouflaged one is out of
+   * that list too (`inPhysics`), so in the game the local searches do not see it.
    */
   private solid(u: Unit): boolean {
     return u.holder === null && u.aboard === null && u.house === null && u.death?.phase !== 'body'

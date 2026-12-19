@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from 'vitest'
 
-import type { EntitiesFile } from '@/formats/entities'
-import type { MissionHouseExplosions } from '@/formats/mis'
+import type { EntitiesFile, MissionEntity } from '@/formats/entities'
+import { isMisEntry, type MissionHouseExplosions, type MisList } from '@/formats/mis'
 import type { VolFile } from '@/formats/vol'
 import { FIRE_LOOP, HOUSE_IMPACTS, STATIC_IMPACTS, impactCounts } from '@/sim/destructible'
 import { missionRuins } from '../missionRuins'
@@ -161,6 +161,41 @@ describe('missionRuins', () => {
       'TEJAGRIS',
     ])
     expect(trees(list).every((d) => d.debris!.length === 0)).toBe(true)
+  })
+
+  it(".QUEMA counts only for an element in the physics' list: CHOC in its .LISTAS, in any case", () => {
+    const entities = load<EntitiesFile>('0001', 'entities').entities
+    const header = load<{ houseExplosions: MissionHouseExplosions }>('0001', 'mission').houseExplosions
+    // No element gives .QUEMA: give one to every acExplotaCasa.
+    const quema = (e: MissionEntity, lists?: MisList): MissionEntity => ({
+      ...e,
+      tree: lists
+        ? e.tree.map((item) => (isMisEntry(item) && item.key === 'LISTAS' ? { ...item, value: lists } : item))
+        : e.tree,
+      actions: e.actions.map((a) =>
+        /^acExplotaCasa$/i.test(a.name) ? { ...a, params: [...a.params, { key: 'QUEMA', value: 30 }] } : a,
+      ),
+    })
+    const burns = (list: ReturnType<typeof missionRuins>, id: string) =>
+      list.find((d) => d.id === id)?.burns
+    const vol = load<VolFile>('0001', 'vol').polys
+    const list = missionRuins(vol, entities.map((e) => quema(e)), header)
+    // CASA_CARCEL: .LISTAS [ EJEC CHOC TIP ]; DEPOSITO, no .LISTAS.
+    expect(burns(list, 'CASA_CARCEL')).toBe(30)
+    expect(burns(list, 'DEPOSITO')).toBe(0)
+    expect(list.filter((d) => d.id !== 'CASA_CARCEL').every((d) => !d.burns)).toBe(true)
+    const lower = missionRuins(
+      vol,
+      entities.map((e) => quema(e, e.name === 'CASA_CARCEL' ? ['ejec', 'choc'] : undefined)),
+      header,
+    )
+    expect(burns(lower, 'CASA_CARCEL')).toBe(30)
+    const without = missionRuins(
+      vol,
+      entities.map((e) => quema(e, e.name === 'CASA_CARCEL' ? ['EJEC', 'TIP'] : undefined)),
+      header,
+    )
+    expect(burns(without, 'CASA_CARCEL')).toBe(0)
   })
 
   it('every ANM of the debris is converted', () => {

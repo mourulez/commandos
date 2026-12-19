@@ -226,6 +226,8 @@ describe('the volume an explosion is sorted with (FUN_00558d40)', () => {
   })
 })
 
+// In the game only an element in the physics' list (`CHOC`) can have it (missionRuins): a tree of
+// the VOL never does. Here the tree stands for one that does.
 describe('what burns whoever touches it (.QUEMA)', () => {
   function burning(burns?: number) {
     const cells = Array.from({ length: 30 }, (_, i) => ({ c: i % 10, r: Math.floor(i / 10) }))
@@ -235,14 +237,12 @@ describe('what burns whoever touches it (.QUEMA)', () => {
     })
     const d = w.destructibles[0]!
     hitDestructible(d, IMPACT.bomb, null)
-    return { w, near: w.unit('NEAR')!, far: w.unit('FAR')! }
+    return { w, d, near: w.unit('NEAR')!, far: w.unit('FAR')! }
   }
 
-  it('from its first tick of fire, FUEGO of .QUEMA every tick, to who touches it only', () => {
+  it('from the tick it gives way, FUEGO of .QUEMA every tick, to who touches it only', () => {
     const { w, near, far } = burning(40)
-    // The tick it gives way it has no ProductorDanoDef yet; its first tick makes it.
-    w.step()
-    expect(near.energy!.current).toBe(100)
+    // Its ProductorDanoDef is kept from its first tick of the mission: it burns from the first.
     w.step()
     expect(near.energy!.current).toBe(60)
     w.step()
@@ -250,6 +250,28 @@ describe('what burns whoever touches it (.QUEMA)', () => {
     w.step()
     expect(near.death?.phase).toBe('dying')
     expect(far.energy!.current).toBe(100)
+  })
+
+  it('until the fire is over and its receptor takes it out of the physics list', () => {
+    const { w, d, near } = burning(1)
+    let expected = 100
+    for (let t = 0; t < 200; t++) {
+      const was = d.state
+      w.step()
+      if (was === RUIN.burning) expected--
+      expect(near.energy!.current).toBe(expected)
+    }
+    expect(d.state).toBe(RUIN.ruined)
+    // .TIEMPO 50 of fire, then the last flames.
+    expect(100 - expected).toBeGreaterThan(50)
+  })
+
+  it('not a camouflaged one: ClassAUCamuflarse takes it out of the physics list', () => {
+    const { w, near } = burning(40)
+    near.camouflaged = true
+    w.step()
+    w.step()
+    expect(near.energy!.current).toBe(100)
   })
 
   it('without .QUEMA (all of the game data) it burns nobody', () => {

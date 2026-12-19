@@ -8,6 +8,7 @@ import {
   blastReachesVolume,
   blastTouches,
   blowsUp,
+  bodyTouches,
   explodesBarrel,
   explosionLine,
   impactTypeByName,
@@ -136,6 +137,23 @@ describe('the line of an explosion (FUN_00612840)', () => {
       false,
     )
     expect(explosionLine(holed, [250, 150, 0], -1, [260, 150, 0], 0)).toBe(false)
+  })
+})
+
+describe('a character touches an element (FUN_0043f4a0 → FUN_0043e170)', () => {
+  const body = (x: number, z = 0) => ({ x, y: 0, z, radius: 10, height: 40 })
+  const element = { x: 0, y: 0, z: 100, volume: { kind: 'cylinder' as const, radius: 10, height: 50 } }
+
+  it('across, closer than their two radii', () => {
+    expect(bodyTouches(body(19.9, 100), element)).toBe(true)
+    expect(bodyTouches(body(20, 100), element)).toBe(false)
+  })
+
+  it("high: the element's foot at most at the character's top, the character's foot below its top", () => {
+    expect(bodyTouches(body(0, 60), element)).toBe(true)
+    expect(bodyTouches(body(0, 59.9), element)).toBe(false)
+    expect(bodyTouches(body(0, 149.9), element)).toBe(true)
+    expect(bodyTouches(body(0, 150), element)).toBe(false)
   })
 })
 
