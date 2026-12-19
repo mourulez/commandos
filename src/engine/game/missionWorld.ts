@@ -294,7 +294,9 @@ export interface MissionCast {
 
 /**
  * The houses (`acCasa`): where one goes in and comes out (`.XYZENTRADA`, `.XYZSALIDA`). Only the
- * patrols' links use them (the truck driver of MAPA0001 goes into the BUNKER).
+ * patrols' links use them (the truck driver of MAPA0001 goes into the BUNKER). With an
+ * acCasaLogica, it falls with the house or tree its `.TOKENCASA` names (`HouseInit.falls`). A
+ * macro whose `$acCasaLogica` the element does not give (CARCEL_INT, the BUNKER) has none.
  */
 export function missionHouses(entities: readonly MissionEntity[]): HouseInit[] {
   return entities.flatMap((e) => {
@@ -307,7 +309,10 @@ export function missionHouses(entities: readonly MissionEntity[]): HouseInit[] {
     }
     const entry = point('XYZENTRADA')
     if (!entry) return []
-    return [{ id: e.token, entry, exit: point('XYZSALIDA') ?? entry }]
+    const logic = e.actions.find((a) => a.name.toUpperCase() === 'ACCASALOGICA')
+    const token = logic && misGet(logic.params, 'TOKENCASA')
+    const falls = typeof token === 'string' && token !== '' ? token : null
+    return [{ id: e.token, entry, exit: point('XYZSALIDA') ?? entry, falls }]
   })
 }
 

@@ -67,6 +67,8 @@ export class LiveUnitView {
    * the passengers drawn on it go in front. Null: its body's.
    */
   sortHeight: number | null = null
+  /** The radius it is sorted with, instead of its body's (an exploded barrel's 40). Null: its body's. */
+  sortRadius: number | null = null
   /**
    * Drawn under its sprite, in its place in the order (a piece's sparks: the game draws them before
    * the piece, FUN_00520df0), in map pixels.
@@ -223,7 +225,7 @@ export class LiveUnitView {
       cz: z,
       // An object's own `.VOLCOLISION .H` (the decoy's is 5).
       height: this.sortHeight ?? ('kit' in unit ? UNIT_HEIGHT : unit.height),
-      radius: this.radius,
+      radius: this.sortRadius ?? this.radius,
       points: this.turnedFootprint(unit.angle),
       tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],
     }

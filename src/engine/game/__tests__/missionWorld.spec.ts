@@ -796,3 +796,38 @@ describe('the barrels', () => {
     })
   })
 })
+
+describe('the houses (acCasa) and the ones they fall with (acCasaLogica)', () => {
+  const falls = (id: string) =>
+    Object.fromEntries(mission(id).cast.houses.map((h) => [h.id, h.falls ?? null]))
+
+  it('level 1: each ALBERGUE falls with part A of its house', () => {
+    expect(falls('0000')).toEqual({
+      ALBERGUE01: 'CASA01A',
+      ALBERGUE02: 'CASA02A',
+      ALBERGUE03: 'CASA03A',
+    })
+  })
+
+  it('level 2: the prison twice with CARCEL01; the BUNKER and CARCEL_INT, with nothing', () => {
+    expect(falls('0001')).toEqual({
+      ALBERGUE_CASETA: 'CASETA',
+      BUNKER: null,
+      CARCEL_INT: null,
+      CARCEL_EXT: 'CARCEL01',
+      CASA_CARCEL: 'CARCEL01',
+      ALBERGUE06: 'CASA06A',
+      ALBERGUE04: 'CASA04',
+      ALBERGUE03: 'CASA03',
+      ALBERGUE01: 'CASA01',
+    })
+  })
+
+  it.each(['0000', '0001'])('mission %s: every house it falls with can be destroyed', (id) => {
+    const { cast, sim } = mission(id)
+    const ruins = new Set(sim.destructibles.map((d) => d.id))
+    const named = cast.houses.flatMap((h) => (h.falls ? [h.falls] : []))
+    expect(named.length).toBeGreaterThan(0)
+    expect(named.filter((name) => !ruins.has(name))).toEqual([])
+  })
+})

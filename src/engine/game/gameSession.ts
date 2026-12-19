@@ -26,7 +26,7 @@ import { FixedStepLoop } from '@/sim/loop'
 import type { NavMesh } from '@/sim/nav/navMesh'
 import { seatPose, type SeatParams } from '@/sim/craft'
 import { FLAME, type DestructibleInit, type TileSwap } from '@/sim/destructible'
-import { CRATER, type ObjectInit, type WorldObject } from '@/sim/objects'
+import { CRATER, explosionSort, type ObjectInit, type WorldObject } from '@/sim/objects'
 import { shakeAmplitude, shakeOffset } from '@/sim/shake'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
@@ -520,7 +520,8 @@ export function createGameSession(
 
   /**
    * The objects on the map are drawn; the carried ones, the ones not shown yet and the bombs whose
-   * explosion is over are not. An exploding bomb is drawn with its explosion's ANM.
+   * explosion is over are not. An exploding bomb or barrel is drawn with its explosion's ANM and
+   * sorted with the volume its explosion gives it (`explosionSort`).
    */
   function updateObjects(
     sim: World,
@@ -533,6 +534,11 @@ export function createGameSession(
       view.root.visible = o.shown && o.holder === null && !o.removed
       if (!view.root.visible) return
       if (view.animName !== o.anim) view.setAnim(o.anim, anims[o.anim])
+      const sort = explosionSort(o)
+      if (sort) {
+        view.sortHeight = sort.height
+        view.sortRadius = sort.radius
+      }
       view.update(o, alpha)
     })
   }
