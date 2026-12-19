@@ -8,7 +8,7 @@ Relacionado: [verbos.md](verbos.md) (el verbo `PISTOLA` y la pila), [muerte.md](
 
 ### 1.1 `ClassAUDisparar` (obs.)
 
-Vtable `0x6dcebc`, la acción `auDisparar` de los MIS (`.ARMAS PISTOLA` y otras). Métodos: 1 lector `FUN_00426560`, 3 tick `FUN_00427bd0`, 4 mensajes `FUN_00427800`, 10 `0x425c80` (acepta siempre que la cancelen), 11 `0x425c90` (ha terminado si el estado es 0), 12 empezar `FUN_00426040`, 13 parar `FUN_004261e0`, 14 `FUN_004276f0` (¿se puede disparar ahí?, para el cursor), 15 `0x425ca0`, 19 contador `FUN_004264b0`.
+Vtable `0x6dcebc`, la acción `auDisparar` de los MIS (`.ARMAS PISTOLA` y otras). Métodos: 1 lector `FUN_00426560`, 3 tick `FUN_00427bd0`, 4 mensajes `FUN_00427800`, 10 `0x425c80` (acepta siempre que la cancelen), 11 `0x425c90` (ha terminado si el estado es 0), 12 empezar `FUN_00426040`, 13 parar `FUN_004261e0`, 14 `FUN_004276f0` (¿se puede disparar ahí?, para el cursor, §1.9), 15 `0x425ca0` (guarda el elemento y el punto bajo el ratón en `+0x19c` y `+0x3c..+0x44`), 19 contador `FUN_004264b0`.
 
 Campos: estado `+0x28`, tipo de tiro pendiente `+0x2c`, arma `+0x30` (índice en la tabla), munición `+0x48[i]`, habilitada `+0x98[i]`, ángulo al que apunta `+0xe8`, contador `+0xec`, punto objetivo `+0xf0..+0xf8`, enfriamiento `+0xfc`, desenfundando `+0x104`, elemento objetivo `+0x1a0`. El bicho, `+0x1c`.
 
@@ -114,6 +114,11 @@ Los sprites del fogonazo y del polvo llevan el bit 1 de los `flags` del ANM (la 
 
 No hay secuencias de disparar agachado ni tumbado.
 
+### 1.9 El cursor: ¿se puede disparar ahí? (obs.)
+
+- **El método 14** (`FUN_004276f0`): pone en `+0x3c..+0x44` el punto del mapa bajo el ratón (`0x7b7474`, tras `FUN_00593800`); fuera de un vehículo (`bicho+0x138` = 0) busca el arma por su argumento (`FUN_00425e60`, en la tabla de §1.2) y hace **la misma prueba que el tiro** (`FUN_00426cf0`, alcance y línea, §1.4) al elemento de `+0x19c` o a ese punto. Devuelve 1 si **no** se puede disparar.
+- **La tabla de cursores** (`FUN_006d5d10`, [ejecutable.md](../formatos/ejecutable.md)): `CUR_PISTOLA`, id `0x1c`, `C_PIPA.RLE` en (0, 3); **`CUR_NPISTOLA`**, id `0x1d`, **`C_NPIPA.RLE`** (la pistola con la señal de prohibido) en **(0, 11)**; los dos con un fotograma y `n` = 1. **Inf.:** con el 1 del método 14 la interfaz enseña `CUR_NPISTOLA` en lugar de `CUR_PISTOLA` (no se ha leído quién lo llama).
+
 ### 1.8 Los soldados (`ClassAcDisparar`, obs.)
 
 Vtable `0x6ecf5c`; constructor `FUN_004fda00`, lector `FUN_004fd360`, tick `FUN_004fdf90`, mensajes `FUN_004fdff0`, método 9 `FUN_004fdee0`. Lo manda el cerebro ([soldados.md](soldados.md#girarse-alto-y-disparar)).
@@ -185,6 +190,7 @@ Pura, para todas las armas:
 - **Los efectos** ([src/engine/game/flashLayer.ts](../../src/engine/game/flashLayer.ts)): una capa por encima de los personajes (**nuestro**: sin ordenar con ellos). El fogonazo, `DISPAROPISTOLA` de `DISPARO.ANM` en la dirección del tirador, en el **punto caliente** de `DISPARAPISTOLA` de su ANM (**inf.**); el polvo, `DISPFALL` / `ANDAR` en el final del tiro, una vez, sin partículas. Sus sprites, con el bit 1 de los `flags`, se suman a lo de detrás (`blendMode` `add`), lo mismo que supone el visor para los tiles `L` (abierto).
 - **El sonido:** `PIPA` en `EFFECTS` ([src/audio/effects.ts](../../src/audio/effects.ts)) → `PISTOLA.WAV`, que `pnpm convert:audio` copia a `assets/audio/effects/`.
 - **El conversor** ([tools/elements.ts](../../tools/elements.ts)): con alguna entidad con `auDisparar` cuyas `.ARMAS` traen `PISTOLA`, añade `DISPARO` y `DISPFALL`, **solo con las secuencias que se pintan** (`extraSequences`: `DISPAROPISTOLA` y `ANDAR`): `DISPARO.ANM` entero lleva los fogonazos de los vehículos, con 48 direcciones. El atlas de elementos no crece en ninguna de las dos misiones.
+- **El cursor de «no se puede disparar ahí»** (§1.9; **nuestro**: con el dedo no hay cursor): en el toque, antes de mandar los tiros, el motor pregunta a la simulación por cada tirador (`World.pistolBlocked(id, target)`: el objetivo que resolvería `aimPistol`, `pistolAim`, y la prueba de `firePistol`, `shotBlocked`, desde donde está ahora). A los que no pueden, fuera de alcance o con la línea tapada, el toque les deja `CUR_NPISTOLA` donde cae, con las demás marcas de toque ([tapMarks.ts](../../src/engine/game/tapMarks.ts)): en el píxel del toque, no en el punto del suelo, y sin la marca de destino. Se va con el siguiente toque de tiro de ese comando (si tampoco puede, el nuevo toque deja la suya), al dejar de estar seleccionado o al guardar la pistola (o morir). Si el blanco se mueve entre el toque y el tiro (desenfundando, girándose), la prueba del tiro puede dar otra cosa: manda la del tiro, y la voz (`IM`) es la suya.
 - **El panel de depuración:** el estado de la pistola del comando seleccionado (desenfundando, con el arma fuera, apuntando, enfriando) y el último tiro (quién, a quién o al suelo, y si alcanzó, falló o no salió por el alcance o por la línea). El último tiro es del mundo: va con el tick en `engine:sim-status` y se ve también sin ningún comando seleccionado.
 
 ### 2.5 Comprobado
@@ -202,4 +208,4 @@ En `MAPA0000`, el boina verde anda hasta tener a un vigía a tiro, desenfunda y 
 - El oído (`PIPA`, `FUSL`, `MET0`, `PING`).
 - El tick de `ClassAcPuff` (cuánto dura el polvo de la metralleta y a quién hiere), `+0xb4` (lo que dobla la metralleta) y el fogonazo del fusil.
 - Si el parser de los MAC iguala `TIEMPO_RECARGA` y `TIEMPORECARGA`.
-- El cursor que dice si se puede disparar (método 14, `FUN_004276f0`).
+- Quién llama al método 14 (`FUN_004276f0`) y con qué argumento, y cómo elige entre `CUR_PISTOLA` y `CUR_NPISTOLA`.
