@@ -56,6 +56,10 @@ La clave del bloque es `.FASE0000` también en el MIS del tutorial (que es MAPA9
 
 Los verbos de cada comando y el orden de sus caras. `.SUBINTERFACES` es una lista de `[ CLASE [ … ] ]`: un `SUBINTERFACEALIADO` por comando (`.TOKEN`, `.CARETO`, `.ITEMS [ [ .TOKEN IT_… .DISPONIBLE NO .ACCION … .CURSOR … ] … ]`) y un `SUBINTERFACEMULTIPLE` para varios seleccionados (`.ITEMS`, solo en 5 misiones, y `.ELEMUSABLES`). `.INFOCARAS [ [ CARA [ .TOKEN … ] ] … ]` da el orden de las caras. `resolveInterface` lo lee y la conversión lo guarda en `interface.json`. Detalle en [verbos.md](../motor/verbos.md).
 
+## `.LISTAS` de un elemento — confirmado (ejecutable)
+
+`.LISTAS [ EJEC CHOC VISI SELE ]` dice en qué listas del mundo entra el elemento al cargar la misión (`FUN_005aa0f0`, que compara cada palabra con `lstrcmpiA`, sin distinguir mayúsculas). `CHOC` es la lista de la física: solo lo que está en ella se toca y choca ([obstaculos-choq.md](../motor/obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)). `VISI` es la de los ojos ([vision.md](../motor/vision.md)); `.OCLU 1` también la da. Sin `.LISTAS`, el elemento no entra en ninguna. `EJEC`, `SELE` y `TIP` van a otras tres listas (`FUN_006195e0`, `FUN_00619710`, `FUN_00619760`).
+
 ## Abierto
 
 - `.MAP [ .SCALE .XY .BITMAP ]`: parece el minimapa.

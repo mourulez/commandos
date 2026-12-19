@@ -33,7 +33,7 @@ En el port, el barril estalla con un tiro, con una bomba o con otra explosión. 
 
 1. **Los elementos de alrededor.**
    - Los busca con `FUN_0043f300(ctx, punto, 0, volumen, FUN_00575210, 0)`. El volumen es un **cilindro de radio R y alto R**, con el pie en el punto de la explosión.
-     - Recorre la rejilla de elementos del mundo (celdas de 256, desplazadas 128) sobre el rectángulo punto ± (R + 0,5).
+     - Recorre la rejilla de elementos del mundo (celdas de 256, desplazadas 128) sobre el rectángulo punto ± (R + 0,5). Es la rejilla de la física (`0x776fb8`): solo tiene los bichos de su lista (`CHOC` en `.LISTAS`), así que **las casas y los árboles del VOL no están**: solo les llega por §1.4 ([obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)).
      - A cada elemento le pasa `FUN_0043f230`, que lo prueba con `FUN_0043e170` contra su volumen de colisión (`bicho+0x50`), en su punto y su ángulo.
      - En altura, el pie del elemento no puede estar más alto que `z + R`, y lo alto del elemento tiene que quedar por encima de `z`.
      - Contra un **cilindro** (caso 2), en horizontal: `|dx| ≤ R + r`, `|dy| < R + r` y `dx² + dy² < (R + r)²`. Aquí **sí cuenta el radio del elemento**, al revés que en §1.4.
@@ -115,7 +115,10 @@ Las tres piezas las da cada clase con sus métodos `+0x28` (el fuego, `+0x5c`), 
 
 **Quemar al que lo toca** (`MSGA_COLISION_DINAMICA` en `FUN_00501b40`):
 
-- Solo mientras se destruye (`+0x28` = 1) y con la explosión ya en `+0x38`, es decir, desde su primer tick.
+- Solo mientras se destruye (`+0x28` = 1): desde el impacto con que cede hasta que, acabado el fuego, su receptor lo saca de la lista de la física (paso 3 de `FUN_004ff6b0`: método 4 del receptor, `FUN_00501530` en `ReceptorImpactosDef`, `FUN_005018f0` en `ReceptorImpactosPorNumero`). Y con la explosión en `+0x38`, que el tick guarda desde su primer tick de la misión, no desde que cede: así que también el primer tick.
+- El contacto es el de la física ([obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)): lo pide cada personaje, cada tick, con los bichos de la lista de la física (`CHOC`) que tiene cerca, y le llega a los dos. Así que solo puede quemar algo que esté en esa lista, y solo a un personaje que también esté (no al camuflado, ni al que va en un vehículo, ni a un cuerpo).
+  - Las casas y los árboles del VOL no entran en ella: no los toca nadie.
+  - De los elementos del MIS, solo los que dan `CHOC` en `.LISTAS`: en `MAPA0001`, `CASA_CARCEL` sí; la radio (`MAPA0000`) y el depósito (`MAPA0001`) no dan `.LISTAS`.
 - `FUN_004ff680` le pasa el contacto a la explosión. Su método 1 (`FUN_005004c0`), si `.QUEMA` no es 0, manda al cuerpo que lo toca un `MSGA_IMPACTO` de tipo **`FUEGO`** (5) y potencia `.QUEMA`, de sí mismo (`FUN_00587990(emisor, receptor, tipo, potencia)`).
 - **En los datos no hay ningún `.QUEMA`**: ni en las misiones, ni en las macros, ni en las cadenas con que el ejecutable monta las casas y los árboles del VOL. Así que, en el juego, tocar lo que arde no hace nada.
 - El vehículo que revienta tiene la misma pieza (`ClassAcExplotaVeh`, `+0x64`); el `CAMION` no da `.QUEMA`.
@@ -465,8 +468,8 @@ En los datos:
   - **Nuestro**: el mapa entero, no cada pieza por su cuenta; y nada en pausa.
 - **Las casas del MIS que caen** (`HouseInit.falls`, de `missionHouses`; `World.houseFalls`): §1.15 tal cual. Cuando lo de su `.TOKENCASA` empieza a ceder (una casa o un árbol, `hitDestructible`; o un vehículo, `hitWreck`), los que están dentro reciben el impacto (`BOMBA`, 100, de sí mismos) y mueren dentro, sin que se les vea, y la casa ya no deja entrar ni salir a nadie (`linkEntry`, `linkEnter`, `linkLeave`).
   - **Nuestro**: el aviso es directo, sin la suscripción del primer tick (el resultado es el mismo). Sin el recuento de `ClassIntendencia`.
-- **Quemar al que lo toca** (`DestructibleInit.burns`, de `.QUEMA` en `missionRuins`; `burnsOnContact`; `World.burnOnContact`): §1.6 tal cual. Desde su primer tick de fuego, cada personaje que toca su volumen (`bodyTouches`) recibe `FUEGO` de esa potencia, cada tick. En las dos misiones no hay `.QUEMA`, así que no pasa nunca.
-  - **Supuesto**: el contacto de la física (la fase `0x10`, sin leer) es que los volúmenes se solapan, como con el cepo, y se avisa cada tick que dura. Dentro de un vehículo o de una casa, en brazos o muerto, no se toca.
+- **Quemar al que lo toca** (`DestructibleInit.burns`, de `.QUEMA` en `missionRuins`; `burnsOnContact`; `World.burnOnContact`): §1.6 tal cual. Mientras se destruye, desde el tick en que cede hasta que queda en ruinas, cada personaje de la lista de la física (`World.inPhysics`) que toca su volumen (`bodyTouches`: las alturas y los cilindros de `FUN_0043e170`) recibe `FUEGO` de esa potencia, cada tick. Solo lo lleva un elemento del MIS con `CHOC` en `.LISTAS` (`inPhysicsList`); en los demás, `burns` es 0. En las dos misiones no hay `.QUEMA`, así que no pasa nunca.
+  - **Supuesto**: contra un polígono (`FUN_0043db30`, sin leer), el círculo del personaje y el polígono se solapan, como en la explosión. **Inf.**: el que está dentro de una casa no está en la lista.
   - **Nuestro**: el vehículo que revienta no quema (no hay `.QUEMA` en sus datos, y su casco no deja que nadie lo solape).
 - **El volumen de la bomba y del barril que estallan** (`explosionSort`, `EXPLOSION_SORT`): el motor los ordena con su círculo de §1.13, `(20, 10)` la bomba y `(−1, 40)` el barril (`LiveUnitView.sortHeight`, `sortRadius`).
 - **Lo que se pinta vivo** (`LiveUnitView`): un sprite con el bit 2 de los flags de su ANM se pinta sumado, como los fogonazos y las llamas. Solo lo llevan las ANM de efectos (explosiones, fuego, disparos, hélices), así que la explosión de la bomba y del barril también.
@@ -481,10 +484,9 @@ En los datos:
 ## 3. Abierto
 
 - El empujón (`FUN_005752c0`, §1.2): quién lo nota y cómo se integra. Y el ruido (`+0x147c` del mundo).
-- Si las casas y los árboles del VOL también están en la rejilla de `FUN_0043f300`. Si lo están, recibirían el impacto dos veces: por §1.2 y por §1.4. El port solo se lo pasa por §1.4.
 - La inserción por niveles de `FUN_00622790` en la lista de dibujo (§1.13), y en qué método del mundo van las acciones de los bichos (§1.12).
 - A qué lista saca `FUN_006197b0` a un trozo cuando acaban sus chispas.
-- El contacto de la física entre cuerpos (la fase `0x10`), del que dependen el cepo y quemar al que toca lo que arde.
+- Contra un polígono, el contacto de la física (`FUN_0043db30`).
 - El recuento de `ClassIntendencia` y `.EVENTO`.
 - (No es de las explosiones: la barrera de la 2, `AcExplotaTilesBarrera`, la rompe un `ATROPELLO`, §1.15. El port no tiene ni la barrera ni los atropellos.)
 - Del vehículo (§1.10):
