@@ -90,6 +90,10 @@ describe('the bodies (AuGarfio)', () => {
     kill(w, 'S')
     aim(w, 'A', 'MANO', 'S')
     until(w, () => a.grapple!.state === GRAPPLE.carrying)
+    // The two started on the same spot and pushed each other round the cell: back to its centre.
+    run(w, 10)
+    a.x = a.y = 20
+    a.sim.vx = a.sim.vy = 0
     w.takeSaid()
     w.command({ type: 'verb', unit: 'A', verb: 'AGACHARSE' })
     w.step()

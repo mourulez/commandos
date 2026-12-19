@@ -37,6 +37,14 @@ export interface WalkerSim {
   wallsHeld: boolean
   /** A wall would have stopped the body this tick (bit 4 of `parachoques+0x28`). */
   wallTouched: boolean
+  /**
+   * What the contacts' pass asked of it for the next tick (`sim+0x68`, `+0x6c`, the step the
+   * motor asks through, `[sim+0x8c]+0x2c`): methods 21 (`standOff`) and 22 (`makeWay`) add to it
+   * after method 14 has emptied it, and the motor's next step adds to it in turn (FUN_004354e0),
+   * so the next integration makes up the velocity along both (`integrateWalker`).
+   */
+  pushX: number
+  pushY: number
 }
 
 export function freshWalkerSim(): WalkerSim {
@@ -50,6 +58,8 @@ export function freshWalkerSim(): WalkerSim {
     wallsOff: false,
     wallsHeld: false,
     wallTouched: false,
+    pushX: 0,
+    pushY: 0,
   }
 }
 
@@ -92,7 +102,8 @@ export function asksToMove(dx: number, dy: number, turn: number): boolean {
 }
 
 /**
- * SimPeaton method 15 (FUN_00461ae0), the velocity of the tick from the motor's step `(mx, my)`:
+ * SimPeaton method 15 (FUN_00461ae0), the velocity of the tick from the motor's step `(mx, my)`
+ * and what the contacts asked on the last tick (`pushX`, `pushY`), added together:
  * 1. damped: `v ·= 0.3`, and nothing left if `|v|² < 0.01` (0x6ddfb8);
  * 2. integrated (FUN_00435110 → FUN_00437d00): the forces are none on flat ground (the gravity
  *    and the conveyor belts of method 13 are not in the plane); along the motor's step, the
@@ -106,6 +117,12 @@ export function asksToMove(dx: number, dy: number, turn: number): boolean {
  * every motor of a pedestrian passes 0.)
  */
 export function integrateWalker(sim: WalkerSim, mx: number, my: number): void {
+  // The step asked for is the contacts' and the motor's together (FUN_004354e0 adds to it), and
+  // method 14 empties it once integrated (FUN_00435a80).
+  mx += sim.pushX
+  my += sim.pushY
+  sim.pushX = 0
+  sim.pushY = 0
   let vx = sim.vx * WALKER_DAMPING
   let vy = sim.vy * WALKER_DAMPING
   if (vx * vx + vy * vy < 0.01) {
@@ -127,6 +144,65 @@ export function integrateWalker(sim: WalkerSim, mx: number, my: number): void {
   }
   sim.vx = vx
   sim.vy = vy
+}
+
+/**
+ * SimPeaton method 22 (FUN_00461560), on a pedestrian another one touches in the contacts' pass
+ * (FUN_0043f4a0 calls it whatever the bumper answers): if its motor did not ask to move this tick
+ * (`sim+0xa4`), it is asked to step aside, across the other's velocity `(vx, vy)` (its step of
+ * the tick, the contact's `+0x24`): `t = (−vy, vx)`, plus `tie` on both axes when the two are
+ * less than 0.1 apart (FUN_0043e170 leaves their centres in the contact's `+8` and `+0x14`), and
+ * the step `k·t`, `k = 1/(0.3·|v| + 1)` (0x6dec48), `|v|` before the tie. Only while what it was
+ * asked so far is under `k` long. Its side is the one away from where the other was heading:
+ * against the contact's `+0x18`, `−(d·v)/(|d|² + dz²)·d` (`d` = this one − the other, the
+ * divisor 1 if `|d|² ≤ 0.0001`), `t` is turned round if it goes with it.
+ */
+export function makeWay(
+  sim: WalkerSim,
+  vx: number,
+  vy: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  tie: number,
+): void {
+  if (sim.moving) return
+  let tx = -vy
+  let ty = vx
+  const k = 1 / (0.3 * Math.sqrt(tx * tx + ty * ty) + 1)
+  const plane = dx * dx + dy * dy
+  if (plane < 0.01) {
+    tx += tie
+    ty += tie
+  }
+  if (sim.pushX * sim.pushX + sim.pushY * sim.pushY >= k * k) return
+  const c = -(plane > 0.0001 ? 1 / (dz * dz + plane) : 1) * (dx * vx + dy * vy)
+  if (tx * c * dx + ty * c * dy > 0) {
+    tx = -tx
+    ty = -ty
+  }
+  sim.pushX += k * tx
+  sim.pushY += k * ty
+}
+
+/**
+ * SimPeaton method 21 (FUN_00461910), on the pedestrian whose bumper answered a contact with
+ * another pedestrian (priority 1, `+4` of its method 6): if its motor did not ask to move this
+ * tick and its velocity, corrected by the contact, is under 0.1 (`|v|² < 0.01`, 0x6ddb50), it is
+ * asked to get away from the other, 7.5 (0x6e0088) along `−d` (`d` = the other − this one;
+ * `(tie, tie)` if `|dx| + |dy| < 0.01`). Its FUN_00435af0 does nothing between pedestrians: the
+ * motor's method 34 (FUN_00446110, FUN_0044a370) and the impulse (method 27, FUN_00460ab0) only
+ * look at what has a higher priority.
+ */
+export function standOff(sim: WalkerSim, dx: number, dy: number, tie: number): void {
+  if (sim.moving || sim.vx * sim.vx + sim.vy * sim.vy >= 0.01) return
+  if (Math.abs(dx) + Math.abs(dy) < 0.01) {
+    dx = tie
+    dy = tie
+  }
+  const f = 7.5 / Math.sqrt(dx * dx + dy * dy)
+  sim.pushX -= f * dx
+  sim.pushY -= f * dy
 }
 
 /**

@@ -437,15 +437,15 @@ describe('level 2 (MAPA0001)', () => {
     })
     for (let t = 0; t < 200; t++) sim.step()
     // Each gets there, and comes to rest a little on (its simulator). One that already stands is
-    // pushed out of the way of another that runs by (the artificer, by the sailor that runs
-    // through where it stopped): that one ends further off.
+    // pushed out of the way of another that runs by, and steps aside across its way (the
+    // contacts' pass, SimPeaton method 22): the artificer and the sniper end further off.
     const off = commandos.map((u, i) => {
       const [x, y] = starts[(i + 1) % starts.length]!
       return Math.hypot(u.x - x, u.y - y)
     })
     expect(commandos.map((u) => u.path.length)).toEqual([0, 0, 0, 0, 0])
     expect(commandos.map((u) => u.sim.vx ** 2 + u.sim.vy ** 2)).toEqual([0, 0, 0, 0, 0])
-    expect(off.filter((d) => d < 4)).toHaveLength(4)
+    expect(off.filter((d) => d < 4)).toHaveLength(3)
     expect(Math.max(...off)).toBeLessThan(20)
     // None stands on another: those that stand are pushed out of each other's circle.
     for (let i = 0; i < commandos.length; i++)

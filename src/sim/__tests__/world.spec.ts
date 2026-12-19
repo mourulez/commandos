@@ -525,9 +525,10 @@ describe('World characters against each other (phase 0x10)', () => {
     sequences: COMANDO_SEQUENCES,
   })
 
-  it('walks through another pedestrian, which is pushed out of its way', () => {
+  it('walks through another pedestrian, which is pushed out of its way and steps aside', () => {
     // Its simulator's priority is 1 (SimPeaton): the one that walks answers 0 to the contact and
-    // goes on; the one that stands answers 3 and is pushed out of the other's circle.
+    // goes on; the one that stands answers 3 and is pushed out of the other's circle, and is
+    // asked to step aside across the other's way (method 22).
     const w = new World(strip(), [unit('C', 50, 50), unit('S', 300, 50)])
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
     const c = w.unit('C')!
@@ -545,9 +546,32 @@ describe('World characters against each other (phase 0x10)', () => {
     expect(c.y).toBeCloseTo(50)
     expect(c.x).toBeGreaterThan(549)
     expect(c.x).toBeLessThan(552)
-    // The other went ahead of it until it slipped off to a side.
-    expect(s.x).toBeGreaterThan(320)
+    // The other went ahead of it a little, and off to a side.
+    expect(s.x).toBeGreaterThan(310)
+    expect(s.x).toBeLessThan(330)
     expect(Math.abs(s.y - 50)).toBeGreaterThan(15)
+  })
+
+  it('makes one that stands step aside to the side it is on, off the way of one that walks', () => {
+    // Just south of the way, then just north: each goes on to its own side.
+    for (const side of [1, -1]) {
+      const w = new World(strip(), [unit('C', 50, 50), unit('S', 300, 50 + 4 * side)])
+      w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
+      const c = w.unit('C')!
+      const s = w.unit('S')!
+      let asked: [number, number, number] | null = null
+      for (let i = 0; i < 600 && (i === 0 || c.path.length > 0); i++) {
+        w.step()
+        if (!asked && s.sim.pushY !== 0)
+          asked = [s.sim.pushX, s.sim.pushY, Math.hypot(c.sim.vx, c.sim.vy)]
+      }
+      // Across the other's way (east): k·(−vy, vx), k = 1/(0.3·|v| + 1), to its own side.
+      const [px, py, v] = asked!
+      expect(px).toBeCloseTo(0)
+      expect(py * side).toBeCloseTo(v / (0.3 * v + 1))
+      expect((s.y - 50) * side).toBeGreaterThan(15)
+      expect(s.x).toBeLessThan(330)
+    }
   })
 
   it('pushes apart the pedestrians that stand on each other, the same point too', () => {

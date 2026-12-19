@@ -57,7 +57,9 @@ import {
   closeWalkerTick,
   freshWalkerSim,
   integrateWalker,
+  makeWay,
   setPhaseMask,
+  standOff,
   type WalkerSim,
 } from './walker'
 import {
@@ -5555,10 +5557,14 @@ export class World {
    * taken is corrected as against a CHOQ circle (FUN_0043e9d0 → FUN_0043d110 → FUN_0043cd70): an
    * orbit, from where it was (`position − velocity`), round the other's centre at both radii +
    * 0.01. The simulator moves it by that on the next ticks (`integrateWalker`), so the ones that
-   * stand are pushed apart and out of the way of those that walk. The first answer that is not 0
-   * ends this character's contacts (FUN_00440010 returns). Only the walkers of this tick
-   * (`walkers`, the pedestrians' simulators) are corrected; the others (a boat, a climber) still
-   * send their contacts.
+   * stand are pushed apart and out of the way of those that walk. Between pedestrians, whatever
+   * the answer, the other is asked to step aside across this one's way if it stands (its method
+   * 22, `makeWay`); and after an answer that is not 0, this one, if it stands, is asked to get
+   * away from the other (its method 21, `standOff`): both are asked of the next tick's step. The
+   * first answer that is not 0 ends this character's contacts (FUN_00440010 returns). Only the
+   * walkers of this tick (`walkers`, the pedestrians' simulators) are corrected and take part in
+   * methods 21 and 22; the others (a boat, a climber) still send their contacts (OURS: in the
+   * game theirs are with their own step and simulator).
    */
   private touchOthers(walkers: readonly Unit[]): void {
     const pedestrians = new Set(walkers)
@@ -5573,9 +5579,14 @@ export class World {
         this.followerContact(u, o, o.priority, `unit:${o.id}`)
         // FUN_004365c0 (same group, lower rank: a vehicle and who is in it) never holds between
         // pedestrians: theirs are 0 and 0.
+        const pedestrian = corrects && pedestrians.has(o)
+        if (pedestrian) {
+          makeWay(o.sim, u.sim.vx, u.sim.vy, o.x - u.x, o.y - u.y, o.z - u.z, this.tie(u, o))
+        }
         if (o.priority === 1 && u.sim.moving) continue
         if (!corrects) continue
         this.pushOff(u, o)
+        if (pedestrian && o.priority === 1) standOff(u.sim, o.x - u.x, o.y - u.y, this.tie(o, u))
         done = true
         break
       }
@@ -5597,6 +5608,16 @@ export class World {
       this.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
       this.impact(u, { ...TRAP_IMPACT, from: o.id })
     }
+  }
+
+  /**
+   * What methods 21 and 22 add on both axes when two pedestrians are on the same spot: −0.1 if
+   * `a`'s id (`bicho+4`, its place in the game's register of objects, FUN_00616ba0) is below
+   * `b`'s, 0.1 otherwise. Method 22 compares the one whose contact it is with the one it moves;
+   * method 21, the other with the one it moves. OURS: the ids go in the order the units were made.
+   */
+  private tie(a: Unit, b: Unit): number {
+    return this.units.indexOf(a) < this.units.indexOf(b) ? -0.1 : 0.1
   }
 
   /** The two cylinders overlap (FUN_0043f4a0 → FUN_0043e170): in the plane, and in height. */

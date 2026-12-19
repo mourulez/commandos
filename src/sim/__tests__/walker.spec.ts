@@ -6,7 +6,9 @@ import {
   closeWalkerTick,
   freshWalkerSim,
   integrateWalker,
+  makeWay,
   setPhaseMask,
+  standOff,
 } from '../walker'
 
 /** One tick of the simulator with nothing in the way: integrate, then close the tick. */
@@ -119,5 +121,76 @@ describe('the phase mask (FUN_00460980)', () => {
     expect(sim.wallsHeld).toBe(false)
     setPhaseMask(sim, false)
     expect(sim.wallsHeld).toBe(true)
+  })
+})
+
+describe('the contacts between pedestrians (SimPeaton methods 21 and 22)', () => {
+  it('asks one that stands to step aside, across the way of the one that touches it', () => {
+    // The other heads east at 4 with this one ahead and south of its way: it goes on south,
+    // k·(−vy, vx) with k = 1/(0.3·4 + 1).
+    const k = 1 / (0.3 * 4 + 1)
+    const south = freshWalkerSim()
+    makeWay(south, 4, 0, 10, 3, 0, 0.1)
+    expect(south.pushX).toBeCloseTo(0)
+    expect(south.pushY).toBeCloseTo(4 * k)
+    // North of its way, north.
+    const north = freshWalkerSim()
+    makeWay(north, 4, 0, 10, -3, 0, 0.1)
+    expect(north.pushX).toBeCloseTo(0)
+    expect(north.pushY).toBeCloseTo(-4 * k)
+  })
+
+  it('does not ask it again past k, nor one whose motor asks to move', () => {
+    const sim = freshWalkerSim()
+    makeWay(sim, 4, 0, 10, 3, 0, 0.1)
+    makeWay(sim, 4, 0, 10, 3, 0, 0.1)
+    expect(sim.pushY).toBeCloseTo(4 / 2.2)
+    const moving = freshWalkerSim()
+    moving.moving = true
+    makeWay(moving, 4, 0, 10, 3, 0, 0.1)
+    expect([moving.pushX, moving.pushY]).toEqual([0, 0])
+  })
+
+  it('adds the tie on both axes on the same spot, and k is 1 for one that stands', () => {
+    const sim = freshWalkerSim()
+    makeWay(sim, 0, 0, 0, 0, 0, -0.1)
+    expect(sim.pushX).toBeCloseTo(-0.1)
+    expect(sim.pushY).toBeCloseTo(-0.1)
+  })
+
+  it('asks one that stands, slow, to get 7.5 away from the other pedestrian', () => {
+    const sim = freshWalkerSim()
+    standOff(sim, 3, 4, 0.1)
+    expect(sim.pushX).toBeCloseTo(-4.5)
+    expect(sim.pushY).toBeCloseTo(-6)
+    // Right on it, along (tie, tie).
+    const same = freshWalkerSim()
+    standOff(same, 0, 0.005, -0.1)
+    expect(same.pushX).toBeCloseTo(7.5 / Math.SQRT2)
+    expect(same.pushY).toBeCloseTo(7.5 / Math.SQRT2)
+  })
+
+  it('does not ask one that asked to move, or that goes at 0.1 or more', () => {
+    const moving = freshWalkerSim()
+    moving.moving = true
+    standOff(moving, 3, 4, 0.1)
+    const fast = freshWalkerSim()
+    fast.vx = 0.1
+    standOff(fast, 3, 4, 0.1)
+    for (const sim of [moving, fast]) expect([sim.pushX, sim.pushY]).toEqual([0, 0])
+  })
+
+  it('moves it by what was asked on its next tick, with the motor step, and forgets it', () => {
+    const sim = freshWalkerSim()
+    sim.pushY = 2
+    tick(sim, 2.5, 0)
+    expect(sim.vx).toBeCloseTo(0.8 * 2.5)
+    expect(sim.vy).toBeCloseTo(0.8 * 2)
+    expect([sim.pushX, sim.pushY]).toEqual([0, 0])
+    // Asked alone it does not count as the motor asking to move.
+    const pushed = freshWalkerSim()
+    pushed.pushX = 7.5
+    expect(tick(pushed, 0, 0)).toBe(false)
+    expect(pushed.vx).toBeCloseTo(6)
   })
 })
