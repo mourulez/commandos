@@ -175,13 +175,15 @@ describe('climbing the wall of MAPA0000', () => {
     expect(u.z).toBe(70)
   })
 
-  it('the stack is the ice axe alone from the tap on the wall to the end of the climb', () => {
+  it('the stack does not change from the tap on the wall to the end of the climb', () => {
     const { sim, u } = start()
     const before = verbStack([u.kit!]).map((e) => e.id)
     expect(before).not.toContain('PIOLET')
     sim.step()
-    expect(verbStack([u.kit!]).map((e) => e.id)).toEqual(['PIOLET'])
+    expect(u.kit!.climbing).toBe(true)
+    expect(verbStack([u.kit!]).map((e) => e.id)).toEqual(before)
     climb(sim, u)
+    expect(u.kit!.climbing).toBe(false)
     expect(verbStack([u.kit!]).map((e) => e.id)).toEqual(before)
   })
 

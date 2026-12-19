@@ -272,9 +272,11 @@ export interface Kit {
    */
   running: VerbId | null
   /**
-   * AuEscalar under way, from the tap on the wall to the end of the climb: FUN_005de580 puts the
+   * AuEscalar under way, from the tap on the wall to the end of the climb. FUN_005de580 puts the
    * interface in its state 4 with IT_PIOLET as the verb under way, which the commando need not
-   * have (the green beret has no ice axe in these missions). The world keeps it.
+   * have (the green beret has no ice axe in these missions); OURS, decided: the stack does not
+   * change, and the ice axe's mark on the map says it climbs (the engine's tapMarks.ts). The world
+   * keeps it.
    */
   climbing: boolean
   /** The vehicle it sits in, as the stack shows it (`KitAboard`); null: on foot. The world keeps it. */
@@ -474,9 +476,6 @@ export const GROUP_VERBS: readonly VerbId[] = ['PISTOLA', 'MANO']
 export function verbStack(kits: readonly Kit[]): StackEntry[] {
   const primary = kits[kits.length - 1]
   if (!primary) return []
-  // Climbing, the stack is the ice axe alone, as for a verb under way.
-  if (kits.length === 1 && primary.climbing)
-    return [{ id: 'PIOLET', count: null, use: verbDef('PIOLET').use }]
   const groups = new Set<SlotGroup>()
   const out: StackEntry[] = []
   const aboard = primary.aboard
