@@ -52,7 +52,10 @@ describe('the bodies (AuGarfio)', () => {
     expect(lines(w)).toEqual(['MV'])
     expect(a.running).toBe(false)
     until(w, () => a.path.length === 0)
-    expect([a.x, a.y]).toEqual([450, 250])
+    expect([s.x, s.y, s.angle]).toEqual([a.x, a.y, a.angle])
+    // Reached within 1; the simulator carries it a little on before it comes to rest.
+    run(w, 10)
+    expect(Math.hypot(a.x - 450, a.y - 250)).toBeLessThan(3)
     expect([s.x, s.y, s.angle]).toEqual([a.x, a.y, a.angle])
     expect(a.sequence).toBe('LLEVARMUERTO')
   })
@@ -65,6 +68,8 @@ describe('the bodies (AuGarfio)', () => {
     kill(w, 'S')
     aim(w, 'A', 'MANO', 'S')
     until(w, () => a.grapple!.state === GRAPPLE.carrying)
+    // Come to rest (its simulator carries it on a few ticks after it took the body).
+    run(w, 10)
     a.angle = a.heading = 180
     w.takeSaid()
     w.command({ type: 'verb', unit: 'A', verb: 'AGACHARSE' })

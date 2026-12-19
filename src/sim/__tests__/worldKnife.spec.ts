@@ -19,7 +19,12 @@ describe('the knife', () => {
     aim(w, 'A', 'CUCHILLO', 'S')
     w.step()
     expect(lines(w)).toEqual(['MV'])
-    expect(a.verb).toMatchObject({ verb: 'CUCHILLO', state: KNIFE.chase, phase: 'act', stub: false })
+    expect(a.verb).toMatchObject({
+      verb: 'CUCHILLO',
+      state: KNIFE.chase,
+      phase: 'act',
+      stub: false,
+    })
     expect(a.path.length).toBeGreaterThan(0)
     toStab(w, 'A')
     expect(inReach(a, s)).toBe(true)
@@ -29,18 +34,26 @@ describe('the knife', () => {
     run(w, 5)
     expect(s.death).toBeNull()
     expect(w.takeSounds()).toEqual([])
+    // Where the soldier is when it is struck, before the physics of the tick (the beret, come to
+    // rest against him, still pushes him a little: both stand, both answer the contact).
+    const at = [s.x, s.y]
     w.step()
     // The blow: MSGA_IMPACTO of type 7 and 120 on 100 of energy.
     expect(s.death).toMatchObject({ phase: 'dying' })
     expect(s.energy).toEqual({ current: 0, max: 100 })
-    expect(w.takeSounds()).toEqual([{ ...KNIFE_SOUND, at: [s.x, s.y] }])
+    expect(w.takeSounds()).toEqual([{ ...KNIFE_SOUND, at }])
     // It falls on the next tick.
     w.step()
     expect(s.death?.phase).toBe('falling')
     run(w, 6)
     expect(a.verb?.phase).toBe('act')
     w.step()
-    expect(a.verb).toMatchObject({ verb: 'CUCHILLO', phase: 'end', result: 'done', state: KNIFE.idle })
+    expect(a.verb).toMatchObject({
+      verb: 'CUCHILLO',
+      phase: 'end',
+      result: 'done',
+      state: KNIFE.idle,
+    })
     expect(a.pose).toBeNull()
     expect(a.kit!.running).toBeNull()
     expect(a.arbiter?.owner).toBeNull()

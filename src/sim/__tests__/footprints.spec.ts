@@ -135,10 +135,13 @@ describe('World footprints', () => {
     w.command({ type: 'moveTo', unit: 'C', x: 390, y: 50, run: false })
     for (let i = 0; i < 20; i++) w.step() // 50 units on ground
     expect(pool.head).toBe(0)
-    for (let i = 0; i < 40; i++) w.step() // 100 units on snow, 2.5 per tick
-    // First mark on stepping in (far from 0, 0), then one every 2 ticks.
-    expect(pool.head).toBeGreaterThanOrEqual(19)
-    expect(pool.head).toBeLessThanOrEqual(21)
+    for (let i = 0; i < 40; i++) w.step() // about 100 units on snow, 2.5 per tick
+    // First mark on stepping in (far from 0, 0), then one each time it is 5 from the last: every
+    // 2 ticks at 2.5, every 3 where it is slower (after crossing into a sector). So 5 to 7.5
+    // between marks.
+    const onSnow = w.unit('C')!.x - 100
+    expect(pool.head).toBeGreaterThanOrEqual(Math.floor(onSnow / 7.5))
+    expect(pool.head).toBeLessThanOrEqual(Math.floor(onSnow / 5) + 1)
     const ys = drawn(pool)
       .slice(1)
       .map(([, y]) => y)
@@ -156,14 +159,18 @@ describe('World footprints', () => {
     // The green beret runs at 6, more than the 5 between marks.
     const { w, pool } = make({ name: 'COMANDO', x: 150 })
     w.command({ type: 'moveTo', unit: 'C', x: 390, y: 50, run: true })
-    let moved = 0
+    let long = 0
     for (let i = 0; i < 10; i++) {
+      const head = pool.head
       w.step()
-      if (w.unit('C')!.stepDistance > 0) moved++
+      const step = w.unit('C')!.stepDistance
+      // The tick it crosses into the next sector it only coasts (2.64): no mark then, and one on
+      // the next. Otherwise one each tick.
+      if (step >= 5) long++
+      expect(pool.head - head).toBeLessThanOrEqual(1)
     }
-    // One tick is spent standing at the crossing into the next sector.
-    expect(moved).toBe(9)
-    expect(pool.head).toBe(moved)
+    expect(long).toBeGreaterThanOrEqual(8)
+    expect(pool.head).toBeGreaterThanOrEqual(long)
   })
 
   it('leaves none without AcPisar', () => {

@@ -212,7 +212,8 @@ describe('death in a patrol', () => {
     const s1 = w.unit('S1')!
     const s2 = w.unit('S2')!
     w.impact(w.unit('C')!, { type: 1, power: 0, from: null })
-    run(w, 3)
+    // Stopped, they come to rest in a few ticks (their simulators).
+    run(w, 10)
     const at = [s1.x, s1.y, s2.x, s2.y]
     run(w, 100)
     expect([s1.x, s1.y, s2.x, s2.y]).toEqual(at)

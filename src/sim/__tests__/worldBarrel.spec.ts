@@ -104,6 +104,8 @@ function carrying() {
   const a = w.unit('A')!
   hand(w, 'A', 'BARRIL1')
   until(w, () => a.barrel!.state === BARREL.carrying)
+  // It took it as it came within reach: its simulator still carries it on a few ticks.
+  run(w, 10)
   w.takeSaid()
   w.takeSounds()
   return w

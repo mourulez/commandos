@@ -249,7 +249,8 @@ describe('the diving suit', () => {
     w.command({ type: 'moveTo', unit: 'A', x: 750, y: 50, run: false })
     w.step()
     expect(a.route).not.toBeNull()
-    w.step()
+    // Up to speed once the simulator has caught up (2, 2.4, 2.48…).
+    run(w, 4)
     expect(a.stepDistance).toBeCloseTo(2.5)
     run(w, 200)
     expect(a.sector).toBe(7)
@@ -269,7 +270,7 @@ describe('the diving suit', () => {
     const w = world(450)
     const a = w.unit('A')!
     w.command({ type: 'moveTo', unit: 'A', x: 650, y: 50, run: false })
-    run(w, 3)
+    run(w, 5)
     expect(a.stepDistance).toBeCloseTo(1.25)
     run(w, 400)
     expect(a.sector).toBe(5)

@@ -47,7 +47,11 @@ function patrolling(route: EntityRoute) {
   return { w, p: w.unit('P')! }
 }
 
-/** The x of each point where the soldier turned around or stopped, over `ticks`. */
+/**
+ * The x of each point where the soldier turned around or stopped, over `ticks`. It takes a point
+ * as reached within 2 (GOTO_REACH) and the simulator carries it on a little: a turn is within 2 of
+ * its point.
+ */
 function turns(w: World, ticks: number) {
   const p = w.units[0]!
   const out: number[] = []
@@ -63,6 +67,12 @@ function turns(w: World, ticks: number) {
   return out
 }
 
+/** Each turn within 2 of its point, in order. */
+function expectNear(actual: number[], expected: number[]) {
+  expect(actual.length).toBe(expected.length)
+  actual.forEach((x, i) => expect(Math.abs(x - expected[i]!)).toBeLessThan(2))
+}
+
 describe('patrolRoute', () => {
   it('goes there and back on a PINGPONG route, at the route speed', () => {
     const { w, p } = patrolling({
@@ -71,11 +81,11 @@ describe('patrolRoute', () => {
       speed: 2,
       points: [point(150), point(350), point(550)],
     })
-    w.step()
-    w.step()
+    for (let i = 0; i < 7; i++) w.step()
+    // Up to speed after the first ticks (0.8·2, 0.96·2…).
     expect(p.stepDistance).toBeCloseTo(2)
     expect(p.sequence).toBe('ANDAR')
-    expect(turns(w, 1000)).toEqual([550, 150, 550, 150])
+    expectNear(turns(w, 1000), [550, 150, 550, 150])
   })
 
   it('starts again from the first point on a LOOP route', () => {
@@ -88,9 +98,13 @@ describe('patrolRoute', () => {
     const seen: number[] = []
     for (let i = 0; i < 400; i++) {
       w.step()
-      if (p.path.length === 0) seen.push(Math.round(p.x))
+      if (p.path.length === 0) seen.push(p.x)
     }
-    expect(new Set(seen)).toEqual(new Set([150, 350]))
+    // Only ever at rest near one of its two points.
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((x) => Math.abs(x - 150) < 2 || Math.abs(x - 350) < 2)).toBe(true)
+    expect(seen.some((x) => Math.abs(x - 150) < 2)).toBe(true)
+    expect(seen.some((x) => Math.abs(x - 350) < 2)).toBe(true)
   })
 
   it('walks each leg at the speed of the point it goes to; back on a PINGPONG, of the one it leaves', () => {
@@ -118,19 +132,27 @@ describe('patrolRoute', () => {
       points: [point(150), point(210, { wait: 125, angle: 30 })],
     })
     let arrived = -1
+    let arrivedAt = 0
     let left = -1
+    let last = p.x
     // What it looks like while it stands on the point, after the tick it turns.
     const standing = new Set<string>()
     for (let i = 1; i <= 300; i++) {
       w.step()
-      if (arrived < 0 && Math.abs(p.x - 210) < 1e-6) arrived = i
-      if (arrived > 0 && left < 0 && p.x < 210 - 1e-6) left = i
+      // The tick the motor reports the point, within 2 of it (GOTO_REACH).
+      if (arrived < 0 && i > 1 && p.path.length === 0) {
+        arrived = i
+        arrivedAt = p.x
+      }
+      if (arrived > 0 && left < 0 && p.x < last - 1e-6) left = i
       if (arrived > 0 && left < 0 && i > arrived + 1) standing.add(`${p.angle} ${p.sequence}`)
+      last = p.x
     }
+    expect(Math.abs(arrivedAt - 210)).toBeLessThan(2)
     expect([...standing]).toEqual(['30 REPOSO'])
-    // Arrival, a tick to turn, one to take the wait, 125 counted down, one to set off; then the
-    // first step of the way back.
-    expect(left - arrived).toBe(125 + 4)
+    // The point reported, a tick to turn, one to take the wait, 125 counted down, one to set off
+    // with the first step of the way back.
+    expect(left - arrived).toBe(125 + 3)
   })
 
   it('walks a leg straight to its point, without A*: through a gap too narrow for a route', () => {
@@ -157,7 +179,7 @@ describe('patrolRoute', () => {
       },
     ])
     const p = w.unit('P')!
-    expect(turns(w, 600)).toEqual([370, 50, 370])
+    expectNear(turns(w, 600), [370, 50, 370])
     expect(p.route).toBeNull()
   })
 
@@ -169,7 +191,11 @@ describe('patrolRoute', () => {
       points: [point(150), point(250)],
     })
     for (let i = 0; i < 200; i++) w.step()
-    expect(p.x).toBeCloseTo(250)
+    expect(Math.abs(p.x - 250)).toBeLessThan(2)
     expect(p.path).toEqual([])
+    // At rest.
+    const x = p.x
+    for (let i = 0; i < 20; i++) w.step()
+    expect(p.x).toBe(x)
   })
 })

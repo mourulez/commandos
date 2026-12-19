@@ -52,10 +52,12 @@ describe('the alert and ALTO', () => {
     const s = w.unit('S')!
     run(w, 3)
     w.command({ type: 'moveTo', unit: 'A', x: 500, y: 150, run: false })
+    // The commando speeds up: 2, 2.4, then 2.48 a tick (its simulator).
+    w.step()
     w.step()
     const before = s.alert
     w.step()
-    // One down, 12 up.
+    // One down, trunc(2 · 2.48²) = 12 up.
     expect(s.alert).toBe(before + 11)
     w.command({ type: 'stop', unit: 'A' })
     w.step()
@@ -102,7 +104,8 @@ describe('the alert and ALTO', () => {
     expect(s.angle).toBeCloseTo(to, 0)
     until(w, () => s.brain!.state === BRAIN_STATE.patrolling, 800)
     run(w, 4)
-    expect(Math.round(s.x)).toBe(850)
+    // Its post reached within 1, and a little past it as its simulator comes to rest.
+    expect(Math.abs(s.x - 850)).toBeLessThan(3)
     expect(s.angle).toBe(180)
   })
 
@@ -120,6 +123,9 @@ describe('the alert and ALTO', () => {
     const s = w.unit('S')!
     run(w, 3)
     expect(s.brain!.state).not.toBe(BRAIN_STATE.patrolling)
+    expect(s.path).toEqual([])
+    // Stopped: it comes to rest in a few ticks (its simulator), and stays.
+    run(w, 10)
     const x = s.x
     run(w, 10)
     expect(s.x).toBe(x)

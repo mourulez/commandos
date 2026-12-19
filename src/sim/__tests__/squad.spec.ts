@@ -109,10 +109,11 @@ describe('formationPlace', () => {
 
 describe('A patrol', () => {
   it('waits at the start until the soldiers reach their places, then sets off', () => {
-    // Created ahead of the corporal, as the game does (FUN_0046aac0).
+    // Created ahead of the corporal, as the game does (FUN_0046aac0), and wide of it: a soldier
+    // that walks through the corporal standing pushes him (phase 0x10), and his places with him.
     const { w, members } = squad([
-      [280, 570],
-      [280, 530],
+      [280, 510],
+      [280, 590],
     ])
     const c = w.unit('C')!
     let setOff = -1
@@ -153,7 +154,9 @@ describe('A patrol', () => {
     w.step()
     const s = w.unit('S1')!
     expect(s.sequence).toBe('CORRE')
-    expect(s.stepDistance).toBeGreaterThan(2.8)
+    // The simulator speeds it up: 0.8, then 0.96 of the step asked (SimPeaton method 15).
+    expect(s.stepDistance).toBeCloseTo(0.96 * 4)
+    for (let i = 0; i < 4; i++) w.step()
     // The follow speed is the corporal's (1.5, the speed of its leg) plus 0.5.
     expect(s.stepDistance).toBeCloseTo(4)
   })

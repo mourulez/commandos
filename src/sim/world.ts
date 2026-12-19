@@ -47,9 +47,19 @@ import {
   createFootprintWalker,
   footprintSeed,
   leaveFootprint,
+  nextRandom,
   type FootprintGround,
   type FootprintWalker,
 } from './footprints'
+import {
+  answersWalls,
+  asksToMove,
+  closeWalkerTick,
+  freshWalkerSim,
+  integrateWalker,
+  setPhaseMask,
+  type WalkerSim,
+} from './walker'
 import {
   ARRIVAL_TICKS,
   ARRIVED_DISTANCE,
@@ -70,7 +80,6 @@ import {
   closestOnSegment,
   containsPoint,
   DEEP_WATER,
-  fitBody,
   inwardNormal,
   locate,
   navMeshFor,
@@ -668,7 +677,7 @@ export interface Unit {
   route: Route | null
   /**
    * Where the current order goes, fixed when it is given: the point asked for, or where it had
-   * to be moved to (`correctDestination`, `fitBody`). Null without an order. Unlike the end of
+   * to be moved to (`correctDestination`). Null without an order. Unlike the end of
    * `path`, it stays the same while the follower takes a local search.
    */
   destination: Point | null
@@ -694,6 +703,11 @@ export interface Unit {
    * start the count again.
    */
   stall: { stuck: number; free: number }
+  /**
+   * Its pedestrian's simulator (SimPeaton): the velocity it keeps between ticks (walker.ts). Only
+   * the walking physics (`walkerStep`) and the contacts' pass (`touchOthers`) touch it.
+   */
+  sim: WalkerSim
   /** World units moved in the last tick. */
   stepDistance: number
   sequence: string
@@ -965,6 +979,13 @@ export interface FollowerMemory {
 const STALL_TICKS = 16
 /** More free ticks than this reset the stuck count (FUN_00435d80). */
 const FREE_TICKS = 4
+/** The seed of the physics' generator at every step: "FISICA_SEED" (0x6ddecc, FUN_004367d0). */
+const PHYSICS_SEED = footprintSeed('FISICA_SEED')
+/**
+ * The priority a route follower reads for a bicho without a simulator (FUN_0048f250): 5, above a
+ * pedestrian's 1, so it goes round it.
+ */
+const NO_SIMULATOR_PRIORITY = 5
 
 const degrees = (rad: number) => ((((rad * 180) / Math.PI) % 360) + 360) % 360
 const radians = (deg: number) => (deg * Math.PI) / 180
@@ -1070,6 +1091,20 @@ export interface WorldOptions {
  * (the longest step, method 16; crossing sectors, method 17) and its bumper's (at the walls,
  * method 3), and whether the CHOQ elements are run for it.
  */
+/**
+ * What a pedestrian's motor asks its simulator for this tick (FUN_00461220): a step, u/tick, and a
+ * turn, degrees, the whole of it (the simulator clamps it). `facing`: the turn is one in place to
+ * the angle it was told (`turnTo`). `route`: the motor ends the tick driving along a route (state
+ * 3, sub-state 2 or 3), which turns phase 4 off (`setPhaseMask`).
+ */
+interface MotorStep {
+  dx: number
+  dy: number
+  turn: number
+  facing: boolean
+  route: boolean
+}
+
 interface BodyPhysics {
   shape: BodyShape
   /** The longest step; null, none. */
@@ -1142,6 +1177,19 @@ export class World {
   shake: Shake | null = null
   /** The debris' random numbers (the game's `rand`; OURS: seeded with a name). */
   private debrisSeed = footprintSeed('PSTExpl')
+  /**
+   * The physics' random numbers (`0x7772c8`): seeded again with `"FISICA_SEED"` at the start of
+   * every physics step (FUN_004367d0 → FUN_005c08f0). Only the orbit's tie-break on a centre draws
+   * from it here (FUN_0043cd70); its other users, the impacts' push (FUN_00438c80 from the
+   * simulator's method 21), FUN_0059a1d0 and FUN_0056c960, are not modelled.
+   */
+  private physicsSeed = PHYSICS_SEED
+  /** Draws the physics' next number (FUN_005c0930: 0…32767). */
+  private readonly physicsRandom = (): number => {
+    const [value, seed] = nextRandom(this.physicsSeed)
+    this.physicsSeed = seed
+    return value
+  }
   /** Pieces thrown so far: their ids. */
   private debrisThrown = 0
   /** Sparks made so far (`0x77c8e4`): their colour phases (OURS: from 0). */
@@ -1391,9 +1439,12 @@ export class World {
       turnHead(u.vision)
     }
     // The physics moves each character without looking at the others (FUN_00440430 with every
-    // phase but 0x10), then checks the characters against each other where they ended up.
+    // phase but 0x10), then checks the characters against each other where they ended up. Its
+    // generator starts again from its seed every step (FUN_004367d0).
+    this.physicsSeed = PHYSICS_SEED
+    const walkers: Unit[] = []
     for (const u of this.units) {
-      this.update(u)
+      if (this.update(u)) walkers.push(u)
       this.settle(u)
     }
     // The vehicles the commandos get into move with the characters (OURS: after them, so that
@@ -1401,8 +1452,8 @@ export class World {
     for (const o of this.objects) if (o.craft && this.drivable(o)) this.driveCraft(o, o.craft)
     this.placeHulls()
     for (const u of this.units) if (u.aboard) this.followCraft(u, u.aboard)
-    this.touchOthers()
-    this.springTraps()
+    this.touchOthers(walkers)
+    this.closePhysics(walkers)
     this.burnOnContact()
     // The bombs and barrels that explode hit what is around them once every object has had its
     // tick, and the houses and trees being destroyed have had theirs: what they reach explodes,
@@ -1437,7 +1488,8 @@ export class World {
       stepSparks(sparks, sparks.on ? this.project(d.x, d.y, d.z) : null)
       if (sparks.done) d.sparks = null
     }
-    for (let i = this.debris.length - 1; i >= 0; i--) if (this.debris[i]!.gone) this.debris.splice(i, 1)
+    for (let i = this.debris.length - 1; i >= 0; i--)
+      if (this.debris[i]!.gone) this.debris.splice(i, 1)
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const marks = this.footprints
@@ -1753,6 +1805,7 @@ export class World {
       follower: freshFollower(),
       blocked: false,
       stall: { stuck: 0, free: 0 },
+      sim: freshWalkerSim(),
       stepDistance: 0,
       sequence: init.vehicle?.sequence ?? SEQ.idle,
       frame: 0,
@@ -2739,7 +2792,7 @@ export class World {
 
   /**
    * MSGA_COLISION_DINAMICA on what is being destroyed (`burnsOnContact`), from the contacts' pass
-   * of the physics, like the trap's (`springTraps`): every character in the physics' list that
+   * of the physics, like the trap's (`touchOthers`): every character in the physics' list that
    * touches it (`bodyTouches`) gets its fire, every tick it touches it, the commandos too
    * (FUN_005004c0 does not look at who it is). Only an element in that list can be touched: of the
    * MIS, one with `CHOC` in its `.LISTAS` (missionRuins); the trees and houses of the VOL never
@@ -2753,35 +2806,6 @@ export class World {
         if (!this.inPhysics(u)) continue
         if (bodyTouches(u, d)) this.impact(u, { type: FIRE_IMPACT_TYPE, power, from: d.id })
       }
-    }
-  }
-
-  /**
-   * The contacts' pass of the physics on the armed traps. Every tick, with everyone already moved,
-   * each bicho of the physics' list that has a simulator (FUN_004406a0's second pass) asks for its
-   * contacts (FUN_00440270 with phase `0x10` alone → FUN_00440010): the list's bichos around it,
-   * from the physics' grid (`0x776fb8`, FUN_00583e70), each tested by FUN_0043f4a0. A character's
-   * simulator (SimPeaton) asks for every phase (`0xff`), so it is tested whether it moves or not.
-   * A trap has no simulator but is in the list (CEPO.MAC, `.LISTAS [ EJEC CHOC SELE ]`), with its
-   * cylinder (`bicho+0x50`). They touch (FUN_0043e170) when `d² < (r + r trap)²` and their heights
-   * overlap (`z trap ≤ z + height`, `z < z trap + height trap`); both get MSGA_COLISION_DINAMICA.
-   * Armed (`+0x24` = 3), the trap (FUN_004f35d0) springs if the other is not a commando (its type,
-   * method 2, is not 2, ClassBichoAliado's) and has a side (FUN_0040893b: `+0x108`, or `+0x10c`):
-   * SWCH sounds at its place and the other gets MSGA_IMPACTO of type `0xe`: it dies. The first
-   * one in the list's order springs it. NOT DONE: the vehicles, which have a simulator too.
-   */
-  private springTraps(): void {
-    for (const o of this.objects) {
-      if (o.kind !== 'trap' || !lying(o)) continue
-      const u = this.units.find((u) => {
-        if (u.kit || u.side === 0 || !this.inPhysics(u)) return false
-        const reach = u.radius + o.radius
-        if ((u.x - o.x) ** 2 + (u.y - o.y) ** 2 >= reach * reach) return false
-        return o.z <= u.z + u.height && u.z < o.z + o.height
-      })
-      if (!u || !springTrap(o)) continue
-      this.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
-      this.impact(u, { ...TRAP_IMPACT, from: o.id })
     }
   }
 
@@ -2926,7 +2950,9 @@ export class World {
         const sector = sectors[s]
         if (!sector) return false
         const b = sector.bounds
-        return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && containsPoint(sector.points, x, y)
+        return (
+          x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && containsPoint(sector.points, x, y)
+        )
       },
       locate: (x, y, z) => locate(this.mesh, x, y, z),
       floor: (s, x, y) => sectorZ(sectors[s]!, x, y),
@@ -3178,8 +3204,8 @@ export class World {
 
   /**
    * Whether others bump into it: not a body (ClassAcMuerte takes it out of the physics' list,
-   * FUN_00619940, once it is one) and not in a container. NOT DONE: a camouflaged one is out of
-   * that list too (`inPhysics`), so in the game the local searches do not see it.
+   * FUN_00619940, once it is one) and not in a container. A camouflaged one is out of that list
+   * too (`inPhysics`).
    */
   private solid(u: Unit): boolean {
     return u.holder === null && u.aboard === null && u.house === null && u.death?.phase !== 'body'
@@ -4975,10 +5001,9 @@ export class World {
     speed?: number,
     sector?: number,
   ): void {
-    const found = findPath(this.meshOf(u), [u.x, u.y], u.sector, [x, y], sector)
+    const route = findPath(this.meshOf(u), [u.x, u.y], u.sector, [x, y], sector)
     // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
     // order is gone too.
-    const route = found && this.fitRoute(u, found)
     if (!route || Math.hypot(route.goal[0] - u.x, route.goal[1] - u.y) < ARRIVED_DISTANCE) {
       this.endOrder(u)
       return
@@ -4995,39 +5020,78 @@ export class World {
     u.orderSpeed = speed ?? null
   }
 
-  private update(u: Unit): void {
+  /**
+   * The unit's tick: its motor says what it wants (the order's step, the turn it was told, or
+   * nothing), then its pedestrian simulator goes through the first pass of the physics
+   * (`walkerStep`). Returns whether it did: those are the ones the contacts' pass corrects and the
+   * simulator's end of tick closes (`closePhysics`).
+   */
+  private update(u: Unit): boolean {
     u.stepDistance = 0
     // In a vehicle it goes with it (`followCraft`, once the vehicles have moved); in a house it
     // is out of the world.
-    if (u.aboard || u.house) return
-    let stuck = false
-    if (u.vehicle) this.drive(u, u.vehicle)
-    else if (u.climb?.motor) this.climbStep(u, u.climb, u.climb.motor)
-    else if (u.held) {
+    if (u.aboard || u.house) {
+      u.sim = freshWalkerSim()
+      return false
+    }
+    if (u.vehicle || u.climb?.motor) {
+      // A boat has its own simulator; a climber is moved by the climbing motor (OURS: with no
+      // physics, `climbStep`). OURS: the pedestrian's simulator is left at rest.
+      if (u.vehicle) this.drive(u, u.vehicle)
+      else this.climbStep(u, u.climb!, u.climb!.motor!)
+      u.sim = freshWalkerSim()
+      this.countStall(u, false)
+      return false
+    }
+    const motor: MotorStep = { dx: 0, dy: 0, turn: 0, facing: false, route: false }
+    let walking = false
+    if (u.held) {
       // Stopped by an action this tick: it stands, with its order kept.
       u.held = false
-      this.idle(u)
+      this.idle(u, motor)
     } else if (u.transition) this.updateTransition(u)
-    else if (u.path.length > 0) stuck = this.walk(u)
-    else this.idle(u)
-    this.countStall(u, stuck)
+    else if (u.path.length > 0) {
+      walking = true
+      this.walk(u, motor)
+    } else this.idle(u, motor)
+    // Out of the physics' list (camouflaged, a body) the physics does not move it at all
+    // (FUN_004406a0 goes through that list, nor does its method 10 count). OURS: its simulator
+    // is left at rest.
+    if (!this.inPhysics(u)) {
+      u.sim = freshWalkerSim()
+      return false
+    }
+    this.walkerStep(u, motor, walking)
+    return true
   }
 
   /**
    * FUN_00435d80, each tick: a tick is stuck when no attempt of the step was valid, or when the
    * motor asked to move and the corrected step is nothing (under 0.01 long and 0.01° of turn).
    * After more than STALL_TICKS stuck ticks (with no more than FREE_TICKS free ones in between)
-   * the motor gives up (FUN_004441a0): it stops with its point pending, which sends
-   * MSGA_MOTOR_DESTINOINALCANZABLE to the route follower (FUN_004421c0).
+   * the simulator stops (its velocity to nothing) and the motor gives up (FUN_004441a0): it stops
+   * with its point pending, which sends MSGA_MOTOR_DESTINOINALCANZABLE to the route follower
+   * (FUN_004421c0).
    */
   private countStall(u: Unit, stuck: boolean): void {
     if (stuck) u.stall.stuck++
     else u.stall.free++
     if (u.stall.stuck > STALL_TICKS) {
       u.stall = { stuck: 0, free: 0 }
+      u.sim.vx = 0
+      u.sim.vy = 0
       this.unreachable(u)
     }
     if (u.stall.free > FREE_TICKS) u.stall = { stuck: 0, free: 0 }
+  }
+
+  /**
+   * The third pass of the physics (FUN_004406a0): each simulator's method 10 (FUN_00461c90 →
+   * FUN_00435d80) keeps its velocity, contacts' corrections included, as the last one, and
+   * counts the stuck ticks.
+   */
+  private closePhysics(walkers: readonly Unit[]): void {
+    for (const u of walkers) this.countStall(u, closeWalkerTick(u.sim, u.blocked))
   }
 
   /**
@@ -5060,21 +5124,23 @@ export class World {
    * motor drives to it. A point of the route between two sectors is driven to in sub-state 3
    * (`seekSector`): it counts as reached as soon as the unit is in the next sector. The
    * destination and the cells of a local search are driven to in sub-state 2 (`seekPoint`): the
-   * unit has to come within 1 of them.
+   * unit has to come within 1 of them. What the motor asks goes in `motor`; the simulator moves
+   * the unit (`walkerStep`).
    */
-  private walk(u: Unit): boolean {
-    if (!u.grid && u.route && !this.follow(u)) return false
-    if (u.path.length === 0) return false
+  private walk(u: Unit, motor: MotorStep): void {
+    if (!u.grid && u.route && !this.follow(u)) return
+    if (u.path.length === 0) return
     const [px, py] = u.path[0]!
     // The follower ends an order once the unit has been on the point it was given for more than
     // 8 ticks, counted over the whole route or local search (`[5]`, reset only by a new route or
-    // search). A cell reached in equal steps is reached exactly, so each one counts once.
+    // search).
     if ((px - u.x) ** 2 + (py - u.y) ** 2 < 0.0001 && ++u.follower.onTarget > 8) {
       this.endOrder(u)
-      return false
+      return
     }
     const crossing = !u.grid && u.route !== null && u.routeIndex < u.route.sectors.length - 1
-    return crossing ? this.seekSector(u) : this.seekPoint(u)
+    if (crossing) this.seekSector(u, motor)
+    else this.seekPoint(u, motor)
   }
 
   /**
@@ -5114,7 +5180,7 @@ export class World {
       if (u.routeIndex === 0 && u.sector >= 0) {
         const again = findPath(this.meshOf(u), [u.x, u.y], u.sector, route.goal)
         if (again) {
-          u.route = this.fitRoute(u, again)
+          u.route = again
           u.routeIndex = 0
           u.leg = -1
           u.follower.onTarget = 0
@@ -5128,25 +5194,30 @@ export class World {
 
   /**
    * The motor walking to a point it has to reach (FUN_00442a60, sub-state 2): the destination or
-   * a cell. A point less than 1 away is reached: the motor reports it and stands still this tick;
-   * the next point comes on the next tick. A direct order is the soldiers' MSGO_MOTOR_GOTO, and
-   * their motor (MotorAndante, FUN_00449ed0) takes its point as reached nearer than GOTO_REACH. Within four steps of the point it walks in equal steps
-   * that end on it; in water (sector types 1 and 3) at half that.
+   * a cell. A point less than 1 away is reached: the motor reports it and asks for nothing this
+   * tick (the simulator still carries the unit on, `walkerStep`); the next point comes on the next
+   * tick. Reached, the motor turns phase 4 on again (FUN_00460980(0xff, 0)) and stops (state 0).
+   * A direct order is the soldiers' MSGO_MOTOR_GOTO (MotorAndante method 20, 0x448710: state 3,
+   * sub-state 1, phase 4 on), and their motor (FUN_00449ed0) takes its point as reached nearer
+   * than GOTO_REACH. Within four steps of the point
+   * it asks for equal steps that end on it; in water (sector types 1 and 3) at half that. The
+   * simulator speeds up to them, so the unit does not land on the point.
    *
    * The step always goes straight to the point. The facing is apart: the motor asks for the whole
-   * turn to `heading` (half of it in water) and the simulator clamps it to 45° a tick (`stepBy`,
-   * SimPeaton method 16). The follower gives the point again every
+   * turn to `heading` (half of it in water) and the simulator clamps it to 45° a tick
+   * (`walkerStep`, SimPeaton method 16). The follower gives the point again every
    * tick (method 21 → method 20, FUN_00443b30), which sets `heading` to the direction to it; the
    * motor's own rule (keep `heading` once within √1.5 radii, FUN_00442a60) changes nothing then.
    */
-  private seekPoint(u: Unit): boolean {
+  private seekPoint(u: Unit, motor: MotorStep): void {
     const [px, py] = u.path[0]!
     const d2 = (px - u.x) ** 2 + (py - u.y) ** 2
     if (d2 < (u.route ? 1 : GOTO_REACH * GOTO_REACH)) {
       this.pointReached(u)
       if (u.path.length === 0) u.running = false
-      return false
+      return
     }
+    motor.route = u.route !== null || u.grid !== null
     const d = Math.sqrt(d2)
     u.heading = degrees(Math.atan2(py - u.y, px - u.x))
     let turn = wrap180(u.heading - u.angle)
@@ -5157,18 +5228,23 @@ export class World {
       turn *= WATER_SPEED_FACTOR
     }
     const k = Math.min(v, d) / d
-    return this.stepBy(u, (px - u.x) * k, (py - u.y) * k, turn)
+    motor.dx = (px - u.x) * k
+    motor.dy = (py - u.y) * k
+    motor.turn = turn
   }
 
   /**
    * The motor crossing into the next sector of the route (FUN_00442780, sub-state 3). Once the
-   * unit is in that sector it reports it (MSGA_MOTOR_BUSCADORSECTORALCANZADO) and stands still
-   * this tick. Until then it walks straight to the point at its full speed (half in water), with
-   * no equal steps at the end, and the facing turns to the heading taken with the point.
+   * unit is in that sector it reports it (MSGA_MOTOR_BUSCADORSECTORALCANZADO) and asks for
+   * nothing this tick. Until then it walks straight to the point at its full speed (half in
+   * water), with no equal steps at the end, and the facing turns to the heading taken with the
+   * point.
    */
-  private seekSector(u: Unit): boolean {
+  private seekSector(u: Unit, motor: MotorStep): void {
     const route = u.route!
     const target = route.sectors[u.routeIndex + 1]!
+    // Reaching the sector does not change the motor's state (FUN_00442780).
+    motor.route = true
     // On the edge it shares with the sector it heads for, the unit is in that one. The motor tells
     // the simulator that sector every tick (`sim+0xe8`, FUN_004609f0); how the simulator's crossing
     // test treats a point exactly on the edge is not read (ours). Without this, a unit standing on
@@ -5178,7 +5254,7 @@ export class World {
     }
     if (u.sector === target) {
       this.sectorReached(u)
-      return false
+      return
     }
     const [px, py] = u.path[0]!
     let turn = wrap180(u.heading - u.angle)
@@ -5188,27 +5264,59 @@ export class World {
       turn *= WATER_SPEED_FACTOR
     }
     const a = Math.atan2(py - u.y, px - u.x)
-    return this.stepBy(u, Math.cos(a) * v, Math.sin(a) * v, turn)
+    motor.dx = Math.cos(a) * v
+    motor.dy = Math.sin(a) * v
+    motor.turn = turn
   }
 
   /**
-   * The step of the tick through the physics, then the facing and the walking animation. Returns
-   * whether the tick was stuck (FUN_00435d80): no attempt valid, or nothing left of the step.
+   * The first pass of the physics for a pedestrian (FUN_004406a0 → SimPeaton methods 9, 13, 15
+   * and 14, then FUN_00440430), with what its motor asked this tick (FUN_00461220 → FUN_004354e0):
+   * - whether it asked to move (`sim.moving`, `+0xa4`, copied to the bumper by method 9);
+   * - the motor's mask of phases (`setPhaseMask`): along a route the bumper does not answer the
+   *   walls (phase 4), so the body goes on into them and only its centre is kept out (phase 1);
+   *   nor, once the route is over, while it still touches one;
+   * - the velocity of the tick (`integrateWalker`, method 15): the step is the simulator's, not the
+   *   motor's, so the unit speeds up, slows down and runs on after it stops;
+   * - the turn is the motor's (below 0.001°, none) clamped to 45° (method 16);
+   * - that step, turn included, through the phases (`move`). A valid attempt moves and turns the
+   *   unit and is kept as its velocity; with none, it neither moves nor turns, and the velocity
+   *   stays as it was (method 12 only marks it blocked).
+   * Then the CHOQ contacts go to the route follower, and the walking animation advances with the
+   * displacement along the facing (FUN_00582d50) while there is an order.
    */
-  private stepBy(u: Unit, sx: number, sy: number, turn: number): boolean {
+  private walkerStep(u: Unit, motor: MotorStep, walking: boolean): void {
+    const sim = u.sim
+    sim.moving = asksToMove(motor.dx, motor.dy, motor.turn)
+    integrateWalker(sim, motor.dx, motor.dy)
+    let turn = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, motor.turn))
+    if (Math.abs(turn) < 0.001) turn = 0
+    sim.turn = turn
+    setPhaseMask(sim, motor.route)
+    const physics = this.walkerPhysics(u)
+    const answers = answersWalls(sim)
+    const wall = physics.wall
+    // Method 3 marks a wall that would stop the body (`parachoques+0x28 |= 4`) before it looks
+    // at the answers turned off (FUN_00460de0).
+    physics.wall = (x, y, angle) => {
+      const touched = wall(x, y, angle)
+      if (touched) sim.wallTouched = true
+      return answers ? touched : null
+    }
     const x0 = u.x
     const y0 = u.y
-    // The walker's turn is the simulator's own (below): the walls never change it.
-    const step = this.move(u, { dx: sx, dy: sy, turn: 0 }, this.walkerPhysics(u))
-    this.updateSector(u)
-    for (const obstacle of step.contacts) this.bumped(u, `choq:${obstacle}`)
-
+    const angle0 = u.angle
+    const step = this.move(u, { dx: sim.vx, dy: sim.vy, turn }, physics)
+    sim.vx = step.step.dx
+    sim.vy = step.step.dy
     const dx = u.x - x0
     const dy = u.y - y0
+    if (walking || dx !== 0 || dy !== 0) this.updateSector(u)
+    for (const obstacle of step.contacts) this.bumped(u, `choq:${obstacle}`)
     u.stepDistance = Math.hypot(dx, dy)
-    // The simulator turns at most 45° a tick, whatever the motor asks (SimPeaton method 16).
-    const clamped = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, turn))
-    u.angle = (((u.angle + clamped) % 360) + 360) % 360
+    // Turned in place to the angle it was told (`face`, MotorAndante state 2).
+    if (motor.facing && u.angle !== angle0) u.heading = u.angle
+    if (!walking) return
 
     // The game advances the clock by the displacement projected on the facing (FUN_00582d50).
     const facing = radians(u.angle)
@@ -5222,7 +5330,6 @@ export class World {
       u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
     }
     if (u.path.length === 0) u.running = false
-    return u.blocked || (dx * dx + dy * dy < 0.0001 && Math.abs(turn) < 0.01)
   }
 
   /**
@@ -5269,7 +5376,7 @@ export class World {
           const bent =
             contact.kind === 'edge'
               ? slide([u.x, u.y], vx, vy, contact, radius)
-              : orbit([u.x, u.y], vx, vy, contact.x, contact.y, radius + 0.01)
+              : orbit([u.x, u.y], vx, vy, contact.x, contact.y, radius + 0.01, this.physicsRandom)
           vx = bent[0]
           vy = bent[1]
         } else {
@@ -5287,7 +5394,7 @@ export class World {
       const contact = physics.obstacles ? this.obstacles?.contact(cx, cy, u.z, u) : null
       if (contact) {
         contacts.push(contact.obstacle)
-        const bent = deflect(contact, [u.x, u.y], vx, vy, u)
+        const bent = deflect(contact, [u.x, u.y], vx, vy, u, this.physicsRandom)
         vx = bent[0]
         vy = bent[1]
         continue
@@ -5379,60 +5486,158 @@ export class World {
   }
 
   /**
-   * What a local search around `u` sees: the other characters first, then the CHOQ volumes
-   * (FUN_0043f410 takes the bichos of the zone, FUN_0043f300, before the quadtree's elements).
-   * The characters are circles of their `.VOLCOLISION`, standing where they are now.
+   * What a local search around `u` sees: the bichos of the zone first, then the CHOQ volumes
+   * (FUN_0043f410 takes the physics' grid's bichos, FUN_0043f300, before the quadtree's elements).
+   * Its filter (FUN_0048a390) leaves out the FL_NOSOLIDO ones and those whose simulator has a
+   * priority of 1 or less (its method 6, `+4`): every pedestrian, so the other characters are not
+   * obstacles to it. What has no simulator stays: the barrels and the traps (`inContacts`), as
+   * cylinders of their volume where they are.
    */
   private searchField(u: Unit): ObstacleField {
     const others: Obstacle[] = []
     for (const o of this.units) {
-      if (o === u || !this.solid(o)) continue
-      others.push({
-        id: `unit:${o.id}`,
-        dynamic: true,
-        x: o.x,
-        y: o.y,
-        z: o.z,
-        height: o.height,
-        polygon: null,
-        radius: o.radius,
-      })
+      if (o === u || !this.inPhysics(o) || o.priority <= 1) continue
+      others.push(this.dynamicObstacle(`unit:${o.id}`, o))
+    }
+    for (const o of this.objects) {
+      if (this.inContacts(o)) others.push(this.dynamicObstacle(`obj:${o.id}`, o))
     }
     if (others.length === 0) return this.obstacles ?? this.noObstacles
     return new ObstacleField([...others, ...(this.obstacles?.obstacles ?? [])])
   }
 
+  private dynamicObstacle(id: string, b: Body): Obstacle {
+    return {
+      id,
+      dynamic: true,
+      x: b.x,
+      y: b.y,
+      z: b.z,
+      height: b.height,
+      polygon: null,
+      radius: b.radius,
+    }
+  }
+
+  /**
+   * The objects of the physics' list the characters can touch, as solid bodies without a
+   * simulator: the barrels (BARRIL.MAC) and the traps (CEPO.MAC), on the map (`lying`). Both have
+   * `CHOC` in their `.LISTAS` and no `.NOSOLIDO`; the bombs (BOMBAACT, BOMBARET), the decoy
+   * (SEGNUELO) and the MIS houses (CASA) are FL_NOSOLIDO. NOT DONE: the vehicles, which have a
+   * simulator of their own.
+   */
+  private inContacts(o: WorldObject): boolean {
+    return (o.kind === 'barrel' || o.kind === 'trap') && lying(o) && !o.removed
+  }
+
   /**
    * The second pass of the physics (FUN_004406a0 → FUN_00440270 with phase 0x10 alone,
-   * FUN_00440010 → FUN_0043f4a0): each character against the others where they all ended up.
-   * A contact (the two cylinders overlap) is MSGA_COLISION_DINAMICA. The route follower
-   * (FUN_0048f250) takes it only while it has a route (`[0x18]`, set by FUN_0048d1c0), and only
-   * if the other one is solid (not FL_NOSOLIDO), its simulator's priority is above 1 and it is in
-   * front: the contact normal, from the other to this one, is within 30° of the way back from
-   * the point being walked to (`d·n < 0` and `(d·n)² > 0.75·|d|²`). It is then bumped into like
-   * a CHOQ (FUN_0048e940). A pedestrian's priority is 1 (SimPeaton), so pedestrians never go
-   * round each other: they walk through. The step correction the game also makes here (answer 3
-   * of ParachoquesPeaton method 6, FUN_00460840) is not done: it only rewrites the step already
-   * taken.
+   * FUN_00440010 → FUN_0043f4a0): each character of the physics' list, against the others where
+   * they all ended up, in the list's order (OURS: the characters, then the objects; the game's is
+   * its grid's, FUN_00583e70). They touch when their cylinders do (`d² < (r + r other)²`, heights
+   * overlapping, FUN_0043e170). Each contact is MSGA_COLISION_DINAMICA to both:
+   * - to the route follower (FUN_0048f250), only while it has a route (`[0x18]`), if the other is
+   *   solid (not FL_NOSOLIDO), its simulator's priority is above 1 (5 without a simulator: a barrel
+   *   or a trap) and it is in front: the normal, from the other to this one, within 30° of the way
+   *   back from the point being walked to (`d·n < 0` and `(d·n)² > 0.75·|d|²`). It is then bumped
+   *   into like a CHOQ (FUN_0048e940). A pedestrian's priority is 1 (SimPeaton), so pedestrians
+   *   never go round each other;
+   * - to an armed trap (`+0x24` = 3, FUN_004f35d0), which springs if the other is not a commando
+   *   (its type, method 2, is not 2, ClassBichoAliado's) and has a side (FUN_0040893b: `+0x108`,
+   *   or `+0x10c`): SWCH sounds at its place and the other gets MSGA_IMPACTO of type `0xe`, and
+   *   dies. The first one in the list's order springs it.
+   * Then, if neither is FL_NOSOLIDO (`+0x228` bit 1: no character is, nor a barrel or a trap), the
+   * bumper answers (a pedestrian's only one, `sim+0x24`; ParachoquesPeaton method 6, FUN_00460840):
+   * 0 against a pedestrian (its simulator's priority, `+4`, is 1) while its own motor asks to move
+   * (`parachoques+0x20`, the simulator's `+0xa4`); 3 otherwise, and against what has no simulator
+   * (its answers turned off, `+0x24 = ~sim+0xb8 | sim+0xbc`, never have bit 0x10: the motors'
+   * masks are 0xff or 0xfb, `setPhaseMask`, and `+0xbc` only takes bits 0xe). With 3 the velocity of the step already
+   * taken is corrected as against a CHOQ circle (FUN_0043e9d0 → FUN_0043d110 → FUN_0043cd70): an
+   * orbit, from where it was (`position − velocity`), round the other's centre at both radii +
+   * 0.01. The simulator moves it by that on the next ticks (`integrateWalker`), so the ones that
+   * stand are pushed apart and out of the way of those that walk. The first answer that is not 0
+   * ends this character's contacts (FUN_00440010 returns). Only the walkers of this tick
+   * (`walkers`, the pedestrians' simulators) are corrected; the others (a boat, a climber) still
+   * send their contacts.
    */
-  private touchOthers(): void {
+  private touchOthers(walkers: readonly Unit[]): void {
+    const pedestrians = new Set(walkers)
+    const objects = this.objects.filter((o) => this.inContacts(o))
+    const springs = new Map<WorldObject, Unit>()
     for (const u of this.units) {
-      if (!u.route || u.path.length === 0) continue
+      if (!this.inPhysics(u)) continue
+      const corrects = pedestrians.has(u)
+      let done = false
       for (const o of this.units) {
-        if (o === u || u.path.length === 0 || o.priority <= 1 || !this.solid(o)) continue
-        const nx = u.x - o.x
-        const ny = u.y - o.y
-        const dist2 = nx * nx + ny * ny
-        const sum = u.radius + o.radius
-        if (dist2 >= sum * sum || dist2 < 1e-12) continue
-        if (!(o.z <= u.z + u.height && u.z < o.z + o.height)) continue
-        const [px, py] = u.path[0]!
-        const dx = px - u.x
-        const dy = py - u.y
-        const dot = (dx * nx + dy * ny) / Math.sqrt(dist2)
-        if (dot < 0 && 0.75 * (dx * dx + dy * dy) < dot * dot) this.bumped(u, `unit:${o.id}`)
+        if (o === u || !this.inPhysics(o) || !this.touching(u, o)) continue
+        this.followerContact(u, o, o.priority, `unit:${o.id}`)
+        // FUN_004365c0 (same group, lower rank: a vehicle and who is in it) never holds between
+        // pedestrians: theirs are 0 and 0.
+        if (o.priority === 1 && u.sim.moving) continue
+        if (!corrects) continue
+        this.pushOff(u, o)
+        done = true
+        break
+      }
+      if (done) continue
+      for (const o of objects) {
+        if (!this.touching(u, o)) continue
+        this.followerContact(u, o, NO_SIMULATOR_PRIORITY, `obj:${o.id}`)
+        if (o.kind === 'trap' && !springs.has(o) && !u.kit && u.side !== 0) springs.set(o, u)
+        if (corrects) {
+          this.pushOff(u, o)
+          break
+        }
       }
     }
+    // The armed traps that were touched (FUN_004f35d0), in the objects' order.
+    for (const o of objects) {
+      const u = springs.get(o)
+      if (!u || !springTrap(o)) continue
+      this.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
+      this.impact(u, { ...TRAP_IMPACT, from: o.id })
+    }
+  }
+
+  /** The two cylinders overlap (FUN_0043f4a0 → FUN_0043e170): in the plane, and in height. */
+  private touching(u: Unit, o: Body): boolean {
+    const reach = u.radius + o.radius
+    if ((u.x - o.x) ** 2 + (u.y - o.y) ** 2 >= reach * reach) return false
+    return o.z <= u.z + u.height && u.z < o.z + o.height
+  }
+
+  /** MSGA_COLISION_DINAMICA to the route follower (FUN_0048f250): see `touchOthers`. */
+  private followerContact(u: Unit, o: Body, priority: number, id: string): void {
+    if (!u.route || u.path.length === 0 || priority <= 1) return
+    const nx = u.x - o.x
+    const ny = u.y - o.y
+    const dist2 = nx * nx + ny * ny
+    if (dist2 < 1e-12) return
+    const [px, py] = u.path[0]!
+    const dx = px - u.x
+    const dy = py - u.y
+    const dot = (dx * nx + dy * ny) / Math.sqrt(dist2)
+    if (dot < 0 && 0.75 * (dx * dx + dy * dy) < dot * dot) this.bumped(u, id)
+  }
+
+  /**
+   * Answer 3 to a contact (FUN_0043e9d0 for two cylinders): the velocity becomes the step that
+   * would have taken the unit, from where it was before this tick's step, round the other's
+   * centre at both radii + 0.01 (FUN_0043cd70, with the physics' generator on the centre).
+   */
+  private pushOff(u: Unit, o: Body): void {
+    const sim = u.sim
+    const [vx, vy] = orbit(
+      [u.x - sim.vx, u.y - sim.vy],
+      sim.vx,
+      sim.vy,
+      o.x,
+      o.y,
+      u.radius + o.radius + 0.01,
+      this.physicsRandom,
+    )
+    sim.vx = vx
+    sim.vy = vy
   }
 
   /**
@@ -5482,7 +5687,7 @@ export class World {
       }
     }
     if (cells) {
-      u.path = cells.map(([x, y]) => fitBody(mesh, x, y, u.radius))
+      u.path = cells.map(([x, y]) => [x, y] as Point)
       u.grid = { obstacle: obstacleId }
       u.leg = -1
       u.follower = { ...memory, failAt: -100, failObstacle: null }
@@ -5498,30 +5703,6 @@ export class World {
     return false
   }
 
-  /**
-   * OURS: the route with its points moved where the body fits (`fitBody`). A point between two
-   * sectors only moves along its edge, so that crossing it still takes the unit into the next
-   * sector; the destination moves straight away from the wall.
-   */
-  private fitRoute(u: Unit, route: Route): Route {
-    const mesh = this.meshOf(u)
-    const radius = u.radius
-    const n = route.sectors.length
-    const points = route.points.map(([x, y], i): Point => {
-      if (i >= n - 1) return fitBody(mesh, x, y, radius)
-      const from = mesh.sectors[route.sectors[i]!]!
-      const list = from.portals.filter((p) => p.to === route.sectors[i + 1])
-      const portal = list.find((p) => p.route) ?? list[0]
-      if (!portal) return [x, y]
-      const len = Math.hypot(portal.q[0] - portal.p[0], portal.q[1] - portal.p[1])
-      if (len < 1e-9) return [x, y]
-      const ux = (portal.q[0] - portal.p[0]) / len
-      const uy = (portal.q[1] - portal.p[1]) / len
-      return fitBody(mesh, x, y, radius, { ux, uy, limit: len / 2 })
-    })
-    return { ...route, points, goal: points[points.length - 1]! }
-  }
-
   /** The order is over: done, given up or stopped (FUN_0048d750, FUN_0048d060). */
   private endOrder(u: Unit): void {
     u.destination = null
@@ -5531,12 +5712,20 @@ export class World {
     u.running = false
   }
 
-  private idle(u: Unit): void {
+  /**
+   * Standing: the turn it was told (`turnTo`) and the standing animation. With `motor`, the turn
+   * is the motor's request, a step of nothing but the turn, and the simulator makes it
+   * (`walkerStep`, clamped to 45° a tick); without it (the climber, OURS) it is made here.
+   */
+  private idle(u: Unit, motor?: MotorStep): void {
     if (u.turnTo !== null) {
-      // A step of nothing but the turn, clamped by the simulator, until it is done (< 0.001°).
+      // Until it is done (< 0.001°).
       const turn = wrap180(u.turnTo - u.angle)
       if (Math.abs(turn) < 0.001) u.turnTo = null
-      else {
+      else if (motor) {
+        motor.turn = turn
+        motor.facing = true
+      } else {
         const step = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, turn))
         u.angle = (((u.angle + step) % 360) + 360) % 360
         u.heading = u.angle

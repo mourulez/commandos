@@ -436,11 +436,35 @@ describe('level 2 (MAPA0001)', () => {
       sim.command({ type: 'moveTo', unit: u.id, x, y, run: true })
     })
     for (let t = 0; t < 200; t++) sim.step()
-    const arrived = commandos.map((u, i) => {
+    // Each gets there, and comes to rest a little on (its simulator). One that already stands is
+    // pushed out of the way of another that runs by (the artificer, by the sailor that runs
+    // through where it stopped): that one ends further off.
+    const off = commandos.map((u, i) => {
       const [x, y] = starts[(i + 1) % starts.length]!
-      return { id: u.id, there: Math.hypot(u.x - x, u.y - y) < 1, stopped: u.path.length === 0 }
+      return Math.hypot(u.x - x, u.y - y)
     })
-    expect(arrived).toEqual(commandos.map((u) => ({ id: u.id, there: true, stopped: true })))
+    expect(commandos.map((u) => u.path.length)).toEqual([0, 0, 0, 0, 0])
+    expect(commandos.map((u) => u.sim.vx ** 2 + u.sim.vy ** 2)).toEqual([0, 0, 0, 0, 0])
+    expect(off.filter((d) => d < 4)).toHaveLength(4)
+    expect(Math.max(...off)).toBeLessThan(20)
+    // None stands on another: those that stand are pushed out of each other's circle.
+    for (let i = 0; i < commandos.length; i++)
+      for (let j = i + 1; j < commandos.length; j++) {
+        const [a, b] = [commandos[i]!, commandos[j]!]
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.radius + b.radius - 0.1)
+      }
+  })
+
+  it('brings the commandos ordered to the same point apart once they stand (phase 0x10)', () => {
+    const { sim, commandos } = mission('0001')
+    const [x, y] = [commandos[0]!.x, commandos[0]!.y]
+    for (const u of commandos) sim.command({ type: 'moveTo', unit: u.id, x, y, run: false })
+    for (let t = 0; t < 400; t++) sim.step()
+    for (let i = 0; i < commandos.length; i++)
+      for (let j = i + 1; j < commandos.length; j++) {
+        const [a, b] = [commandos[i]!, commandos[j]!]
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.radius + b.radius - 0.1)
+      }
   })
 })
 

@@ -84,13 +84,23 @@ function run(w: World, ticks: number) {
   for (let i = 0; i < ticks; i++) w.step()
 }
 
+/**
+ * What the simulator loses to the motor while it speeds up from standing still, over `ticks` ticks
+ * at `speed` (SimPeaton method 15: 0.8, 0.96, 0.992… of the step asked).
+ */
+const rampLoss = (speed: number, ticks: number) => {
+  let loss = 0
+  for (let k = 1; k <= ticks; k++) loss += speed * 0.2 ** k
+  return loss
+}
+
 describe('World movement', () => {
   it('walks 2.5 world units per tick', () => {
     const w = world()
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
     run(w, 10)
     const c = w.unit('C')!
-    expect(c.x).toBeCloseTo(75)
+    expect(c.x).toBeCloseTo(75 - rampLoss(2.5, 10))
     expect(c.stepDistance).toBeCloseTo(2.5)
     expect(World.mode(c)).toBe('walk')
     expect(c.angle).toBeCloseTo(0)
@@ -100,7 +110,7 @@ describe('World movement', () => {
     const w = world()
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: true })
     run(w, 4)
-    expect(w.unit('C')!.x).toBeCloseTo(74)
+    expect(w.unit('C')!.x).toBeCloseTo(74 - rampLoss(6, 4))
     expect(World.mode(w.unit('C')!)).toBe('run')
   })
 
@@ -117,7 +127,7 @@ describe('World movement', () => {
     expect(world(strip(), { name: 'PATR_NORTE_0001' }).unit('C')!.energy).toBeNull()
   })
 
-  it('crosses into each sector at full speed and stands still there for a tick', () => {
+  it('crosses into each sector at full speed and coasts there for a tick', () => {
     // The first route point is where the line meets the edge at x = 100, one unit past it. The
     // motor only has to get into the next sector (sub-state 3): no equal steps before it.
     const w = world()
@@ -128,8 +138,10 @@ describe('World movement', () => {
       w.step()
       xs.push(Math.round(c.x * 100) / 100)
     }
-    // In sector 1 at x = 104: the next tick it reports it and stands still.
-    expect(xs).toEqual([56, 62, 68, 74, 80, 86, 92, 98, 104, 104, 110])
+    // Speeding up (6·0.8, 6·0.96…), then 6 a tick. In sector 1 at x = 102.5: the next tick the
+    // motor reports it and asks for nothing, and the simulator carries it 0.44·6 = 2.64 on; then
+    // 0.8·6 + 0.2·2.64 = 5.328.
+    expect(xs).toEqual([54.8, 60.56, 66.51, 72.5, 78.5, 84.5, 90.5, 96.5, 102.5, 105.14, 110.47])
   })
 
   it('crawls at the walking speed and ignores a run order while crouched', () => {
@@ -139,7 +151,7 @@ describe('World movement', () => {
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: true })
     run(w, 10)
     const c = w.unit('C')!
-    expect(c.x).toBeCloseTo(75)
+    expect(c.x).toBeCloseTo(75 - rampLoss(2.5, 10))
     expect(World.mode(c)).toBe('crawl')
     expect(c.sequence).toBe('ARRASTRARSE')
   })
@@ -148,21 +160,26 @@ describe('World movement', () => {
     const w = world(strip(true), { x: 520 })
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
     run(w, 10)
-    expect(w.unit('C')!.x).toBeCloseTo(532.5)
+    expect(w.unit('C')!.x).toBeCloseTo(532.5 - rampLoss(1.25, 10))
   })
 
-  it('splits the last ticks into equal steps and stops exactly on the target', () => {
+  it('asks for equal steps near the target, and runs on past it once the motor stops', () => {
     const w = world()
     w.command({ type: 'moveTo', unit: 'C', x: 59, y: 50, run: false })
-    // 9 units at 2.5: 4 ticks of 2.25, not 2.5 + 2.5 + 2.5 + 1.5.
-    const steps: number[] = []
-    for (let i = 0; i < 6; i++) {
+    const xs: number[] = []
+    for (let i = 0; i < 12; i++) {
       w.step()
-      steps.push(w.unit('C')!.stepDistance)
+      xs.push(Math.round(w.unit('C')!.x * 10000) / 10000)
     }
-    expect(steps.slice(0, 4).every((s) => Math.abs(s - 2.25) < 1e-9)).toBe(true)
-    expect(steps.slice(4)).toEqual([0, 0])
-    expect(w.unit('C')!.x).toBe(59)
+    // 9 units at 2.5: the motor asks for 2.25 (four equal steps), then 7.2 / 3 = 2.4 and so on;
+    // the simulator speeds up to them (0.8·2.25, then 2.4·0.8 + 0.2·1.8…). Within 1 of the point
+    // (58.99) the motor reports it and asks for nothing: the velocity falls to 0.44 of itself a
+    // tick (0.3, then 0.8 of that and 0.2 of the last), to nothing below 0.1.
+    expect(xs).toEqual([
+      51.8, 54.08, 56.504, 58.9856, 60.0775, 60.5579, 60.7693, 60.8116, 60.8201, 60.8218, 60.8218,
+      60.8218,
+    ])
+    expect(w.unit('C')!.path).toEqual([])
     expect(w.unit('C')!.sequence).toBe('REPOSO')
   })
 
@@ -183,7 +200,8 @@ describe('World movement', () => {
     near.command({ type: 'moveTo', unit: 'C', x: 59, y: 50, run: false })
     near.step()
     const c = near.unit('C')!
-    expect(c.x).toBeCloseTo(52.25)
+    // The motor's 2.25, at 0.8 on the first tick.
+    expect(c.x).toBeCloseTo(50 + 0.8 * 2.25)
     expect(c.angle).toBeCloseTo(90)
     expect(c.distancePos).toBeCloseTo(0)
   })
@@ -210,8 +228,9 @@ describe('World movement', () => {
     expect(w.unit('C')!.path).toEqual([])
   })
 
-  it('takes an order into a rock to where the body fits against it, then the next order', () => {
-    // The order is moved to (150, 92), 8 off the rock; the body (radius 10) is sent to 10.6 off.
+  it('takes an order into a rock to the corrected point, the body against the rock', () => {
+    // The order is moved to (150, 92), 8 off the rock: along the route the bumper does not answer
+    // the walls, so the body (radius 10) gets there.
     const w = world(buildNavMesh(ringSec()))
     w.command({ type: 'moveTo', unit: 'C', x: 150, y: 120, run: false })
     const c = w.unit('C')!
@@ -224,11 +243,13 @@ describe('World movement', () => {
     }
     expect(c.path).toEqual([])
     expect(maxStuck).toBe(0)
-    expect(c.x).toBeCloseTo(150)
-    expect(c.y).toBeCloseTo(89.4)
+    // Reached within 1, then carried on less than 2 by the simulator; the centre stays out.
+    expect(Math.hypot(c.x - 150, c.y - 92)).toBeLessThan(3)
+    expect(c.y).toBeLessThan(100)
     w.command({ type: 'moveTo', unit: 'C', x: 50, y: 50, run: false })
     run(w, 200)
-    expect([c.x, c.y]).toEqual([50, 50])
+    expect(c.path).toEqual([])
+    expect(Math.hypot(c.x - 50, c.y - 50)).toBeLessThan(3)
   })
 
   it('keeps the previous position for the render to interpolate', () => {
@@ -236,8 +257,8 @@ describe('World movement', () => {
     w.command({ type: 'moveTo', unit: 'C', x: 950, y: 50, run: false })
     run(w, 3)
     const c = w.unit('C')!
-    expect(c.prevX).toBeCloseTo(55)
-    expect(c.x).toBeCloseTo(57.5)
+    expect(c.prevX).toBeCloseTo(55 - rampLoss(2.5, 2))
+    expect(c.x).toBeCloseTo(57.5 - rampLoss(2.5, 3))
   })
 
   it('is deterministic', () => {
@@ -263,8 +284,9 @@ describe('World animation', () => {
       w.step()
       frames.push(w.unit('C')!.frame)
     }
-    // Frame = trunc(2.5·t / 33 · 8): 1.65 ticks per frame, the cycle wraps after 13.2 ticks.
-    expect(frames).toEqual([0, 1, 1, 2, 3, 3, 4, 4, 5, 6, 6, 7, 7, 0])
+    // Frame = trunc(d / 33 · 8), d the distance walked: 2, 4.4, 6.88… while it speeds up, then
+    // 2.5 a tick (1.65 ticks per frame); the cycle wraps at 33.
+    expect(frames).toEqual([0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 7, 0])
     expect(w.unit('C')!.sequence).toBe('ANDAR')
   })
 
@@ -294,59 +316,95 @@ describe('World animation', () => {
 })
 
 describe('World walls (phase 4)', () => {
-  it('slides along a wall with the body and stops where it fits by a point next to the wall', () => {
-    // The point is 3 from the border of the strip: the body goes to 10.6 off it.
-    const w = world()
-    w.command({ type: 'moveTo', unit: 'C', x: 400, y: 3, run: false })
+  /** Walks the order through and returns the lowest y it went to and its most stuck ticks. */
+  function through(w: World, x: number, y: number, direct = false) {
     const c = w.unit('C')!
+    w.command({ type: 'moveTo', unit: 'C', x, y, run: false, direct })
     let minY = Infinity
-    let ticks = 0
-    while (ticks < 600 && (ticks === 0 || c.path.length > 0)) {
+    let maxStuck = 0
+    for (let i = 0; i < 600 && (i === 0 || c.path.length > 0); i++) {
       w.step()
-      ticks++
       minY = Math.min(minY, c.y)
+      maxStuck = Math.max(maxStuck, c.stall.stuck)
     }
-    // A body closer than the radius + 0.01 touches the wall and is put back at the radius + 0.1.
-    expect(minY).toBeGreaterThan(10.01)
+    return { minY, maxStuck }
+  }
+
+  it('along a route, keeps only the centre out of a wall: the body goes on into it', () => {
+    // The point is 3 from the border of the strip (the motor's mask 0xfb, FUN_004421c0).
+    const w = world()
+    const { minY, maxStuck } = through(w, 400, 3)
+    const c = w.unit('C')!
     expect(c.path).toEqual([])
-    expect(c.x).toBeCloseTo(400)
-    expect(c.y).toBeCloseTo(10.6)
+    expect(maxStuck).toBe(0)
+    expect(minY).toBeGreaterThan(0)
+    // Reached within 1, then carried a little on by the simulator.
+    expect(c.x).toBeGreaterThan(400)
+    expect(c.x).toBeLessThan(402)
+    expect(c.y).toBeLessThan(4)
+    // Over, the wall it still touches is not answered (`sim+0xbc`): it is not pushed out.
+    run(w, 20)
+    expect(c.y).toBeLessThan(4)
+    expect(c.sim.wallsHeld).toBe(true)
   })
 
-  it('gives up after 17 stuck ticks where the body does not fit, and the order ends', () => {
+  it('with a direct order, slides along a wall with the body and gives up where it does not fit', () => {
+    // MSGO_MOTOR_GOTO (state 3, sub-state 1): the mask is 0xff.
+    const w = world()
+    const { minY, maxStuck } = through(w, 400, 3, true)
+    const c = w.unit('C')!
+    // A body closer than the radius + 0.01 touches the wall and is put back at the radius + 0.1.
+    expect(minY).toBeCloseTo(10.1)
+    // It never comes within 2 of the point: 16 stuck ticks are kept, the 17th ends the order.
+    expect(maxStuck).toBe(16)
+    expect(c.path).toEqual([])
+    expect(Math.abs(c.x - 400)).toBeLessThan(2)
+  })
+
+  it('answers the walls again once the body has left the one it touched', () => {
+    const w = world()
+    through(w, 400, 3)
+    const c = w.unit('C')!
+    // Still touching the wall, a direct order along it does not answer it either.
+    through(w, 600, 3, true)
+    expect(c.y).toBeLessThan(4)
+    expect(c.sim.wallsHeld).toBe(true)
+    // Away from it, the first tick without the wall clears `sim+0xbc` (method 10).
+    through(w, 600, 50, true)
+    expect(c.sim.wallsHeld).toBe(false)
+    const back = through(w, 700, 3, true)
+    expect(back.minY).toBeCloseTo(10.1)
+  })
+
+  it('walks to the end of a dead end narrower than the body', () => {
     // A room with a dead end that narrows below the body's width: 30 at its mouth, 12 at the end.
     const w = new World(buildNavMesh(deadEnd()), [
       { id: 'C', anim: 'COMANDO', x: 50, y: 50, angle: 0, sequences: COMANDO_SEQUENCES },
     ])
-    w.command({ type: 'moveTo', unit: 'C', x: 150, y: 50, run: false })
+    const { maxStuck } = through(w, 150, 50)
     const c = w.unit('C')!
-    let maxStuck = 0
-    let ticks = 0
-    while (ticks < 600 && (ticks === 0 || c.path.length > 0)) {
-      w.step()
-      ticks++
-      maxStuck = Math.max(maxStuck, c.stall.stuck)
-    }
-    // 16 stuck ticks are kept; the 17th makes the motor give up and the count starts again.
-    expect(maxStuck).toBe(16)
+    expect(maxStuck).toBe(0)
     expect(c.path).toEqual([])
-    // It got as far in as the body fits: where the dead end is 20.2 wide.
-    expect(c.x).toBeGreaterThan(125)
-    expect(c.x).toBeLessThan(135)
+    expect(Math.hypot(c.x - 150, c.y - 50)).toBeLessThan(3)
   })
 
-  it('goes round the corner of a rock instead of cutting it', () => {
+  it('cuts the corner of a rock with the body, never with its centre', () => {
     const w = world(buildNavMesh(ringSec()), { x: 50, y: 150 })
     w.command({ type: 'moveTo', unit: 'C', x: 250, y: 150, run: false })
     const c = w.unit('C')!
+    let nearest = Infinity
     for (let i = 0; i < 400 && (i === 0 || c.path.length > 0); i++) {
       w.step()
-      // The rock is 100..200 × 100..200: the body keeps 10 off it.
+      // The rock is 100..200 × 100..200.
       const dx = Math.max(100 - c.x, 0, c.x - 200)
       const dy = Math.max(100 - c.y, 0, c.y - 200)
-      expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(10 - 1e-6)
+      nearest = Math.min(nearest, Math.hypot(dx, dy))
     }
-    expect([c.x, c.y]).toEqual([250, 150])
+    // The route's corners are 11 from the rock's vertices, along their portals.
+    expect(nearest).toBeGreaterThan(0)
+    expect(nearest).toBeLessThan(10)
+    expect(c.path).toEqual([])
+    expect(Math.hypot(c.x - 250, c.y - 150)).toBeLessThan(3)
   })
 })
 
@@ -379,8 +437,9 @@ describe('World obstacles (CHOQ)', () => {
     const { c, grid } = walkOut(w, 15)
     expect(grid).toBe(true)
     expect(c.grid).toBeNull()
-    expect(c.x).toBeCloseTo(550)
-    expect(c.y).toBeCloseTo(50)
+    expect(c.x).toBeGreaterThan(549)
+    expect(c.x).toBeLessThan(552)
+    expect(c.y).toBeCloseTo(50, 1)
   })
 
   it('keeps the destination of the order while the follower walks the cells of a search', () => {
@@ -404,10 +463,16 @@ describe('World obstacles (CHOQ)', () => {
     const w = withTrunk({ x: 270, y: 52 })
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
     const c = w.unit('C')!
-    for (let i = 0; i < 10; i++) {
+    let touched = false
+    const steps: number[] = []
+    for (let i = 0; i < 12; i++) {
       w.step()
-      expect(c.stepDistance).toBeCloseTo(2.5)
+      touched ||= c.grid !== null || Math.hypot(c.x - 300, c.y - 50) < 15.1
+      steps.push(c.stepDistance)
     }
+    expect(touched).toBe(true)
+    // Up to speed after the first ticks (2, 2.4, 2.48…), and kept while going round.
+    for (const step of steps.slice(3)) expect(step).toBeCloseTo(2.5)
   })
 
   it('ends the order on touching a trunk that stands on the destination', () => {
@@ -443,8 +508,10 @@ describe('World obstacles (CHOQ)', () => {
       w.step()
       expect(Math.hypot(c.x - 300, c.y - 150)).toBeGreaterThanOrEqual(25 - 1e-6)
     }
-    expect(c.x).toBeCloseTo(550)
-    expect(c.y).toBeCloseTo(150)
+    expect(c.path).toEqual([])
+    expect(c.x).toBeGreaterThan(549)
+    expect(c.x).toBeLessThan(553)
+    expect(c.y).toBeCloseTo(150, 0)
   })
 })
 
@@ -458,10 +525,13 @@ describe('World characters against each other (phase 0x10)', () => {
     sequences: COMANDO_SEQUENCES,
   })
 
-  it('walks through another pedestrian: its simulator priority is 1 (SimPeaton)', () => {
+  it('walks through another pedestrian, which is pushed out of its way', () => {
+    // Its simulator's priority is 1 (SimPeaton): the one that walks answers 0 to the contact and
+    // goes on; the one that stands answers 3 and is pushed out of the other's circle.
     const w = new World(strip(), [unit('C', 50, 50), unit('S', 300, 50)])
     w.command({ type: 'moveTo', unit: 'C', x: 550, y: 50, run: false })
     const c = w.unit('C')!
+    const s = w.unit('S')!
     let grid = false
     let closest = Infinity
     for (let i = 0; i < 600 && (i === 0 || c.path.length > 0); i++) {
@@ -470,8 +540,29 @@ describe('World characters against each other (phase 0x10)', () => {
       closest = Math.min(closest, Math.hypot(c.x - 300, c.y - 50))
     }
     expect(grid).toBe(false)
+    // Straight on, through where the other stood.
     expect(closest).toBeLessThan(2)
-    expect(c.x).toBeCloseTo(550)
+    expect(c.y).toBeCloseTo(50)
+    expect(c.x).toBeGreaterThan(549)
+    expect(c.x).toBeLessThan(552)
+    // The other went ahead of it until it slipped off to a side.
+    expect(s.x).toBeGreaterThan(320)
+    expect(Math.abs(s.y - 50)).toBeGreaterThan(15)
+  })
+
+  it('pushes apart the pedestrians that stand on each other, the same point too', () => {
+    // Both standing: each answers 3 and is pushed out of the other's circle (20.01). Right on
+    // the same point, the physics' generator picks the way (FUN_0043cd70, FISICA_SEED).
+    const w = new World(strip(), [unit('A', 300, 50), unit('B', 300, 50), unit('C', 310, 50)])
+    run(w, 60)
+    const [a, b, c] = ['A', 'B', 'C'].map((id) => w.unit(id)!)
+    for (const [p, q] of [
+      [a, b],
+      [a, c],
+      [b, c],
+    ] as const)
+      expect(Math.hypot(p!.x - q!.x, p!.y - q!.y)).toBeGreaterThan(19)
+    for (const u of [a, b, c]) expect(u!.sim.vx ** 2 + u!.sim.vy ** 2).toBe(0)
   })
 
   it('goes round a character of higher priority through a local search', () => {
@@ -489,8 +580,9 @@ describe('World characters against each other (phase 0x10)', () => {
     expect(grid).toBe(true)
     // The physics does not keep them apart: only the follower reacts, after touching.
     expect(closest).toBeLessThan(20)
-    expect(c.x).toBeCloseTo(550)
-    expect(c.y).toBeCloseTo(50)
+    expect(c.x).toBeGreaterThan(549)
+    expect(c.x).toBeLessThan(552)
+    expect(c.y).toBeCloseTo(50, 1)
   })
 
   it('ignores a character it touches behind it', () => {
@@ -501,7 +593,10 @@ describe('World characters against each other (phase 0x10)', () => {
       w.step()
       expect(c.grid).toBeNull()
     }
-    expect(c.x).toBeCloseTo(322)
+    // Its own 10 less what it loses speeding up, and pushed on by the contact: against a body
+    // whose simulator's priority is not 1 it answers 3 though it walks.
+    expect(c.x).toBeGreaterThan(322 - rampLoss(2.5, 4))
+    expect(c.y).toBe(50)
   })
 
   it('lets a behaviour give orders that act in the same tick', () => {
@@ -518,7 +613,7 @@ describe('World characters against each other (phase 0x10)', () => {
       },
     ])
     w.step()
-    expect(w.unit('P')!.x).toBeCloseTo(52.5)
+    expect(w.unit('P')!.x).toBeCloseTo(50 + 0.8 * 2.5)
     expect(ticks).toBe(1)
   })
 })

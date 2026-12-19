@@ -4,7 +4,6 @@ import {
   bodyWallContact,
   buildNavMesh,
   containsPoint,
-  fitBody,
   inwardNormal,
   isTargetSector,
   isWalkableSector,
@@ -330,31 +329,6 @@ describe('bodyWallContact', () => {
       nx: -1,
       ny: 0,
     })
-  })
-})
-
-describe('fitBody', () => {
-  const ring = buildNavMesh(ringSec())
-
-  it('moves a point next to a wall out to where the body fits, 10.6 off it', () => {
-    const [x, y] = fitBody(ring, 150, 95, 10)
-    expect(x).toBeCloseTo(150)
-    expect(y).toBeCloseTo(89.4)
-    // A point where the body already fits stays.
-    expect(fitBody(ring, 50, 50, 10)).toEqual([50, 50])
-  })
-
-  it('moves a point only along the given line', () => {
-    // On the edge x = 100 between cells 0 and 1, 5 from the rock's corner (100, 100).
-    const [x, y] = fitBody(ring, 100, 95, 10, { ux: 0, uy: -1, limit: 50 })
-    expect(x).toBe(100)
-    expect(y).toBeCloseTo(89.4)
-  })
-
-  it('leaves the point as it is where the body cannot fit', () => {
-    // A corridor 15 wide: no point in it is 10 off both walls.
-    const narrow = buildNavMesh(gridSec([{ c: 0, r: 0 }], 1, 1, 15))
-    expect(fitBody(narrow, 7, 7, 10)).toEqual([7, 7])
   })
 })
 

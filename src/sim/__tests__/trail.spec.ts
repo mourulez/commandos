@@ -41,7 +41,15 @@ describe('AcDejarRastro', () => {
     const w = world([{ ...beret(150), leavesTrail: true }], [], () => 2)
     w.command({ type: 'moveTo', unit: 'A', x: 850, y: 150, run: false })
     until(w, () => w.unit('A')!.x > 849)
-    expect(w.trail.map((p) => Math.round(p.x))).toEqual([233, 315, 398, 480, 563, 645, 728, 810])
+    // One each time it is past 80 from the last (walking at 2.5 at most, it is less than 2.5
+    // past), the first from where it set off.
+    const xs = w.trail.map((p) => p.x)
+    expect(xs).toHaveLength(8)
+    xs.forEach((x, i) => {
+      const gap = x - (i === 0 ? 150 : xs[i - 1]!)
+      expect(gap).toBeGreaterThan(80)
+      expect(gap).toBeLessThanOrEqual(82.5)
+    })
     run(w, TRAIL_LIFE + 1)
     expect(w.trail).toEqual([])
   })
