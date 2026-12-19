@@ -67,6 +67,13 @@ export class LiveUnitView {
    * the passengers drawn on it go in front. Null: its body's.
    */
   sortHeight: number | null = null
+  /**
+   * Drawn under its sprite, in its place in the order (a piece's sparks: the game draws them before
+   * the piece, FUN_00520df0), in map pixels.
+   */
+  readonly under = new Container()
+  /** What `under` covers now, for what is in front to cover it too; null if nothing. */
+  underBounds: Rect | null = null
 
   constructor(
     private anim: string,
@@ -110,6 +117,7 @@ export class LiveUnitView {
     this.root.addChild(
       this.destination,
       this.ring,
+      this.under,
       this.sprite,
       this.riderSprite,
       this.occluders.view,
@@ -219,7 +227,18 @@ export class LiveUnitView {
       points: this.turnedFootprint(unit.angle),
       tiles: [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }],
     }
-    this.updateOccluders(this.volume, { x0, y0, x1, y1 })
+    const under = this.underBounds
+    this.updateOccluders(
+      this.volume,
+      under
+        ? {
+            x0: Math.min(x0, under.x0),
+            y0: Math.min(y0, under.y0),
+            x1: Math.max(x1, under.x1),
+            y1: Math.max(y1, under.y1),
+          }
+        : { x0, y0, x1, y1 },
+    )
   }
 
   /**

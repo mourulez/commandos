@@ -374,7 +374,11 @@ export function createGameSession(
     state.craters.update(sim.craters, loop.tick)
     state.blood.update(sim.bloodPools, loop.tick)
     updateScenery(scenery, loop.tick, state.context.anims)
-    sortLive([...views, ...objectViews, ...scenery.map((s) => s.view), ...effects, ...lit], live)
+    // A house's debris go into the order after the rest (FUN_00622c50 → FUN_006220a0).
+    sortLive(
+      [...views, ...objectViews, ...scenery.map((s) => s.view), ...effects.shown, ...lit, ...effects.late],
+      live,
+    )
     // The shake: a new random move on every frame drawn while it runs (OURS: the whole map, the
     // game moves each piece by its own; and none while paused).
     const amplitude = loop.paused ? 0 : shakeAmplitude(sim.shake)
