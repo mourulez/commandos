@@ -438,7 +438,7 @@ El 4 solo lo pone la ráfaga, en cada bala. **Inf.**: el 4 es el bit de «hacia 
 
 - **Disparar desde un vehículo** (`bicho+0x138` en la línea): ni la pistola ni la metralleta tienen `BPERMITIDOENVEHICULOS` (solo `IT_MIRILLA` e `IT_TRAJEBUZO`, [verbos.md](verbos.md)). A bordo, la pila es la del vehículo.
 - **La munición que se recoge** (`CAJAMETR`, `FLAGSRECOGER FL_METRALLETA`, `MSGA_RECOGE_ARMA`): no aparece en `MAPA0000` ni en `MAPA0001`.
-- **La bala de tipo 1** (`FUN_005d3c70`): un tiro con alcance 400 (`FUN_005cf680`) que busca un elemento en la línea y solo levanta polvo con potencia (100) si lo encuentra. El constructor de la ráfaga solo pone el tipo 2 o el 0, así que la ráfaga del conductor no lo usa.
+- **La bala de tipo 1** (`FUN_005d3c70`): un tiro con alcance 400 (`FUN_005cf680`) que busca un elemento en la línea y solo levanta polvo con potencia (100) si lo encuentra. El constructor de la ráfaga solo pone el tipo 2 o el 0, así que la ráfaga del conductor no lo usa. La usa el nido de ametralladora con un comando sentado ([nido.md](nido.md)).
 
 ## 2. Lo que hace el port
 

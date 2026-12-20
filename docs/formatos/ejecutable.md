@@ -169,8 +169,11 @@ Detalle en [vehiculos.md](../motor/vehiculos.md).
 | `ClassAcCLancha`: tick / mensajes | `FUN_004f8050` / `FUN_004f81c0` | reacción a `MSGA_ENEMIGO_VISTO` |
 | Ids de mensaje | tabla `{id, nombre}` en `0x76be68` (0x244 entradas), `FUN_005b3c60` | |
 | `ClassAcPilotaje` (el habitáculo) | vtable `0x6ee4d8`; lector `FUN_0051cb60`; mensajes `FUN_0051dd60`; uso `FUN_0051de00` | `TIPOVEH`, `NORMALVEL`/`FASTVEL`, `FTCANSHOOT`, `SALIDAATIERRA`, `INFO` (plazas) |
-| `ClassAcUsaHabitaculo` (quien sube) | vtable `0x6efb88`; lector `FUN_00537100`; mensajes `FUN_0053a3b0` | plaza `FUN_00537670`; subir `FUN_00538530` / `FUN_005388a0`; puntos de orilla `FUN_00538de0`; de salida `FUN_00539400` |
-| Bajar / salir | `MSGA_PUEDO_BAJAR` `FUN_0053a0d0`; `MSGA_PUEDO_SALIR` `FUN_00538790` | salir solo actúa en habitáculos tipo `0x40` (casas) |
+| `ClassAcUsaHabitaculo` (quien sube) | vtable `0x6efb88`; lector `FUN_00537100`; tick `FUN_0053a3b0`; mensajes `FUN_0053a4c0` | plaza `FUN_00537670`; subir `FUN_00538530` / `FUN_005388a0`; puntos de orilla `FUN_00538de0`; de salida `FUN_00539400` |
+| Bajar / salir | `MSGA_PUEDO_BAJAR` `FUN_0053a0d0`; `MSGA_PUEDO_SALIR` `FUN_00538790` | salir solo actúa en habitáculos tipo `0x40` (`ClassAcCarcelAbierta`) |
+| `ClassAcCasa` (la casa) | vtable `0x6ebf84`; lector `FUN_004eed40`; tick `FUN_004f07e0`; mensajes `FUN_004efd50`; entrar `FUN_004eeb70`; salir `FUN_004ef690`; ¿preso? `FUN_004ef470` | habitáculo de 20 plazas (`FUN_00537b60`), tipo `0x80` cárcel, `0x100` cuartel, `0x200` casa ([casas.md](../motor/casas.md)) |
+| Entrar y salir de una casa (`ClassAcUsaHabitaculo`) | plaza `FUN_00538b20` → `FUN_00536df0`; `MSGA_POS_SUBIDA` `FUN_005392e0`; puerta al entrar `FUN_00538c00`; salir `FUN_0053a470` → `FUN_005377f0`, puerta `FUN_00538c30` | 5 ticks de puerta (`+0x64`) a cada lado |
+| `ClassAcCarcelAbierta` | vtable `0x6ebea8`; mensajes `FUN_004ee550` | habitáculo tipo `0x40`, `MSGA_GET_PUNTOESTANCIA` |
 | `ClassAUUsarVehiculo` (la orden) | vtable `0x6ddacc`; lector `FUN_00433280`; métodos `0x4334c0`, `0x433f60`, `0x4336c0`, `0x4349e0`, `0x434c70`, `0x433800` | `VEHICULOS` → bits de uso; método 10 para el vehículo, 11 espera `v < 0,01` |
 | `MotorVehiculoBalsa` | vtable `0x6dee9c`; constructor `FUN_00457250`; métodos `0x456d10`, `0x456bf0`, `0x456e60` (37, remos), `0x456b20` | remos `v ∓ r·a`, tope 5; atrás > 135° y < 4 radios |
 | `SimBalsa` | vtable `0x6df9ec`; constructor `FUN_0045d820`; `0x45d440`, `0x45dc90` (tick), `0x45d540`, `0x45d990`, `0x45db40`, `0x45d770` | deslizamiento 0,8 (0,5 en la orilla), `ω = (R − L)/2r`, paso máximo r/2 |
@@ -182,6 +185,17 @@ Detalle en [vehiculos.md](../motor/vehiculos.md).
 | `ParachoquesDuroAuto` / `SimAuto` | vtables `0x6df820` / `0x6df864`; método 3 `0x45c3e0`; constructores `FUN_0045bbf0` / `FUN_0045c4e0` | para en agua, bandera 4, sin vecino, subida > 0,3·H, bajada > 0,5·H; `SimAuto` no lo usa `MotorAuto` |
 | Salida fuera de un casco polígono | `FUN_00537fc0` (corte `FUN_00537e20`) | el desplazamiento, hasta la arista + 2 radios del comando |
 | `acPatrulla`: enlace (`.CONT`, `.CASA`) | lector de punto `FUN_00516780`; entrar `FUN_00516230`; salir `FUN_00516070`; subestados `FUN_005177e0` | `.CONT` → `+0x14`, `.CASA` → `+0x34`; alcance `0x6ebea0` (40000) |
+
+### El nido de ametralladora
+
+Detalle en [nido.md](../motor/nido.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| `ClassAcNidoMetralleta` | vtable `0x6edeec`; constructor `FUN_00514a80`; lector `FUN_00513d40`; tick `FUN_005155d0`; mensajes `0x514320` | `TIEMPO_RECARGA` `+0x28`, `TAMANO_RAFAGA` `+0x2c`, `GIRO` `+0x34`, `AUTOMATICO` `+0x38`, `RADIO_DE_ACCION` `+0x3c`, `BUNKER` `+0x40`; estado `+0x94`; habitáculo de una plaza, tipo `0x10` |
+| Girar / estado / una bala | `FUN_00514fc0` / `FUN_00514e80` / `FUN_00515240` | `GIRO` solo sin comando; `RAFAGANIDO`, `DISPARONIDO`; `MET1` (`AMETRALL.WAV`) |
+| La bala del comando en el nido | `FUN_005d3c70` (alcance `FUN_005cf680`, búsqueda `FUN_005cf8b0`) | 400; impacto 100 al primero de la línea; polvo de bando 1 y 100, una vez |
+| `ClassAcMetrallero` (el artillero) | vtable `0x6edda0`; constructor `FUN_005102a0`; tick `FUN_00511170`; mensajes `0x511550`; estado `FUN_0050f2f0` | calma `FUN_0050f820`, apuntando `FUN_005107f0`, fuera `FUN_005106b0`; ve `FUN_005109f0`, `FUN_005101e0`; blanco `FUN_0050fdd0`; atención `FUN_00510dd0`, `FUN_00510100`; bajar `FUN_0050faf0`, subir `FUN_0050fc60` |
 
 ### Obstáculos CHOQ y colisiones
 
