@@ -8,6 +8,7 @@
 import { finished, frameAt, type SequenceInfo } from './animation'
 import { createCraft, occupied, parkCraft, type CraftParams, type CraftState } from './craft'
 import { BARREL_BLAST, IMPACT, explodesBarrel } from './explosion'
+import { createNest, NEST_SEQ, type NestParams, type NestState } from './nest'
 import { DECOY_SOUND, TICKTOCK_SOUND, type AttachedSound } from './sound'
 import type { WakeParams, WakeState } from './wake'
 import { createWreck, type Wreck, type WreckInit } from './wreck'
@@ -15,11 +16,12 @@ import { createWreck, type Wreck, type WreckInit } from './wreck'
 /**
  * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO),
  * `acZodiac` (the raft, ZODIAC), `acBarrilExpl` (the barrel, BARRIL), `acBomba` (the bombs,
- * BOMBARET and BOMBAACT), `acCepo` (the trap, CEPO) or, with none of those, `acPilotaje` (a
- * vehicle the commandos get into: the truck, CAMION). Who may handle it is a matter of masks
+ * BOMBARET and BOMBAACT), `acCepo` (the trap, CEPO), `AcNidoMetralleta` (the machine-gun nest,
+ * NIDOMET) or, with none of those, `acPilotaje` (a vehicle the commandos get into: the truck,
+ * CAMION). Who may handle it is a matter of masks
  * (`ACTION_MASKS`), not of kinds.
  */
-export type ObjectKind = 'decoy' | 'raft' | 'barrel' | 'bomb' | 'trap' | 'vehicle'
+export type ObjectKind = 'decoy' | 'raft' | 'barrel' | 'bomb' | 'trap' | 'nest' | 'vehicle'
 
 /** The game action that makes each kind. */
 const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
@@ -28,6 +30,7 @@ const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
   barrel: 'ACBARRILEXPL',
   bomb: 'ACBOMBA',
   trap: 'ACCEPO',
+  nest: 'ACNIDOMETRALLETA',
   // Last: the raft has one too, and is a raft.
   vehicle: 'ACPILOTAJE',
 }
@@ -191,6 +194,7 @@ const KIND_SEQUENCE: Readonly<Record<ObjectKind, string>> = {
   barrel: BARREL_SEQUENCE,
   bomb: BOMB_SEQUENCE,
   trap: TRAP_SEQUENCE,
+  nest: NEST_SEQ.still,
   vehicle: 'ANDAR',
 }
 
@@ -270,6 +274,8 @@ export interface ObjectInit {
   wreck?: WreckInit | null
   /** Its `.BANDO`: 0 neutral (and by default), 1 German, 2 allied. */
   side?: 0 | 1 | 2
+  /** Its AcNidoMetralleta (the machine-gun nest's): the gun its gunner fires. */
+  nest?: NestParams | null
 }
 
 export interface WorldObject extends Body {
@@ -347,6 +353,8 @@ export interface WorldObject extends Body {
   sound: AttachedSound | null
   /** Its seats, passengers and motor (the raft's); null: nobody gets into it. */
   craft: CraftState | null
+  /** Its AcNidoMetralleta's gun, null without one. */
+  nest: NestState | null
   /** AcPSTail's particles (the world makes them), null without one. */
   wake: WakeState | null
   /** Its acExplotaVeh, null without one. */
@@ -433,6 +441,7 @@ export function createObject(init: ObjectInit): WorldObject {
     dropped: 0,
     sound: null,
     craft: init.craft ? createCraft(init.craft, init.side ?? 0) : null,
+    nest: init.nest ? createNest(init.nest, { x, y, z: 0, angle: init.angle ?? 0 }) : null,
     wake: null,
     wreck: init.wreck ? createWreck(init.id, init.wreck) : null,
     side: init.side ?? 0,
@@ -642,7 +651,7 @@ export function stepObject(o: WorldObject, holder: Body | null, deep = false): O
     event = bombTick(o)
   } else if (o.kind === 'barrel') {
     event = barrelTick(o)
-  } else if (o.kind === 'trap') {
+  } else if (o.kind === 'trap' || o.kind === 'nest') {
     o.timePos += o.playback
     setObjectFrame(o)
   } else if (o.kind === 'raft') {

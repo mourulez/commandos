@@ -152,13 +152,20 @@ export const occupied = (c: CraftState) => c.occupants.filter((o) => o !== null)
 /**
  * ClassAcPilotaje's tick (FUN_0051dd60): the bits of its use mask a commando gets in by. Not
  * blocked, its kind's while the driver's seat is free, and CRAFT_USE.seat while a seat is free
- * (unless it has only one: then the kind's is the only way in).
+ * (unless it has only one: then the kind's is the only way in). A machine-gun nest's is
+ * CRAFT_USE.staticGun while nobody sits at it (ClassAcNidoMetralleta's tick, FUN_005155d0, turns
+ * `0x10` on and off itself).
  */
 export function craftUse(c: CraftState): number {
   if (c.blocked) return 0
   let use = 0
   if (c.occupants[0] === null)
-    use |= c.type & (CRAFT_TYPE.water | CRAFT_TYPE.raft) ? CRAFT_USE.water : CRAFT_USE.land
+    use |=
+      c.type & CRAFT_TYPE.staticGun
+        ? CRAFT_USE.staticGun
+        : c.type & (CRAFT_TYPE.water | CRAFT_TYPE.raft)
+          ? CRAFT_USE.water
+          : CRAFT_USE.land
   if (occupied(c) !== c.seats.length && c.seats.length !== 1) use |= CRAFT_USE.seat
   return use
 }

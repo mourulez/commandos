@@ -516,6 +516,57 @@ export function entityPilotage(entity: MissionEntity): EntityPilotage | null {
   }
 }
 
+/** What ClassAcNidoMetralleta reads (FUN_00513d40), with its constructor's defaults (FUN_00514a80). */
+export interface EntityNest {
+  /** `.CARISMA`: 100. */
+  charisma: number
+  /** `.TIEMPO_RECARGA`: 10. */
+  reload: number
+  /** `.TAMANO_RAFAGA`: 10, at least 1. */
+  burst: number
+  /** `.AUTOMATICO`: 0. */
+  automatic: boolean
+  /** `.RADIO_DE_ACCION`: 600. */
+  range: number
+  /** `.GIRO`: 180; `.BUNKER` makes it 90. */
+  turn: number
+  /** `.BUNKER`. */
+  bunker: boolean
+}
+
+/** The machine-gun nest's `AcNidoMetralleta`, or null without one. */
+export function entityNest(entity: MissionEntity): EntityNest | null {
+  const action = findAction(entity, 'AcNidoMetralleta')
+  if (!action) return null
+  const key = (name: string) => asNumber(misGet(action.params, name))
+  const bunker = (key('BUNKER') ?? 0) !== 0
+  return {
+    charisma: key('CARISMA') ?? 100,
+    reload: Math.trunc(key('TIEMPO_RECARGA') ?? 10),
+    burst: Math.max(1, Math.trunc(key('TAMANO_RAFAGA') ?? 10)),
+    automatic: (key('AUTOMATICO') ?? 0) !== 0,
+    range: key('RADIO_DE_ACCION') ?? 600,
+    turn: bunker ? 90 : Math.trunc(key('GIRO') ?? 180),
+    bunker,
+  }
+}
+
+/** What ClassAcMetrallero reads (FUN_0050f740): `.RANGOVISION` (180) and its `.CARISMA`. */
+export interface EntityGunner {
+  range: number
+  charisma: number
+}
+
+/** The nest's gunner's `acMetrallero`, or null without one. */
+export function entityGunner(entity: MissionEntity): EntityGunner | null {
+  const action = findAction(entity, 'acMetrallero')
+  if (!action) return null
+  return {
+    range: Math.trunc(asNumber(misGet(action.params, 'RANGOVISION')) ?? 180),
+    charisma: asNumber(misGet(action.params, 'CARISMA')) ?? 300,
+  }
+}
+
 /** A commando's way into vehicles: its `acUsaHab` and its `auUsarVehiculo`. */
 export interface EntityRider {
   /** `acUsaHab .HABILIDAD` (`+0x54`): the kinds of vehicle it drives (TIERRA 1, …, BALSA 8). */

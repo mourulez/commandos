@@ -356,6 +356,92 @@ export function commandoBullet(
   }
 }
 
+/** How far the nest's bullets go with a commando at it (FUN_005d3c70 → FUN_005cf680(400)). */
+export const NEST_BULLET_RANGE = 400
+/** Its power, on the element it reaches and in its dust (FUN_005d3c70: `+0x28`, `+0x2c`). */
+export const NEST_BULLET_POWER = 100
+
+/** An element a bullet may run into along its line (the physics' list, FUN_005cf8b0). */
+export interface LineBody {
+  id: string
+  x: number
+  y: number
+  z: number
+  radius: number
+  height: number
+}
+
+/**
+ * The first of `bodies` the segment from `from` to `to` runs into, as a fraction of it: where it
+ * enters the body's circle, with the line's height there within the body's (OURS: the game's
+ * callback FUN_005cf8b0 asks each element of the box search, FUN_005d04d0, not read further; it
+ * keeps the nearest). Null: none.
+ */
+export function firstAlong(
+  from: Vec3,
+  to: Vec3,
+  bodies: readonly LineBody[],
+): { id: string; t: number } | null {
+  const dx = to[0] - from[0]
+  const dy = to[1] - from[1]
+  const dz = to[2] - from[2]
+  const a = dx * dx + dy * dy
+  if (a < 1e-9) return null
+  let best: { id: string; t: number } | null = null
+  for (const b of bodies) {
+    const fx = from[0] - b.x
+    const fy = from[1] - b.y
+    const half = fx * dx + fy * dy
+    const c = fx * fx + fy * fy - b.radius * b.radius
+    const disc = half * half - a * c
+    if (disc < 0) continue
+    const root = Math.sqrt(disc)
+    let t = (-half - root) / a
+    if (t < 0) t = c <= 0 ? 0 : (-half + root) / a
+    if (t < 0 || t > 1) continue
+    const z = from[2] + dz * t
+    if (z < b.z || z > b.z + b.height) continue
+    if (!best || t < best.t) best = { id: b.id, t }
+  }
+  return best
+}
+
+/**
+ * A bullet of the machine-gun nest with a commando at it (FUN_005d3c70, the "type 1" bullet):
+ * from the nest's shot point to `to`, no farther than NEST_BULLET_RANGE, stopped by the SEC, the
+ * CHOQ and the first element of `bodies` along the line (the world leaves out the commandos and
+ * the nest). The element it reaches gets NEST_BULLET_POWER; missed, the dust of DISPFALL hits the
+ * first German that touches it with as much, once. No noise nor sound (the nest's MET1 loops).
+ */
+export function nestBullet(
+  mesh: NavMesh,
+  obstacles: ObstacleField | null,
+  shooter: { id: string; sector: number },
+  from: Vec3,
+  to: Vec3,
+  bodies: readonly LineBody[],
+): ShotRecord {
+  let end = clampToRange(from, to, NEST_BULLET_RANGE).to
+  const line = shotLine(mesh, obstacles, from, end, shooter.sector)
+  const body = firstAlong(from, end, bodies)
+  let hit: string | null = null
+  if (body && body.t <= line.t) {
+    hit = body.id
+    end = along(from, end, body.t)
+  } else if (!line.clear) end = along(from, end, line.t)
+  return {
+    shooter: shooter.id,
+    from,
+    to: end,
+    hit,
+    impact: { type: 0, power: hit === null ? 0 : NEST_BULLET_POWER },
+    noise: null,
+    sound: null,
+    missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
+    puff: { power: NEST_BULLET_POWER, type: 0, side: 1, once: true, from: shooter.id },
+  }
+}
+
 /** What a shot does to the world: the world carries it out (`resolveShot`). */
 export interface ShotSink {
   /** MSGA_IMPACTO to the element (FUN_00587990). */
