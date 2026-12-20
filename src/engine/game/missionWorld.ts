@@ -33,6 +33,7 @@ import { CRAFT_TYPE, type CraftParams } from '@/sim/craft'
 import { NEST_SEQ } from '@/sim/nest'
 import { buildNavMesh, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
+import type { LadderParams } from '@/sim/ladder'
 import { EXPLOSION, objectKind, type ObjectInit } from '@/sim/objects'
 import { patrolRoute } from '@/sim/patrol'
 import { SoldierBrains } from '@/sim/soldiers'
@@ -238,10 +239,41 @@ function bombParams(
 }
 
 /**
+ * A ladder's acEscala (its reader, FUN_00527710): `.PUNTOALTO` and `.PUNTOBAJO`, without which
+ * it finds no wall; `.DESENRROLLADA`, `.PORTATIL` (0 by default) and `.BAJA` (1 by default).
+ * Null: no acEscala, or no points.
+ */
+export function ladderParams(entity: MissionEntity): LadderParams | null {
+  const action = entity.actions.find((a) => a.name.toUpperCase() === 'ACESCALA')
+  if (!action) return null
+  const point = (key: string) => {
+    const v = misGet(action.params, key)
+    return Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => typeof n === 'number')
+      ? ([v[0], v[1], v[2]] as [number, number, number])
+      : null
+  }
+  const flag = (key: string, fallback: boolean) => {
+    const v = misGet(action.params, key)
+    return typeof v === 'number' ? Math.trunc(v) !== 0 : fallback
+  }
+  const high = point('PUNTOALTO')
+  const low = point('PUNTOBAJO')
+  if (!high || !low) return null
+  return {
+    high,
+    low,
+    unrolled: flag('DESENRROLLADA', false),
+    portable: flag('PORTATIL', false),
+    fromAbove: flag('BAJA', true),
+  }
+}
+
+/**
  * The objects the world models (`objectKind`: the decoys, the rafts, the barrels, the bombs, the
- * traps): the ones a commando carries (its `.ELEMENTOS`, in its container) and the ones standing
- * on the map. They are drawn live, not baked. Without their sequences: `createMissionWorld` adds
- * them from the ANM.
+ * traps, the ladders): the ones a commando carries (its `.ELEMENTOS`, in its container) and the
+ * ones standing on the map. They are drawn live, not baked. Without their sequences:
+ * `createMissionWorld` adds them from the ANM. A ladder may have no graphic (the macro ESCALA,
+ * painted on the map): it is not drawn, and a tap takes it by its box once unrolled.
  */
 export function missionObjects(
   entities: readonly MissionEntity[],
@@ -252,9 +284,10 @@ export function missionObjects(
     const actions = e.actions.map((a) => a.name)
     const kind = objectKind(actions)
     const graphic = e.graphics[0]
-    if (!kind || !graphic) return []
+    const ladder = kind === 'ladder' ? ladderParams(e) : null
+    if (!kind || (!graphic && !ladder)) return []
     const carried = e.carried && e.parent !== null && tokens.has(e.parent)
-    const onMap = !e.carried && !e.parent && e.position !== null
+    const onMap = !e.carried && !e.parent && (e.position !== null || ladder !== null)
     if (!carried && !onMap) return []
     return [
       {
@@ -263,7 +296,7 @@ export function missionObjects(
         kind,
         actions,
         macro: e.macro ?? e.token,
-        anim: graphic.anim,
+        anim: graphic?.anim ?? '',
         // A polygon's is its farthest vertex (the truck's), as the game's `bicho+0x54`.
         radius: shapeRadius(e.collision) ?? e.collisionRadius,
         height: e.collision?.h,
@@ -277,6 +310,7 @@ export function missionObjects(
         wreck: wreckOf(e),
         side: entitySide(e),
         nest: entityNest(e),
+        ladder,
       },
     ]
   })

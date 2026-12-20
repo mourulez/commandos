@@ -86,6 +86,18 @@ export function houseBox(h: HousePick): PickBox {
 }
 
 /**
+ * An unrolled ladder's box on the map: the one it sets when it unrolls (`LadderObject.box`, its
+ * `bicho+0x144`, FUN_00527170) around its point on the screen; the game takes it before the
+ * sprite (FUN_0055c370). Null: none yet (rolled, it is taken by its sprite, if it has one).
+ */
+export function ladderPick(o: WorldObject): PickBox | null {
+  const box = o.ladder?.box
+  if (!box) return null
+  const [ax, ay] = screenAnchor(o.x, o.y, o.z)
+  return { x: ax + box[0], y: ay + box[1], width: box[2], height: box[3] }
+}
+
+/**
  * The element a plain tap at map pixel (`mx`, `my`) finds, an object lying on the map or a house
  * (`accept`: one standing), the one in front (the greatest world y), as the game's selection list
  * does with both (FUN_00618f60). Null: none.

@@ -74,7 +74,7 @@ describe('who climbs walls', () => {
     const commandos = sim.units.filter((u) => u.kit)
     expect(commandos.length).toBeGreaterThan(2)
     for (const u of commandos) {
-      expect([u.id, u.climb !== null]).toEqual([u.id, u.id === 'COMANDO'])
+      expect([u.id, u.climb?.walls ?? false]).toEqual([u.id, u.id === 'COMANDO'])
     }
   })
 })

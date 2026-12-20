@@ -26,6 +26,7 @@ import { FixedStepLoop } from '@/sim/loop'
 import type { NavMesh } from '@/sim/nav/navMesh'
 import { seatPose, type SeatParams } from '@/sim/craft'
 import { FLAME, type DestructibleInit, type TileSwap } from '@/sim/destructible'
+import { LADDER_DRAW_RADIUS } from '@/sim/ladder'
 import { CRATER, explosionSort, type ObjectInit, type WorldObject } from '@/sim/objects'
 import { shakeAmplitude, shakeOffset } from '@/sim/shake'
 import type { VerbAction } from '@/sim/verbAction'
@@ -55,6 +56,7 @@ import {
   eyeAt,
   hasWeaponOut,
   housePicks,
+  ladderPick,
   objectAt,
   weaponOut,
   selectionBoxOf,
@@ -416,9 +418,7 @@ export function createGameSession(
         sim.firing(id),
       )
       if (gun !== null) return gun
-      return mark.cursor === 'USAR'
-        ? sim.usingElement(id) === mark.target
-        : !!unit.kit?.climbing
+      return mark.cursor === 'USAR' ? sim.usingElement(id) === mark.target : !!unit.kit?.climbing
     })
     updateUnits(sim, views, loop.alpha)
     updateObjects(sim, objectViews, loop.alpha, state.context.anims)
@@ -588,7 +588,8 @@ export function createGameSession(
   ) {
     sim.objects.forEach((o: WorldObject, i) => {
       const view = objectViews[i]!
-      view.root.visible = o.shown && o.holder === null && !o.removed
+      // A ladder without a graphic (the macro ESCALA) is painted on the map.
+      view.root.visible = o.shown && o.holder === null && !o.removed && o.anim !== ''
       if (!view.root.visible) return
       if (view.animName !== o.anim) view.setAnim(o.anim, anims[o.anim])
       const sort = explosionSort(o)
@@ -783,6 +784,7 @@ export function createGameSession(
           entity ? selectionBoxOf(entity) : null,
         )
         if (o.kind === 'raft') view.sortHeight = RAFT_DRAW_HEIGHT
+        if (o.ladder) view.sortRadius = LADDER_DRAW_RADIUS
         return view
       })
       const scenery = context.scenery.map((entity) => {
@@ -881,7 +883,7 @@ export function createGameSession(
         tapMark,
         boxes: {
           units: (u) => views[sim.units.indexOf(u)]?.pickBox() ?? null,
-          objects: (o) => objectViews[sim.objects.indexOf(o)]?.pickBox() ?? null,
+          objects: (o) => ladderPick(o) ?? objectViews[sim.objects.indexOf(o)]?.pickBox() ?? null,
         },
         houses: housePicks(context.houses, context.entities),
         vision,

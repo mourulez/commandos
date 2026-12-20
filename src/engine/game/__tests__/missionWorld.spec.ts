@@ -76,6 +76,8 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
   '0001': {
     commandos: ['COMANDO', 'FRANCOT', 'LANCHERO', 'ARTIFIC', 'CONDUC'],
     objects: [
+      'ESCALA_EXT on the map',
+      'ESCALA_INT on the map',
       'CAMION on the map',
       'SEGNUELOUNO in COMANDO',
       'BALSA in LANCHERO',
@@ -86,7 +88,7 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
       'METR_NORTE on the map',
       'METR_ESTE on the map',
     ],
-    // The barrier (BARR) and the ladder (ESCALERA) play once: they stay baked.
+    // The barrier (BARR) plays once: it stays baked. The ladder is an object, drawn live.
     scenery: ['BANDERA', 'BANDERA2'],
   },
 }
