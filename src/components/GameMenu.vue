@@ -8,9 +8,11 @@ import { useSharpImage } from './sharp'
 
 const props = defineProps<{ screen: 'title' | 'pause' | 'loading' | 'error' }>()
 const emit = defineEmits<{ start: []; resume: []; restart: [] }>()
-const confirming = ref(false)
+const version =
+  document.querySelector<HTMLMetaElement>('meta[name="game-version"]')?.content ?? '0.000'
+const submenu = ref<'restart' | 'options' | null>(null)
 const primary = useTemplateRef<HTMLButtonElement>('primary')
-watch(confirming, () => primary.value?.focus(), { flush: 'post' })
+watch(submenu, () => primary.value?.focus(), { flush: 'post' })
 
 // Coordinates in the 2560 × 1024 artwork. Crop the sides equally in landscape.
 // Leave room for the title even in a narrow desktop window.
@@ -27,8 +29,9 @@ const { src, sharp } = useSharpImage(
 )
 
 const title = computed(() => {
+  if (submenu.value === 'options') return 'Opciones'
   if (props.screen !== 'pause') return 'Menú principal'
-  return confirming.value ? '¿Reiniciar nivel?' : 'Pausa'
+  return submenu.value === 'restart' ? '¿Reiniciar nivel?' : 'Pausa'
 })
 </script>
 
@@ -45,13 +48,10 @@ const title = computed(() => {
       alt=""
       draggable="false"
     />
-    <div class="fullscreen"><FullscreenButton /></div>
-    <h1><MenuText :text="title" :scale="scale" heading /></h1>
+    <div v-if="submenu !== 'options'" class="fullscreen"><FullscreenButton /></div>
+    <h1><MenuText :text="title" :scale="scale" :size="89" /></h1>
     <div class="actions">
-      <button v-if="screen === 'title'" type="button" @click="emit('start')">
-        <MenuText text="Nueva partida" :scale="scale" />
-      </button>
-      <p v-else-if="screen === 'loading'" role="status">
+      <p v-if="screen === 'loading'" role="status">
         <MenuText text="Cargando misión…" :scale="scale" />
       </p>
       <template v-else-if="screen === 'error'">
@@ -60,22 +60,44 @@ const title = computed(() => {
           <MenuText text="Reintentar" :scale="scale" />
         </button>
       </template>
-      <template v-else-if="confirming">
+      <template v-else-if="submenu === 'restart'">
         <button type="button" @click="emit('restart')">
           <MenuText text="Reiniciar" :scale="scale" />
         </button>
-        <button ref="primary" type="button" @click="confirming = false">
+        <button ref="primary" type="button" @click="submenu = null">
           <MenuText text="Cancelar" :scale="scale" />
         </button>
       </template>
+      <template v-else-if="submenu === 'options'">
+        <FullscreenButton v-slot="{ active }">
+          <MenuText
+            :text="active ? 'Salir de pantalla completa' : 'Pantalla completa'"
+            :scale="scale"
+          />
+        </FullscreenButton>
+        <button ref="primary" type="button" @click="submenu = null">
+          <MenuText text="Volver" :scale="scale" />
+        </button>
+      </template>
       <template v-else>
-        <button type="button" @click="confirming = true">
+        <button v-if="screen === 'title'" type="button" @click="emit('start')">
+          <MenuText text="Nueva partida" :scale="scale" />
+        </button>
+        <button v-else type="button" @click="submenu = 'restart'">
           <MenuText text="Reiniciar nivel" :scale="scale" />
         </button>
-        <button ref="primary" type="button" @click="emit('resume')">
+        <button type="button" disabled><MenuText text="Guardar partida" :scale="scale" /></button>
+        <button type="button" disabled><MenuText text="Cargar partida" :scale="scale" /></button>
+        <button type="button" @click="submenu = 'options'">
+          <MenuText text="Opciones" :scale="scale" />
+        </button>
+        <button v-if="screen === 'pause'" ref="primary" type="button" @click="emit('resume')">
           <MenuText text="Continuar" :scale="scale" />
         </button>
       </template>
+    </div>
+    <div class="version" :aria-label="'Versión ' + version">
+      <MenuText :text="version" :scale="scale" :size="34" />
     </div>
   </section>
 </template>
@@ -108,7 +130,6 @@ const title = computed(() => {
   right: max(12px, env(safe-area-inset-right));
 }
 
-/* The title is centred. The options share the left edge of the reference's column. */
 h1 {
   position: absolute;
   top: calc(50% - 365 * var(--px));
@@ -123,14 +144,22 @@ h1 {
   top: calc(50% - 211 * var(--px));
   left: 50%;
   transform: translateX(-50%);
-  width: calc(512 * var(--px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 840 * var(--px));
+  height: calc(500 * var(--px));
 }
 
 .actions > * {
   display: flex;
-  align-items: flex-start;
-  width: 100%;
-  height: max(24px, 70 * var(--px));
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: calc(550 * var(--px));
+  flex: 1;
+  max-height: calc(125 * var(--px));
   margin: 0;
   padding: 0;
   border: none;
@@ -138,25 +167,21 @@ h1 {
   color: inherit;
 }
 
-/* Extend the first and last hit targets into empty space without shifting the lettering. */
-button {
+.version {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: max(12px, env(safe-area-inset-right));
+  opacity: 0.75;
+  line-height: 0;
+}
+
+button:disabled {
+  opacity: 0.42;
+}
+
+button:enabled {
   cursor: pointer;
   touch-action: manipulation;
-  position: relative;
-}
-
-button::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-
-button:first-child::before {
-  top: min(0px, 100% - 44px);
-}
-
-button:last-child::before {
-  bottom: min(0px, 100% - 44px);
 }
 
 button:focus-visible {
@@ -164,12 +189,12 @@ button:focus-visible {
   outline-offset: 3px;
 }
 
-button:active {
+button:enabled:active {
   opacity: 0.6;
 }
 
 @media (hover: hover) {
-  button:hover {
+  button:enabled:hover {
     opacity: 0.8;
   }
 }

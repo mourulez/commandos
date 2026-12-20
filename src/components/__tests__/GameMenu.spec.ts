@@ -67,7 +67,12 @@ describe('Game menus', () => {
     const { click, request, wrapper } = render('', true)
     expect(createEngine).not.toHaveBeenCalled()
     expect(wrapper.get('h1').text()).toBe('Menú principal')
-    expect(wrapper.get('.actions').text()).toBe('Nueva partida')
+    expect(
+      wrapper
+        .get('.actions')
+        .findAll('button')
+        .map((b) => b.text()),
+    ).toEqual(['Nueva partida', 'Guardar partida', 'Cargar partida', 'Opciones'])
     request.mockRejectedValueOnce(new Error('denied'))
     await click('Nueva partida')
     expect(request).toHaveBeenCalledTimes(1)
@@ -76,6 +81,31 @@ describe('Game menus', () => {
     expect(wrapper.findAll('canvas')).toHaveLength(1)
     expect(wrapper.find('debug-panel-stub').exists()).toBe(false)
     expect(wrapper.find('.fullscreen-button').exists()).toBe(false)
+  })
+
+  it('disables save and load in both menus and keeps options inside the current session', async () => {
+    const { click, wrapper, request } = render('', true)
+    for (const paused of [false, true]) {
+      if (paused) {
+        await click('Nueva partida')
+        await loaded()
+        await click('Abrir menú de pausa')
+      }
+      const menu = wrapper.get('.actions')
+      expect(menu.findAll('button:disabled').map((b) => b.text())).toEqual([
+        'Guardar partida',
+        'Cargar partida',
+      ])
+      expect(wrapper.get('.version').text()).toMatch(/^0\.\d{3}$/)
+      await click('Opciones')
+      expect(wrapper.get('h1').text()).toBe('Opciones')
+      await click('Pantalla completa')
+      expect(request).toHaveBeenCalled()
+      await click('Volver')
+      expect(wrapper.get('h1').text()).toBe(paused ? 'Pausa' : 'Menú principal')
+      expect(useUiStore().isPaused).toBe(paused)
+      expect(createEngine).toHaveBeenCalledTimes(paused ? 1 : 0)
+    }
   })
 
   it('allows fullscreen on the title and exit from pause without requesting it twice', async () => {

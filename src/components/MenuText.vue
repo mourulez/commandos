@@ -3,8 +3,8 @@ import { computed, ref, watchEffect } from 'vue'
 
 import { useSharpImage } from './sharp'
 
-const props = defineProps<{ text: string; scale: number; heading?: boolean }>()
-const fontSize = computed(() => (props.heading ? 89 : 55))
+const props = defineProps<{ text: string; scale: number; size?: number }>()
+const fontSize = computed(() => props.size ?? 55)
 const bitmap = ref<string | null>(null)
 const width = ref(0)
 const { src, sharp } = useSharpImage(
