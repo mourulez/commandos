@@ -444,6 +444,20 @@
         }
       ]
     },
+    "PISTOLA": {
+      "frames": [
+        {
+          "file": "cursors/C_PIPA.png",
+          "width": 31,
+          "height": 21,
+          "hotspot": [
+            0,
+            3
+          ],
+          "ticks": 2
+        }
+      ]
+    },
     "NPISTOLA": {
       "frames": [
         {
@@ -453,6 +467,34 @@
           "hotspot": [
             0,
             11
+          ],
+          "ticks": 2
+        }
+      ]
+    },
+    "PTOMIRA": {
+      "frames": [
+        {
+          "file": "cursors/C_MIRA1.png",
+          "width": 17,
+          "height": 17,
+          "hotspot": [
+            8,
+            8
+          ],
+          "ticks": 2
+        }
+      ]
+    },
+    "NPTOMIRA": {
+      "frames": [
+        {
+          "file": "cursors/C_NMIRA1.png",
+          "width": 34,
+          "height": 34,
+          "hotspot": [
+            16,
+            16
           ],
           "ticks": 2
         }

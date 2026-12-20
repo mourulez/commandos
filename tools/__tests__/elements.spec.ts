@@ -46,14 +46,22 @@ describe('extraAnims', () => {
     ).toEqual(['SANGRE', 'MUERTO-C', 'MUERTO', 'MUERT-ED'])
   })
 
-  it("adds the muzzle flash and the dust (only the pistol's) for whoever fires the pistol", () => {
+  it('adds the muzzle flashes of the pistol and the submachine gun and the dust for their shooters', () => {
     const shooters = entities(
       '[ .CLASS BICHOALIADO .TOKEN COMANDO .GRAPH [ .ANIM COMANDO ]' +
         ' .ACCIONES [ [ auDisparar [ .ARMAS PISTOLA ] ] ] ]' +
         ' [ .CLASS BICHOALIADO .TOKEN CONDUC .ACCIONES [ [ auDisparar [ .ARMAS [ PISTOLA METRALLETA ] ] ] ] ]',
     )
     expect(extraAnims(shooters)).toEqual(['DISPARO', 'DISPFALL'])
-    expect(extraSequences(shooters)).toEqual({ DISPARO: ['DISPAROPISTOLA'], DISPFALL: ['ANDAR'] })
+    expect(extraSequences(shooters)).toEqual({
+      DISPARO: ['DISPAROPISTOLA', 'DISPAROMETRALLETA'],
+      DISPFALL: ['ANDAR'],
+    })
+    const smg = entities(
+      '[ .CLASS BICHOALIADO .TOKEN CONDUC .ACCIONES [ [ auDisparar [ .ARMAS METRALLETA ] ] ] ]',
+    )
+    expect(extraAnims(smg)).toEqual(['DISPARO', 'DISPFALL'])
+    expect(extraSequences(smg)).toEqual({ DISPARO: ['DISPAROMETRALLETA'], DISPFALL: ['ANDAR'] })
     const others = entities('[ .CLASS BICHO .TOKEN F .ACCIONES [ [ auDisparar [ .ARMAS MIRILLA ] ] ] ]')
     expect(extraAnims(others)).toEqual([])
     expect(extraSequences(others)).toEqual({})

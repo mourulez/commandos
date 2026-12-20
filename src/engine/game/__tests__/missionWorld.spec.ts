@@ -232,9 +232,12 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
     expect(sim.takeSounds().filter((x) => x.effect === 'PIPA')).toHaveLength(3)
   })
 
-  it('has the muzzle flash of the pistol (DISPAROPISTOLA) and the dust (DISPFALL) in its sprites', () => {
+  it('has the muzzle flashes of the pistol and the submachine gun and the dust (DISPFALL) in its sprites', () => {
     const anims = load<Record<string, AnmFile>>(id, 'anims')
-    expect(anims.DISPARO?.sequences.map((s) => s.name)).toEqual(['DISPAROPISTOLA'])
+    expect(anims.DISPARO?.sequences.map((s) => s.name)).toEqual([
+      'DISPAROMETRALLETA',
+      'DISPAROPISTOLA',
+    ])
     expect(anims.DISPFALL?.sequences.map((s) => s.name)).toEqual(['ANDAR'])
     const atlas = files[Object.keys(files).find((p) => p.endsWith(`/${id}/mission.json`))!] as {
       missing?: string[]

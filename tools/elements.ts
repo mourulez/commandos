@@ -59,16 +59,27 @@ function firedWeapons(entities: readonly MissionEntity[]): Set<string> {
   return out
 }
 
+/** The commandos' weapons the port fires, with their muzzle flash in DISPARO.ANM (FUN_00426cf0). */
+const GUN_FLASHES: Readonly<Record<string, string>> = {
+  PISTOLA: 'DISPAROPISTOLA',
+  METRALLETA: 'DISPAROMETRALLETA',
+}
+
+/** The commandos' weapons the mission fires that the port models (`GUN_FLASHES`). */
+const firedGuns = (entities: readonly MissionEntity[]) =>
+  [...firedWeapons(entities)].filter((w) => w in GUN_FLASHES)
+
 /**
  * The sequences kept of an extra ANM that is not taken whole: DISPARO.ANM has the flashes of
  * every weapon and vehicle (48 directions some of them), and the port only draws the pistol's
- * (DISPAROPISTOLA, FUN_00427bd0); DISPFALL.ANM also has the cannon's splash in the water
- * (FALLOCANONAGUA), and the port only raises the dust (ANDAR, FUN_005d1380). The others are taken
- * whole.
+ * and the submachine gun's (DISPAROPISTOLA, DISPAROMETRALLETA, FUN_00426cf0); DISPFALL.ANM also
+ * has the cannon's splash in the water (FALLOCANONAGUA), and the port only raises the dust
+ * (ANDAR, FUN_005d1380). The others are taken whole.
  */
 export function extraSequences(entities: readonly MissionEntity[]): Record<string, string[]> {
-  if (!firedWeapons(entities).has('PISTOLA')) return {}
-  return { DISPARO: ['DISPAROPISTOLA'], DISPFALL: ['ANDAR'] }
+  const guns = firedGuns(entities)
+  if (guns.length === 0) return {}
+  return { DISPARO: guns.map((g) => GUN_FLASHES[g]!), DISPFALL: ['ANDAR'] }
 }
 
 /**
@@ -80,8 +91,8 @@ export function extraSequences(entities: readonly MissionEntity[]): Record<strin
  * of SANGRE (FUN_005129d0); a commando with `AuGarfio` carries a body drawn with the graphic of
  * the table at `0x750898` for its own (`BODY_ON_BACK`: COMANDO → MUERTO-C), and the spy also the
  * one of its disguise (ESPIADES → MUERT-ED), which it looks up while disguised; whoever fires the
- * pistol (`auDisparar .ARMAS PISTOLA`) shows its muzzle flash (DISPARO, `extraSequences`) and
- * raises the dust where it misses (DISPFALL, FUN_005d1380).
+ * pistol or the submachine gun (`auDisparar .ARMAS PISTOLA`, `METRALLETA`) shows its muzzle flash
+ * (DISPARO, `extraSequences`) and raises the dust where it misses (DISPFALL, FUN_005d1380).
  */
 export function extraAnims(entities: readonly MissionEntity[]): string[] {
   const has = (e: MissionEntity, action: string) =>
@@ -91,7 +102,7 @@ export function extraAnims(entities: readonly MissionEntity[]): string[] {
     out.push('EXPLOS1', 'BOQUETET', 'EXPLCASA')
   if (entities.some((e) => has(e, 'ACEXPLOTAVEH'))) out.push('GRNDEXPL')
   if (entities.some((e) => entityDeath(e) !== null)) out.push('SANGRE')
-  if (firedWeapons(entities).has('PISTOLA')) out.push('DISPARO', 'DISPFALL')
+  if (firedGuns(entities).length > 0) out.push('DISPARO', 'DISPFALL')
   for (const e of entities) {
     if (!has(e, 'AUGARFIO')) continue
     for (const { anim } of e.graphics) {
