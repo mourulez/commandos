@@ -297,6 +297,34 @@
           "file": "verbs/IT_CAMION-114.png"
         }
       ],
+      "IT_NIDO": [
+        {
+          "width": 38,
+          "file": "verbs/IT_NIDO-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_NIDO-76.png"
+        },
+        {
+          "width": 114,
+          "file": "verbs/IT_NIDO-114.png"
+        }
+      ],
+      "IT_CASA": [
+        {
+          "width": 38,
+          "file": "verbs/IT_CASA-38.png"
+        },
+        {
+          "width": 76,
+          "file": "verbs/IT_CASA-76.png"
+        },
+        {
+          "width": 114,
+          "file": "verbs/IT_CASA-114.png"
+        }
+      ],
       "IT_TRAJEBUZO": [
         {
           "width": 38,

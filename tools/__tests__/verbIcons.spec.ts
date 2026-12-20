@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import {
   bbox,
   blockScale,
+  compose,
   extendDown,
   iconLayers,
   iconScale,
@@ -145,5 +146,25 @@ describe('blockScale', () => {
     expect(out.width).toBe(4)
     expect(out.height).toBe(2)
     expect([0, 1, 2, 3].map((x) => alpha(out, x, 1))).toEqual([0, 0, 255, 255])
+  })
+})
+
+describe('compose', () => {
+  it('draws each part over the base at its place, on an image that holds them all', () => {
+    const base = image(4, 4, () => true)
+    const part = image(2, 2, () => true)
+    const out = compose(base, [{ img: part, x: 3, y: 5 }])
+    expect([out.width, out.height]).toEqual([5, 7])
+    expect(alpha(out, 0, 0)).toBe(255)
+    expect(alpha(out, 4, 6)).toBe(255)
+    expect(alpha(out, 4, 0)).toBe(0)
+  })
+
+  it('grows to the left and up for a part before the base', () => {
+    const out = compose(image(2, 2, () => true), [{ img: image(1, 1, () => true), x: -2, y: -1 }])
+    expect([out.width, out.height]).toEqual([4, 3])
+    expect(alpha(out, 0, 0)).toBe(255)
+    expect(alpha(out, 2, 1)).toBe(255)
+    expect(alpha(out, 1, 0)).toBe(0)
   })
 })

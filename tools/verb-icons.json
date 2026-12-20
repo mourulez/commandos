@@ -150,6 +150,47 @@
     "file": "CAMR0006.RLE"
   },
   {
+    "item": "IT_NIDO",
+    "wad": "ELEM/METRBASE",
+    "file": "METR0000.RLE",
+    "parts": [
+      {
+        "wad": "ELEM/MECANIC",
+        "file": "MTRS0003.RLE",
+        "x": -2,
+        "y": -10
+      },
+      {
+        "wad": "ELEM/METRALLA",
+        "file": "METR0004.RLE",
+        "x": 1,
+        "y": -5
+      }
+    ]
+  },
+  {
+    "item": "IT_CASA",
+    "wad": "BMPS/MAP/FASE0000",
+    "file": "CASA0000.RLE",
+    "parts": [
+      {
+        "file": "CASA0001.RLE",
+        "x": 122,
+        "y": 18
+      },
+      {
+        "file": "CASA0003.RLE",
+        "x": 100,
+        "y": 114
+      },
+      {
+        "file": "CASA0002.RLE",
+        "x": 59,
+        "y": 153
+      }
+    ]
+  },
+  {
     "item": "IT_TRAJEBUZO",
     "file": "BOMBONA.RLE",
     "fit": 31,
