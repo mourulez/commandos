@@ -1,6 +1,6 @@
 # Escalar muros
 
-Cómo sube y baja el boina verde por los muros que marca el SEC, en el ejecutable y en el port. Las escaleras de mano (`acEscala`, `MSG_SOY_UNA_ESCALA`, MAPA0001) son otra cosa de la misma acción y no están hechas.
+Cómo sube y baja el boina verde por los muros que marca el SEC, en el ejecutable y en el port. Las escaleras de mano (`acEscala`, `MSG_SOY_UNA_ESCALA`) usan la misma acción y el mismo motor: §8.
 
 Código: [src/sim/climb.ts](../../src/sim/climb.ts) (geometría y motor, puro), `World` en [src/sim/world.ts](../../src/sim/world.ts) (la acción `AuEscalar`: `startClimbing`, `stepClimbing`, `turnClimbTo`, `climbStep`, `wallAt`, `climbing`), el toque en `tap` de [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), la marca del piolet en [tapMarks.ts](../../src/engine/game/tapMarks.ts) y [tapMarkLayer.ts](../../src/engine/game/tapMarkLayer.ts) y el punto de un toque sobre lo alto del muro en [groundPick.ts](../../src/engine/game/groundPick.ts). Pruebas: [src/sim/\_\_tests\_\_/climb.spec.ts](../../src/sim/__tests__/climb.spec.ts) y, con los mapas de las dos misiones, [src/engine/game/\_\_tests\_\_/climb.spec.ts](../../src/engine/game/__tests__/climb.spec.ts).
 
@@ -106,8 +106,42 @@ En el port, `startClimb`, `stepClimb` y `turnClimb`.
 - **Pisadas y rastro.** Mientras el motor trepa no deja ni unas ni otro.
 - **Ver al que trepa.** Los soldados lo ven a su altura, con las reglas de siempre ([vision.md](vision.md)).
 
-## 8. Abierto
+## 8. Las escaleras de mano
+
+Una escalera es un elemento del mapa con `acEscala` (`ClassAcEscala`, vtable `0x6eebd8`). La sube y la baja cualquier comando con `auEscalar`, tenga o no `.ESCALAMUROS` (en MAPA0001, los cinco); el código es [ladder.ts](../../src/sim/ladder.ts) y el `auUsar` y el `AuEscalar` de [world.ts](../../src/sim/world.ts).
+
+### Dónde está (obs.)
+
+El lector (`FUN_00527710`) pone la secuencia `ESCALERA` parada en su frame 0 (velocidad 0) y lee `.PORTATIL` (`+0x38`, 0 si falta), `.BAJA` (`+0x3c`, 1 si falta), `.PUNTOALTO` y `.PUNTOBAJO`; con los dos puntos llama a `MSGA_ESCALA_SET_ESCALABLE` (`FUN_00527450`), y con `.DESENRROLLADA` distinto de 0, a desenrollarla (`FUN_00527170`), que la deja en su último frame. El `.XYZ` de la entidad no cuenta: la escalera se pone en su muro.
+
+`FUN_00527450` recorre de sector en sector el segmento de `.PUNTOALTO` a `.PUNTOBAJO` (`FUN_006125a0`, con la llamada `FUN_00527070`): el primer borde en el que el sector que deja está más de 10 por encima del siguiente es el muro. Guarda los dos sectores (`+0x28` el de arriba, `+0x2c` el de abajo), el borde de arriba (`+0x34`) y su gemelo abajo (`+0x30`, `FUN_00526d60`) y el desnivel truncado (`+0x40`). Sin ese borde queda en el estado 5 (nadie la usa). Con él, en el 4 (enrollada): su cuerpo tiene radio 5 (`bicho+0x54`) y 1,2 veces el desnivel de alto (`+0x58`); su gráfico se ordena con radio 2 y esa altura (`FUN_00558d40` → `FUN_00582030`, el volumen de `graph+0x4c`); y está en `.PUNTOALTO` proyectado en la recta del borde (`FUN_00428b40`), 0,1 hacia el lado de abajo, a la altura de `.PUNTOALTO` menos el desnivel (`ladderWall`).
+
+`ESC-01.ANM` (`ESCALA_EXT` de MAPA0001) tiene la escalera en un solo sprite (`ESCA0001`, 14×55) que baja 46 píxeles en 25 frames: en el 0 está recogida en lo alto del muro, sobre las cuerdas que pinta la tesela `ESCA0002` del mapa; en el 24 cuelga hasta el pie. La macro `ESCALA` (`ESCALA.MAC`, la de `ESCALA_INT` de MAPA0001 y la de las otras once misiones que tienen escaleras) no tiene gráfico: la escalera está pintada en el mapa y empieza desenrollada.
+
+### Desenrollarla (obs.)
+
+`FUN_00527170` necesita los dos sectores y los dos bordes, el estado 4 y un desnivel de más de 10. Reproduce `ESCALERA` hacia delante, pone el estado 2 (desenrollada) y le da su caja de selección (`FUN_0055aaa0`: `bicho+0x144`, la que el guardado llama `.BOXSELESPECIAL`; `FUN_0055c370` la prefiere al rectángulo del sprite). Con `c` = 0,8 veces el desnivel, truncado, y relativa a su punto en pantalla: si la normal del borde de arriba apunta hacia arriba de la pantalla (`ny` < 0), `(−10, 10 − c, 20, c)`, la escalera colgada; si no, `(−10, 10 − c − 40, 40, 40)`, un cuadrado sobre ella (`ladderBox`). Enrollada no tiene caja: se toca por su sprite, y sin gráfico no se toca.
+
+### El toque: `auUsar` y `MSG_ACTUASOBRE` (obs.)
+
+La escalera tiene la máscara de usar `0x101` y `auUsar` la `0x1`: cualquier comando la usa con un toque, como un vehículo o una casa. `auUsar` (`FUN_00432720`, el elemento con el bit `0x100`) le pide `MSGA_ESCALA_GET_PUNTOS`: dos puntos a medio radio del comando de la escalera, uno por la normal de cada lado, con sus sectores; anda (dice `MV`) al de arriba si el comando está por encima de la media de sus alturas, si no al de abajo (`ladderApproach`). Al acabar de andar (`FUN_00432c60`), si la alcanza (`FUN_0055aca0`: su cuerpo, alto como el muro y más, llega a quien está arriba) se gira hacia ella (dentro de 5°, o al agotar la cuenta) y le manda `MSG_ACTUASOBRE`. Si no la alcanza, lo deja.
+
+`MSG_ACTUASOBRE` (`FUN_00527df0`), con la mitad de la escalera = desnivel / 2 (entero) + la altura del sector de abajo en su centro (`ladderMiddle`):
+- **Desenrollada (2):** le responde `MSG_SOY_UNA_ESCALA` y el comando la sube o la baja.
+- **Enrollada (4):** con `.BAJA` 1 (todas las del juego), se desenrolla si el comando está por encima de la mitad: se desenrolla desde arriba. Con `.BAJA` 0, si está por debajo. Si no, nada.
+
+### Subir y bajar: `AuEscalar` (obs.)
+
+`MSG_SOY_UNA_ESCALA` llega al comando (`FUN_00560bf0`, en `0x56147a`): `FUN_00560100` pone `AuEscalar` de acción y le pasa el mensaje (`FUN_00428f50`). Pide `MSGA_ESCALA_GETINFO` (los dos bordes) y toma el de arriba si el comando está por encima del pie de la escalera más la mitad de su cuerpo (`+0x58`), si no el de abajo. Lo pone junto a la escalera en ese lado: la escalera proyectada en la recta del borde, a su radio más 0,1, a su propia altura (`ladderStance`). Luego `MSGO_MOTOR_SETTREPAR` (`FUN_00428ce0`) con la bandera de escalera, que hace que el motor (`FUN_00445210`, `cmp [esp+0x3c],0`) no mire si el borde es escalable (bit 64 del SEC, §2): sube si el otro lado no está más bajo, baja si lo está. Desde ahí es la escalada de un muro (§5, estado 4; subiendo, `ESCALAR_EMPIEZA`); si el motor no empieza, `IM` y acaba. Mientras sube, los verbos no arrancan y la pila no cambia, como en el muro (§7).
+
+### Lo que no está o es nuestro
+
+- **Recogerla y enrollarla** (`MSGA_OBJETO_RECOGER`, `FUN_00527f60`; `FUN_00527340` y su cuenta en el tick, `FUN_00527400`, estado 3): solo con `.PORTATIL`, y ninguna escalera del juego lo tiene. No se modela.
+- **Sin cuerpo sólido** (nuestro): la escalera no tapa el paso, no la alcanzan los tiros ni las explosiones, ni deja polvo; el original le da choque (`CHOC` de `ESCALA.MAC`), que no se modela.
+- **Con varios seleccionados**, todos los que saben van a la escalera (nuestro, como con los vehículos y las casas).
+- **La marca de la mano** (`C_USAR1.RLE`, `C_USAR2.RLE`) queda donde se tocó mientras van, como al subir a un vehículo (§7); al empezar a subir, la del piolet no sale (el toque no era al muro).
+
+## 9. Abierto
 
 - Qué es `FUN_00594760` y su `0xc`.
-- Las escaleras de mano (`acEscala`, `.PUNTOALTO`, `.PUNTOBAJO`) con `AuEscalar`.
 - Qué hace la física con un cuerpo al que se le anula la escalada a media pared.

@@ -143,7 +143,7 @@ No se lleva: se toca con la mano (`auUsar`, que tienen todos) o es un verbo de c
 | --- | --- | --- |
 | Vehículos (camión, lancha, tanque, coche, autogiro, teleférico…) | `acPilotaje`, `auUsarVehiculo .VEHICULOS` (`TIERRA`, `AGUA`, `AIRE`, `BALSA`, `ARMA_ESTATICA`). En el port, la balsa y el camión (objeto de tipo `vehicle`, acción `ACPILOTAJE`): se sube tocándolos ([vehiculos.md](vehiculos.md#el-camión)) | casi todas |
 | Edificios (`ALBERGUE…`) | `acCasa`: `MSG_SOY_UNA_CASA` → `MSGA_ENTRAR_HABITACULO`. En el port, las de tipo `0x200`: se entra tocándolas y se sale con el verbo `CASA` ([casas.md](casas.md)) | casi todas |
-| Escaleras (`ESCALA`) | `acEscala .PUNTOBAJO .PUNTOALTO`; `MSG_SOY_UNA_ESCALA` → `AuEscalar`. Atiende también `MSGA_OBJETO_RECOGER` (`FUN_00527fe0`) y tiene `.DESENRROLLADA`: ¿se recoge? | 12 misiones |
+| Escaleras (`ESCALA`) | `acEscala .PUNTOBAJO .PUNTOALTO`; `MSG_SOY_UNA_ESCALA` → `AuEscalar`. Se desenrolla desde arriba y se sube y se baja con un toque ([escalar.md §8](escalar.md#8-las-escaleras-de-mano)); solo se recoge con `.PORTATIL`, que ninguna tiene | 12 misiones |
 | Interruptores | `AcInterruptor .ESTADOINICIAL .EVENTOACT .EVENTODES` | 3, 10, 12, 17, 20 |
 | Puertas con candado | `AcPuertaCandado` (`MSGA_ABRIR_PUERTACANDADO`) | 3, 4, 12 |
 | Alambradas | `auAlicate` del zapador (`IT_ALICATE`, `MSGA_CORTA_ALAMBRE`) | 3 |
@@ -169,5 +169,4 @@ No se lleva: se toca con la mano (`auUsar`, que tienen todos) o es un verbo de c
 - Cómo se sube a la balsa (desplegarla y plegarla: [verbos.md §1.11](verbos.md#111-la-balsa-obs)).
 - De dónde sacan la metralleta y las granadas el conductor y el zapador en la misión 18.
 - Si el uniforme desaparece al cogerlo y qué hace `IT_UNIFORME`.
-- Si las escaleras se recogen.
 - La posición de los objetos del inventario (§2.1).
