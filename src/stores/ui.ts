@@ -4,12 +4,13 @@ import { defineStore } from 'pinia'
 import { bus } from '@/bridge/bus'
 
 /** Keep the current session usable when the browser blocks storage. */
-function audioPreference(key: string) {
-  const enabled = ref(true)
+function preference(key: string, fallback = true) {
+  const enabled = ref(fallback)
   try {
-    enabled.value = localStorage.getItem(key) !== 'off'
+    const saved = localStorage.getItem(key)
+    if (saved !== null) enabled.value = saved === 'on'
   } catch {
-    // Default to on.
+    // Keep the default.
   }
   watch(enabled, (on) => {
     try {
@@ -22,15 +23,15 @@ function audioPreference(key: string) {
 }
 
 export const useUiStore = defineStore('ui', () => {
-  const isFullscreen = ref(false)
+  const isFullscreen = ref(!!document.fullscreenElement)
+  const prefersFullscreen = preference(
+    'commandos.fullscreen',
+    isFullscreen.value || (window.matchMedia?.('(pointer: coarse)').matches ?? false),
+  )
   const isPaused = ref(false)
-  const musicEnabled = audioPreference('commandos.music')
-  const soundsEnabled = audioPreference('commandos.sounds')
+  const musicEnabled = preference('commandos.music')
+  const soundsEnabled = preference('commandos.sounds')
   watch(soundsEnabled, (on) => bus.emit('ui:sounds', on))
-
-  function setFullscreen(value: boolean) {
-    isFullscreen.value = value
-  }
 
   // The UI never touches the Pixi ticker or the simulation: it asks the engine through the bus.
   function pause() {
@@ -61,7 +62,7 @@ export const useUiStore = defineStore('ui', () => {
     isPaused,
     musicEnabled,
     soundsEnabled,
-    setFullscreen,
+    prefersFullscreen,
     pause,
     resume,
     togglePause,

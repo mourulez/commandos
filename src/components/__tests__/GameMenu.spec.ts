@@ -67,6 +67,26 @@ function render(search = '', fullscreen = false) {
   return { wrapper, click, request, exit, destroy }
 }
 
+async function fullscreenChange(active: boolean) {
+  Object.defineProperty(document, 'fullscreenElement', {
+    configurable: true,
+    value: active ? document.documentElement : null,
+  })
+  document.dispatchEvent(new Event('fullscreenchange'))
+  await flushPromises()
+}
+
+async function visibilityChange(hidden: boolean) {
+  Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flushPromises()
+}
+
+async function key(key: string) {
+  window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+  await flushPromises()
+}
+
 async function loaded() {
   await flushPromises()
   bus.emit('engine:map-loaded', { mission: '0000', tiles: 1, entities: 1 })
@@ -78,13 +98,14 @@ afterEach(() => {
   bus.all.clear()
   vi.unstubAllGlobals()
   vi.mocked(createEngine).mockReset()
-  for (const name of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen'])
+  for (const name of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen', 'hidden'])
     Reflect.deleteProperty(document, name)
   Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
 })
 
 describe('Game menus', () => {
-  it('waits for the player, then starts even when fullscreen is denied', async () => {
+  it('tries fullscreen on touch devices and continues after denial without asking again', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
     const { click, request, wrapper } = render('', true)
     expect(createEngine).not.toHaveBeenCalled()
     expect(wrapper.get('h1').text()).toBe('Menú principal')
@@ -93,7 +114,7 @@ describe('Game menus', () => {
         .get('.actions')
         .findAll('button')
         .map((b) => b.text()),
-    ).toEqual(['Nueva partida', 'Guardar partida', 'Cargar partida', 'Opciones'])
+    ).toEqual(['Nueva partida', 'Cargar partida', 'Opciones'])
     request.mockRejectedValueOnce(new Error('denied'))
     await click('Nueva partida')
     expect(request).toHaveBeenCalledTimes(1)
@@ -102,9 +123,12 @@ describe('Game menus', () => {
     expect(wrapper.findAll('canvas')).toHaveLength(1)
     expect(wrapper.find('debug-panel-stub').exists()).toBe(false)
     expect(wrapper.find('.fullscreen-button').exists()).toBe(false)
+    await click('Abrir menú de pausa')
+    await click('Continuar')
+    expect(request).toHaveBeenCalledOnce()
   })
 
-  it('disables save and load in both menus and keeps options inside the current session', async () => {
+  it('offers saving only in pause, disables loading and keeps options inside the current session', async () => {
     const { click, wrapper, request } = render('', true)
     for (const paused of [false, true]) {
       if (paused) {
@@ -113,10 +137,9 @@ describe('Game menus', () => {
         await click('Abrir menú de pausa')
       }
       const menu = wrapper.get('.actions')
-      expect(menu.findAll('button:disabled').map((b) => b.text())).toEqual([
-        'Guardar partida',
-        'Cargar partida',
-      ])
+      expect(menu.findAll('button:disabled').map((b) => b.text())).toEqual(
+        paused ? ['Guardar partida', 'Cargar partida'] : ['Cargar partida'],
+      )
       expect(wrapper.get('.version').text()).toMatch(/^0\.\d{3}$/)
       await click('Opciones')
       expect(wrapper.get('h1').text()).toBe('Opciones')
@@ -125,7 +148,7 @@ describe('Game menus', () => {
         'Música ON',
         'Sonidos ON',
       ])
-      expect(request).toHaveBeenCalledTimes(paused ? 1 : 0)
+      expect(request).not.toHaveBeenCalled()
       await click('Volver')
       expect(wrapper.get('h1').text()).toBe(paused ? 'Pausa' : 'Menú principal')
       expect(useUiStore().isPaused).toBe(paused)
@@ -133,24 +156,33 @@ describe('Game menus', () => {
     }
   })
 
-  it('only shows the fullscreen button on the title and keeps fullscreen when already active', async () => {
+  it('remembers manual fullscreen changes in both menus and respects browser exits in game', async () => {
     const { click, request, exit, wrapper } = render('', true)
     await click('Pantalla completa')
-    Object.defineProperty(document, 'fullscreenElement', { value: document.documentElement })
-    document.dispatchEvent(new Event('fullscreenchange'))
-    await flushPromises()
+    await fullscreenChange(true)
+    expect(localStorage.getItem('commandos.fullscreen')).toBe('on')
     await click('Salir de pantalla completa')
     expect(exit).toHaveBeenCalledOnce()
+    await fullscreenChange(false)
     await click('Nueva partida')
     await loaded()
-    await click('Abrir menú de pausa')
-    expect(wrapper.find('.fullscreen-button').exists()).toBe(false)
-    await click('Continuar')
     expect(request).toHaveBeenCalledOnce()
+    await click('Abrir menú de pausa')
+    expect(wrapper.find('.fullscreen-button').exists()).toBe(true)
+    await click('Pantalla completa')
+    await fullscreenChange(true)
+    await click('Continuar')
+    expect(request).toHaveBeenCalledTimes(2)
+    await fullscreenChange(false)
+    expect(localStorage.getItem('commandos.fullscreen')).toBe('off')
+    await click('Abrir menú de pausa')
+    await click('Continuar')
+    expect(request).toHaveBeenCalledTimes(2)
     expect(useUiStore().isPaused).toBe(false)
   })
 
-  it('requests fullscreen when continuing a windowed game, even after a denial, but never on restart', async () => {
+  it('restores a saved fullscreen preference on continue but never on restart', async () => {
+    localStorage.setItem('commandos.fullscreen', 'on')
     const { click, request } = render('?nivel=1', true)
     await loaded()
     await click('Abrir menú de pausa')
@@ -192,12 +224,12 @@ describe('Game menus', () => {
       'Sonidos OFF',
     ])
     await click('Música')
-    expect(play).toHaveBeenCalledTimes(2)
+    expect(play).toHaveBeenCalledOnce()
     await click('Sonidos')
     expect(sounds).toHaveBeenLastCalledWith(true)
     await click('Volver')
     await click('Continuar')
-    expect(pause).toHaveBeenCalledTimes(2)
+    expect(pause).toHaveBeenCalledOnce()
   })
 
   it('retries blocked menu music on a click and stops it when starting the mission', async () => {
@@ -241,7 +273,14 @@ describe('Game menus', () => {
         .get('.actions')
         .findAll('button')
         .map((button) => button.text()),
-    ).toEqual(['Continuar', 'Guardar partida', 'Cargar partida', 'Opciones', 'Reiniciar nivel'])
+    ).toEqual([
+      'Continuar',
+      'Guardar partida',
+      'Cargar partida',
+      'Opciones',
+      'Reiniciar nivel',
+      'Menú principal',
+    ])
     expect(wrapper.get('h1').text()).toBe('Pausa')
     expect(wrapper.get('.backdrop').attributes('src')).toContain('background-wide.png')
     await click('Reiniciar nivel')
@@ -269,6 +308,92 @@ describe('Game menus', () => {
     expect(destroy).toHaveBeenCalledOnce()
     expect(wrapper.findAll('canvas')).toHaveLength(1)
     expect(wrapper.get('canvas').element).not.toBe(canvas)
+  })
+
+  it('pauses even during loading and waits for the player on return', async () => {
+    const { click, wrapper, request } = render('', true)
+    await visibilityChange(true)
+    expect(useUiStore().isPaused).toBe(false)
+    await visibilityChange(false)
+    await click('Nueva partida')
+    await visibilityChange(true)
+    expect(useUiStore().isPaused).toBe(true)
+    expect(wrapper.get('[role="status"]').text()).toContain('Cargando')
+    await loaded()
+    window.dispatchEvent(new Event('pagehide'))
+    await visibilityChange(false)
+    expect(wrapper.get('h1').text()).toBe('Pausa')
+    await key('Escape')
+    expect(useUiStore().isPaused).toBe(true)
+    expect(play).toHaveBeenCalledOnce()
+    await click('Continuar')
+    expect(useUiStore().isPaused).toBe(false)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('keeps the fullscreen choice when the browser drops it in the background', async () => {
+    const { click, request } = render('?nivel=1', true)
+    await loaded()
+    await fullscreenChange(true)
+    await visibilityChange(true)
+    await fullscreenChange(false)
+    await visibilityChange(false)
+    expect(useUiStore().isPaused).toBe(true)
+    expect(request).not.toHaveBeenCalled()
+    await click('Continuar')
+    expect(request).toHaveBeenCalledOnce()
+  })
+
+  it('navigates enabled buttons, restores focus and preserves a submenu across interruptions', async () => {
+    const { click } = render()
+    await click('Opciones')
+    expect(document.activeElement?.textContent).toBe('Música ON')
+    await key('Escape')
+    expect(document.activeElement?.textContent).toBe('Opciones')
+    await key('ArrowUp')
+    expect(document.activeElement?.textContent).toBe('Nueva partida')
+    await click('Nueva partida')
+    await loaded()
+    await key('p')
+    expect(document.activeElement?.textContent).toBe('Continuar')
+    await key('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Opciones')
+    await click('Reiniciar nivel')
+    expect(document.activeElement?.textContent).toBe('Cancelar')
+    await visibilityChange(true)
+    await visibilityChange(false)
+    await key('Escape')
+    expect(document.activeElement?.textContent).toBe('Reiniciar nivel')
+    await click('Continuar')
+    expect(useUiStore().isPaused).toBe(false)
+    await key('Escape')
+    expect(useUiStore().isPaused).toBe(true)
+    await key('Escape')
+    expect(useUiStore().isPaused).toBe(false)
+  })
+
+  it('leaves only after confirmation and clears the level override for the next new game', async () => {
+    const { click, wrapper, destroy } = render('?nivel=2&debug=1')
+    await loaded()
+    await click('Abrir menú de pausa')
+    await click('Menú principal')
+    expect(wrapper.text()).toContain('Se perderá el progreso')
+    expect(document.activeElement?.textContent).toBe('Cancelar')
+    await click('Cancelar')
+    expect(document.activeElement?.textContent).toBe('Menú principal')
+    expect(destroy).not.toHaveBeenCalled()
+    await click('Menú principal')
+    await click('Salir al menú')
+    await flushPromises()
+    expect(destroy).toHaveBeenCalledOnce()
+    expect(wrapper.find('canvas').exists()).toBe(false)
+    expect(location.search).toBe('?debug=1')
+    expect(play).toHaveBeenCalledOnce()
+    expect(wrapper.get('h1').text()).toBe('Menú principal')
+    await click('Nueva partida')
+    await loaded()
+    expect(createEngine).toHaveBeenCalledTimes(2)
+    expect(useUiStore().isPaused).toBe(false)
   })
 
   it('preserves a previous debug pause', async () => {

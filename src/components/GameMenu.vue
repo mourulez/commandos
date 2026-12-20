@@ -9,15 +9,55 @@ import MenuText from './MenuText.vue'
 import { menuGrid } from './menuGrid'
 import { useSharpImage } from './sharp'
 
-const props = defineProps<{ screen: 'title' | 'pause' | 'loading' | 'error' }>()
-const emit = defineEmits<{ start: []; resume: []; restart: [] }>()
+const props = defineProps<{
+  screen: 'title' | 'pause' | 'loading' | 'error'
+  autoPaused: boolean
+}>()
+const emit = defineEmits<{ start: []; resume: []; restart: []; leave: [] }>()
 const ui = useUiStore()
-useMenuMusic(() => ui.musicEnabled && (props.screen === 'title' || props.screen === 'pause'))
+useMenuMusic(() => ui.musicEnabled && props.screen === 'title')
 const version =
   document.querySelector<HTMLMetaElement>('meta[name="game-version"]')?.content ?? '0.000'
-const submenu = ref<'restart' | 'options' | null>(null)
+const submenu = ref<'restart' | 'leave' | 'options' | null>(null)
+const actions = useTemplateRef<HTMLDivElement>('actions')
 const primary = useTemplateRef<HTMLButtonElement>('primary')
-watch(submenu, () => primary.value?.focus(), { flush: 'post' })
+
+watch(
+  submenu,
+  (current, previous) => {
+    const target = current
+      ? primary.value
+      : actions.value?.querySelector<HTMLButtonElement>(`[data-opens="${previous}"]`)
+    target?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey)
+    return
+  if (event.key === 'Enter') {
+    if (event.repeat) event.preventDefault()
+    else if (document.activeElement === document.body) primary.value?.click()
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    if (event.repeat) return
+    if (submenu.value) submenu.value = null
+    else if (props.screen === 'pause' && !props.autoPaused) emit('resume')
+    return
+  }
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+  const buttons = Array.from(
+    actions.value?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [],
+  )
+  if (!buttons.length) return
+  event.preventDefault()
+  const index = buttons.findIndex((button) => button === document.activeElement)
+  const next = event.key === 'ArrowDown' ? index + 1 : (index < 0 ? 0 : index) - 1
+  buttons[(next + buttons.length) % buttons.length]?.focus({ preventScroll: true })
+}
 
 function readViewport() {
   return {
@@ -35,8 +75,15 @@ const artScale = computed(() => Math.max(viewport.value.height / 1024, viewport.
 const resize = () => {
   viewport.value = readViewport()
 }
-onMounted(() => window.addEventListener('resize', resize))
-onUnmounted(() => window.removeEventListener('resize', resize))
+onMounted(() => {
+  window.addEventListener('resize', resize)
+  window.addEventListener('keydown', onKeydown)
+  if (props.screen !== 'title') primary.value?.focus({ preventScroll: true })
+})
+onUnmounted(() => {
+  window.removeEventListener('resize', resize)
+  window.removeEventListener('keydown', onKeydown)
+})
 const { src, sharp } = useSharpImage(
   () => background,
   () => artScale.value,
@@ -44,6 +91,7 @@ const { src, sharp } = useSharpImage(
 
 const title = computed(() => {
   if (submenu.value === 'options') return 'Opciones'
+  if (submenu.value === 'leave') return '¿Salir al menú?'
   if (props.screen !== 'pause') return 'Menú principal'
   return submenu.value === 'restart' ? '¿Reiniciar nivel?' : 'Pausa'
 })
@@ -62,20 +110,25 @@ const title = computed(() => {
       alt=""
       draggable="false"
     />
-    <div v-if="screen === 'title' && !submenu" class="fullscreen"><FullscreenButton /></div>
     <h1><MenuText :text="title" :grid="grid" :size="67" /></h1>
-    <div class="actions">
+    <div ref="actions" class="actions" :class="{ 'pause-actions': screen === 'pause' && !submenu }">
       <p v-if="screen === 'loading'" role="status">
         <MenuText text="Cargando misión…" :grid="grid" />
       </p>
       <template v-else-if="screen === 'error'">
         <p role="alert"><MenuText text="Error de carga" :grid="grid" /></p>
-        <button type="button" @click="emit('restart')">
+        <button ref="primary" type="button" @click="emit('restart')">
           <MenuText text="Reintentar" :grid="grid" />
         </button>
       </template>
-      <template v-else-if="submenu === 'restart'">
-        <button type="button" @click="emit('restart')">
+      <template v-else-if="submenu === 'restart' || submenu === 'leave'">
+        <p v-if="submenu === 'leave'">
+          <MenuText text="Se perderá el progreso" :grid="grid" :size="34" />
+        </p>
+        <button v-if="submenu === 'leave'" type="button" @click="emit('leave')">
+          <MenuText text="Salir al menú" :grid="grid" />
+        </button>
+        <button v-else type="button" @click="emit('restart')">
           <MenuText text="Reiniciar" :grid="grid" />
         </button>
         <button ref="primary" type="button" @click="submenu = null">
@@ -84,6 +137,7 @@ const title = computed(() => {
       </template>
       <template v-else-if="submenu === 'options'">
         <button
+          ref="primary"
           type="button"
           role="switch"
           aria-label="Música"
@@ -101,26 +155,36 @@ const title = computed(() => {
         >
           <MenuText :text="ui.soundsEnabled ? 'Sonidos ON' : 'Sonidos OFF'" :grid="grid" />
         </button>
-        <button ref="primary" type="button" @click="submenu = null">
+        <button type="button" @click="submenu = null">
           <MenuText text="Volver" :grid="grid" />
         </button>
       </template>
       <template v-else>
-        <button v-if="screen === 'title'" type="button" @click="emit('start')">
+        <button v-if="screen === 'title'" ref="primary" type="button" @click="emit('start')">
           <MenuText text="Nueva partida" :grid="grid" />
         </button>
         <button v-else ref="primary" type="button" @click="emit('resume')">
           <MenuText text="Continuar" :grid="grid" />
         </button>
-        <button type="button" disabled><MenuText text="Guardar partida" :grid="grid" /></button>
+        <button v-if="screen === 'pause'" type="button" disabled>
+          <MenuText text="Guardar partida" :grid="grid" />
+        </button>
         <button type="button" disabled><MenuText text="Cargar partida" :grid="grid" /></button>
-        <button type="button" @click="submenu = 'options'">
+        <button data-opens="options" type="button" @click="submenu = 'options'">
           <MenuText text="Opciones" :grid="grid" />
         </button>
-        <button v-if="screen === 'pause'" type="button" @click="submenu = 'restart'">
-          <MenuText text="Reiniciar nivel" :grid="grid" />
-        </button>
+        <template v-if="screen === 'pause'">
+          <button data-opens="restart" type="button" @click="submenu = 'restart'">
+            <MenuText text="Reiniciar nivel" :grid="grid" />
+          </button>
+          <button data-opens="leave" type="button" @click="submenu = 'leave'">
+            <MenuText text="Menú principal" :grid="grid" />
+          </button>
+        </template>
       </template>
+    </div>
+    <div v-if="(screen === 'title' || screen === 'pause') && !submenu" class="fullscreen">
+      <FullscreenButton />
     </div>
     <div class="version" :aria-label="'Versión ' + version">
       <MenuText :text="version" :grid="grid" :size="26" />
@@ -187,12 +251,23 @@ h1 {
   width: max-content;
   min-width: calc(413 * var(--px));
   flex: 1;
-  max-height: calc(94 * var(--px));
+  max-height: max(44px, 94 * var(--px));
+  min-height: 0;
   margin: 0;
   padding: 0;
   border: none;
   background: none;
   color: inherit;
+}
+
+/* Reserve room for six independent 44px targets even at 800 × 360. */
+.pause-actions {
+  top: calc(50% - 211 * var(--px));
+  height: min(74%, max(264px, 510 * var(--px)));
+}
+
+.menu:has(.pause-actions) h1 {
+  top: calc(50% - 334 * var(--px));
 }
 
 .version {

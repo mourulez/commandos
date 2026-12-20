@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 
 import DebugPanel from '@/components/DebugPanel.vue'
 import GameMenu from '@/components/GameMenu.vue'
@@ -19,35 +19,119 @@ const debug = useDebugStore()
 // A level URL remains a direct entry point for development. The engine resolves the mission.
 const session = ref(query.has('nivel') ? 1 : 0)
 const menuOpen = ref(false)
+const autoPaused = ref(false)
 const burger = useTemplateRef<HTMLButtonElement>('burger')
 let pausedBeforeMenu = false
 
+const screen = computed(() => {
+  if (!session.value) return 'title'
+  if (debug.mapStatus !== 'loaded') return debug.mapStatus
+  return menuOpen.value ? 'pause' : null
+})
+
+function syncFullscreen() {
+  ui.isFullscreen = !!document.fullscreenElement
+  // Switching apps can end fullscreen without the player choosing to leave it.
+  if (!document.hidden) ui.prefersFullscreen = ui.isFullscreen
+}
+
+async function restoreFullscreen() {
+  if (!ui.prefersFullscreen || !document.fullscreenEnabled || document.fullscreenElement) return
+  // A denial should not cause another prompt every time the game resumes.
+  if (!(await enterFullscreen())) ui.prefersFullscreen = false
+}
+
 function start() {
-  // Request synchronously from the click. A denied request must not block the game.
-  void enterFullscreen()
+  void restoreFullscreen()
   session.value = 1
 }
 
 function openMenu() {
+  if (!session.value || menuOpen.value || debug.mapStatus === 'error') return
   pausedBeforeMenu = ui.isPaused
   ui.pause()
   menuOpen.value = true
 }
 
+function onPageHide() {
+  if (!session.value) return
+  autoPaused.value = true
+  openMenu()
+}
+
+function onVisibilityChange() {
+  if (document.hidden) onPageHide()
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (
+    screen.value ||
+    event.defaultPrevented ||
+    event.repeat ||
+    event.isComposing ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey
+  )
+    return
+  if (
+    event.target instanceof HTMLElement &&
+    (event.target.isContentEditable || event.target.matches('input, textarea, select'))
+  )
+    return
+  if (event.key === 'Escape' || event.key.toLowerCase() === 'p') {
+    event.preventDefault()
+    openMenu()
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('fullscreenchange', syncFullscreen)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pagehide', onPageHide)
+  window.addEventListener('keydown', onKeydown)
+  onVisibilityChange()
+})
+
+onUnmounted(() => {
+  document.removeEventListener('fullscreenchange', syncFullscreen)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pagehide', onPageHide)
+  window.removeEventListener('keydown', onKeydown)
+})
+
 async function resume() {
-  void enterFullscreen()
+  if (document.hidden) return
+  void restoreFullscreen()
   if (!pausedBeforeMenu) ui.resume()
+  autoPaused.value = false
   menuOpen.value = false
   await nextTick()
   burger.value?.focus({ preventScroll: true })
 }
 
-function restart() {
-  // Only a restart remounts PixiCanvas. Keep the existing engine alive throughout a pause.
+function endSession() {
+  // Reset the UI without waking the outgoing engine or its audio.
+  autoPaused.value = false
   menuOpen.value = false
-  ui.resume()
+  ui.isPaused = false
   debug.mapStatus = 'loading'
+}
+
+function restart() {
+  endSession()
   session.value++
+}
+
+function returnToTitle() {
+  endSession()
+  session.value = 0
+  // Leaving a development level must also restore the default mission for Nueva partida.
+  const url = new URL(location.href)
+  if (url.searchParams.has('nivel')) {
+    url.searchParams.delete('nivel')
+    history.replaceState(history.state, '', url)
+  }
 }
 </script>
 
@@ -72,13 +156,14 @@ function restart() {
     </div>
   </template>
   <GameMenu
-    v-if="!session || menuOpen || debug.mapStatus !== 'loaded'"
-    :screen="
-      !session ? 'title' : menuOpen ? 'pause' : debug.mapStatus === 'error' ? 'error' : 'loading'
-    "
+    v-if="screen"
+    :key="screen"
+    :screen="screen"
+    :auto-paused="autoPaused"
     @start="start"
     @resume="resume"
     @restart="restart"
+    @leave="returnToTitle"
   />
   <RotateDeviceOverlay />
 </template>

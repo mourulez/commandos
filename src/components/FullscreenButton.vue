@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
-
 import { enterFullscreen } from './fullscreen'
 import { useUiStore } from '@/stores/ui'
 
@@ -8,10 +6,6 @@ const ui = useUiStore()
 
 // iPhone Safari has no Fullscreen API for regular elements: hide the button there.
 const supported = document.fullscreenEnabled === true
-
-function syncState() {
-  ui.setFullscreen(document.fullscreenElement !== null)
-}
 
 async function toggle() {
   try {
@@ -24,15 +18,6 @@ async function toggle() {
     console.warn('Fullscreen request failed', error)
   }
 }
-
-onMounted(() => {
-  syncState()
-  document.addEventListener('fullscreenchange', syncState)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('fullscreenchange', syncState)
-})
 </script>
 
 <template>
