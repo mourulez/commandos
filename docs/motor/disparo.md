@@ -259,7 +259,7 @@ El conductor (`CONDUC`, `MECANIC.ANM`). Con ella salen el polvo que hiere, sus c
 - Las cinco balas salen en los cinco ticks siguientes al del disparo, a −10°, −5°, 0°, +5° y +10° de la dirección al blanco y a su distancia en planta. La del medio va exacta.
 - **La quinta no gasta**: sale en el tick en que la ráfaga devuelve 0, y ese tick salta al enfriamiento antes del gasto. Así que **una ráfaga gasta 4**.
 - Con 100 balas, el contador (munición / 5, división entera) empieza en 20, pero da para **25 ráfagas**:
-  - tras la 24.ª quedan 4: el contador marca 0, pero el verbo sigue disponible y **se ve** (`FUN_005def30` solo mira la disponibilidad, [verbos.md «las chispas del polvo»](verbos.md));
+  - tras la 24.ª quedan 4: el contador marca 0, pero el verbo sigue disponible y **se ve** (`FUN_005def30` solo mira la disponibilidad, [verbos.md](verbos.md));
   - la 25.ª gasta esas 4 y deja el verbo no disponible;
   - en el estado 1 siguiente, sin munición, la acción para (método 13) y dice `IM`.
 
