@@ -37,20 +37,17 @@ onUnmounted(() => {
 
 <template>
   <button
-    v-if="supported || $slots.default"
-    :disabled="!supported"
+    v-if="supported"
     type="button"
-    :class="{ 'fullscreen-button': !$slots.default }"
+    class="fullscreen-button"
     :aria-label="ui.isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
     :title="ui.isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
     @click="toggle"
   >
-    <slot :active="ui.isFullscreen">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path v-if="ui.isFullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
-        <path v-else d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-      </svg>
-    </slot>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path v-if="ui.isFullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+      <path v-else d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </svg>
   </button>
 </template>
 

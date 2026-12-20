@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
+import { useUiStore } from '@/stores/ui'
+import { useMenuMusic } from './menuMusic'
 import background from '@assets/menus/background-wide.png'
 import FullscreenButton from './FullscreenButton.vue'
 import MenuText from './MenuText.vue'
@@ -9,6 +11,8 @@ import { useSharpImage } from './sharp'
 
 const props = defineProps<{ screen: 'title' | 'pause' | 'loading' | 'error' }>()
 const emit = defineEmits<{ start: []; resume: []; restart: [] }>()
+const ui = useUiStore()
+useMenuMusic(() => ui.musicEnabled && (props.screen === 'title' || props.screen === 'pause'))
 const version =
   document.querySelector<HTMLMetaElement>('meta[name="game-version"]')?.content ?? '0.000'
 const submenu = ref<'restart' | 'options' | null>(null)
@@ -58,7 +62,7 @@ const title = computed(() => {
       alt=""
       draggable="false"
     />
-    <div v-if="submenu !== 'options'" class="fullscreen"><FullscreenButton /></div>
+    <div v-if="screen === 'title' && !submenu" class="fullscreen"><FullscreenButton /></div>
     <h1><MenuText :text="title" :grid="grid" :size="67" /></h1>
     <div class="actions">
       <p v-if="screen === 'loading'" role="status">
@@ -79,12 +83,24 @@ const title = computed(() => {
         </button>
       </template>
       <template v-else-if="submenu === 'options'">
-        <FullscreenButton v-slot="{ active }">
-          <MenuText
-            :text="active ? 'Salir de pantalla completa' : 'Pantalla completa'"
-            :grid="grid"
-          />
-        </FullscreenButton>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Música"
+          :aria-checked="ui.musicEnabled"
+          @click="ui.musicEnabled = !ui.musicEnabled"
+        >
+          <MenuText :text="ui.musicEnabled ? 'Música ON' : 'Música OFF'" :grid="grid" />
+        </button>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Sonidos"
+          :aria-checked="ui.soundsEnabled"
+          @click="ui.soundsEnabled = !ui.soundsEnabled"
+        >
+          <MenuText :text="ui.soundsEnabled ? 'Sonidos ON' : 'Sonidos OFF'" :grid="grid" />
+        </button>
         <button ref="primary" type="button" @click="submenu = null">
           <MenuText text="Volver" :grid="grid" />
         </button>

@@ -137,7 +137,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
   // Listens to the bus from now on (the UI sends its state when the engine starts); starts
   // simulating once the map is built.
   // The commandos' voices: the game session says when, the speech plays them.
-  const speech = createSpeech()
+  const speech = createSpeech(bus)
   cleanups.push(() => speech.destroy())
   const game = createGameSession(app, bus, speech)
   cleanups.push(() => game.destroy())

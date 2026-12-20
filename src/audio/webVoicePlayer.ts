@@ -31,6 +31,7 @@ const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const
 
 export class WebVoicePlayer implements VoicePlayer {
   private readonly context: AudioContext | null
+  private readonly output: GainNode | null
   private readonly buffers = new Map<string, AudioBuffer>()
   private readonly loading = new Map<string, Promise<void>>()
   private readonly sources = new Set<AudioBufferSourceNode>()
@@ -38,7 +39,14 @@ export class WebVoicePlayer implements VoicePlayer {
 
   constructor() {
     this.context = typeof AudioContext === 'undefined' ? null : new AudioContext()
+    this.output = this.context?.createGain() ?? null
+    if (this.context) this.output?.connect(this.context.destination)
     for (const type of GESTURES) window.addEventListener(type, this.unlock, true)
+  }
+
+  /** Mute the mix without altering voice timing or the levels of positional sounds. */
+  setEnabled(on: boolean) {
+    if (this.output) this.output.gain.value = on ? 1 : 0
   }
 
   /** Loads these sounds in the background, so that they can be played at once. */
@@ -49,14 +57,14 @@ export class WebVoicePlayer implements VoicePlayer {
   play(line: string): { duration: number; stop(): void } | null {
     const context = this.context
     const buffer = this.buffers.get(line)
-    if (!context || this.destroyed) return null
+    if (!context || !this.output || this.destroyed) return null
     if (!buffer) {
       void this.load(line)
       return null
     }
     if (context.state === 'suspended') void context.resume()
     const source = new AudioBufferSourceNode(context, { buffer })
-    source.connect(context.destination)
+    source.connect(this.output)
     source.addEventListener('ended', () => this.sources.delete(source))
     this.sources.add(source)
     source.start()
@@ -75,7 +83,7 @@ export class WebVoicePlayer implements VoicePlayer {
   once(name: string, volume: number, pan = 0) {
     const context = this.context
     const buffer = this.buffers.get(name)
-    if (!context || this.destroyed) return
+    if (!context || !this.output || this.destroyed) return
     if (!buffer) {
       void this.load(name)
       return
@@ -85,7 +93,7 @@ export class WebVoicePlayer implements VoicePlayer {
     source
       .connect(new GainNode(context, { gain: volume }))
       .connect(new StereoPannerNode(context, { pan: Math.max(-1, Math.min(1, pan)) }))
-      .connect(context.destination)
+      .connect(this.output)
     source.addEventListener('ended', () => this.sources.delete(source))
     this.sources.add(source)
     source.start()
@@ -98,7 +106,7 @@ export class WebVoicePlayer implements VoicePlayer {
   loop(name: string, volume: number, pan: number): Loop | null {
     const context = this.context
     const buffer = this.buffers.get(name)
-    if (!context || this.destroyed) return null
+    if (!context || !this.output || this.destroyed) return null
     if (!buffer) {
       void this.load(name)
       return null
@@ -107,7 +115,7 @@ export class WebVoicePlayer implements VoicePlayer {
     const source = new AudioBufferSourceNode(context, { buffer, loop: true })
     const gain = new GainNode(context, { gain: volume })
     const panner = new StereoPannerNode(context, { pan })
-    source.connect(gain).connect(panner).connect(context.destination)
+    source.connect(gain).connect(panner).connect(this.output)
     this.sources.add(source)
     source.start()
     return {

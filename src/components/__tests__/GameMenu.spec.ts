@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia } from 'pinia'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
@@ -9,6 +9,26 @@ import { useUiStore } from '@/stores/ui'
 
 vi.mock('@/engine', () => ({ createEngine: vi.fn<typeof createEngine>() }))
 enableAutoUnmount(afterEach)
+
+const play = vi.fn<() => Promise<void>>()
+const pause = vi.fn<() => void>()
+
+beforeEach(() => {
+  play.mockReset().mockResolvedValue(undefined)
+  pause.mockReset()
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  })
+  vi.stubGlobal(
+    'Audio',
+    class {
+      play = play
+      pause = pause
+    },
+  )
+})
 
 function render(search = '', fullscreen = false) {
   history.replaceState(null, '', '/' + search)
@@ -56,6 +76,7 @@ async function loaded() {
 afterEach(() => {
   history.replaceState(null, '', '/')
   bus.all.clear()
+  vi.unstubAllGlobals()
   vi.mocked(createEngine).mockReset()
   for (const name of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen'])
     Reflect.deleteProperty(document, name)
@@ -99,8 +120,12 @@ describe('Game menus', () => {
       expect(wrapper.get('.version').text()).toMatch(/^0\.\d{3}$/)
       await click('Opciones')
       expect(wrapper.get('h1').text()).toBe('Opciones')
-      await click('Pantalla completa')
-      expect(request).toHaveBeenCalled()
+      expect(wrapper.find('.fullscreen-button').exists()).toBe(false)
+      expect(wrapper.findAll('[role="switch"]').map((b) => b.text())).toEqual([
+        'Música ON',
+        'Sonidos ON',
+      ])
+      expect(request).toHaveBeenCalledTimes(paused ? 1 : 0)
       await click('Volver')
       expect(wrapper.get('h1').text()).toBe(paused ? 'Pausa' : 'Menú principal')
       expect(useUiStore().isPaused).toBe(paused)
@@ -108,18 +133,95 @@ describe('Game menus', () => {
     }
   })
 
-  it('allows fullscreen on the title and exit from pause without requesting it twice', async () => {
-    const { click, request, exit } = render('', true)
+  it('only shows the fullscreen button on the title and keeps fullscreen when already active', async () => {
+    const { click, request, exit, wrapper } = render('', true)
     await click('Pantalla completa')
     Object.defineProperty(document, 'fullscreenElement', { value: document.documentElement })
     document.dispatchEvent(new Event('fullscreenchange'))
+    await flushPromises()
+    await click('Salir de pantalla completa')
+    expect(exit).toHaveBeenCalledOnce()
     await click('Nueva partida')
     await loaded()
-    expect(request).toHaveBeenCalledTimes(1)
     await click('Abrir menú de pausa')
-    await click('Salir de pantalla completa')
-    expect(exit).toHaveBeenCalledTimes(1)
-    expect(useUiStore().isPaused).toBe(true)
+    expect(wrapper.find('.fullscreen-button').exists()).toBe(false)
+    await click('Continuar')
+    expect(request).toHaveBeenCalledOnce()
+    expect(useUiStore().isPaused).toBe(false)
+  })
+
+  it('requests fullscreen when continuing a windowed game, even after a denial, but never on restart', async () => {
+    const { click, request } = render('?nivel=1', true)
+    await loaded()
+    await click('Abrir menú de pausa')
+    await click('Reiniciar nivel')
+    await click('Reiniciar')
+    await loaded()
+    expect(request).not.toHaveBeenCalled()
+    await click('Abrir menú de pausa')
+    request.mockRejectedValueOnce(new Error('denied'))
+    await click('Continuar')
+    expect(request).toHaveBeenCalledOnce()
+    expect(useUiStore().isPaused).toBe(false)
+  })
+
+  it('keeps music and sounds independent across menus and resends sound settings on engine creation', async () => {
+    const sounds = vi.fn<(on: boolean) => void>()
+    bus.on('ui:sounds', sounds)
+    const { click, wrapper } = render()
+    expect(play).toHaveBeenCalledOnce()
+    await click('Opciones')
+    await click('Música')
+    expect(pause).toHaveBeenCalledOnce()
+    expect(wrapper.get('[aria-label="Música"]').attributes('aria-checked')).toBe('false')
+    expect(sounds).not.toHaveBeenCalled()
+    await click('Sonidos')
+    expect(sounds).toHaveBeenLastCalledWith(false)
+    expect(localStorage.getItem('commandos.music')).toBe('off')
+    expect(localStorage.getItem('commandos.sounds')).toBe('off')
+    await click('Volver')
+    await click('Nueva partida')
+    await loaded()
+    expect(sounds).toHaveBeenCalledTimes(2)
+    expect(sounds).toHaveBeenLastCalledWith(false)
+    await click('Abrir menú de pausa')
+    await click('Opciones')
+    expect(play).toHaveBeenCalledOnce()
+    expect(wrapper.findAll('[role="switch"]').map((b) => b.text())).toEqual([
+      'Música OFF',
+      'Sonidos OFF',
+    ])
+    await click('Música')
+    expect(play).toHaveBeenCalledTimes(2)
+    await click('Sonidos')
+    expect(sounds).toHaveBeenLastCalledWith(true)
+    await click('Volver')
+    await click('Continuar')
+    expect(pause).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries blocked menu music on a click and stops it when starting the mission', async () => {
+    play.mockRejectedValueOnce(new DOMException('Gesture required', 'NotAllowedError'))
+    const { click } = render()
+    await flushPromises()
+    expect(play).toHaveBeenCalledOnce()
+    await click('Opciones')
+    expect(play).toHaveBeenCalledTimes(2)
+    await click('Volver')
+    await click('Nueva partida')
+    await loaded()
+    expect(pause).toHaveBeenCalledOnce()
+  })
+
+  it('restores both disabled channels on page load', async () => {
+    localStorage.setItem('commandos.music', 'off')
+    localStorage.setItem('commandos.sounds', 'off')
+    const { click, wrapper } = render()
+    await click('Opciones')
+    expect(play).not.toHaveBeenCalled()
+    expect(
+      wrapper.findAll('[role="switch"]').every((b) => b.attributes('aria-checked') === 'false'),
+    ).toBe(true)
   })
 
   it('pauses and resumes the same engine, including after cancelling a restart', async () => {

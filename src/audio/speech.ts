@@ -1,6 +1,7 @@
 // The commandos' voices and the attached sounds for the engine: the game's rules (voices.ts,
 // effects.ts) over Web Audio.
 
+import type { Bus } from '@/bridge/bus'
 import { attachedLevel, EFFECTS } from './effects'
 import { linesOf, Voices, type VoiceType } from './voices'
 import { WebVoicePlayer, type Loop } from './webVoicePlayer'
@@ -27,8 +28,10 @@ export interface Speech {
   destroy(): void
 }
 
-export function createSpeech(): Speech {
+export function createSpeech(bus: Bus): Speech {
   const player = new WebVoicePlayer()
+  const onSounds = (enabled: boolean) => player.setEnabled(enabled)
+  bus.on('ui:sounds', onSounds)
   // Real time, as the game's timeGetTime: a line lasts the same paused or at any speed.
   const voices = new Voices(player, () => performance.now())
   /** The attached sounds playing, by what they are on. */
@@ -70,6 +73,7 @@ export function createSpeech(): Speech {
       if (level.volume > 0) player.once(def.file, level.volume, level.pan)
     },
     destroy() {
+      bus.off('ui:sounds', onSounds)
       voices.silence()
       for (const entry of loops.values()) entry.loop?.stop()
       loops.clear()

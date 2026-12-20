@@ -35,6 +35,7 @@ function openMenu() {
 }
 
 async function resume() {
+  void enterFullscreen()
   if (!pausedBeforeMenu) ui.resume()
   menuOpen.value = false
   await nextTick()

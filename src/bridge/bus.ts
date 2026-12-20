@@ -205,6 +205,8 @@ export interface WatchedReport {
 export type BridgeEvents = {
   'ui:pause': void
   'ui:resume': void
+  /** Master switch for voices and effects, including loops already playing. */
+  'ui:sounds': boolean
   'ui:debug-layer': { layer: DebugLayer; visible: boolean }
   /** Forces every entity to one of 8 directions (0 east, clockwise); `null` uses its angle. */
   'ui:entity-direction': { dir: number | null }
