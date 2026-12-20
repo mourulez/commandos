@@ -704,6 +704,75 @@ describe('the raft of level 1 (BALSA)', () => {
     expect(marine.aboard).toBeNull()
     expect(sim.mesh.sectors[marine.sector]!.walkable).toBe(true)
   })
+
+  /** The marine in the raft, rowed out into the river, and out of it again diving. */
+  function diverBesideRaft() {
+    const { sim } = mission('0000')
+    for (const u of sim.units) if (!u.kit) u.gun = null
+    const marine = sim.unit('LANCHERO')!
+    const raft = sim.object('BALSA')!
+    sim.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    until(sim, () => marine.aboard !== null)
+    const [x0, y0] = [raft.x, raft.y]
+    const seen = new Set([raft.sector])
+    const queue = [raft.sector]
+    let away: readonly [number, number] | null = null
+    while (queue.length > 0 && !away) {
+      for (const p of sim.mesh.sectors[queue.shift()!]!.portals) {
+        const s = sim.mesh.sectors[p.to]!
+        if (seen.has(p.to) || !s.water) continue
+        seen.add(p.to)
+        queue.push(p.to)
+        const c = [
+          s.points.reduce((t, q) => t + q[0], 0) / s.points.length,
+          s.points.reduce((t, q) => t + q[1], 0) / s.points.length,
+        ] as const
+        if (Math.hypot(c[0] - x0, c[1] - y0) >= 150) away = c
+      }
+    }
+    sim.command({ type: 'moveTo', unit: 'LANCHERO', x: away![0], y: away![1], run: false })
+    sim.step()
+    until(sim, () => raft.craft!.order === null || raft.craft!.vehicle.gaveUp)
+    sim.command({ type: 'verb', unit: 'LANCHERO', verb: 'TRAJEBUZO' })
+    until(sim, () => marine.aboard === null)
+    expect(marine.diving).toBe(true)
+    sim.takeSaid()
+    return { sim, marine, raft }
+  }
+
+  it('takes the marine in from the water, diving, at the helm (AuBucear on ACZODIAC)', () => {
+    const { sim, marine, raft } = diverBesideRaft()
+    const [x0, y0] = [marine.x, marine.y]
+    expect(Math.hypot(raft.x - x0, raft.y - y0)).toBeGreaterThan(marine.radius + 30)
+    // The tap on the raft is AuBucear's: not a point, the way into it, marked with the hand.
+    expect(sim.canUse('LANCHERO', 'BALSA')).toBe(true)
+    sim.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    sim.step()
+    expect(sim.usingElement('LANCHERO')).toBe('BALSA')
+    expect(marine.diving).toBe(true)
+    expect(sim.takeSaid()).toEqual([{ unit: 'LANCHERO', line: 'MV' }])
+    until(sim, () => marine.aboard !== null, 200)
+    expect(marine.aboard).toEqual({ craft: 'BALSA', seat: 0, pilot: true })
+    expect(marine.diving).toBe(false)
+    expect(marine.sound).toBeNull()
+    expect(marine.kit!.running).toBeNull()
+    expect(sim.usingElement('LANCHERO')).toBeNull()
+    expect(sim.takeSaid()).toEqual([{ unit: 'LANCHERO', line: 'NM' }])
+    expect(verbStack([marine.kit!]).map((e) => e.id)).toEqual(['BARCA', 'TRAJEBUZO'])
+  })
+
+  it('forgets the raft with a tap on the water, and stays diving', () => {
+    const { sim, marine, raft } = diverBesideRaft()
+    sim.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    sim.step()
+    const away = [2 * marine.x - raft.x, 2 * marine.y - raft.y] as const
+    sim.command({ type: 'moveTo', unit: 'LANCHERO', x: away[0], y: away[1], run: false })
+    sim.step()
+    expect(sim.usingElement('LANCHERO')).toBeNull()
+    until(sim, () => marine.path.length === 0, 200)
+    expect(marine.aboard).toBeNull()
+    expect(marine.diving).toBe(true)
+  })
 })
 
 describe('the trucks (CAMION)', () => {

@@ -416,7 +416,9 @@ export function createGameSession(
         sim.firing(id),
       )
       if (gun !== null) return gun
-      return mark.cursor === 'USAR' ? unit.use?.object === mark.target : !!unit.kit?.climbing
+      return mark.cursor === 'USAR'
+        ? sim.usingElement(id) === mark.target
+        : !!unit.kit?.climbing
     })
     updateUnits(sim, views, loop.alpha)
     updateObjects(sim, objectViews, loop.alpha, state.context.anims)

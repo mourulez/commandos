@@ -1490,7 +1490,10 @@ export class World {
   canUse(unitId: string, objectId: string): boolean {
     const u = this.unit(unitId)
     if (!u?.kit || u.death) return false
-    if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') return false
+    if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') {
+      const o = this.object(objectId)
+      return !!o && this.canDiveTo(u, o)
+    }
     const h = this.standingHouse(objectId)
     if (h) return this.canEnter(u, h)
     const o = this.object(objectId)
@@ -1567,6 +1570,33 @@ export class World {
   private canBoard(u: Unit, o: WorldObject, c: CraftState): boolean {
     if (!u.rider || u.aboard || !this.drivable(o)) return false
     return (craftUse(c) & u.masks.use & BOARD_USE) !== 0
+  }
+
+  /**
+   * Diving, a tap on an element is AuBucear's (FUN_005e0570 gives MSGA_ACTUASOBREELEMENTO to the
+   * running verb's action; its method 4, FUN_004222a0): on one with ACZODIAC's bit in its use mask
+   * (`elemento+0x23c & 0x2000`, the raft) it is not a point but the way into it (`startDiveTo`),
+   * and the cursor over it is the hand on the lever (IT_TRAJEBUZO's `+0x78`, CUR_USAR, by its
+   * method 14, FUN_00422010, on what method 15, FUN_00422030, saw under the mouse). OURS: only if
+   * the commando could get into it now (`canBoard`); the game goes to it anyway, and touching it
+   * comes out of the water whether it gets in or not.
+   */
+  private canDiveTo(u: Unit, o: WorldObject): boolean {
+    if (!u.diving || u.aboard || u.kit?.running !== 'TRAJEBUZO') return false
+    if (!o.craft || !lying(o) || (o.masks.use & DIVE_OUT_USE) === 0) return false
+    return this.canBoard(u, o, o.craft)
+  }
+
+  /**
+   * The element a commando is on its way to use, or null: auUsar's (`use`), or the one AuBucear
+   * goes to (`+0x19c`, while `+0x16c`).
+   */
+  usingElement(unitId: string): string | null {
+    const u = this.unit(unitId)
+    if (!u) return null
+    if (u.use) return u.use.object
+    const dive = u.verb
+    return u.diving && dive?.verb === 'TRAJEBUZO' && dive.phase === 'hold' ? dive.object : null
   }
 
   /** The graph the unit walks on: a diver's while it dives, the walkers' otherwise. */
@@ -2398,7 +2428,7 @@ export class World {
       else if (isGunVerb(action.verb)) over = this.stepGun(u, action)
       else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard))
         over = this.stepExit(u, action)
-      else if (action.verb === 'TRAJEBUZO') this.stepDive(u)
+      else if (action.verb === 'TRAJEBUZO') over = this.stepDive(u, action)
       else over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
     }
@@ -2574,7 +2604,7 @@ export class World {
     u.arbiter?.release(this.gotoClaim(u))
     u.diving = true
     u.running = false
-    this.stepDive(u)
+    this.stepDive(u, action)
     u.pose = u.sequences[SEQ.dive] ? { name: SEQ.dive, speed: 1 } : null
     // Its sound at +0x17c starts on the diver (FUN_005d7300, FUN_005d8570(1)).
     u.sound = DIVE_SOUND
@@ -2588,8 +2618,53 @@ export class World {
    * commando in the last tick (`bicho+0x230`, `seen`) and it is in the world's list, it leaves it
    * (`unlisted`): no soldier sees it any more, however near, until it comes out of the water.
    */
-  private stepDive(u: Unit): void {
+  private stepDive(u: Unit, action: VerbAction): boolean {
     if (u.diving && !u.seen && !u.unlisted) u.unlisted = true
+    return action.object !== null && this.diveContact(u, action, action.object)
+  }
+
+  /**
+   * AuBucear's MSGA_ACTUASOBREELEMENTO (FUN_004222a0) on an element with ACZODIAC's bit: it keeps
+   * it (`+0x19c`, with `+0x16c` = 1; `action.object`) and goes to where it is, diving (method 23,
+   * FUN_0041e960, which says MV, not on a double tap; a tap is never one here). A tap on the map
+   * forgets it (`apply`).
+   */
+  private startDiveTo(u: Unit, action: VerbAction, o: WorldObject): void {
+    action.object = o.id
+    this.say(u, 'MV')
+    this.walkTo(u, o.x, o.y, false)
+  }
+
+  /**
+   * The diver going to its raft (`+0x16c`), each tick (method 3, FUN_00422e30): once it touches
+   * one with ACZODIAC's bit (MSGA_COLISION_DINAMICA sets `+0x170` bit 1), it forgets it, comes out
+   * of the water by force (FUN_004221a0(1): MSGO_MOTOR_SETBUCEAR with 0x80), cancels itself
+   * (method 13: NM) and sends MSG_ACTUASOBRE to it: acZodiac only marks it (`+0x38`), acPilotaje
+   * answers MSG_SOY_UN_VEHICULO, which the commando (FUN_00560bf0) turns into
+   * MSGA_ENTRAR_HABITACULO, and its acUsaHab (FUN_0053a4c0) gets it into a seat at once
+   * (FUN_005393c0, FUN_00538530: `board`), from where it is, not from the shore. OURS: the
+   * contact is the cylinders' (`touching`, the raft's body that of its SimBalsa, `+0xc0`); and, if
+   * the raft cannot be got into any more (full, punctured), it stays diving where it is instead of
+   * coming out (on deep water too) with nowhere to go. Returns whether the dive is over.
+   */
+  private diveContact(u: Unit, action: VerbAction, id: string): boolean {
+    const o = this.object(id)
+    if (!o?.craft || !lying(o) || (o.masks.use & DIVE_OUT_USE) === 0) {
+      action.object = null
+      return false
+    }
+    const c = o.craft
+    if (!this.touching(u, { x: o.x, y: o.y, z: o.z, radius: c.vehicle.radius, height: o.height }))
+      return false
+    action.object = null
+    if (!this.canBoard(u, o, c)) {
+      this.endOrder(u)
+      return false
+    }
+    this.surface(u)
+    endVerbAction(action)
+    this.board(u, o, c)
+    return true
   }
 
   /**
@@ -4778,6 +4853,10 @@ export class World {
     const h = this.standingHouse(objectId)
     const o = h ? null : this.object(objectId)
     if (!h && !o) return
+    if (o && u.verb && this.canDiveTo(u, o)) {
+      this.startDiveTo(u, u.verb, o)
+      return
+    }
     if (u.verb && u.verb.phase !== 'end' && !this.cancelVerb(u)) return
     if (!this.takeOver(u)) return
     const claim = this.useClaim(u)
@@ -5038,6 +5117,8 @@ export class World {
       if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
       const running = u.verb?.phase === 'end' ? null : (u.kit?.running ?? null)
       if (running !== null && running !== 'TRAJEBUZO') return
+      // The dive's MSGA_ACTUASOBREPUNTO forgets the raft it was going to (`+0x16c`, `+0x19c`).
+      if (running === 'TRAJEBUZO' && u.verb) u.verb.object = null
       // A commando walks with its auGoto (ASSUMPTION: dropped if a higher action has the motor).
       if (u.arbiter && running === null && !u.arbiter.claim(this.gotoClaim(u))) {
         u.arbiter.release(this.gotoClaim(u))
