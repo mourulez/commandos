@@ -51,8 +51,10 @@ import { nextSelection } from './selection'
 import { TapMarkLayer } from './tapMarkLayer'
 import { gunMarkHolds, shotMarks, type TapCursor } from './tapMarks'
 import {
+  elementAt,
   eyeAt,
   hasWeaponOut,
+  housePicks,
   objectAt,
   weaponOut,
   selectionBoxOf,
@@ -60,6 +62,7 @@ import {
   targetAt,
   unitAt,
   type BoxOf,
+  type HousePick,
 } from './unitPick'
 import { VisionLayer } from './visionLayer'
 import { WakeLayer } from './wakeLayer'
@@ -125,7 +128,7 @@ export interface GameSessionContext {
   kits: ReadonlyMap<string, KitInput>
   /** The objects the world models (`missionObjects`). */
   objects: readonly ObjectInit[]
-  /** The houses a patrol goes into (`missionHouses`). */
+  /** The houses (`missionHouses`): a patrol goes into any; a commando, into the houses. */
   houses: readonly HouseInit[]
   /** What an explosion destroys (`missionRuins`). */
   destructibles: readonly DestructibleInit[]
@@ -235,6 +238,8 @@ export function createGameSession(
     tapMark: TapMarkLayer
     /** The box a tap takes each character and object with, as it is drawn (unitPick.ts). */
     boxes: { units: BoxOf<Unit>; objects: BoxOf<WorldObject> }
+    /** The houses a tap finds (`housePicks`). */
+    houses: readonly HousePick[]
     vision: VisionLayer
     /**
      * Whose cone is shown: one soldier at most, as the game's ClassVisionVista keeps a single
@@ -392,7 +397,13 @@ export function createGameSession(
       state.swapped = sim.tileSwaps.length
     }
     const lit = state.flames.update(sim.destructibles)
-    state.flashes.update(sim.flashes, loop.tick, (id) => sim.unit(id)?.anim ?? null, sim.dusts)
+    // A flash comes out of a character or, the machine-gun nest's, out of an object.
+    state.flashes.update(
+      sim.flashes,
+      loop.tick,
+      (id) => sim.unit(id)?.anim ?? sim.object(id)?.anim ?? null,
+      sim.dusts,
+    )
     const effects = state.effects.update(sim.debris, sim.flashes, loop.tick, loop.alpha)
     // The marks first: a commando with one shows no destination marker.
     state.tapMark.update(performance.now(), loop.tick, (id, mark) => {
@@ -870,6 +881,7 @@ export function createGameSession(
           units: (u) => views[sim.units.indexOf(u)]?.pickBox() ?? null,
           objects: (o) => objectViews[sim.objects.indexOf(o)]?.pickBox() ?? null,
         },
+        houses: housePicks(context.houses, context.entities),
         vision,
         watched: null,
       }
@@ -962,6 +974,26 @@ export function createGameSession(
         return
       }
 
+      // A commando at a machine-gun nest: each tap is auUsarVehiculo's MSGA_TORRETA_APUNTA, at the
+      // character or the object there (its feet) or at the ground (FUN_004340c0): the nest turns
+      // there and fires a burst. Not the eye, nor half a double tap. The others walk there.
+      const gunners = selectedUnits().filter((u) => state!.sim.atGun(u.id))
+      if (gunners.length > 0) {
+        lastTap = null
+        const hit = targetAt(
+          state.sim.units,
+          mx,
+          my,
+          state.boxes.units,
+          (u) => !gunners.includes(u) && (commandos.includes(u) || settings.othersVisible),
+        )
+        const thing = hit ?? objectAt(state.sim.objects, mx, my, state.boxes.objects)
+        const [px, py] = thing ? [thing.x, thing.y] : groundPoint(mx, my)
+        for (const u of gunners)
+          state.sim.command({ type: 'moveTo', unit: u.id, x: px, y: py, run: false })
+        if (gunners.length === selectedUnits().length) return
+      }
+
       // The eye: a soldier that sees, shown on the map. The same one again hides its cone,
       // another one takes its place (the game keeps one). Not an order, nor half a double tap.
       const seer = settings.othersVisible
@@ -977,7 +1009,7 @@ export function createGameSession(
       // A commando on a wall: the tap is the climb's (FUN_005e0570 gives it to the action that
       // runs), which sends him up or down; never a point, a wall or an element. The ice axe
       // marks it. With several selected, the others walk there.
-      const selection = selectedUnits()
+      const selection = selectedUnits().filter((u) => !state!.sim.atGun(u.id))
       const climbers = selection.filter((u) => state!.sim.climbing(u.id))
       for (const unit of climbers) state.sim.command({ type: 'climbTurn', unit: unit.id, my })
       if (climbers.length > 0) {
@@ -995,14 +1027,18 @@ export function createGameSession(
       }
       const walkers = selection.filter((u) => !climbers.includes(u))
 
-      // An object that the commandos can use (FUN_005e0570): for each one that can, the tap is
-      // not a point but its action on it (auUsar walks to it and acts on it: the vehicle is got
-      // into, the barrel lifted); the others walk to it. What it is depends on the commando: the
-      // marine walks to the barrel's foot. The game does it only for one selected: with several,
-      // MSGA_MULTIPLEACTUASOBREPUNTO looks for no element and each one walks to the point. OURS,
-      // decided: several selected get into the vehicle together. The hand on the lever marks it
-      // until they have got in, as the game's cursor over what he uses (CUR_USAR, FUN_005e0f10).
-      const object = objectAt(state.sim.objects, mx, my, state.boxes.objects)
+      // An element that the commandos can use (FUN_005e0570), an object or a house: for each one
+      // that can, the tap is not a point but its action on it (auUsar walks to it and acts on it:
+      // the vehicle or the house is got into, the barrel lifted); the others walk to it. What it
+      // is depends on the commando: the marine walks to the barrel's foot. The game does it only
+      // for one selected: with several, MSGA_MULTIPLEACTUASOBREPUNTO looks for no element and each
+      // one walks to the point. OURS, decided: several selected get into the vehicle or the house
+      // together. The hand on the lever marks it until they have got in, as the game's cursor
+      // over what he uses (CUR_USAR, FUN_005e0f10).
+      const sim = state.sim
+      const object = elementAt(sim.objects, state.houses, mx, my, state.boxes.objects, (h) =>
+        sim.houseStands(h.id),
+      )
       const users = object ? walkers.filter((u) => state!.sim.canUse(u.id, object.id)) : []
       if (object && users.length > 0) {
         lastTap = null

@@ -4,9 +4,14 @@ import type { EntitiesFile } from '@/formats/entities'
 import type { WorldObject } from '@/sim/objects'
 import type { Unit } from '@/sim/world'
 import entities0000 from '@assets/missions/0000/entities.json'
+import entities0001 from '@assets/missions/0001/entities.json'
 import { worldToScreen } from '../../map/projection'
+import { missionHouses } from '../missionWorld'
 import {
+  elementAt,
   eyeAt,
+  houseBox,
+  housePicks,
   selectionBoxOf,
   shotOrders,
   targetAt,
@@ -154,5 +159,43 @@ describe('a tap with the pistol out', () => {
       ),
     ).toEqual([null, 'A'])
     expect(shotOrders([commando('C', 300, false)], [a], [], ax, ay, [100, 100], boxes)).toEqual([])
+  })
+})
+
+describe('the houses a tap finds', () => {
+  const all0 = (entities0000 as unknown as EntitiesFile).entities
+  const all1 = (entities0001 as unknown as EntitiesFile).entities
+
+  it('are those in the selection list with a box: not the BUNKER nor CASA_CARCEL of MAPA0001', () => {
+    expect(housePicks(missionHouses(all0), all0).map((h) => h.id)).toEqual([
+      'ALBERGUE01',
+      'ALBERGUE02',
+      'ALBERGUE03',
+    ])
+    const ids = housePicks(missionHouses(all1), all1).map((h) => h.id)
+    expect(ids).toContain('ALBERGUE_CASETA')
+    expect(ids).toContain('CARCEL_INT')
+    expect(ids).not.toContain('BUNKER')
+    expect(ids).not.toContain('CASA_CARCEL')
+  })
+
+  it("take their .BOXSELECCIONREL round their point on the screen (ALBERGUE03's)", () => {
+    const h = housePicks(missionHouses(all0), all0).find((p) => p.id === 'ALBERGUE03')!
+    expect(h.box).toEqual([-15, -45, 31, 50])
+    const [ax, ay] = worldToScreen(708, 2674, 0).map(Math.round)
+    expect(houseBox(h)).toEqual({ x: ax! - 15, y: ay! - 45, width: 31, height: 50 })
+  })
+
+  it('a tap in a house box is the house; with an object there too, the one in front wins', () => {
+    const house = { id: 'H', x: 100, y: 100, z: 0, box: [-15, -55, 31, 50] as const }
+    const [hx, hy] = worldToScreen(100, 100).map(Math.round)
+    const tap = [hx!, hy! - 20] as const
+    expect(elementAt([], [house], ...tap, noObjects, () => true)?.id).toBe('H')
+    expect(elementAt([], [house], ...tap, noObjects, () => false)).toBeNull()
+    const box = (): PickBox => ({ x: tap[0] - 5, y: tap[1] - 5, width: 10, height: 10 })
+    const object = (y: number) =>
+      ({ id: 'O', x: 100, y, z: 0, holder: null, shown: true, kind: 'barrel' }) as WorldObject
+    expect(elementAt([object(90)], [house], ...tap, box, () => true)?.id).toBe('H')
+    expect(elementAt([object(110)], [house], ...tap, box, () => true)?.id).toBe('O')
   })
 })

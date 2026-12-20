@@ -2,14 +2,17 @@
 // (FUN_0061c610 → FUN_00618f60): each one of its selection list takes the pixels of its box on the
 // screen (`bicho+0xe8`…`+0xf4`), and of those whose box holds the pixel, the one in front (the
 // greatest world y, `+0xc`) wins. The box (FUN_0055c370) is the one its macro gives,
-// `.BOXSELECCIONREL [ x y ancho alto ]`, around its point on the screen (the truck's, the houses'),
-// or else the rectangle of the sprite it is drawn with. The engine knows both: `boxOf` gives each
-// one's as it was last drawn (LiveUnitView.pickBox), null if it is not drawn.
+// `.BOXSELECCIONREL [ x y ancho alto ]`, around its point on the screen (the truck's; the houses',
+// which have no sprite: `housePicks`), or else the rectangle of the sprite it is drawn with. The
+// engine knows both: `boxOf` gives each one's as it was last drawn (LiveUnitView.pickBox), null if
+// it is not drawn.
 
 import { misGet } from '@/formats/mis'
 import type { MissionEntity } from '@/formats/entities'
 import { lying, type WorldObject } from '@/sim/objects'
 import { isGunVerb, type Command, type GunVerb, type Unit } from '@/sim/world'
+
+import { screenAnchor } from '../map/entityPose'
 
 /** A box on the map, in map pixels: from (x, y), `width` × `height`. */
 export interface PickBox {
@@ -35,6 +38,70 @@ export function selectionBoxOf(
     typeof h === 'number'
     ? [x, y, w, h]
     : null
+}
+
+/** Whether the entity is in the list `name` of its `.LISTAS` (SELE: the selection list). */
+export function inList(entity: MissionEntity, name: string): boolean {
+  const v = misGet(entity.tree, 'LISTAS')
+  const names = Array.isArray(v) ? v : [v]
+  return names.some((n) => typeof n === 'string' && n.toUpperCase() === name)
+}
+
+/**
+ * A house a tap can find (an acCasa in the selection list, `.LISTAS SELE`): its point, where its
+ * `.BOXSELECCIONREL` goes around (it has no sprite: the macro CASA has no `.GRAPH`).
+ */
+export interface HousePick {
+  id: string
+  x: number
+  y: number
+  z: number
+  box: readonly [number, number, number, number]
+}
+
+/**
+ * The houses of the mission that a tap finds: those with `.LISTAS SELE` and a
+ * `.BOXSELECCIONREL` (not the BUNKER of MAPA0001, nor its CASA_CARCEL, which are not in the
+ * selection list).
+ */
+export function housePicks(
+  houses: readonly { id: string; entry: readonly [number, number, number] }[],
+  entities: readonly MissionEntity[],
+): HousePick[] {
+  const byToken = new Map(entities.map((e) => [e.token, e]))
+  return houses.flatMap((h) => {
+    const e = byToken.get(h.id)
+    const box = e && inList(e, 'SELE') ? selectionBoxOf(e) : null
+    if (!e || !box) return []
+    // Its point (`.XYZ`); without one, its door's.
+    const [x, y, z] = e.position ?? h.entry
+    return [{ id: h.id, x, y, z, box }]
+  })
+}
+
+/** A house's box on the map: its `.BOXSELECCIONREL` around its point on the screen. */
+export function houseBox(h: HousePick): PickBox {
+  const [ax, ay] = screenAnchor(h.x, h.y, h.z)
+  return { x: ax + h.box[0], y: ay + h.box[1], width: h.box[2], height: h.box[3] }
+}
+
+/**
+ * The element a plain tap at map pixel (`mx`, `my`) finds, an object lying on the map or a house
+ * (`accept`: one standing), the one in front (the greatest world y), as the game's selection list
+ * does with both (FUN_00618f60). Null: none.
+ */
+export function elementAt(
+  objects: readonly WorldObject[],
+  houses: readonly HousePick[],
+  mx: number,
+  my: number,
+  boxOf: BoxOf<WorldObject>,
+  accept: (house: HousePick) => boolean,
+): { id: string; y: number } | null {
+  const object = objectAt(objects, mx, my, boxOf)
+  const house = unitAt(houses, mx, my, houseBox, accept)
+  if (object && house) return house.y > object.y ? house : object
+  return object ?? house
 }
 
 /**
@@ -75,7 +142,9 @@ export function objectAt(
 
 /**
  * The character under the map pixel that a verb aims at: alive or dead (the hand takes the
- * bodies; the knife leaves them out in the world), but not a body carried on somebody's back.
+ * bodies; the knife leaves them out in the world), but not a body carried on somebody's back, nor
+ * one in a vehicle or a house, save a gunner at its machine-gun nest (MSGA_ENTRA_EN_HABITACULO
+ * puts a German at it in the selection list, FUN_00514320).
  */
 export function targetAt(
   units: readonly Unit[],
@@ -89,7 +158,7 @@ export function targetAt(
     mx,
     my,
     boxOf,
-    (u) => u.holder === null && !u.aboard && !u.house && accept(u),
+    (u) => u.holder === null && (!u.aboard || u.gunner !== null) && !u.house && accept(u),
   )
 }
 
