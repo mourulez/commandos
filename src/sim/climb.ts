@@ -1,6 +1,6 @@
-// Climbing walls (AuEscalar with `.ESCALAMUROS SI`, and the MotorAliado's climbing mode): which
-// edges of the SEC can be climbed, the faces of the walls a tap finds, where the commando goes to
-// climb, and the motor's phases. See docs/motor/escalar.md.
+// Climbing walls and ladders (AuEscalar, with `.ESCALAMUROS SI` for the walls, and the
+// MotorAliado's climbing mode): which edges of the SEC can be climbed, the faces of the walls a tap
+// finds, where the commando goes to climb, and the motor's phases. See docs/motor/escalar.md.
 
 import { MAX_TURN_PER_TICK } from './constants'
 import {
@@ -314,7 +314,8 @@ function groundUnder(
 /**
  * MSGO_MOTOR_SETTREPAR on a motor that is not climbing (FUN_00445210, through FUN_00445830 up and
  * FUN_00445800 down): the climb starts if
- * - the edge is climbable and the other side can be stepped on;
+ * - the edge is climbable (not asked on a ladder's: FUN_00428f50 sends MSGO_MOTOR_SETTREPAR with
+ *   its flag, `[esp+0x3c]` of FUN_00445210) and the other side can be stepped on;
  * - the commando faces the edge (its facing against the edge's normal);
  * - where its point meets the edge (clamped to its ends) the other side is more than CLIMB_UP_MIN
  *   higher (up), or more than CLIMB_DOWN_MIN lower (down);
@@ -329,10 +330,11 @@ export function startClimb(
   edge: ClimbEdge,
   up: boolean,
   body: ClimbBody,
+  ladder = false,
 ): ClimbMotor | null {
   const other = mesh.sectors[edge.neighbour]
   if (!other || (other.flags & NOT_WALKABLE) !== 0) return null
-  if (!isClimbable(edges, edge.sector, edge.edge)) return null
+  if (!ladder && !isClimbable(edges, edge.sector, edge.edge)) return null
   const a = (body.angle * Math.PI) / 180
   if (!(-edge.nx * Math.cos(a) - Math.sin(a) * edge.ny >= 0)) return null
   const [px, py] = edge.p

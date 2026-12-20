@@ -1,13 +1,22 @@
 // The objects the commandos carry, put down and pick up (docs/motor/objetos.md): the decoy, which
 // the green beret drops and switches on and off; the raft, which the marine deploys and folds; the
-// barrel, which the green beret carries; and the sapper's time bomb and trap. Each kind keeps the
-// state of its game action (ClassAcSegnuelo, ClassAcZodiac, ClassAcBarrilExpl, ClassAcBomba,
-// ClassAcCepo), plays its own animation and answers the messages a commando sends it. Pure: the
-// world owns them and moves them.
+// barrel, which the green beret carries; the sapper's time bomb and trap; and the rope ladders the
+// commandos climb. Each kind keeps the state of its game action (ClassAcSegnuelo, ClassAcZodiac,
+// ClassAcBarrilExpl, ClassAcBomba, ClassAcCepo, ClassAcEscala), plays its own animation and
+// answers the messages a commando sends it. Pure: the world owns them and moves them.
 
 import { finished, frameAt, type SequenceInfo } from './animation'
 import { createCraft, occupied, parkCraft, type CraftParams, type CraftState } from './craft'
 import { BARREL_BLAST, IMPACT, explodesBarrel } from './explosion'
+import {
+  LADDER,
+  LADDER_HEIGHT_SCALE,
+  LADDER_RADIUS,
+  LADDER_SEQUENCE,
+  ladderBox,
+  type LadderParams,
+  type LadderWall,
+} from './ladder'
 import { createNest, NEST_SEQ, type NestParams, type NestState } from './nest'
 import { DECOY_SOUND, TICKTOCK_SOUND, type AttachedSound } from './sound'
 import type { WakeParams, WakeState } from './wake'
@@ -17,11 +26,12 @@ import { createWreck, type Wreck, type WreckInit } from './wreck'
  * What an object is, from the action of its macro: `acSegnuelo` (the decoy, SEGNUELO),
  * `acZodiac` (the raft, ZODIAC), `acBarrilExpl` (the barrel, BARRIL), `acBomba` (the bombs,
  * BOMBARET and BOMBAACT), `acCepo` (the trap, CEPO), `AcNidoMetralleta` (the machine-gun nest,
- * NIDOMET) or, with none of those, `acPilotaje` (a vehicle the commandos get into: the truck,
- * CAMION). Who may handle it is a matter of masks
+ * NIDOMET), `acEscala` (a rope ladder, ESCALA) or, with none of those, `acPilotaje` (a vehicle the
+ * commandos get into: the truck, CAMION). Who may handle it is a matter of masks
  * (`ACTION_MASKS`), not of kinds.
  */
-export type ObjectKind = 'decoy' | 'raft' | 'barrel' | 'bomb' | 'trap' | 'nest' | 'vehicle'
+export type ObjectKind =
+  'decoy' | 'raft' | 'barrel' | 'bomb' | 'trap' | 'nest' | 'ladder' | 'vehicle'
 
 /** The game action that makes each kind. */
 const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
@@ -31,6 +41,7 @@ const KIND_ACTION: Readonly<Record<ObjectKind, string>> = {
   bomb: 'ACBOMBA',
   trap: 'ACCEPO',
   nest: 'ACNIDOMETRALLETA',
+  ladder: 'ACESCALA',
   // Last: the raft has one too, and is a raft.
   vehicle: 'ACPILOTAJE',
 }
@@ -195,6 +206,7 @@ const KIND_SEQUENCE: Readonly<Record<ObjectKind, string>> = {
   bomb: BOMB_SEQUENCE,
   trap: TRAP_SEQUENCE,
   nest: NEST_SEQ.still,
+  ladder: LADDER_SEQUENCE,
   vehicle: 'ANDAR',
 }
 
@@ -276,6 +288,20 @@ export interface ObjectInit {
   side?: 0 | 1 | 2
   /** Its AcNidoMetralleta (the machine-gun nest's): the gun its gunner fires. */
   nest?: NestParams | null
+  /** Its acEscala (a rope ladder's): its points, and whether it starts unrolled. */
+  ladder?: LadderParams | null
+}
+
+/**
+ * A rope ladder's acEscala (ClassAcEscala, docs/motor/escalar.md §9): its params, the wall it
+ * found (`+0x28`…`+0x40`; null: state 5) and the box a tap takes it with once unrolled
+ * (FUN_00527170 → FUN_0055aaa0, `bicho+0x144`; null: its sprite's). Its state (`+0x4c`, LADDER) is
+ * the object's `state`.
+ */
+export interface LadderObject {
+  readonly params: LadderParams
+  wall: LadderWall | null
+  box: readonly [number, number, number, number] | null
 }
 
 export interface WorldObject extends Body {
@@ -357,6 +383,8 @@ export interface WorldObject extends Body {
   nest: NestState | null
   /** AcPSTail's particles (the world makes them), null without one. */
   wake: WakeState | null
+  /** Its acEscala, null if it is not a ladder. */
+  ladder: LadderObject | null
   /** Its acExplotaVeh, null without one. */
   wreck: Wreck | null
   /**
@@ -408,8 +436,9 @@ export function createObject(init: ObjectInit): WorldObject {
     sequence: KIND_SEQUENCE[kind],
     frame: 0,
     timePos: 0,
-    // The trap's animation stands still while it is armed (`+0x74` = 0, INFERRED).
-    playback: kind === 'trap' ? 0 : 1,
+    // The trap's animation stands still while it is armed (`+0x74` = 0, INFERRED); the ladder's
+    // on its first frame (rolled up) until it unrolls (FUN_00527710: speed 1, then 0).
+    playback: kind === 'trap' || kind === 'ladder' ? 0 : 1,
     // ASSUMPTION: a raft on the map starts afloat, one in a container folded; a bomb still; a
     // trap armed (out of a container it would be).
     state: raft
@@ -420,7 +449,9 @@ export function createObject(init: ObjectInit): WorldObject {
         ? BOMB.still
         : kind === 'trap'
           ? TRAP.armed
-          : 0,
+          : kind === 'ladder'
+            ? LADDER.none
+            : 0,
     ticks: 0,
     delay: kind === 'bomb' ? (init.delay ?? DEFAULT_BOMB_DELAY) : 0,
     crater: init.crater ?? true,
@@ -443,6 +474,8 @@ export function createObject(init: ObjectInit): WorldObject {
     craft: init.craft ? createCraft(init.craft, init.side ?? 0) : null,
     nest: init.nest ? createNest(init.nest, { x, y, z: 0, angle: init.angle ?? 0 }) : null,
     wake: null,
+    ladder:
+      kind === 'ladder' && init.ladder ? { params: init.ladder, wall: null, box: null } : null,
     wreck: init.wreck ? createWreck(init.id, init.wreck) : null,
     side: init.side ?? 0,
     impacted: false,
@@ -651,7 +684,7 @@ export function stepObject(o: WorldObject, holder: Body | null, deep = false): O
     event = bombTick(o)
   } else if (o.kind === 'barrel') {
     event = barrelTick(o)
-  } else if (o.kind === 'trap' || o.kind === 'nest') {
+  } else if (o.kind === 'trap' || o.kind === 'nest' || o.kind === 'ladder') {
     o.timePos += o.playback
     setObjectFrame(o)
   } else if (o.kind === 'raft') {
@@ -783,3 +816,44 @@ export function dropPoint(body: Body, object: Body, angle: number): [number, num
 
 /** The tries of FUN_00431430 (the decoy): from straight ahead, every 22.5° clockwise. */
 export const DROP_ANGLES = Array.from({ length: 16 }, (_, k) => k * 22.5)
+
+/**
+ * MSGA_ESCALA_SET_ESCALABLE (FUN_00527450), at the start: the ladder finds its wall
+ * (`ladderWall`, from its `.PUNTOALTO` to its `.PUNTOBAJO`) and stands at its foot, rolled up
+ * (state 4), with a body of LADDER_RADIUS and LADDER_HEIGHT_SCALE times the wall's height
+ * (`bicho+0x54`, `+0x58`); without a wall it stays where it is, in state 5 (nobody climbs it).
+ * Then `.DESENRROLLADA` unrolls it (`unrollLadder`). Its sector is the one there at its height.
+ */
+export function placeLadder(o: WorldObject, wall: LadderWall | null, sector: number): void {
+  const ladder = o.ladder
+  if (!ladder) return
+  ladder.wall = wall
+  ladder.box = null
+  o.state = LADDER.none
+  if (!wall) return
+  o.x = o.prevX = wall.x
+  o.y = o.prevY = wall.y
+  o.z = o.prevZ = wall.z
+  o.sector = sector
+  o.radius = LADDER_RADIUS
+  o.height = wall.height * LADDER_HEIGHT_SCALE
+  o.state = LADDER.rolled
+  if (ladder.params.unrolled) unrollLadder(o)
+}
+
+/**
+ * FUN_00527170: a ladder rolled up (state 4) on a wall taller than 10 unrolls: ESCALERA plays
+ * forwards once (`+0x1e0` = 1; its frames slide it down the wall) and stays on its last frame, and
+ * from now on a tap takes it by the box of the hanging ladder (`ladderBox`). It can be climbed at
+ * once: state 2 (the count of state 0, `+0x48` and `+0x50`, is never used). Returns whether it
+ * unrolled.
+ */
+export function unrollLadder(o: WorldObject): boolean {
+  const ladder = o.ladder
+  const wall = ladder?.wall
+  if (!ladder || !wall || o.state !== LADDER.rolled || !(wall.height > 10)) return false
+  ladder.box = ladderBox(wall)
+  o.state = LADDER.unrolled
+  playObject(o, LADDER_SEQUENCE, 1)
+  return true
+}

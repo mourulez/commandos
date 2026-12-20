@@ -195,10 +195,12 @@ import {
   namedLike,
   onWater,
   PICK,
+  placeLadder,
   RAFT,
   solidWhenPut,
   springTrap,
   stepObject,
+  unrollLadder,
   USE_BARREL,
   USE_BODY,
   type Body,
@@ -261,6 +263,7 @@ import {
   type TrailWalker,
 } from './trail'
 import { createVision, setHead, visionCone, type VisionParams, type VisionState } from './vision'
+import { ladderApproach, ladderStance, ladderTouch, ladderWall, LADDER } from './ladder'
 import {
   createGunner,
   gunnerDies,
@@ -410,15 +413,25 @@ interface UseAction extends Reach {
    * `ticks` its count `+0x64`).
    */
   house?: boolean
+  /**
+   * To a ladder (`stepLadderUse`): `board` is the point of its side that MSGA_ESCALA_GET_PUNTOS
+   * gives (FUN_00432720, `ladderApproach`), which it walks to.
+   */
+  ladder?: boolean
 }
 
 /**
- * AuEscalar climbing a wall (ClassAUEscalar, docs/motor/escalar.md), for a commando with
- * `.ESCALAMUROS SI`. Its state (`+0x28`): 0 idle, 2 walking to the foot of the wall, 3 turning to
- * it, 4 climbing (the motor's `climb`).
+ * AuEscalar climbing a wall or a ladder (ClassAUEscalar, docs/motor/escalar.md): every commando
+ * with auEscalar climbs the ladders; only one with `.ESCALAMUROS SI` the walls. Its state
+ * (`+0x28`): 0 idle, 2 walking to the foot of the wall, 3 turning to it, 4 climbing (the motor's
+ * `climb`). A ladder starts it straight in 4 (FUN_00428f50).
  */
 export interface ClimbAction {
+  /** `.ESCALAMUROS SI` (bit 1 of `bicho+0x30c`): it climbs walls too. */
+  readonly walls: boolean
   state: 0 | 2 | 3 | 4
+  /** The ladder it climbs (`+0x190`), or null: a wall. */
+  ladder: string | null
   /** The edge it goes to climb (`+0x30`…), on the side it starts from. */
   edge: ClimbEdge | null
   /** Where it walks to: CLIMB_FOOT into that side from the tapped point. */
@@ -1147,8 +1160,10 @@ const radians = (deg: number) => (deg * Math.PI) / 180
 const wrap180 = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
 
 /** AuEscalar with nothing to do (its method 13, FUN_004285a0). */
-const idleClimb = (): ClimbAction => ({
+const idleClimb = (walls: boolean): ClimbAction => ({
+  walls,
   state: 0,
+  ladder: null,
   edge: null,
   foot: null,
   angle: 0,
@@ -1448,8 +1463,9 @@ export class World {
       }
       const trap = init.kit?.trap
       if (u.kit.charisma.AUMANEJACEPO !== undefined && trap) u.trap = { token: trap }
-      // AuEscalar climbs walls only with `.ESCALAMUROS SI` (bit 1 of `bicho+0x30c`).
-      if (u.kit.charisma.AUESCALAR !== undefined && init.kit?.climbsWalls) u.climb = idleClimb()
+      // AuEscalar climbs the ladders, and the walls only with `.ESCALAMUROS SI` (bit 1 of
+      // `bicho+0x30c`).
+      if (u.kit.charisma.AUESCALAR !== undefined) u.climb = idleClimb(!!init.kit?.climbsWalls)
     })
     for (const u of this.units) this.askActions(u)
     this.footprints = options.footprints ?? null
@@ -1499,7 +1515,19 @@ export class World {
     const o = this.object(objectId)
     if (!o || !lying(o)) return false
     if (o.craft) return this.canBoard(u, o, o.craft)
+    if (o.ladder) return this.canUseLadder(u, o)
     return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
+  }
+
+  /**
+   * A ladder on its wall (not in state 5), for a commando on foot whose use mask meets the
+   * ladder's (acEscala's 0x101, auUsar's 0x1: FUN_005de3f0). Rolled up too: auUsar goes to it
+   * and touches it, and the ladder answers (`ladderTouch`), unrolling or not.
+   */
+  private canUseLadder(u: Unit, o: WorldObject): boolean {
+    if (!o.ladder?.wall || o.state === LADDER.none) return false
+    if (u.aboard || u.house || u.holder !== null || u.diving) return false
+    return (o.masks.use & u.masks.use) !== 0
   }
 
   /**
@@ -1533,8 +1561,9 @@ export class World {
     my: number,
   ): { face: number; x: number; y: number; z: number } | null {
     const u = this.unit(unitId)
-    if (!u?.climb || u.death || u.aboard || u.house || u.holder !== null || u.climb.state === 4)
-      return null
+    const climb = u?.climb
+    if (!u || !climb?.walls || u.death || u.aboard || u.house || u.holder !== null) return null
+    if (climb.state === 4) return null
     const faces = this.wallFaceList()
     for (let i = 0; i < faces.length; i++) {
       const hit = faceHit(this.mesh, faces[i]!, mx, my)
@@ -4661,6 +4690,11 @@ export class World {
   private actOn(u: Unit, o: WorldObject): void {
     if (o.kind === 'barrel') this.startBarrel(u, o)
     else if (o.kind === 'trap') this.takeTrap(u, o)
+    else if (o.ladder) {
+      const touch = ladderTouch(o.state, o.ladder.wall, o.ladder.params, u.z)
+      if (touch === 'unroll') unrollLadder(o)
+      else if (touch === 'climb') this.startLadderClimb(u, o)
+    }
   }
 
   /** auUsar's claim on the motor: its `.CARISMA`. */
@@ -4717,7 +4751,7 @@ export class World {
       u.arbiter.release(claim)
       return
     }
-    Object.assign(climb, idleClimb(), { state: 2, edge: foot.edge, foot: foot.point })
+    Object.assign(climb, idleClimb(climb.walls), { state: 2, edge: foot.edge, foot: foot.point })
     if (u.kit) u.kit.climbing = true
     this.say(u, 'MV')
     this.walkTo(u, foot.point[0], foot.point[1], false, undefined, foot.sector)
@@ -4733,7 +4767,7 @@ export class World {
     if (climb.state === 3) u.turnTo = null
     if (climb.state >= 3) u.pose = null
     if (climb.motor) this.updateSector(u)
-    Object.assign(climb, idleClimb())
+    Object.assign(climb, idleClimb(climb.walls))
     if (u.kit) u.kit.climbing = false
     u.arbiter?.release(this.climbClaim(u))
     if (line) this.say(u, line)
@@ -4875,6 +4909,15 @@ export class World {
       return
     }
     if (!o) return
+    if (o.ladder?.wall) {
+      // MSGA_ESCALA_GET_PUNTOS: the foot of the ladder on its side (FUN_00432720).
+      const at = ladderApproach(this.mesh, o.ladder.wall, u.radius, u.z)
+      const board: [number, number] = [at.point[0], at.point[1]]
+      u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board, ladder: true }
+      this.say(u, 'MV')
+      this.walkTo(u, board[0], board[1], false, undefined, at.sector)
+      return
+    }
     if (o.craft) {
       const board = this.boardingPoint(u, o)
       if (!board) {
@@ -4896,12 +4939,85 @@ export class World {
   /** One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is over. */
   private stepUse(u: Unit, use: UseAction): boolean {
     if (use.house) return this.stepHouse(u, use)
+    if (use.ladder) return this.stepLadderUse(u, use)
     if (use.board) return this.stepBoard(u, use, use.board)
     const step = this.stepReach(u, use)
     if (step === 'busy') return false
     const o = this.object(use.object)
     if (step === 'there' && o) this.actOn(u, o)
     return true
+  }
+
+  /**
+   * auUsar on its way to a ladder (FUN_00432c60), by its state:
+   * - 2: walking to the ladder's foot on its side (`ladderApproach`). Once the walk is over (its
+   *   "ir a"'s end, `+0x164`): within reach of the ladder (FUN_0055aca0, `inReach`: its body is
+   *   the wall's height and more, so from the top too), it stops and turns to it (FUN_00432410:
+   *   the angle kept, a counter of 3); then 5. Not within reach, it gives up (method 13).
+   * - 5: facing it within 5°, or once the counter has gone below 0, it touches it
+   *   (MSG_ACTUASOBRE): the ladder answers (`actOn`).
+   * The ladder gone off the map (or off its wall), it gives up. Returns whether it is over.
+   */
+  private stepLadderUse(u: Unit, use: UseAction): boolean {
+    const o = this.object(use.object)
+    if (!o?.ladder?.wall || !lying(o)) {
+      this.endOrder(u)
+      return true
+    }
+    if (use.state === 2) {
+      if (u.path.length > 0) return false
+      if (!inReach(u, o)) return true
+      this.endOrder(u)
+      use.angle = this.angleTo(u, o.x, o.y)
+      u.turnTo = use.angle
+      use.ticks = 3
+      use.state = 5
+      return false
+    }
+    if (Math.abs(u.angle - use.angle) >= 5 && use.ticks-- >= 1) return false
+    u.turnTo = null
+    this.actOn(u, o)
+    return true
+  }
+
+  /**
+   * MSG_SOY_UNA_ESCALA reaches the commando (FUN_00560bf0): AuEscalar becomes its action
+   * (FUN_00560100) and takes the message (FUN_00428f50, state 0): of the ladder's two edges, the
+   * one of its side (`ladderStance`), and the commando is put by the ladder on that side, its
+   * radius and 0.1 from the wall's line, at its own height; then MSGO_MOTOR_SETTREPAR with the
+   * ladder's flag (FUN_00428ce0): up if the other side is not lower, down otherwise. If the motor
+   * starts climbing (`startClimb`, which does not ask whether the edge is climbable): state 4, and
+   * going up it asks for ESCALAR_EMPIEZA; from then on it is a wall's climb. If not: IM, and it is
+   * over. Without AuEscalar, nothing.
+   */
+  private startLadderClimb(u: Unit, o: WorldObject): void {
+    const climb = u.climb
+    const wall = o.ladder?.wall
+    if (!climb || !wall || !u.arbiter || climb.state === 4) return
+    if (u.verb && u.verb.phase !== 'end' && !this.cancelVerb(u)) return
+    if (!this.takeOver(u)) return
+    const claim = this.climbClaim(u)
+    if (!u.arbiter.claim(claim)) {
+      u.arbiter.release(claim)
+      return
+    }
+    const { edge, point } = ladderStance(wall, u.radius, u.z)
+    this.endOrder(u)
+    u.turnTo = null
+    u.x = point[0]
+    u.y = point[1]
+    this.updateSector(u)
+    Object.assign(climb, idleClimb(climb.walls), { state: 4, ladder: o.id, edge })
+    if (u.kit) u.kit.climbing = true
+    const up = climbsUp(this.mesh, edge, u.x, u.y, u.z)
+    const motor = startClimb(this.mesh, this.climbable, edge, up, u, true)
+    if (!motor) {
+      this.endClimb(u, climb, 'IM')
+      return
+    }
+    climb.motor = motor
+    if (up) this.requestPose(u, SEQ.climbStart, 1)
+    else climb.animating = true
   }
 
   /**
@@ -5020,6 +5136,15 @@ export class World {
     if (o.holder !== null) {
       stepObject(o, this.unit(o.holder) ?? null)
       return
+    }
+    if (o.ladder) {
+      const { high, low } = o.ladder.params
+      const wall = ladderWall(this.mesh, high, low)
+      if (wall) {
+        placeLadder(o, wall, locate(this.mesh, wall.x, wall.y, wall.z))
+        return
+      }
+      placeLadder(o, null, -1)
     }
     o.sector = locate(this.mesh, o.x, o.y)
     const s = this.mesh.sectors[o.sector]
