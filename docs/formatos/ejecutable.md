@@ -351,7 +351,7 @@ Detalle en [verbos.md](../motor/verbos.md).
 | Prioridad de las acciones | `FUN_0041cf70`, `FUN_0041e1c0` | toma el motor la de `CARISMA` mayor o igual |
 | Acción de usuario en curso | `bicho+0x33c`; cambiarla, `FUN_00560100` (thunk `0x40deea`) | a la anterior, métodos 10 y 13 (cancelar); a la nueva, método 12 (`(subcomando)`, empezar) |
 | Camuflarse | `ClassAUCamuflarse`, vtable `0x6dc90c` | estado `+0x28`, contador `+0x34`; empezar `FUN_004231d0`, tick `FUN_004234c0`, cancelar `FUN_00423010`, método 10 `FUN_00423090`; camuflado `bicho+0x21c` |
-| Bucear | `ClassAuBucear` (de `ClassAcUsuarioGoto`), vtable `0x6dc834` | buceando `+0x160`; empezar `FUN_00422b10`, tick `FUN_00422e30`, cancelar `FUN_00422d50`, mensajes `FUN_004222a0`; condición `FUN_004226f0`; `MSGO_MOTOR_SETBUCEAR` `FUN_004221a0` |
+| Bucear | `ClassAuBucear` (de `ClassAcUsuarioGoto`), vtable `0x6dc834` | buceando `+0x160`; empezar `FUN_00422b10`, tick `FUN_00422e30`, cancelar `FUN_00422d50`, mensajes `FUN_004222a0`; condición `FUN_004226f0`; `MSGO_MOTOR_SETBUCEAR` `FUN_004221a0`; ir a la balsa: elemento `+0x19c`, yendo `+0x16c`, tocada `+0x170` bit 1; cursor: método 15 `FUN_00422030` (`+0x164`), método 14 `FUN_00422010`; `IT_TRAJEBUZO` (registro `0x7b20b4`): cursores `0x15` / `0x14` ([verbos.md §1.8](../motor/verbos.md#18-camuflarse-y-bucear-obs)) |
 | `MSGO_MOTOR_SETBUCEAR` en el motor y el simulador | `FUN_004413a0` → `FUN_00461440` | motor `+0x98`, `SimPeaton+0xd8` (y su parachoques `+0x18`) |
 | Sectores que pisa el cuerpo | `MSGO_MOTOR_GETSECTORESPISADOS` (`FUN_00446650`) | lista del motor en `+0x6c` (cuántos) y `+0x70` |
 | Visto en el tick anterior | `bicho+0x230`, de `FUN_0055c0a0` | el bit `0x2000` (`FL_VISTOAUX`) de `bicho+0x228` |
