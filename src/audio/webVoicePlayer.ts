@@ -36,6 +36,7 @@ export class WebVoicePlayer implements VoicePlayer {
   private readonly loading = new Map<string, Promise<void>>()
   private readonly sources = new Set<AudioBufferSourceNode>()
   private destroyed = false
+  private paused = false
 
   constructor() {
     this.context = typeof AudioContext === 'undefined' ? null : new AudioContext()
@@ -47,6 +48,19 @@ export class WebVoicePlayer implements VoicePlayer {
   /** Mute the mix without altering voice timing or the levels of positional sounds. */
   setEnabled(on: boolean) {
     if (this.output) this.output.gain.value = on ? 1 : 0
+  }
+
+  // Use the playback clock so a paused line still occupies its channel on resume.
+  get timeMs() {
+    return this.context ? this.context.currentTime * 1000 : performance.now()
+  }
+
+  setPaused(paused: boolean) {
+    if (this.paused === paused || !this.context || this.destroyed) return
+    this.paused = paused
+    // Queue both operations even if the previous state change is still pending.
+    if (paused) void this.context.suspend().catch(this.onStateError)
+    else void this.context.resume().catch(this.onStateError)
   }
 
   /** Loads these sounds in the background, so that they can be played at once. */
@@ -62,7 +76,7 @@ export class WebVoicePlayer implements VoicePlayer {
       void this.load(line)
       return null
     }
-    if (context.state === 'suspended') void context.resume()
+    this.unlock()
     const source = new AudioBufferSourceNode(context, { buffer })
     source.connect(this.output)
     source.addEventListener('ended', () => this.sources.delete(source))
@@ -88,7 +102,7 @@ export class WebVoicePlayer implements VoicePlayer {
       void this.load(name)
       return
     }
-    if (context.state === 'suspended') void context.resume()
+    this.unlock()
     const source = new AudioBufferSourceNode(context, { buffer })
     source
       .connect(new GainNode(context, { gain: volume }))
@@ -111,7 +125,7 @@ export class WebVoicePlayer implements VoicePlayer {
       void this.load(name)
       return null
     }
-    if (context.state === 'suspended') void context.resume()
+    this.unlock()
     const source = new AudioBufferSourceNode(context, { buffer, loop: true })
     const gain = new GainNode(context, { gain: volume })
     const panner = new StereoPannerNode(context, { pan })
@@ -138,14 +152,22 @@ export class WebVoicePlayer implements VoicePlayer {
     void this.context?.close()
   }
 
+  // Leaving the level closes the context and rejects pending autoplay requests.
+  private readonly onStateError = (error: unknown) => {
+    if (!this.destroyed) console.warn('Could not change audio playback state', error)
+  }
+
   /** Resumes the context on a gesture; once it runs, gestures are no longer needed. */
   private readonly unlock = () => {
     const context = this.context
-    if (!context || context.state !== 'suspended') return
-    void context.resume().then(() => {
-      if (context.state !== 'running') return
-      for (const type of GESTURES) window.removeEventListener(type, this.unlock, true)
-    })
+    if (this.paused || !context || context.state !== 'suspended') return
+    void context
+      .resume()
+      .then(() => {
+        if (context.state !== 'running') return
+        for (const type of GESTURES) window.removeEventListener(type, this.unlock, true)
+      })
+      .catch(this.onStateError)
   }
 
   private load(line: string): Promise<void> {

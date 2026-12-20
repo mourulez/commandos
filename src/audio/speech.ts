@@ -32,8 +32,11 @@ export function createSpeech(bus: Bus): Speech {
   const player = new WebVoicePlayer()
   const onSounds = (enabled: boolean) => player.setEnabled(enabled)
   bus.on('ui:sounds', onSounds)
-  // Real time, as the game's timeGetTime: a line lasts the same paused or at any speed.
-  const voices = new Voices(player, () => performance.now())
+  const pause = () => player.setPaused(true)
+  const resume = () => player.setPaused(false)
+  bus.on('ui:pause', pause)
+  bus.on('ui:resume', resume)
+  const voices = new Voices(player, () => player.timeMs)
   /** The attached sounds playing, by what they are on. */
   const loops = new Map<string, { effect: string; loop: Loop | null }>()
   return {
@@ -74,6 +77,8 @@ export function createSpeech(bus: Bus): Speech {
     },
     destroy() {
       bus.off('ui:sounds', onSounds)
+      bus.off('ui:pause', pause)
+      bus.off('ui:resume', resume)
       voices.silence()
       for (const entry of loops.values()) entry.loop?.stop()
       loops.clear()
