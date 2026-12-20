@@ -93,16 +93,16 @@ const title = computed(() => {
         <button v-if="screen === 'title'" type="button" @click="emit('start')">
           <MenuText text="Nueva partida" :grid="grid" />
         </button>
-        <button v-else type="button" @click="submenu = 'restart'">
-          <MenuText text="Reiniciar nivel" :grid="grid" />
+        <button v-else ref="primary" type="button" @click="emit('resume')">
+          <MenuText text="Continuar" :grid="grid" />
         </button>
         <button type="button" disabled><MenuText text="Guardar partida" :grid="grid" /></button>
         <button type="button" disabled><MenuText text="Cargar partida" :grid="grid" /></button>
         <button type="button" @click="submenu = 'options'">
           <MenuText text="Opciones" :grid="grid" />
         </button>
-        <button v-if="screen === 'pause'" ref="primary" type="button" @click="emit('resume')">
-          <MenuText text="Continuar" :grid="grid" />
+        <button v-if="screen === 'pause'" type="button" @click="submenu = 'restart'">
+          <MenuText text="Reiniciar nivel" :grid="grid" />
         </button>
       </template>
     </div>

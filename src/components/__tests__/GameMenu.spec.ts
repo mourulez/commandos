@@ -134,6 +134,12 @@ describe('Game menus', () => {
     const canvas = wrapper.get('canvas').element
     await click('Abrir menú de pausa')
     expect(paused).toHaveBeenCalledOnce()
+    expect(
+      wrapper
+        .get('.actions')
+        .findAll('button')
+        .map((button) => button.text()),
+    ).toEqual(['Continuar', 'Guardar partida', 'Cargar partida', 'Opciones', 'Reiniciar nivel'])
     expect(wrapper.get('h1').text()).toBe('Pausa')
     expect(wrapper.get('.backdrop').attributes('src')).toContain('background-wide.png')
     await click('Reiniciar nivel')
