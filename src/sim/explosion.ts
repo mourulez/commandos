@@ -184,7 +184,8 @@ export function bodyTouches(
 ): boolean {
   const { volume } = element
   if (body.z >= element.z + volume.height || element.z > body.z + body.height) return false
-  if (volume.kind === 'prism') return circleTouchesPolygon(body.x, body.y, body.radius, volume.points)
+  if (volume.kind === 'prism')
+    return circleTouchesPolygon(body.x, body.y, body.radius, volume.points)
   const reach = body.radius + volume.radius
   return (body.x - element.x) ** 2 + (body.y - element.y) ** 2 < reach * reach
 }

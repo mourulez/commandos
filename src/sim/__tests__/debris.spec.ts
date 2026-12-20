@@ -56,7 +56,7 @@ const piece = (over: Partial<DebrisLaunch> = {}): DebrisLaunch => ({
 })
 
 describe('the debris of a house (FUN_00483bd0)', () => {
-  it("knows the ANMs of the EXTRAINFO ids (the table at 0x772bc8): none for 0 and from 35 on", () => {
+  it('knows the ANMs of the EXTRAINFO ids (the table at 0x772bc8): none for 0 and from 35 on', () => {
     expect(debrisAnim(0)).toBeNull()
     expect(debrisAnim(1)).toBe('TEJAGRIS')
     expect(debrisAnim(17)).toBe('MADEGRIS')
@@ -212,7 +212,11 @@ describe('a piece flying (ClassAcBoundAround)', () => {
     while (d.bounces === 0) stepDebris(d, step)
     expect(d.z).toBe(50)
     // At 30° from the normal, it leaves at −30°, as fast across.
-    const e = createDebris('T', piece({ at: [95, 50, 10], speed: [10, 10 * Math.tan(Math.PI / 6), 5] }), 0)
+    const e = createDebris(
+      'T',
+      piece({ at: [95, 50, 10], speed: [10, 10 * Math.tan(Math.PI / 6), 5] }),
+      0,
+    )
     stepDebris(e, step)
     const speed = Math.hypot(10, 10 * Math.tan(Math.PI / 6))
     expect(Math.hypot(e.vx, e.vy)).toBeCloseTo(speed)

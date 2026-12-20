@@ -491,10 +491,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     let shake: [number, number] = [0, 0]
     const applyCamera = () => {
       world.scale.set(camera.zoom)
-      world.position.set(
-        (shake[0] - camera.x) * camera.zoom,
-        (shake[1] - camera.y) * camera.zoom,
-      )
+      world.position.set((shake[0] - camera.x) * camera.zoom, (shake[1] - camera.y) * camera.zoom)
       drawPick()
     }
 
