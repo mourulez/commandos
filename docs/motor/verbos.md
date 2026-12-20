@@ -37,7 +37,7 @@ El inicializador estático `FUN_006d36f0` llena en `0x7b1808` una tabla de regis
 | `+0x70` | grupo de hueco | obs. (`FUN_005dccd0`, `FUN_005dcd20`) |
 | `+0x74` | 1 = inmediato, sin objetivo | inf. (1 en postura, traje, camuflarse, señuelo, bombas, cepo, uniforme, piolet; 0 en armas, mano, botiquín…) |
 | `+0x90` | `BPERMITIDOENVEHICULOS` | obs. (lector `FUN_005dcf70`, 0 por defecto, `SI` → 1): solo `IT_MIRILLA` e `IT_TRAJEBUZO`; son los verbos que se pueden usar desde un vehículo ([vehiculos.md](vehiculos.md#bajar-lo-que-hace-el-original-y-el-verbo-barca)) |
-| `+0x78`, `+0x7c` | cursores | inf. |
+| `+0x78`, `+0x7c` | cursores del arma: donde se puede disparar y donde no (el método 14 de `ClassAUDisparar`) | obs.: `IT_PISTOLA` `0x1c` / `0x1d`, `IT_METRALLETA` `0x1e` / `0x1f`, `IT_MIRILLA` `0x18` / `0x19` ([disparo.md §1.9](disparo.md#19-el-cursor-se-puede-disparar-ahí-obs)) |
 
 Ids: `PISTOLA` 1, `BALSA` 3, `CARTUCHO` 4, `CEPO` 5, `GRANADA` 6, `CUCHILLO` 7, `PIOLET` 8, `LLAVE` 11, `MIRILLA` 12, `ACTIVADOR` 13, `TRAJEBUZO` 14, `MANO` 15, `LANZALLAMAS` 17, `BALLESTA` 28, `UNIFORME` 30, `FUSIL` 31, `METRALLETA` 32, `CAMUFLARSE` 33, `ALICATE` 34, `JERINGUILLALETAL` 35, `INSIGNIA` 36, `SEGNUELO` 37, `ACTSENUELOOFF` 38, `ACTSENUELOON` 39, `BOTIQUIN` 69, `AGACHARSE` 70, `LEVANTARSE` 71, `ARPON` 72, `BOMBATIEMPO` 73.
 
@@ -64,6 +64,7 @@ Las animaciones de desenfundar (`+0x30`) y de disparar (`+0x50`) y lo que hace c
 - **Lectura** (`FUN_00426560`, `auDisparar`): `.ARMAS` habilita armas (`+0x98[i]`). La munición (`+0x48[i]`) se lee de `MUNPISTOLA`, `MUNMIRILLA`, `MUNMETRA`, `FLECHAS`, `GRANADAS`, `PETARDOS` y `MUNARPON`. `MUNFUSIL`, que trae algún MIS, **no lo lee nadie**.
 - **Gasto** (`FUN_004273e0`): restar `+0x78`; al llegar a 0, `FUN_0055ef40(id)` → `FUN_005e0270`, que pone el verbo como **no disponible**. Los disparos de pistola (tipos 1 y 2) y de arpón (7 y 8) **no gastan**: munición infinita. La metralleta gasta en su propio bucle (`0x427e46`). El tipo de disparo por arma sale de `FUN_004272f0`. `[0x781a38]` lo anula todo (truco).
 - **Contador** (`FUN_004264b0`): `munición / +0x78`, división entera. La metralleta de MAPA0000 enseña 100 / 5 = **20**.
+- **La metralleta** (obs., [disparo.md §1.10](disparo.md#110-la-metralleta-del-comando-metralleta)): no gasta `+0x78` por tiro, sino 1 por bala en su ráfaga, y la quinta no gasta: **4 por ráfaga, 25 ráfagas con 100**. Tras la 24.ª quedan 4 y el contador marca 0, pero **el verbo se ve**: la pila solo mira si está disponible (`FUN_005def30`). La 25.ª lo deja no disponible y, en el estado 1 siguiente, la acción para con `IM`.
 - **Recarga** (`FUN_00427800`): `MSGA_RECARGA_ARMA` suma munición si el arma está habilitada; `MSGA_RECOGE_ARMA` habilita un arma que no tenía y le pone su munición. Las fuentes son los cuerpos y las cajas: `FLAGSRECOGER` con `FL_GRANADAS`, `FL_METRALLETA` y `FL_BALASFRANCOT`, en `ClassAUCoger`, `ClassAcRecarga` y `ClassAcRecogeArma`. **Un verbo agotado puede volver.**
 - Por misión: `MUNMIRILLA` va de 3 a 8, `GRANADAS` de 1 a 4 y `MUNMETRA` es 100.
 
@@ -205,10 +206,10 @@ Otra vez dos piezas: la acción del marine, `ClassAUManejaItem` (vtable `0x6dd5f
 **La balsa** (`ClassAcZodiac`; tick `FUN_0053e790`, mensajes `FUN_0053e110`, estado en `+0x24`):
 
 - `MSGA_SALIDADECONTENEDOR` o `MSG_ACTUASOBRE` ponen `+0x38` = 1 (se borra al final de cada tick); `MSGA_ENTRADAENCONTENEDOR` la pone en el estado 7.
-- `MSGA_OBJETO_RECOGER` (`FUN_0053de80`): a flote (3) y sin pasajeros (`FUN_0053de20`), se manda `MSGA_NODEJARSUBIR`, pasa al 5 y contesta **que no**; plegada (7), **que sí**; hundida (8), se pliega (7) y dice que sí.
+- `MSGA_OBJETO_RECOGER` (`FUN_0053de80`): a flote (3) y sin pasajeros (`FUN_0053de20`), se manda `MSGA_NODEJARSUBIR`, pasa al 5 y contesta **que no**; plegada (7), **que sí**; pinchada (8), se pliega (7) sin animación y dice que sí.
 - 7, plegada: con `+0x38`, `INFLAR` hacia delante (`FUN_0053e410`) y estado 4.
 - 4: espera lo que dura la animación, como mucho 40 ticks (`FUN_0053e6b0`, `+0x7c`); estado 3. `INFLAR` dura 20.
-- 3, a flote: un impacto o el último pasajero muerto la llevan al 8 (pinchada, `PINCHAR`).
+- 3, a flote: un impacto con nadie dentro, o el último pasajero muerto, la llevan al 8 (pinchada, `PINCHAR`; bloqueada para subir, y en agua profunda se hunde: [vehiculos.md](vehiculos.md#la-balsa-pinchada-obs)).
 - 5: con pasajeros vuelve al 3; si no, `INFLAR` **hacia atrás** y estado 6.
 - 6: espera la animación (20 ticks); estado 7.
 
@@ -365,7 +366,7 @@ Un muerto queda como cuerpo con la máscara de uso `0x20` ([muerte.md §1.2](mue
 
 **Animaciones** (`COMANDO.ANM`): `LLEVARMUERTO`, en bucle **por distancia** (8 fotogramas, `a` = 33, como `ANDAR` y `LLEVABARRIL`). `MUERTO-C.ANM`: `ANDAR`, 1 fotograma (por dirección), `b` = 2.
 
-### 1.17 La pistola (obs.)
+### 1.17 La pistola y la metralleta (obs.)
 
 `ClassAUDisparar` (vtable `0x6dcebc`), la acción de todas las armas: [disparo.md §1](disparo.md#1-lo-observado-en-el-original). Lo que toca a los verbos:
 
@@ -373,6 +374,8 @@ Un muerto queda como cuerpo con la máscara de uso `0x20` ([muerte.md §1.2](mue
 - `PISTOLA` tiene `+0x38` ≠ 0: mientras corre, **la pila sigue enseñando los demás verbos** (no es exclusiva, como el camuflaje). Tocar otro la cancela; tocarla otra vez, también: la guarda y dice `NM`;
 - con el arma fuera, **cada toque en el mapa es un disparo**: sobre un elemento (`MSGA_ACTUASOBREELEMENTO`) o al suelo (`MSGA_ACTUASOBREPUNTO`). La acción no tiene "ir a";
 - el tiro: daño 40 (tipo 0), alcance 300, la línea por el SEC y los troncos; fuera de alcance o sin línea, dice `IM` y no dispara. La pistola no gasta munición.
+- `METRALLETA` es la misma acción con el arma 3: también `+0x38` ≠ 0; desenfunda `DESENFUNDAMETRALLETA`, alcance 400, y cada tiro es una ráfaga de cinco balas que hieren con su polvo ([disparo.md §1.10](disparo.md#110-la-metralleta-del-comando-metralleta)). Durante la ráfaga (estado 5) los toques no le llegan.
+- **El modo de la petición de animación** (`bicho+0x3a8`, el tercer argumento de `FUN_0055fde0`, obs. por sus llamadas): 2, las continuas (`ANDAR`, `BUCEAR`, `LLEVABARRIL`, `COGEBARRIL`, `LLEVARMUERTO` y la de quedarse quieto); 6, las de una vez hacia delante (`CAMUFLARSE`, `PONEBOMBA`, `SACACUCHILLO`, `ESCALAR_EMPIEZA`, `DISPARAMETRALLETA`); `0xa`, las de una vez hacia atrás. El 4 solo lo pone la ráfaga, en cada bala (**inf.**: sigue la de disparar sin volver a empezar).
 
 ## 2. Lo que hace el port
 
@@ -392,7 +395,7 @@ Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que 
 | 2 | `PISTOLA` (mantenido, infinita) |
 | 3 | `MANO` |
 | 4 | `CUCHILLO`, `JERINGUILLALETAL` |
-| 5 | `MIRILLA`, `ARPON` (infinito), `METRALLETA` (munición / 5), `GRANADA` |
+| 5 | `MIRILLA`, `ARPON` (infinito), `METRALLETA` (mantenido, munición / 5), `GRANADA` |
 | 6 | `SEGNUELO` (inmediato, como en el original), `BALSA` (inmediato), `BOMBATIEMPO` (inmediato, como en el original), `CARTUCHO` (suelta), `BOTIQUIN` (dosis), `UNIFORME` (inmediato) |
 | 7 | `ACTSENUELOOFF` / `ON` (inmediatos, grupo señuelo), `ACTIVADOR`, `CEPO` (inmediato, como en el original), `CAMUFLARSE`, `TRAJEBUZO`, `PIOLET` (inmediatos), `INSIGNIA` (usos), `ALICATE` |
 
@@ -517,13 +520,14 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **En el motor:** mientras lo lleva, `LiveUnitView` pinta encima del comando `MUERTO-C.ANM` (`ANDAR`, la dirección de su ángulo, desplazamiento 0; `BODY_ON_BACK` es la tabla de `0x750898`) y el cuerpo llevado no se pinta por su cuenta. `tools/elements.ts` convierte el ANM del cuerpo a cuestas de cada comando con `AuGarfio`, según su gráfico. El panel de depuración enseña el cuerpo que lleva.
 - **El charco no se mueve** con el cuerpo: es otro elemento.
 
-### 2.9 La pistola
+### 2.9 La pistola y la metralleta
 
 Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los verbos:
 
-- `PISTOLA` es el único verbo `held`; `MIRILLA`, `METRALLETA`, `ARPON` y `GRANADA` siguen siendo *stubs* con objetivo.
+- `PISTOLA` y `METRALLETA` son los verbos `held`; `MIRILLA`, `ARPON` y `GRANADA` siguen siendo *stubs* con objetivo.
+- La metralleta gasta con `spendRounds` (1 por bala, salvo la quinta) y su verbo se ve con el contador a 0 mientras esté disponible (`verbVisible`: los de munición solo miran la disponibilidad).
 - Al tocarlo, una orden `verb` sin objetivo: la `VerbAction` empieza en la fase `hold` (`state` = el `+0x28` de `ClassAUDisparar`) y suelta antes el barril o el cuerpo que lleve. Mientras corre, la pila no cambia (no es `exclusive`) y el verbo se ve marcado, como uno armado.
-- Con la pistola fuera, el motor convierte cada toque en el mapa en la orden `{ type: 'verb', verb: 'PISTOLA', target }` de cada seleccionado que la tenga fuera; la misma orden sin objetivo la guarda. Otro verbo, la mano, o morir también la guardan.
+- Con un arma fuera, el motor convierte cada toque en el mapa en la orden `{ type: 'verb', verb, target }` de cada seleccionado que tenga una fuera, con la suya; la misma orden sin objetivo la guarda. Otro verbo, la mano, o morir también la guardan.
 
 ### Interfaz (nuestro)
 
@@ -539,7 +543,7 @@ Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los ve
 - Qué es el bit `0x1000000` de `bicho+0x228` (el marine lleva la balsa) y qué cambia.
 - Qué hace el original al tocar un objeto que se usa y al que no hay camino (`auUsar` sin ruta).
 
-- Qué es exactamente el campo `+0x74` de un verbo (inmediato o no) y los dos cursores `+0x78` / `+0x7c`.
+- Qué es exactamente el campo `+0x74` de un verbo (inmediato o no).
 - Dónde y cómo pintaba el original el contador (`ClassVentanaBalas`, vtable `0x6fb574`).
 - La bomba y el cepo: qué hacen `FUN_0062e540` (¿la sacudida de la cámara?), el reloj de `.RELOJ` (`FUN_00592930`), el boquete (`FUN_004e4c10`), el detonador (`FUN_0042fa50`). Del daño en área queda saber quién nota el empujón (`FUN_005752c0`): [explosiones.md §3](explosiones.md#3-abierto).
 - El cuchillo: qué hace en el estado 2 (andando a un punto con el cuchillo en la mano) y si el original deja apuñalar a un compañero o a un vehículo (no filtra).

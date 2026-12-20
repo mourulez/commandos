@@ -1,8 +1,8 @@
-# El disparo: la pistola, los soldados y lo común a todas las armas
+# El disparo: la pistola, la metralleta, los soldados y lo común a todas las armas
 
 **Obs.** = lo hace el código de `Commandos.exe` (se cita la dirección). **Inf.** = deducido. **Nuestro** = decisión del port. `bicho+0xNN` son campos del personaje; `+0xNN` sin más, de la acción de la que se habla (`ClassAUDisparar`).
 
-Relacionado: [verbos.md](verbos.md) (el verbo `PISTOLA` y la pila), [muerte.md](muerte.md) (el impacto) y [obstaculos-choq.md](obstaculos-choq.md#4-disparos-observado) (la traza con los troncos).
+Relacionado: [verbos.md](verbos.md) (los verbos `PISTOLA` y `METRALLETA` y la pila), [vehiculos.md](vehiculos.md) (la balsa pinchada), [muerte.md](muerte.md) (el impacto) y [obstaculos-choq.md](obstaculos-choq.md#4-disparos-observado) (la traza con los troncos).
 
 ## 1. Lo observado en el original
 
@@ -117,7 +117,16 @@ No hay secuencias de disparar agachado ni tumbado.
 ### 1.9 El cursor: ¿se puede disparar ahí? (obs.)
 
 - **El método 14** (`FUN_004276f0`): pone en `+0x3c..+0x44` el punto del mapa bajo el ratón (`0x7b7474`, tras `FUN_00593800`); fuera de un vehículo (`bicho+0x138` = 0) busca el arma por su argumento (`FUN_00425e60`, en la tabla de §1.2) y hace **la misma prueba que el tiro** (`FUN_00426cf0`, alcance y línea, §1.4) al elemento de `+0x19c` o a ese punto. Devuelve 1 si **no** se puede disparar.
-- **La tabla de cursores** (`FUN_006d5d10`, [ejecutable.md](../formatos/ejecutable.md)): `CUR_PISTOLA`, id `0x1c`, `C_PIPA.RLE` en (0, 3); **`CUR_NPISTOLA`**, id `0x1d`, **`C_NPIPA.RLE`** (la pistola con la señal de prohibido) en **(0, 11)**; los dos con un fotograma y `n` = 1. **Inf.:** con el 1 del método 14 la interfaz enseña `CUR_NPISTOLA` en lugar de `CUR_PISTOLA` (no se ha leído quién lo llama).
+- **La tabla de cursores** (`FUN_006d5d10`, [ejecutable.md](../formatos/ejecutable.md)), todos con un fotograma y `n` = 1:
+
+| Cursor | Id | Imagen | Tamaño | Punto caliente |
+| --- | --- | --- | --- | --- |
+| `CUR_PISTOLA` | `0x1c` | `C_PIPA.RLE` (la pistola) | 31 × 21 | (0, 3) |
+| `CUR_NPISTOLA` | `0x1d` | `C_NPIPA.RLE` (la pistola con la señal de prohibido) | 34 × 34 | (0, 11) |
+| `CUR_PTOMIRA` | `0x1e` | `C_MIRA1.RLE` (la mira) | 17 × 17 | (8, 8) |
+| `CUR_NPTOMIRA` | `0x1f` | `C_NMIRA1.RLE` (la mira tachada) | 34 × 34 | (16, 16) |
+
+- **Cuál de los dos** lo dice el verbo (obs., la tabla de verbos, [verbos.md](verbos.md)): `+0x78` es el cursor de donde se puede disparar y `+0x7c` el de donde no. `IT_PISTOLA`, `0x1c` / `0x1d`; `IT_METRALLETA`, `0x1e` / `0x1f`; `IT_MIRILLA`, `0x18` / `0x19`. Con el 1 del método 14, el segundo.
 
 ### 1.8 Los soldados (`ClassAcDisparar`, obs.)
 
@@ -143,7 +152,293 @@ Vtable `0x6ecf5c`; constructor `FUN_004fda00`, lector `FUN_004fd360`, tick `FUN_
 
 Esto corrige lo que decía antes este apartado: `FUN_005d2110` no deja el elemento a 0 siempre, solo cuando no lo ve.
 
-**La bala de la metralleta** (`FUN_004fd660` → `FUN_005d2850`): el final a la distancia del objetivo, en la dirección de la ráfaga, más **rand() % 11 − 5** en x y en y, a la altura del punto de tiro del objetivo; la traza lo acorta. Sin elemento, potencia, ruido ni sonido; con **`+0x2c` = 30** y el fallo, que `FUN_005d1380` convierte en polvo con una acción **`ClassAcPuff`** (`FUN_005d06b0`) de volumen 5 × 5 (`FUN_005d01a0`) en la lista de choques. Inf.: la metralleta hiere con el polvo.
+**La bala de la metralleta** (`FUN_004fd660` → `FUN_005d2850`): el final a la distancia del objetivo, en la dirección de la ráfaga, más **rand() % 11 − 5** en x y en y, **a los pies del objetivo** (`+0x10` de su bicho; a un punto, su altura), y la línea se prueba hasta los pies más el alto de su volumen (`+0x58`; a un punto, 0): si choca, el final vuelve por la recta en la misma fracción. Sin elemento, potencia, ruido ni sonido; con **`+0x2c` = 30**, bando 2 y el fallo, que `FUN_005d1380` convierte en polvo con una acción **`ClassAcPuff`**: **la metralleta hiere con el polvo** (§1.10, «cuánto dura» y «a quién llega»).
+
+### 1.10 La metralleta del comando (`METRALLETA`)
+
+El conductor (`CONDUC`, `MECANIC.ANM`). Con ella salen el polvo que hiere, sus chispas y lo que el polvo toca: la balsa se pincha o reparte el impacto ([vehiculos.md](vehiculos.md#la-balsa-pinchada-obs)).
+
+#### Los datos del arma (obs.)
+
+- **El conductor:** `auDisparar .ARMAS [ PISTOLA METRALLETA ] .MUNMETRA 100` en `MAPA0000` y en `MAPA0001`; verbo `IT_METRALLETA` en su `.INTERFACE` en las dos.
+- **La tabla de armas** (`0x7501e0`, registro 3):
+  - alcance 400;
+  - enfriamiento 10 ticks;
+  - `+0x78` = 5 (lo que divide el contador);
+  - `+0x7c` = el verbo 32;
+  - `+0x70` = 0 (el tiro no se retrasa);
+  - `DESENFUNDAMETRALLETA` y `DISPARAMETRALLETA`.
+- **La tabla de verbos** (`IT_METRALLETA`, `0x7b2398`):
+  - acción 40 (disparar);
+  - `+0x38` = 1 como la pistola: **mientras corre, la pila enseña los demás verbos**;
+  - `+0x74` = 0;
+  - **sus cursores: `+0x78` = `0x1e` y `+0x7c` = `0x1f`**. Los de la pistola son `0x1c` / `0x1d` y los de la mirilla, `0x18` / `0x19`. `+0x78` es el cursor de donde se puede disparar y `+0x7c` el de donde no (el método 14, [disparo.md «las chispas del polvo»](disparo.md#19-el-cursor-se-puede-disparar-ahí-obs)).
+- **Los cursores** (`FUN_006d5d10`; todos con un fotograma y en `CURSORES.WAD`):
+
+| Cursor | Id | Imagen | Tamaño | Punto caliente |
+| --- | --- | --- | --- | --- |
+| `CUR_PISTOLA` | `0x1c` | `C_PIPA.RLE` (la pistola) | 31 × 21 | (0, 3) |
+| `CUR_NPISTOLA` | `0x1d` | `C_NPIPA.RLE` (la pistola tachada) | 34 × 34 | (0, 11) |
+| `CUR_PTOMIRA` | `0x1e` | `C_MIRA1.RLE` (la mira) | 17 × 17 | (8, 8) |
+| `CUR_NPTOMIRA` | `0x1f` | `C_NMIRA1.RLE` (la mira tachada) | 34 × 34 | (16, 16) |
+
+#### Lo que es igual que con la pistola (obs.)
+
+`ClassAUDisparar` es una sola acción para todas las armas, y el índice del arma va en `+0x30`.
+
+- **Empezar** (método 12, `FUN_00426040`):
+  - `DESENFUNDAMETRALLETA` (en `MECANIC.ANM`, 2 fotogramas en 4 ticks, encadenada a `APUNTAMETRALLETA`);
+  - `+0x104` = 4;
+  - dice `NM`;
+  - estado 1.
+- **Los toques** (método 4):
+  - a un elemento son el tipo de tiro **9** y a un punto, el **10** (`FUN_00427200` / `FUN_004272f0`);
+  - apuntar es igual: el ángulo, el giro, 4 ticks de espera, ±5°;
+  - en el estado 3 el toque solo gira;
+  - **en el estado 5 los toques no llegan**: el método 4 no se llama, así que la ráfaga no se cambia ni se corta con un toque en el mapa.
+- **La prueba** (`FUN_00426cf0`, caso 3):
+  - exige que el arma esté habilitada y tenga munición (> 0);
+  - después, `FUN_005d0ec0` (a un elemento) y `FUN_005d0f00` (a un punto) llaman a **las mismas `FUN_005d09a0` / `FUN_005d0b60` que la pistola, con alcance 400** (`0x6f7c28`);
+  - pasa si la distancia 3D entre los puntos de tiro (o hasta el punto tocado) es ≤ 400 + 0,1 y la línea está libre por el SEC y el CHOQ;
+  - si falla, `IM`, nada apuntado y estado 1;
+  - **el método 14** (el cursor) hace esa misma prueba.
+- **El disparo**, en el tick en que acaba la espera (`FUN_00427bd0`, estado 2):
+  - el fogonazo **`DISPAROMETRALLETA`** (la cadena de `0x6dcf60`; solo la pistola y la metralleta lo sacan, `0x427cb6`) sobre el gráfico del bicho;
+  - `FUN_0055fde0("DISPARAMETRALLETA", 1, 6, 1)`: velocidad 1, modo 6 («los modos de la petición»), una vez; 3 fotogramas en 6 ticks, **sin cadena**, con su punto caliente en el primero;
+  - después, `FUN_004273e0(9 o 10)`.
+- **Parar** (método 13): suelta la animación y dice `NM` si queda munición; si no, `IM`.
+
+#### Armar la ráfaga: `FUN_004273e0`, tipos 9 y 10 (obs.)
+
+- **9** (`0x4275a3`): si hay elemento (`+0x1a0`), `FUN_005d0250(elemento, 20.0, 5)` sobre la ráfaga (`+0x108`). Pase lo que pase, **estado 5** y vuelve.
+- **10** (`0x4275e0`): `FUN_005cfdf0(&punto +0xf0, 20.0, 5, 0.0)` y **estado 5**.
+- **No pasa por el final común**: ni el enfriamiento, ni el gasto de `+0x78` (lo gasta la ráfaga, abajo), ni el «objetivo 0, punto = su posición».
+- 20.0 está en `0x6dcf1c` (la apertura del abanico, en grados); 5 es el `+0x78` del arma (las balas).
+
+#### La ráfaga (`ClassAUDisparar+0x108`, obs.)
+
+**El constructor** (`FUN_005cfbe0`, desde el de `ClassAUDisparar`):
+
+- guarda en `[0]` el tirador;
+- en `+4`, su generador aleatorio (`FUN_005c08f0`, sembrado con `bicho+0x14`);
+- en `+0x48` crea **su sonido, `MET0`, tipo 3, a 0,75** (`FUN_005da6d0`);
+- en `+0x3c` pone el tipo de bala: **2**, o **0** si el bando del tirador (`FUN_00559320`) es 1, el alemán;
+- después llama a `FUN_005cf780(0)`: `+0x24` = 0, los ticks entre balas.
+
+**Armar** (`FUN_005cfdf0(punto, apertura, n, dz)`):
+
+- `+0x1c` = `+0x20` = `n & ~2 | 1` (impar: 5 → 5);
+- `+0x08, +0x0c` = el punto menos la posición del tirador, en planta; `+0x10` = la `z` del punto;
+- ese vector se gira **−apertura/2** (−10°); el giro por bala (`+0x14`, `+0x18`: seno y coseno) es **apertura / (n − 1)** = **5°**;
+- `+0x2c` = 0; `+0x30..+0x38` = 0 (la velocidad del blanco); `+0x40` = `dz` (0);
+- **arranca el sonido** (`FUN_005d9840(1)`): avisa una vez al oído (`[0x7812b4]`, `FUN_005d92c0`) y suena `MET0` en el tirador (`FUN_005d8140`).
+
+**A un elemento** (`FUN_005d0250`):
+
+- el punto es **la posición del elemento** (`+8..+0x10`: los pies, no el punto de tiro);
+- después de armar, `+0x30..+0x38` = **lo que se ha movido en el último tick**: la posición de su simulador (`bicho+0x208` → `+0x10`) menos la anterior (`+0x24..+0x2c`).
+
+**Cada tick del estado 5** (`0x427def`):
+
+1. `b` = `FUN_005cf7a0`: hay tirador y la cuenta `+0x28` está a 0 (**este tick sale bala**).
+2. `FUN_005d4100`. El vector `+0x08` += la velocidad del blanco: **la ráfaga sigue al blanco que se mueve**. Si quedan balas (`+0x20` > 0), mueve el sonido al tirador (`FUN_005da490`). Si la cuenta está a 0 (lo está cada tick, porque `+0x24` = 0), sale **una bala**:
+   - el final es **la posición del tirador + el vector + un temblor** de `(rand() & 7) − 4` (de −4 a 3) en x y en y, con su propio generador (`FUN_005c0930`);
+   - **la bala del medio** (cuando quedan `(n + 1) >> 1` = 3) va sin temblor;
+   - la `z` es la del punto (`+0x10`);
+   - `FUN_005d4080` elige por el tipo: 2 → **`FUN_005d1a00`** (la del comando, «la bala»), 0 → `FUN_005d2850` (la de los soldados), 1 → `FUN_005d3c70` (abajo);
+   - queda una bala menos y el vector gira 5°.
+   - Si ya no quedan, **para el sonido** (`FUN_005d9840(0)`: se lo quita al oído y deja de sonar) y devuelve 0.
+3. Si devolvió 0 (la ráfaga ha acabado), **enfriamiento** de 10 (`+0x2c` del arma) y estado 3 (`0x427e83`).
+4. Si no, y si salió bala (`b`):
+   - el modo de la petición de animación del bicho pasa a 4 (`bicho+0x3a8`, «los modos de la petición») y la marca como cambiada (`FUN_0041d9a0` sobre `bicho+0x390`);
+   - **gasta 1 de munición**, salvo con el truco `[0x781a38]`;
+   - si queda menos de 1, **el verbo deja de estar disponible** (`FUN_0055ef40(32)`).
+
+**Resultado:**
+
+- Las cinco balas salen en los cinco ticks siguientes al del disparo, a −10°, −5°, 0°, +5° y +10° de la dirección al blanco y a su distancia en planta. La del medio va exacta.
+- **La quinta no gasta**: sale en el tick en que la ráfaga devuelve 0, y ese tick salta al enfriamiento antes del gasto. Así que **una ráfaga gasta 4**.
+- Con 100 balas, el contador (munición / 5, división entera) empieza en 20, pero da para **25 ráfagas**:
+  - tras la 24.ª quedan 4: el contador marca 0, pero el verbo sigue disponible y **se ve** (`FUN_005def30` solo mira la disponibilidad, [verbos.md «las chispas del polvo»](verbos.md));
+  - la 25.ª gasta esas 4 y deja el verbo no disponible;
+  - en el estado 1 siguiente, sin munición, la acción para (método 13) y dice `IM`.
+
+#### La bala (`FUN_005d1a00`, obs.)
+
+Llena el registro del tiro ([disparo.md «la bala»](disparo.md#15-el-tiro-de-pistola-obs)) y lo resuelve con `FUN_005d18b0`. La de los soldados (`FUN_005d2850`) es igual salvo en lo que marca la tabla:
+
+| Campo | Bala del comando (`FUN_005d1a00`) | Bala del soldado (`FUN_005d2850`) |
+| --- | --- | --- |
+| `+0x04..` origen | su punto de tiro (`FUN_005cfb20`) | igual |
+| `+0x10` elemento | **0** | 0 |
+| `+0x14..` final | el punto de la bala, acortado por la línea (SEC y CHOQ, sin buscar elementos) | igual |
+
+**La altura del final** (`FUN_005d1a00` y `FUN_005d2850` con un tercer argumento, el alto): la bala acaba en el punto que le dan y la línea se prueba hasta ese punto más el alto; si choca, el final vuelve por la recta hacia el punto, en la misma fracción. La del comando lleva alto 0 (`FUN_005d4080`) y el punto de la ráfaga, que en un elemento son sus pies. La del soldado (`FUN_004fd660`) lleva **los pies del blanco** (`+0x10` de su bicho) y el alto de su volumen (`+0x58`), o el punto tocado y 0. **Así el polvo cae a los pies, dentro del cilindro del que estaba allí.**
+| `+0x20` bando del polvo | **−1** (cualquiera) | **2** (solo aliados) |
+| `+0x24` tipo / `+0x28` potencia | 0 / 0 (no hay impacto directo) | 0 / 0 |
+| `+0x2c` potencia del polvo | **100** | 30 |
+| `+0x30` `PING` | 0 | 0 |
+| `+0x34` ruido del disparo | **1**: tipo 3, código **`MET1`** | 0 |
+| `+0x38` sonido del disparo | 0 (suena el `MET0` de la ráfaga) | 0 |
+| `+0x44` ha fallado | 1 | 1 |
+| `+0x48` el polvo hiere una vez | **1** | 1 |
+| `+0x4c..+0x58` efecto | `DISPFALL`, `ANDAR`, 5, 5 | igual |
+
+**El efecto del fallo.** `FUN_005d18b0` llama a `FUN_005d1380(tirador, +0x20, +0x2c, +0x48, +0x24, +0x4c, +0x58, +0x54)`, con el punto en `ecx` y la secuencia en `edx`.
+
+Crea **un bicho nuevo** (`ClassBicho`, `FUN_0055ca10`) en el final:
+
+- en su sector (`FUN_00612b50`), en la lista de nombres (`FUN_006199f0`) y en la de ejecución (`FUN_006195e0`);
+- su volumen de ordenación es `FUN_00558d40(40, 10)`.
+
+Le da dos acciones:
+
+1. **`ClassAcPuff`** (`FUN_005d06b0`, prioridad 100), siempre. Su `FUN_005d0840` le pone el gráfico `DISPFALL` con `ANDAR` (modo 6, una vez) y **copia la duración de esa secuencia en `+0x3c`**. Si la potencia es > 0, además:
+   - la potencia (`+0x2c`), «una vez» (`+0x28` = el `+0x48`), el tipo (`+0x30` = el `+0x24`), el bando (`+0x34` = el `+0x20`) y quién (`+0x40` = el tirador);
+   - un volumen de colisión de 5 × 5 (`FUN_005d01a0`) y el bit 1 de `+0x228` (`FL_NOSOLIDO`);
+   - la lista de la física (`FUN_00619830`).
+2. **`ClassAcPSChispas`** (`FUN_00521070`, prioridad 50), siempre: «las chispas del polvo».
+
+**El bicho del polvo no tiene bando:** el constructor de `ClassBicho` deja a 0 `+0x108` y `+0x10c` (`xor ebx, ebx` → `0x55cbc0`, `0x55cbc6`). Tampoco tiene motor (`+0x208` = 0), así que no busca contactos: lo encuentran los que sí los buscan.
+
+#### Cuánto dura el polvo y cuándo hiere (obs.)
+
+**`ClassAcPuff`** (vtable `0x6f7bf8`):
+
+- **Tick** (`FUN_005d0000`). Mientras no ha acabado (`+0x38` = 0):
+  - la cuenta `+0x3c` baja 1 y manda `MSGA_CHISPAS_ON` a su bicho;
+  - cuando la cuenta queda por debajo de 0: `+0x38` = 1, `MSGA_CHISPAS_OFF` y `MSG_DESTRUIR` (encolado: `FUN_00616450` → `FUN_00615ef0`).
+  - Con `DISPFALL` / `ANDAR` (8 ticks, el `MISS_DUST` del port), **el polvo vive 9 ticks de acciones**.
+- **Mensajes** (`FUN_005cf960`). Solo atiende `MSGA_COLISION_DINAMICA`, el aviso de contacto de la física ([obstaculos-choq.md](obstaculos-choq.md#choque-entre-bichos-fase-0x10-observado)). Si le queda potencia y el bando del otro (`FUN_0040893b`) es el suyo, o el suyo es −1:
+  - manda **`MSGA_IMPACTO`** (`FUN_00587990`) al otro, con quién, tipo y potencia;
+  - con «una vez», la potencia pasa a 0: **hiere solo al primero que le llega**, aunque a ese el impacto no le haga nada.
+
+**El orden del tick.** `FUN_0059bf40` llama al frame (`FUN_0059bad0`) y después a `FUN_00619630`:
+
+1. **la física** (`ClassEngineJuego` método 3, `FUN_005926a0` → `FUN_004406a0`);
+2. **las acciones** (método 6, `FUN_005977f0`), que recorren la lista activa de ejecución (`mundo+0x1e8`, sus datos en `+0x1f8`);
+3. **`FUN_00619630`** pasa a la lista activa lo que entró durante el frame.
+
+Las listas:
+
+- `FUN_006195e0` mete en una lista **aparte** (`mundo+0x200`; reaprovecha un hueco si su `+0x214` dice que los hay). Lo que nace en las acciones de un tick no se ejecuta en ese tick.
+- La lista de la física (`FUN_00619830`, `mundo+0x218`) lo toma en el acto.
+
+**Así, el polvo de una bala que sale en las acciones del tick N:**
+
+1. está en la física de los ticks N + 1 a N + 9, con todos ya movidos (la pasada de contactos va después de mover a todos);
+2. sus acciones de N + 1 a N + 9 bajan la cuenta, y la de N + 9 lo destruye. **Inf.**: el mensaje encolado se entrega al final de ese tick, antes de la física de N + 10.
+
+**Hiere una vez, al primero que lo toca en la física de los 9 ticks siguientes a la bala.** Un soldado que entra andando en el polvo dentro de ese tiempo también recibe la bala.
+
+**El orden entre varios que lo tocan a la vez** es el de la lista de la física: la segunda pasada de `FUN_004406a0` recorre `mundo+0x218` en orden, y cada uno con simulador prueba sus contactos. La lista se llena en el orden de carga del MIS, y lo que entra después ocupa el primer hueco libre o va al final.
+
+#### A quién llega el polvo (obs., salvo donde se dice)
+
+En la pasada de contactos solo buscan contactos **los bichos con simulador** (`bicho+0x208` → `+0x14`) cuyo método 4 da la fase `0x10`, contra los de la rejilla de la física. `SimPeaton`, `SimObjeto`, `SimAutoOrg`, `SimLancha` y `SimBalsa` dan `0xff` (`0x435080` y `0x460aa0`):
+
+- `SimObjeto` lo crea el método 2 de `MotorObjeto` (`FUN_0044bc40` → constructor `FUN_0045fc60`, puesto en `motor+0x14` por `FUN_0045a0a0`);
+- `SimBalsa`, el método 14 de `MotorBalsa` sobre el agua.
+
+El contacto (`FUN_0043f4a0` / `FUN_0043e170`) es contra el volumen del polvo, un cilindro de radio 5 y alto 5 con el pie en el final de la bala:
+
+- **las alturas se solapan:** `z otro ≤ z + 5` y `z < z otro + alto otro`;
+- **en planta, contra un cilindro:** `d² < (5 + r)²`;
+- **en planta, contra un polígono** (el camión): círculo contra polígono.
+
+| Quién (macro, `.LISTAS`) | Simulador | Qué le hace el `MSGA_IMPACTO` de tipo 0 (`DISPARO`) |
+| --- | --- | --- |
+| Personajes | `SimPeaton` | daño: `SD` o `DI` en un comando, `HERIDO1` y `HERI` en un soldado ([muerte.md](muerte.md)) |
+| **Barril** (`BARRIL`: `MotorObjeto .EXPLOTA 1`, `[ CHOC SELE ]`) | `SimObjeto` | **estalla**: `DISPARO` pasa la prueba de [explosiones.md §1.1](explosiones.md#11-los-tipos-de-impacto-obs) |
+| **Bomba** (`BOMBARET`: `MotorObjeto .EXPLOTA 1 .FIJO 1`, `[ EJEC CHOC SELE ]`) | `SimObjeto` | **estalla en el tick siguiente** (`FUN_004e4e60`: sin explotar, si el tipo pasa `FUN_004d5e50` o `FUN_004e44a0`, estado 2 y contador = retardo). `DISPARO` pasa la primera |
+| **Camión** (`MotorAuto`, `[ EJEC CHOC VISI SELE ]`) | `SimAutoOrg` | **un tiro de sus 30** (`ReceptorImpactosVeh`, `DISPARO` 30) |
+| **Balsa a flote** (`ZODIAC`, `[ EJEC CHOC SELE VISI ]`) | `SimBalsa` | **se pincha si está vacía; si no, reparte el impacto entre los que van dentro** ([vehiculos.md](vehiculos.md#la-balsa-pinchada-obs)) |
+| Lancha | `SimLancha` | nada: no tiene `acMuerte` ni receptor |
+| Cepo (`CEPO`: `MotorObjeto .FIJO 1`, `[ EJEC CHOC SELE ]`) | `SimObjeto` | nada. `ClassAcCepo` (`FUN_004f35d0`) no atiende `MSGA_IMPACTO`, y con el contacto del polvo no salta, porque el polvo no tiene bando («la bala»). Gasta el polvo, porque el polvo sí lo ve como contacto y le manda el impacto |
+| Señuelo (`SEGNUELO`: `MotorObjeto .FIJO 1`, `[ EJEC CHOC VISI SELE ]`) | `SimObjeto` | nada: `ClassAcSegnuelo` (`FUN_005289d0`) no atiende `MSGA_IMPACTO`. Gasta el polvo |
+| Barrera | — | nada: solo se pone en marcha con `ATROPELLO` ([explosiones.md](explosiones.md)) |
+
+No le llegan:
+
+- los que salen de la lista de la física: el cuerpo, el camuflado y el que va en un vehículo (`FUN_005375c0`);
+- **inf.**, el que está dentro de una casa y el barril que alguien lleva, que tampoco está tumbado, como ya hace el port;
+- las casas del MIS: entran en la lista, pero no tienen simulador, y el polvo tampoco, así que nadie mira el contacto entre ellos;
+- las casas y los árboles del VOL, que no están en la lista.
+
+**Así que la metralleta del comando hiere con 100, sea del bando que sea, al primero que esté donde cae cada bala o pase por allí en los 9 ticks siguientes:**
+
+- un soldado (energía 100) cae de una bala, y también puede caer un compañero;
+- un barril o una bomba estallan;
+- el camión cuenta un tiro;
+- la balsa se pincha o reparte.
+
+La bala del medio cae en los pies del blanco, y las demás, a `d · sen 5°` y `d · sen 10°` de él (a 200: unos 17 y 35), más el temblor. Un blanco quieto recibe la del medio, y las de los lados, si le caen a menos de 5 + su radio.
+
+#### Las chispas del polvo (obs.)
+
+`FUN_005d1380` rellena un registro de `ClassAcPSChispas` (`DAT_007b1190`, `0x30` bytes; los campos son los de su lector, `FUN_00520740`). Lo pone en marcha con un sistema (`FUN_00521900(registro, 1)`): un `ClassFireBolt`, el mismo de las chispas de los escombros ([explosiones.md §1.14](explosiones.md#114-las-chispas-classacpschispas-obs)).
+
+| Campo | Offset | Escombros del camión | Polvo de un tiro |
+| --- | --- | --- | --- |
+| `POS` | `+0`, `+4` | 0, 0 | 0, 0 |
+| `GRAV` | `+8`, `+0xc` | 0, `g` | 0, **`g` = `rand() % 400 / 1000 + 0,2`** |
+| `ANG` | `+0x10` | −90 | −90 |
+| `COLOR` (tres `short`) | `+0x14`, `+0x16`, `+0x18` | 255, 200, 96 | **según el suelo** (abajo) |
+| `NPARTICLES` | `+0x1c` | 32 | **16** |
+| `ANGRAND` | `+0x20` | `rand() % 60 + 10` | `rand() % 60 + 10`; **en el agua, `rand() % 10 + 10`** (si el rojo es 0) |
+| `POSRAND` | `+0x24` | 1 | 1 |
+| `PARTICLETYPE` | `+0x28` | `DPIXEL` | 3 (el valor por defecto del lector) |
+| `PARTICLELIFE` | `+0x2c` | 32 | 32 |
+
+`g` se saca antes que `ANGRAND`, con el `rand` de la CRT. **El color** sale del tipo del sector bajo el polvo (`FUN_00612b50`; `[esp+0x14]` en `0x5d1526`):
+
+| Sector | Color (R, G, B) |
+| --- | --- |
+| 1 o 3 (agua) | (0, 150, 160) |
+| 2 (nieve o arena), con `.SNOW` ≠ 0 en `.GESTORMAPDRAW` (`[mundo+0x1448]+0x20`, `FUN_0057c6a0`; 1 si falta, como en `MAPA0000` y `MAPA0001`) | (200, 190, 210) |
+| 2, con `.SNOW 0` | (176, 148, 104) |
+| los demás | (196, 93, 0) |
+
+**Cuándo nacen:**
+
+- el tick del polvo le manda `MSGA_CHISPAS_ON` cada tick: en marcha, nacen 4 ticks de cada 5, hasta 5 por tick;
+- al acabar le manda `MSGA_CHISPAS_OFF`, y `MSG_DESTRUIR` se lleva el bicho.
+
+**Inf.**: se lleva también su gráfico y sus sistemas, así que las chispas se van con el polvo, a los 9 ticks.
+
+Es igual en todo tiro que falla: también en el de pistola, el de fusil y la bala de los soldados.
+
+#### Sonido y ruido (obs.)
+
+- **`MET0`** (`METRALL0.WAV`, 0,37 s; «metralleta de mano», ya en `EFFECTS`), a 0,75 en el tirador. Es el sonido de la ráfaga (`+0x48`, un sonido unido al tirador): empieza al armarla (`FUN_005d9840(1)` → `FUN_005d8140`), la sigue (`FUN_005da490`) y **se corta** al acabar (`FUN_005d9840(0)`, cinco ticks después: 0,25 s).
+- **Para el oído:** el `MET0` de la ráfaga mientras suena y un `MET1` (tipo 3) por bala, en el origen. Nadie oye todavía.
+
+#### Animaciones, gráficos y los modos de la petición
+
+| Qué | ANM | Secuencia |
+| --- | --- | --- |
+| Desenfundar | `MECANIC` | `DESENFUNDAMETRALLETA`, 2 fotogramas en 4 ticks, encadenada a `APUNTAMETRALLETA` |
+| Apuntar | `MECANIC` | `APUNTAMETRALLETA`, 1 fotograma (2 ticks) |
+| Disparar | `MECANIC` | `DISPARAMETRALLETA`, 3 fotogramas en 6 ticks, **sin cadena**, con punto caliente en el primero (hacia el este, (11, −20)) |
+| Fogonazo | `DISPARO` | `DISPAROMETRALLETA`, 8 direcciones, 3 fotogramas en 4 ticks |
+| Polvo | `DISPFALL` | `ANDAR` (el de la pistola, 8 ticks) |
+| Balsa pinchada | `BARCA` | `PINCHAR`, de una vez, 10 ticks |
+
+No hay secuencias de metralleta agachado.
+
+**El modo de la petición de animación** (`bicho+0x3a8`, el tercer argumento de `FUN_0055fde0`; la petición va de `+0x390` a `+0x3dc`). Por sus llamadas (obs.):
+
+- 2, las continuas: `ANDAR`, `BUCEAR`, `LLEVABARRIL`, `COGEBARRIL`, `LLEVARMUERTO`; también la de quedarse quieto en un fotograma (`FUN_0041e2f0`, velocidad 0);
+- 6, las de una vez hacia delante: `CAMUFLARSE`, `PONEBOMBA`, `SACACUCHILLO`, `ESCALAR_EMPIEZA`, `DISPARAMETRALLETA`;
+- `0xa`, las de una vez hacia atrás: `PONEBOMBA` al recogerla, `AGACHARSE` al levantarse.
+
+El 4 solo lo pone la ráfaga, en cada bala. **Inf.**: el 4 es el bit de «hacia delante» sin el 2, y con él la animación de disparar sigue sin volver a empezar. La duración no cambia (`FUN_0055a700` solo se llama al pedirla).
+
+#### Lo que no aplica (obs.)
+
+- **Disparar desde un vehículo** (`bicho+0x138` en la línea): ni la pistola ni la metralleta tienen `BPERMITIDOENVEHICULOS` (solo `IT_MIRILLA` e `IT_TRAJEBUZO`, [verbos.md](verbos.md)). A bordo, la pila es la del vehículo.
+- **La munición que se recoge** (`CAJAMETR`, `FLAGSRECOGER FL_METRALLETA`, `MSGA_RECOGE_ARMA`): no aparece en `MAPA0000` ni en `MAPA0001`.
+- **La bala de tipo 1** (`FUN_005d3c70`): un tiro con alcance 400 (`FUN_005cf680`) que busca un elemento en la línea y solo levanta polvo con potencia (100) si lo encuentra. El constructor de la ráfaga solo pone el tipo 2 o el 0, así que la ráfaga del conductor no lo usa.
 
 ## 2. Lo que hace el port
 
@@ -151,27 +446,34 @@ Esto corrige lo que decía antes este apartado: `FUN_005d2110` no deja el elemen
 
 Pura, para todas las armas:
 
-- **`ShotRecord`**: el registro de §1.5 sin los campos de los callbacks: `{ shooter, from, to, hit, impact: { type, power }, noise, sound, missEffect }`.
+- **`ShotRecord`**: el registro de §1.5 sin los campos de los callbacks: `{ shooter, from, to, hit, impact: { type, power }, noise, sound, missEffect, puff }`. `puff` (`Puff`: `{ power, type, side, once, from }`) es lo que hiere el polvo: null en la pistola y el fusil; `side` null es el −1 del original, cualquiera.
 - **`WeaponShot`**: lo que cada arma escribe en él (alcance, impacto, ruido, sonido, efecto del fallo). `PISTOL_SHOT`: 300, tipo 0 y potencia 40, ruido 3 `PIPA`, `PISTOL_SOUND` (`PIPA` a 0,75) y `DISPFALL` / `ANDAR`.
 - **`shotPoint(u)`**: `(x, y, z + height)`. `Unit.height` es la `.H` del `.VOLCOLISION`, la de los ojos de la vista.
 - **`shotLine(mesh, obstacles, from, to, fromSector)`** → `{ clear, t }`: la traza de §1.6, partes 1 y 2. El recorrido por sectores es suyo (no es `traceSegment`, la de andar): **no le importa si el sector se pisa ni el agua**, solo las aristas sin vecino, los vecinos con `0x10` (`sectorVisionFlags`, como el cono) y la altura del suelo, la mayor de los dos planos en la arista, frente a la de la recta. El CHOQ, con `ObstacleField.segmentFirstHit`: la primera fracción en la que el segmento pasa sobre la forma en planta **y** entre su base y su tapa. **Nuestro:** la prueba extra de `FUN_00611840` no se hace (ningún sector de `MAPA0000` ni de `MAPA0001` tiene los bits `0x10000` ni 2), y una arista sin vecino para siempre (la excepción del bit 2 tampoco se da).
 - **`clampToRange(from, to, range)`** (`FUN_005cf680`) y **`shotBlocked`** (la prueba de `FUN_00426cf0`: `range`, `line` o nada).
 - **`aimShot`**: llena el registro como `FUN_005d2c70` (con elemento) y `FUN_005d2e80` (sin él): la línea acorta el final y quita el elemento; el alcance, igual.
 - **`aimShot`** con `sees` (los soldados): viéndolo, alcanza sin trazar; sin verlo, la línea acorta y no alcanza a nadie. Sin `sees` (la pistola de los comandos), como antes.
-- **`RIFLE_SHOT`** (sin alcance, `range: null`; tipo 0, potencia 30; `FUSL`; `RIFLE_SOUND` a 0,75; `DISPFALL`) y **`SOLDIER_PISTOL_SHOT`** (igual con `PIPA`). **`bulletShot`**: la bala de la metralleta, con `puff` = `BULLET_POWER` (30).
+- **`RIFLE_SHOT`** (sin alcance, `range: null`; tipo 0, potencia 30; `FUSL`; `RIFLE_SOUND` a 0,75; `DISPFALL`) y **`SOLDIER_PISTOL_SHOT`** (igual con `PIPA`).
+- **`bulletShot`**: la bala de la metralleta de los soldados, a los pies del blanco con la línea hasta su alto (`height`), y su polvo `{ 30, tipo 0, bando 2, una vez }`. **`commandoBullet`**: la del comando, hasta el punto de la ráfaga, sin elemento, con el ruido `MET1` y su polvo `{ 100, tipo 0, cualquiera, una vez }`. `SMG` = `{ RANGE: 400, COOLDOWN: 10, ROUNDS: 5, SPREAD: 20 }`.
 - **`resolveShot(sink, record)`**: los pasos 1, 2 y 4 de `FUN_005d18b0`; el efecto del fallo lleva el `puff`. El ruido (pasos 1 y 3) se queda en el registro: nadie lo oye todavía.
 
-### 2.2 La acción (`PISTOLA` en [src/sim/world.ts](../../src/sim/world.ts))
+### 2.2 La acción (`PISTOLA` y `METRALLETA` en [src/sim/world.ts](../../src/sim/world.ts))
 
-- **El uso `held`** (`VerbUse`): se empieza al tocar el verbo; **mientras corre, los toques en el mapa son sus objetivos**; tocarlo otra vez lo deshace. Solo `PISTOLA` es `held`; `MIRILLA`, `METRALLETA`, `ARPON` y `GRANADA` siguen siendo *stubs* `target`.
-- **La acción** es la `VerbAction` del verbo, en la fase `hold`, con `state` = `+0x28` (`PISTOL_STATE`: 0, 1, 2, 3), `ticks` = `+0xec`, `angle` = `+0xe8`, `unit` u `object` = el elemento objetivo y `weapon` = `{ drawing, cooldown, shot, point }` (`+0x104`, `+0xfc`, `+0x2c`, `+0xf0`). Las constantes, en `PISTOL` (`RANGE` 300, `POWER` 40, `IMPACT_TYPE` 0, `COOLDOWN` 1, `AIM_TOLERANCE` 5, `AIM_WAIT` 4).
-- **Empezar** (`startPistol`): suelta el barril o el cuerpo que lleve (`takeOver`, como cualquier verbo), para la marcha (**inf.**: la acción toma el motor con su `.CARISMA`), `DESENFUNDAPISTOLA`, `drawing` = lo que dura en su ANM (6 en el boina verde, 4 en los demás), dice `NM`, estado 1.
-- **Los toques** (`aimPistol`): la orden `{ type: 'verb', verb: 'PISTOLA', target }` con la pistola fuera es apuntar; sin objetivo, guardarla. Con `target.object` (en el suelo) o `target.unit` (vivo o muerto, un compañero también; **nuestro**: él mismo no, entonces es el punto), apunta al elemento; si no, al punto, con la altura del suelo allí. Ángulo, giro pedido (`turnTo`, 45° por tick como siempre), `ticks` = 4 y, si no está en el estado 3, el tiro pendiente y estado 2. En el estado 3, solo gira. Con la pistola fuera, `moveTo` no hace nada (la acción no tiene "ir a").
-- **El tick** (`stepPistol`): desenfundando, solo cuenta; en el 2, la espera del giro (±5° o 4 ticks) y `firePistol`: la prueba (`shotBlocked` entre los puntos de tiro, o hasta el punto tocado); sin tiro, `IM` y estado 1; con él, el fogonazo, `DISPARAPISTOLA`, el registro (`aimShot`) y `resolveShot`; estado 3 con 1 de enfriamiento; al tick siguiente, 1. La pistola no gasta. **Nuestro:** si el elemento ya no está (lo han cogido o lo llevan a cuestas), `IM`.
+- **El uso `held`** (`VerbUse`): se empieza al tocar el verbo; **mientras corre, los toques en el mapa son sus objetivos**; tocarlo otra vez lo deshace. `PISTOLA` y `METRALLETA` son `held`; `MIRILLA`, `ARPON` y `GRANADA` siguen siendo *stubs* `target`. **Nuestro**: el original cambia de arma dentro de la misma acción; aquí, pasar de una a la otra es lo de cualquier verbo: guarda una y saca la otra.
+- **La acción** es la `VerbAction` del verbo, en la fase `hold`, con `state` = `+0x28` (`GUN_STATE`: 0, 1, 2, 3 y 5, la ráfaga), `ticks` = `+0xec`, `angle` = `+0xe8`, `unit` u `object` = el elemento objetivo y `weapon` = `{ drawing, cooldown, shot, point, burst }` (`+0x104`, `+0xfc`, `+0x2c`, `+0xf0`, `+0x108`). Lo de cada arma, en `GUNS` (alcance, enfriamiento, sus tres secuencias y su fogonazo); las constantes de la pistola, en `PISTOL` (`RANGE` 300, `POWER` 40, `IMPACT_TYPE` 0, `COOLDOWN` 1, `AIM_TOLERANCE` 5, `AIM_WAIT` 4).
+- **Las funciones** son las mismas para las dos (`startGun`, `aimGun`, `stepGun`, `fireGun`, `putGunAway`); la pistola sigue como estaba. Lo de la metralleta:
+  - **el disparo** (`fireGun`): la prueba con alcance 400; el fogonazo `DISPAROMETRALLETA` en el punto caliente de `DISPARAMETRALLETA`; arma la ráfaga (`armBurst`: 5 balas, el vector a los pies del elemento o al punto girado −10°, 5° por bala, y lo que el blanco se movió); `u.sound` = `MET0` (`SMG_SOUND`); estado 5. `lastShot.outcome` = `burst`. En el estado 5 los toques no hacen nada.
+  - **la ráfaga** (`stepBurst`), un tick por bala desde el siguiente: el vector más lo que se movió el blanco, el temblor (`(r & 7) − 4`, con su generador sembrado con el tirador y el tick; nada en la del medio), `commandoBullet` y `resolveShot`; una menos y gira 5°. Sin balas, `u.sound` = null, 10 de enfriamiento y estado 3, sin gastar; si no, gasta 1 (`spendRounds`; por debajo de 1, el verbo deja de estar disponible). **Nuestro**: lo que se movió el blanco es lo del tick anterior para todos (`lastMoves`): en el original la física mueve a todos antes de las acciones; aquí cada uno se mueve en su turno.
+  - **sin munición**, en el estado 1 para con `IM` (`putGunAway`). El verbo se ve con el contador a 0 mientras esté disponible (`verbVisible`).
+- **El polvo** (`World.dusts`, `Dust`: `{ id, at, sector, born, until, puff, sparks }`): lo crea el efecto del fallo de cualquier tiro (`makeDust`), en el sector bajo el final, con sus chispas (`dustSparks` y `createSparks`, del color del suelo; la opción `snow` del mundo es el `.SNOW` de `.GESTORMAPDRAW`, 1 en las dos misiones, que no lo traen). Está de `born + 1` a `until` = `born + 9`. **La pasada de contactos** (`touchDusts`, después de `touchOthers`, con todos movidos): el cilindro de 5 contra cada candidato (`blastAround`), en este orden (**nuestro**: el original sigue su lista de la física): los personajes de la física (`inPhysics`), los barriles y bombas tumbados, el camión, la balsa en el mapa, los cepos y señuelos. Al primero de su bando (o cualquiera, con `side` null), `dustHit`: el personaje, `impact`; el barril, `impactBarrel`; la bomba, `impactBomb`; la balsa, `impactRaft`; el camión, `hitVehicle`; el cepo y el señuelo, nada. Con «una vez», el polvo se gasta. Su tick (`stepDusts`) mueve las chispas y lo quita en `until`.
+- **Empezar** (`startGun`): suelta el barril o el cuerpo que lleve (`takeOver`, como cualquier verbo), para la marcha (**inf.**: la acción toma el motor con su `.CARISMA`), `DESENFUNDAPISTOLA`, `drawing` = lo que dura en su ANM (6 en el boina verde, 4 en los demás), dice `NM`, estado 1.
+- **Los toques** (`aimGun`): la orden `{ type: 'verb', verb: 'PISTOLA', target }` con la pistola fuera es apuntar; sin objetivo, guardarla. Con `target.object` (en el suelo) o `target.unit` (vivo o muerto, un compañero también; **nuestro**: él mismo no, entonces es el punto), apunta al elemento; si no, al punto, con la altura del suelo allí. Ángulo, giro pedido (`turnTo`, 45° por tick como siempre), `ticks` = 4 y, si no está en el estado 3, el tiro pendiente y estado 2. En el estado 3, solo gira. Con la pistola fuera, `moveTo` no hace nada (la acción no tiene "ir a").
+- **El tick** (`stepGun`): desenfundando, solo cuenta; en el 2, la espera del giro (±5° o 4 ticks) y `fireGun`: la prueba (`shotBlocked` entre los puntos de tiro, o hasta el punto tocado); sin tiro, `IM` y estado 1; con él, el fogonazo, `DISPARAPISTOLA`, el registro (`aimShot`) y `resolveShot`; estado 3 con 1 de enfriamiento; al tick siguiente, 1. La pistola no gasta. **Nuestro:** si el elemento ya no está (lo han cogido o lo llevan a cuestas), `IM`.
 - **La pose con la pistola fuera** (**nuestro**: el port no sigue las cadenas de los ANM): al acabar `DESENFUNDAPISTOLA` y `DISPARAPISTOLA`, o el `HERIDO1` de un impacto, pide `APUNTAPISTOLA` y la mantiene mientras corre. Agachado se dibuja de pie (no hay otras secuencias; **inf.**: la petición de prioridad 6 manda sobre la postura) y al guardarla vuelve su postura.
-- **Parar** (`putPistolAway`): el verbo otra vez, otro verbo o un cambio que cancele los verbos: suelta la pose, `NM` (la pistola siempre tiene munición), estado 0, fin. Al morir, `die` la suelta sin decir nada.
+- **Parar** (`putGunAway`): el verbo otra vez, otro verbo o un cambio que cancele los verbos: suelta la pose, `NM` si le queda munición (la pistola siempre tiene) e `IM` si no; corta el `MET0` si sonaba; estado 0, fin. Al morir, `die` la suelta sin decir nada.
 - **A quién:** como el original, a cualquier elemento: un soldado; un compañero (recibe el daño y dice `SD`, o `DI` si muere); un cuerpo o uno que muere, o la lancha, que no tiene `acMuerte` (el tiro sale y el impacto no hace nada). A un barril, el impacto de tipo 0 lo revienta en su tick siguiente (`impactBarrel`, [explosiones.md](explosiones.md#15-el-barril-acbarrilexpl-obs)). Al camión le cuenta uno de sus 30 (`acExplotaVeh`, [explosiones.md §1.10](explosiones.md#110-los-vehículos-que-revientan-acexplotaveh-obs)). **Nuestro:** a otro objeto (señuelo, bomba, cepo) también, sin efecto.
-- **Lo que sale para el motor:** el sonido con `takeSounds` (`PIPA` a 0,75 en el origen; el `HERI` del herido ya sale de `impact`); el fogonazo y el polvo en **`World.flashes`** (`{ id, anim, sequence, x, y, z, angle, tick, ticks, shooter? }`), que se vacía sola cuando acaba cada secuencia (4 y 8 ticks, por el tick del mundo); y `World.lastShot` (`{ tick, shooter, target, outcome }`: `hit`, `miss`, `range` o `line`) para el panel.
+- **Lo que sale para el motor:** el sonido con `takeSounds` (`PIPA` a 0,75 en el origen; el `HERI` del herido ya sale de `impact`) y el `MET0` de la ráfaga en `u.sound`; el fogonazo y el polvo en **`World.flashes`** (`{ id, anim, sequence, x, y, z, angle, tick, ticks, shooter?, muzzle? }`), que se vacía sola cuando acaba cada secuencia (4 y 8 ticks, por el tick del mundo); las chispas en `World.dusts`; y `World.lastShot` (`{ tick, shooter, target, outcome }`: `hit`, `miss`, `burst`, `range` o `line`) para el panel.
+- **Las preguntas del motor:** `weaponBlocked(id, target)` (la prueba del tiro al objetivo del toque: `range`, `line` o null), `weaponReady(id)` (el toque sería un tiro: estado 1 o 2) y `firing(id)` (sigue el tiro que apuntó: apuntando, en ráfaga o con su `DISPARA…` sin acabar).
 
 ### 2.3 Los soldados ([src/sim/soldierGun.ts](../../src/sim/soldierGun.ts))
 
@@ -179,23 +481,25 @@ Pura, para todas las armas:
 - **Los mensajes**: `aimAt`, `fireOn`, `fireAt`, `aimOff`, `fireOff`, que manda el cerebro ([brain.ts](../../src/sim/brain.ts)). Al perder el objetivo, el de AcBap2 guarda el arma (`APUNTAR_OFF`, método 14) y va a mirar donde apuntó; el de AcBap (`BAP1`, `BANPE1`) dispara al suelo donde apuntó: `fireAt`, en el estado 0x10, 10 ticks ([soldados.md](soldados.md#girarse-alto-y-disparar)).
 - **`stepGun`**, después del cerebro, en `World.see`: el orden del tick de §1.8. Las animaciones van a `Unit.pose` (como la de la pistola de los comandos), salvo mientras le dura un `HERIDO1`; dispara quieto (`held`) y girado. **Nuestro:** `rand()` es un generador por soldado sembrado con su nombre (`footprintSeed` / `nextRandom`, como las pisadas): los tests no dependen del orden.
 - **El tiro** (`World.soldierShot`): acierta si el objetivo está en su `Unit.sight` de este tick. **Nuestro:** el fogonazo del fusil es el de la pistola (`DISPAROPISTOLA`), en el punto caliente de su `DISPARAR` (`Flash.muzzle`), hasta encontrar el suyo.
-- **La metralleta**: `MET0` por ráfaga, una bala cada dos ticks con `bulletShot` y el fogonazo `SMG_FLASH` (`DISPAROMETRALLETA`, que el conversor no saca todavía: ningún soldado de las dos misiones la lleva). **Nuestro**, hasta leer el tick de `ClassAcPuff`: el polvo hiere una vez, al aparecer, a quien toque (a menos de 5 + su radio en planta y dentro de su altura) con potencia 30.
+- **La metralleta**: `MET0` por ráfaga, una bala cada dos ticks con `bulletShot` (a los pies del blanco) y el fogonazo `SMG_FLASH` (`DISPAROMETRALLETA`). Su polvo es el de §2.2: hiere con 30 al primer aliado que lo toque en los 9 ticks siguientes.
 - **El daño**: `World.impact`, como la pistola: el comando dice `SD` (o `DI` y muere, [muerte.md](muerte.md)). Cuatro tiros de 30 matan a uno de 100. Muerto, deja de ser un enemigo ([vision.md](vision.md#la-detección-observado)) y el soldado deja de dispararle.
 - **El sonido**: `FUSL` → `FUSIL.WAV` y `MET0` → `METRALL0.WAV` en `EFFECTS`, a 0,75 en el tirador.
 
 ### 2.4 El motor
 
-- **El toque** ([src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), `shotOrders` en [unitPick.ts](../../src/engine/game/unitPick.ts)): si alguno de los seleccionados tiene `PISTOLA` en marcha (`hasWeaponOut`), **cada toque en el mapa es un disparo de cada uno de ellos**, antes que seleccionar un comando, el ojo, el uso de un objeto o andar; un verbo armado va antes (tocar, por ejemplo, la mano y luego el mapa usa la mano, que guarda la pistola). El objetivo: el personaje bajo el dedo (`targetAt`: vivos y muertos, comandos también, no él mismo ni los llevados) y el objeto (`objectAt`), y el punto en el suelo. El doble toque no cambia nada. Arrastrar y pellizcar siguen moviendo la cámara.
-- **La pila:** `PISTOLA` se toca como un inmediato (orden `verb` sin objetivo) y no se arma; mientras corre se ve marcada, como un verbo armado, y la pila enseña los demás verbos.
-- **Los efectos** ([src/engine/game/flashLayer.ts](../../src/engine/game/flashLayer.ts)): una capa por encima de los personajes (**nuestro**: sin ordenar con ellos). El fogonazo, `DISPAROPISTOLA` de `DISPARO.ANM` en la dirección del tirador, en el **punto caliente** de `DISPARAPISTOLA` de su ANM (**inf.**); el polvo, `DISPFALL` / `ANDAR` en el final del tiro, una vez, sin partículas. Sus sprites, con el bit 1 de los `flags`, se suman a lo de detrás (`blendMode` `add`), lo mismo que supone el visor para los tiles `L` (abierto).
+- **El toque** ([src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), `shotOrders` en [unitPick.ts](../../src/engine/game/unitPick.ts)): si alguno de los seleccionados tiene `PISTOLA` o `METRALLETA` en marcha (`weaponOut`), **cada toque en el mapa es un disparo de cada uno de ellos, con su arma**, antes que seleccionar un comando, el ojo, el uso de un objeto o andar; un verbo armado va antes (tocar, por ejemplo, la mano y luego el mapa usa la mano, que guarda la pistola). El objetivo: el personaje bajo el dedo (`targetAt`: vivos y muertos, comandos también, no él mismo ni los llevados) y el objeto (`objectAt`), y el punto en el suelo. El doble toque no cambia nada. Arrastrar y pellizcar siguen moviendo la cámara.
+- **La pila:** `PISTOLA` y `METRALLETA` se tocan como un inmediato (orden `verb` sin objetivo) y no se arma; mientras corre se ve marcada, como un verbo armado, y la pila enseña los demás verbos.
+- **Los efectos** ([src/engine/game/flashLayer.ts](../../src/engine/game/flashLayer.ts)): una capa por encima de los personajes (**nuestro**: sin ordenar con ellos). El fogonazo, `DISPAROPISTOLA` de `DISPARO.ANM` en la dirección del tirador, en el **punto caliente** de `DISPARAPISTOLA` de su ANM (**inf.**); el de la metralleta, `DISPAROMETRALLETA` en el de `DISPARAMETRALLETA`; el polvo, `DISPFALL` / `ANDAR` en el final del tiro, una vez, y sus chispas, píxeles de 2 × 2 de su color, como las de los escombros. Sus sprites, con el bit 1 de los `flags`, se suman a lo de detrás (`blendMode` `add`), lo mismo que supone el visor para los tiles `L` (abierto).
 - **El sonido:** `PIPA` en `EFFECTS` ([src/audio/effects.ts](../../src/audio/effects.ts)) → `PISTOLA.WAV`, que `pnpm convert:audio` copia a `assets/audio/effects/`.
-- **El conversor** ([tools/elements.ts](../../tools/elements.ts)): con alguna entidad con `auDisparar` cuyas `.ARMAS` traen `PISTOLA`, añade `DISPARO` y `DISPFALL`, **solo con las secuencias que se pintan** (`extraSequences`: `DISPAROPISTOLA` y `ANDAR`): `DISPARO.ANM` entero lleva los fogonazos de los vehículos, con 48 direcciones. El atlas de elementos no crece en ninguna de las dos misiones.
-- **El cursor de «no se puede disparar ahí»** (§1.9; **nuestro**: con el dedo no hay cursor): en el toque, antes de mandar los tiros, el motor pregunta a la simulación por cada tirador (`World.pistolBlocked(id, target)`: el objetivo que resolvería `aimPistol`, `pistolAim`, y la prueba de `firePistol`, `shotBlocked`, desde donde está ahora). A los que no pueden, fuera de alcance o con la línea tapada, el toque les deja `CUR_NPISTOLA` donde cae, con las demás marcas de toque ([tapMarks.ts](../../src/engine/game/tapMarks.ts)): en el píxel del toque, no en el punto del suelo, y sin la marca de destino. Se va con el siguiente toque de tiro de ese comando (si tampoco puede, el nuevo toque deja la suya), al dejar de estar seleccionado o al guardar la pistola (o morir). Si el blanco se mueve entre el toque y el tiro (desenfundando, girándose), la prueba del tiro puede dar otra cosa: manda la del tiro, y la voz (`IM`) es la suya.
-- **El panel de depuración:** el estado de la pistola del comando seleccionado (desenfundando, con el arma fuera, apuntando, enfriando) y el último tiro (quién, a quién o al suelo, y si alcanzó, falló o no salió por el alcance o por la línea). El último tiro es del mundo: va con el tick en `engine:sim-status` y se ve también sin ningún comando seleccionado.
+- **El conversor** ([tools/elements.ts](../../tools/elements.ts)): con alguna entidad con `auDisparar` cuyas `.ARMAS` traen `PISTOLA`, añade `DISPARO` y `DISPFALL`, **solo con las secuencias que se pintan** (`extraSequences`: `DISPAROPISTOLA`, y `DISPAROMETRALLETA` si alguien dispara la metralleta, y `ANDAR`): `DISPARO.ANM` entero lleva los fogonazos de los vehículos, con 48 direcciones.
+- **Las marcas del toque** (§1.9; **nuestro**: con el dedo no hay cursor): en el toque, antes de mandar los tiros, el motor pregunta a la simulación por cada tirador (`weaponBlocked`, `weaponReady`) y deja en el píxel del toque, con las demás marcas ([tapMarks.ts](../../src/engine/game/tapMarks.ts): `shotMarks`, `gunMarkHolds`), el cursor de su arma (`GUN_CURSORS`): **el de «no»** (`CUR_NPISTOLA`, `CUR_NPTOMIRA`) a los que no pueden, fuera de alcance o con la línea tapada, hasta su siguiente marca, hasta que dejan de estar seleccionados o guardan el arma; **el de «sí»** (`CUR_PISTOLA`, `CUR_PTOMIRA`) a los que pueden y cuyo toque es un tiro, mientras dura ese tiro (`firing`). Enfriando o en la ráfaga, el toque no deja marca ni quita la que había. Sin la marca de destino. Si el blanco se mueve entre el toque y el tiro, manda la prueba del tiro, y la voz (`IM`) es la suya.
+- **El panel de depuración:** el estado del arma del comando seleccionado (desenfundando, con el arma fuera, apuntando, ráfaga, enfriando) y el último tiro (quién, a quién o al suelo, y si alcanzó, falló, fue una ráfaga o no salió por el alcance o por la línea). El último tiro es del mundo: va con el tick en `engine:sim-status` y se ve también sin ningún comando seleccionado.
 
 ### 2.5 Comprobado
 
 En `MAPA0000`, el boina verde anda hasta tener a un vigía a tiro, desenfunda y lo mata de tres tiros con toques sobre él (fogonazo en la boca del arma, `HERIDO1`, el cuerpo y su charco), levanta el polvo con un toque en el suelo y dice `IM` con uno sobre un soldado a más de 300. En `MAPA0001`, el zapador y el francotirador desenfundan y apuntan con sus ANM. Desde la posición de salida del boina verde, en las dos misiones, todos los soldados quedan tras un edificio (vecinos con `0x10`): ninguno está a tiro.
+
+En `MAPA0000`, el conductor anda hasta tener una patrulla a 250, desenfunda la metralleta: un toque a más de 400 deja la mira tachada; uno sobre el soldado, la mira mientras dispara, cinco balas en cinco ticks con su polvo y sus chispas (naranjas sobre la hierba), `MET0` mientras dura, el contador de 20 a 19 (96 balas) y el soldado cae con la bala del medio.
 
 ## 3. Abierto
 
@@ -203,9 +507,9 @@ En `MAPA0000`, el boina verde anda hasta tener a un vigía a tiro, desenfunda y 
 - `FUN_00611840` (la prueba extra de la traza con los bits `0x10000` o 2) y cómo llega a la pistola el elemento que encuentra `FUN_005d0340`.
 - `FUN_005545c0`: cómo coloca el original el fogonazo sobre el gráfico del tirador (aquí, en el punto caliente).
 - Qué hace al pintar el bit 1 de los `flags` del ANM ([anm.md](../formatos/anm.md#abierto)).
-- Las partículas del polvo (`FUN_005d1380`, con `rand()`).
-- Las demás armas, la ráfaga (estado 5) y el disparo retardado (estado 4), disparar desde un vehículo (`bicho+0x138`) y la mira del francotirador (`bicho+0x58` a la mitad).
+- Las demás armas y el disparo retardado (estado 4), disparar desde un vehículo (`bicho+0x138`) y la mira del francotirador (`bicho+0x58` a la mitad).
 - El oído (`PIPA`, `FUSL`, `MET0`, `PING`).
-- El tick de `ClassAcPuff` (cuánto dura el polvo de la metralleta y a quién hiere), `+0xb4` (lo que dobla la metralleta) y el fogonazo del fusil.
+- `+0xb4` (lo que dobla la metralleta de los soldados) y el fogonazo del fusil.
+- Qué hace el modo 4 de la petición de animación (**inf.**: sigue la de disparar sin volver a empezar).
 - Si el parser de los MAC iguala `TIEMPO_RECARGA` y `TIEMPORECARGA`.
-- Quién llama al método 14 (`FUN_004276f0`) y con qué argumento, y cómo elige entre `CUR_PISTOLA` y `CUR_NPISTOLA`.
+- Quién llama al método 14 (`FUN_004276f0`) y con qué argumento.

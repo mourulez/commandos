@@ -229,11 +229,76 @@ En el original, un comando en un vehículo no tiene su pila de verbos: el vehíc
 
 **¿Es equivalente el verbo BARCA?** Sí. La foto en la mochila es solo la forma de elegir **a quién** bajar; lo que la foto pone en marcha es el cambio de acción del comando (pasos 1 a 4). El port pone ese mismo arranque en un verbo propio, `BARCA` (icono: el sprite `BARC0009` de `BARCA.WAD`), que la pila de cada comando subido enseña abajo del todo, con el traje de buzo (y la mira, si el vehículo la deja) encima: elegir a quién es elegirlo por su retrato, como para cualquier otro verbo. Con varios seleccionados, `BARCA` sale solo si todos van en la misma balsa, y tocarlo baja a cada uno con su propia búsqueda de sitio. Las diferencias son de interfaz: en el original se baja a uno sin seleccionarlo (tocando su foto en la mochila del vehículo seleccionado), y el port no enseña la mochila del vehículo. Para otro vehículo, otro verbo con su sprite: el camión tiene `CAMION` ([abajo](#el-camión)).
 
+### La balsa pinchada (obs.)
+
+Un `MSGA_IMPACTO` a la balsa llega a sus acciones `acZodiac` y `acPilotaje`.
+
+**`acZodiac`** (mensajes `FUN_0053e110`, tick `FUN_0053e790`):
+
+- `MSGA_IMPACTO`, de cualquier tipo, pone `+0x2c` = 1. `MSGA_ULTIMO_PASAJERO_MUERTO` pone `+0x30` = 1. Las dos marcas se borran al final de cada tick.
+- A flote (3), el tick se pincha (`FUN_0053e540(8)`) si `+0x30`, o si `+0x2c` y **va vacía** (`FUN_0053de20`: ningún asiento con un ocupante cuyo `+0x138` no sea 0). **Con alguien dentro, el impacto no la pincha.**
+
+**El pinchazo** (`FUN_0053e540(8)`):
+
+- estado 8, `+0x28` = 0, `+0x34` = 1;
+- sale de la lista `+0x260` del mundo (`FUN_006199d0`, si tiene el bit `0x10` de `+0x38`);
+- **`PINCHAR`** hacia delante (`FUN_0053e410("PINCHAR", 1)`; en `BARCA.ANM`, de una vez, 10 ticks);
+- se manda `MSGA_ESTOY_PINCHADA`, que **bloquea** su `acPilotaje` (`+0x48` = 1, `FUN_0051de00`).
+
+**Pinchada** (estado 8, `FUN_0053e6e0`), cada tick:
+
+- **Si está en agua profunda** (sector de tipo 3), su parámetro de dibujo (`bicho+0x21c`, el del camuflado, [verbos.md](verbos.md)) pasa a 20 la primera vez y baja 1 por tick hasta 1. El blitter pinta a medias las filas de la figura desde ese número hacia abajo, así que **se hunde**: la parte de abajo se vuelve translúcida, y en 19 ticks lo es la figura entera, y así se queda.
+  - Solo cuenta mientras `+0x34`. La quita `+0x28` ≥ `min(+0x7c, 40)`, pero en el estado 8 nadie sube `+0x28` (solo `FUN_0053e6b0`, en los estados 4 y 6).
+  - **Inf.**: `+0x7c` es la duración de `PINCHAR`, así que sigue hasta 1.
+- **Si está en agua poco profunda o en tierra**, se queda opaca, en el último fotograma de `PINCHAR`.
+- Con `+0x38` (`MSG_ACTUASOBRE` o `MSGA_SALIDADECONTENEDOR`) vuelve a flote: estado 3 y `ANDAR`.
+
+**Bloqueada**, el `acPilotaje` no contesta `MSG_SOY_UN_VEHICULO` a `MSG_ACTUASOBRE`: **no sube nadie**. Solo `MSGA_ENTRADAENCONTENEDOR` le quita el bloqueo.
+
+- **Recogerla** (`MSGA_OBJETO_RECOGER`, `FUN_0053de80`): pinchada, pasa a plegada (7) y dice que sí, **sin la animación de plegarse**. Entra en el contenedor del marine y queda desbloqueada.
+- Al soltarla otra vez se infla y es una balsa normal.
+
+**`acPilotaje`** con `MSGA_IMPACTO` (`FUN_0051d9d0`; la balsa tiene `.REPARTEIMPACTO 1` y no `.ATENUAIMPACTO`):
+
+1. Cuenta los que van dentro (`n`: asientos con ocupante cuyo `+0x138` no es 0) y suma su energía (`+0x1f0`).
+2. Cada uno recibe `potencia / n` (división entera) del mismo tipo, de la balsa como emisor, **salvo el que conduce** (`+0x13c`), que solo lo recibe si va solo.
+3. Les manda `MSGA_VEHICULO_EN_APUROS`, que nadie atiende.
+4. Si la energía que tenían era > 0 y ahora suman menos de 1, `MSGA_ULTIMO_PASAJERO_MUERTO` a la balsa: se pincha en su tick.
+
+Así, una bala de 100 a la balsa con el marine al remo y el boina verde sentado da 50 al boina verde y nada al marine. Con el marine solo, 100 al marine.
+
+**Inf.**: los mensajes de `FUN_00587990` se entregan en el acto, como el de `ULTIMO_PASAJERO_MUERTO` (una llamada directa al método `+0x4c` del bicho), así que la suma de energía ya ve los impactos.
+
+**Un toque en la balsa pinchada.** `MSGA_ESTOY_PINCHADA` le quita también a su máscara de uso los bits de su tipo y de los asientos (`+0x64` y 8), y el tick de `acPilotaje` no los vuelve a poner mientras está bloqueada. Así que un toque sobre ella no es usar: es un punto al que ir. Solo `MSG_ACTUASOBRE` o `MSGA_SALIDADECONTENEDOR` (`+0x38`) la devuelven a flote (estado 3, `ANDAR` quieta), sin desbloquearla y sin dejar de pintarla como estaba de hundida (el estado 3 no toca `bicho+0x21c`).
+
+### El bando del vehículo: `CHIVABANDO` (obs.)
+
+`acPilotaje`:
+
+| Qué | Dónde | Qué hace |
+| --- | --- | --- |
+| Constructor | `FUN_0051c840` | `+0x28` = 0, `+0x2c` = 1; `+0x58` y `+0x5c` = el bando del bicho (`FUN_0040893b` → `FUN_00559320`) |
+| Lector (`FUN_0051cb60`) | `.CHIVABANDO` | `+0x28` = el valor |
+| Lector (`FUN_0051cb60`) | `.NOSIGUECHIVANDO` | `+0x2c` = (valor == 0) |
+| `MSGA_ENTRA_EN_HABITACULO` (`FUN_0051de00`) | con `+0x28` | el bando del pasajero que entra pasa a `+0x58` y a `bicho+0x108` y `+0x10c` |
+| `MSGA_SALIDA_DE_HABITACULO` | sin nadie dentro (`+0x74` = 0) y con `+0x2c` = 0 | el vehículo vuelve a su bando (`+0x5c`) |
+| `MSGA_PREGUNTA_BANDO` | | contesta `+0x58` |
+
+Así:
+
+- **la balsa** (`CHIVABANDO 1`) y **el camión de la 1** se quedan con el bando del último que subió, aunque se baje;
+- **el camión de la 2** (`NOSIGUECHIVANDO 1`) vuelve al suyo cuando se vacía. Llega con el conductor alemán (bando 1).
+
+Con el polvo, la bala de un soldado (bando 2) hiere a la balsa o al camión de los comandos, y la del comando hiere a cualquiera. Los soldados no miran a los vehículos con la vista, así que en el port el bando del vehículo solo cuenta para el polvo.
+
 ## En el port: la balsa
 
 - [craft.ts](../../src/sim/craft.ts): el habitáculo (`CraftState`: asientos, ocupantes, piloto, orden del piloto y su `VehicleState`), `craftUse` (el tick de `acPilotaje`), `chooseSeat`, `seatPose` (dónde se pinta cada asiento), `exitCandidates` (`FUN_00539400`) y `shoreCandidates` (`FUN_00538de0`).
 - [vehicle.ts](../../src/sim/vehicle.ts): `vehicleKind('MotorBalsa')` es `'raft'`, con sus `VehicleRules`; `askPaddles` (método 37), `raftStep` (`SimBalsa`) y `rowingSound` (método 38).
 - [objects.ts](../../src/sim/objects.ts): la balsa sigue siendo un objeto (`WorldObject.craft`, `WorldObject.wake`); con alguien dentro no se pliega; al plegarse, su motor vuelve a empezar quieto (`parkCraft`).
+- **El pinchazo** (objects.ts y `impactRaft` en world.ts): `impacted` y `lastPassengerDead` son las dos marcas de `acZodiac`, que se borran tras su tick. A flote, se pincha con la segunda, o con la primera e ir vacía: estado `RAFT.punctured` (8), `PINCHAR` hacia delante y `craft.blocked`, con el que `canBoard` la rechaza y `craftUse` da 0 (un toque sobre ella es un punto al que ir). En agua profunda, `sinkRow` (`bicho+0x21c`) pasa a 20 y baja hasta 1; el motor la pinta en dos trozos de la misma textura, opaca hasta esa fila y al 50 % desde ella ([liveUnitView.ts](../../src/engine/game/liveUnitView.ts)). Tocada (`freed`), vuelve a flote sin desbloquearse y tal como estaba de hundida. Recogida, se pliega sin animación; al entrar en el contenedor se desbloquea y vuelve a estar entera (**nuestro**: el original no borra `bicho+0x21c` ahí; al soltarla se infla nueva).
+- **El reparto** (`shareImpact` en craft.ts, `.REPARTEIMPACTO`): `potencia / n` a cada uno de los de dentro, de la balsa, salvo al piloto si no va solo; si la energía de todos pasa de más de 0 a menos de 1, el último pasajero ha muerto. El camión no reparte. Le llega el polvo de las balas (por su círculo) y la explosión ([explosiones.md](explosiones.md)); a los de dentro, solo su parte.
+- **El bando** (`CraftState.side`, `sideOnEntry`, `sideOnExit`; `takesSide` y `givesSideBack` de `.CHIVABANDO` y `.NOSIGUECHIVANDO`): `board` le da el del pasajero; `leaveCraft`, vacío y con `NOSIGUECHIVANDO`, el suyo (el `.BANDO` del objeto). Solo cuenta para el polvo.
 - [world.ts](../../src/sim/world.ts): un toque en la balsa (`canUse` → `canBoard`) lleva al comando al punto de subida (`boardingPoint`) y lo sube (`board`); `Unit.aboard` dice dónde va. Cada tick, tras los personajes, `driveCraft` mueve la balsa flotando (la orden del piloto, su motor y `World.move`, que vale para cualquier cuerpo) y `followCraft` lleva a los pasajeros con ella. Las órdenes de un comando subido van a `aboardOrder`. `BARCA` y el traje de buzo arrancan `startExit` y acaban en `stepExit` / `exitPoint` / `leaveCraft`.
 - [verbs.ts](../../src/sim/verbs.ts): el verbo `BARCA` (nuestro, id −1) y `Kit.aboard`, con el que `verbShown` y `verbStack` enseñan solo `BARCA` y los verbos permitidos.
 - [gameSession.ts](../../src/engine/game/gameSession.ts): los pasajeros se pintan en su asiento (`seated`), un poco por encima del volumen plano de la balsa (`.RENDERVOL` de 0,01) para que vayan delante; un comando subido se selecciona por su retrato (tocar la balsa es para el seleccionado). La estela de la balsa es la de su `AcPSTail`.
@@ -248,7 +313,7 @@ Supuestos y diferencias:
 - `auUsar` va directo al punto de subida, en vez de ir primero al vehículo y tocarlo (desde tierra no se llega a tocar una balsa en el agua). Si el camino acaba lejos del punto, dice NM.
 - Bajar sin sitio: se queda dentro y dice IM. Al morir dentro sale donde encuentre sitio, o donde está la balsa.
 - La salida exige un sector en el que se pueda estar de pie (el agua profunda no vale) o, con el traje de buzo, uno de agua; el juego solo mira la altura y si cabe.
-- La mano sobre la balsa (`MSG_ACTUASOBRE` → `MSG_SOY_UN_VEHICULO`) no sube a nadie: se sube tocándola. `CHIVABANDO`, el rebote de la balsa sin piloto y el `ATROPELLA` no están.
+- La mano sobre la balsa (`MSG_ACTUASOBRE` → `MSG_SOY_UN_VEHICULO`) no sube a nadie: se sube tocándola. El rebote de la balsa sin piloto y el `ATROPELLA` no están.
 
 ## El camión
 
@@ -321,12 +386,13 @@ Supuestos y diferencias:
 - **El casco para los que andan** (nuestro): el casco de cada vehículo que no es la balsa, donde está, es un obstáculo dinámico del CHOQ: los que andan chocan con él y lo rodean, y no tapa la vista ni los tiros. En el original es la fase `0x10` (un bicho polígono), sin leer. Como con cualquier obstáculo del CHOQ, si el que anda se atasca en su búsqueda local, el seguidor da el destino por imposible y la orden acaba ahí.
 - **Dónde subir** (nuestro): el punto del borde del casco más cercano, a un radio del comando + 1 por fuera; el original va al centro del vehículo.
 - Una casa oculta a quien entra, que no choca ni deja pisadas. De `acCasa`, aparte de sus dos puntos, solo se ha leído lo que hace cuando cae la casa a la que la une su `acCasaLogica`: mueren los de dentro y ya no entra nadie ([explosiones.md §1.15](explosiones.md#115-los-casos-sueltos-obs)).
-- **Revienta** con 30 tiros, una bomba o una explosión menor (`acExplotaVeh`): se para, arde y queda en sus restos ([explosiones.md §1.10](explosiones.md#110-los-vehículos-que-revientan-acexplotaveh-obs)). La lancha no lo tiene.
-- No están: atropellar (`ATROPELLA`, `FUERZA`), chocar con otros cuerpos (el método 34 y el borrado de inercias), las rodadas en la nieve (`acPisar .VEHICLE`, el grupo B de huellas, `FUN_0057b790`), el bando (`CHIVABANDO`, `NOSIGUECHIVANDO`), el claxon (`MSGA_ESPERA_OBSTACULO`) y la vista del camión (`Vista02`).
+- **Revienta** con 30 tiros, una bomba o una explosión menor (`acExplotaVeh`): se para, arde y queda en sus restos ([explosiones.md §1.10](explosiones.md#110-los-vehículos-que-revientan-acexplotaveh-obs)). La lancha no lo tiene. Los de dentro no están en la física: ni su explosión ni otra les llega, y siguen dentro.
+- **El bando**, como la balsa: con `CHIVABANDO`, el del último que subió; el de la 2 (`NOSIGUECHIVANDO 1`) vuelve al suyo al vaciarse.
+- No están: atropellar (`ATROPELLA`, `FUERZA`), chocar con otros cuerpos (el método 34 y el borrado de inercias), las rodadas en la nieve (`acPisar .VEHICLE`, el grupo B de huellas, `FUN_0057b790`), el claxon (`MSGA_ESPERA_OBSTACULO`) y la vista del camión (`Vista02`).
 
 ## Pendiente
 
 1. Lo demás de la lancha: la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
 2. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono): la lancha no lo hace; el camión, con nuestra aproximación (arriba).
 3. Los otros motores de vehículo (`MotorTanque`…). Del camión, lo que falta está [arriba](#en-el-port-el-camión).
-4. La balsa: la mochila del vehículo, la mano sobre ella, el bando que toma (`CHIVABANDO`), el pinchazo (`PINCHAR`, `MSGA_ESTOY_PINCHADA`) y el rebote sin piloto.
+4. La balsa: la mochila del vehículo, la mano sobre ella y el rebote sin piloto.

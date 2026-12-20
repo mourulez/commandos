@@ -254,7 +254,17 @@ Los números al azar son los de `FUN_005c0930`.
 - les manda `MSGA_VEHICULO_EN_APUROS`, que nadie atiende;
 - manda al vehículo `MSGA_ULTIMO_PASAJERO_MUERTO` si mueren todos.
 
-**Abierto**: si la explosión del propio vehículo los alcanza. Lo haría si siguen en la rejilla de `FUN_0043f300`.
+**La explosión y los que no están en la física** (obs.):
+
+- La explosión (`FUN_005754e0`) busca en la rejilla de la física (`FUN_0043f300`, `0x776fb8`), que solo tiene los bichos de su lista (`mundo+0x218`).
+- Salen de esa lista:
+  - el que sube a un vehículo (`FUN_005375c0`, cualquier vehículo);
+  - el camuflado (`ClassAUCamuflarse`, `FUN_004234c0` → `FUN_00619940`);
+  - el cuerpo (`ClassAcMuerte`).
+- Así que la explosión no les llega. El vehículo sí está, y recibe el `MSGA_IMPACTO`.
+- `acPilotaje` (`FUN_0051d9d0`) solo lo reparte con `.REPARTEIMPACTO` (`+0x3c`): la balsa sí y el camión no, así que a los del camión no les llega nada.
+- La prueba del «último pasajero muerto» va siempre, pero sin reparto nadie pierde energía.
+- Así se cierra lo que estaba abierto: la explosión del propio vehículo tampoco alcanza a los de dentro.
 
 **En los datos:**
 
@@ -413,8 +423,9 @@ En los datos:
 ## 2. Lo que hace el port
 
 - **La explosión** (`World.explode`, con un `Blast`: punto, sector, tipo, radio, potencia y emisor).
-  - A los **personajes** y a los **objetos** de alrededor (sin el emisor ni lo que va dentro de otro) que alcanza `blastReachesBody` (§1.2):
+  - A los **personajes** de la lista de la física (`inPhysics`: ni el que va en un vehículo, ni el camuflado, ni un cuerpo, ni el que está en una casa o lo llevan) y a los **objetos** de alrededor (sin el emisor ni lo que va dentro de otro) que alcanza `blastReachesBody` (§1.2):
     - un personaje con `acMuerte` recibe `World.impact` ([muerte.md](muerte.md));
+    - la balsa a flote, `impactRaft`: lo reparte entre los de dentro y, vacía, se pincha ([vehiculos.md](vehiculos.md#la-balsa-pinchada-obs));
     - una bomba explota en su tick siguiente (`impactBomb`);
     - un barril se marca como tocado (`impactBarrel`);
     - un vehículo con `acExplotaVeh` cuenta el impacto (`hitWreck`, §1.10).
@@ -424,12 +435,12 @@ En los datos:
     - Una bomba de radio 200 mata a un personaje de pie en el suelo hasta a menos de 210 en horizontal.
   - **Nuestro**: no hay rejilla. El mundo mira a todos los personajes y objetos, con el mismo resultado.
 - **El barril** (`barrelTick`): `BARREL_BLAST` = `{ tipo 2, radio 100, potencia 20000 }`, su boquete y `XPLO`. Lo revientan:
-  - el tiro de pistola (`DISPARO`, desde `shotSink`);
+  - el tiro de pistola (`DISPARO`, desde `shotSink`) y el polvo de una bala de la metralleta del comando ([disparo.md §1.10](disparo.md#110-la-metralleta-del-comando-metralleta));
   - la bomba;
   - otro barril;
   - la explosión de lo que se destruye.
 - **El camión** (`Wreck`, en [src/sim/wreck.ts](../../src/sim/wreck.ts); `wreckOf` lee su `acExplotaVeh` del MIS y de la macro). Es §1.10 tal cual:
-  - lo revientan 30 tiros de pistola (`shotSink`), una bomba o una explosión menor (la de un barril);
+  - lo revientan 30 tiros de pistola (`shotSink`) o balas de metralleta (su polvo), una bomba o una explosión menor (la de un barril);
   - al ceder (`hitVehicle`), su motor se para y se calla; ya no se sube nadie ni se conduce (`wrecked`). **Nuestro**: sigue siendo sólido donde quedó, y los que van dentro pueden bajar;
   - su tick (`stepWreck`): `XPLO` y su explosión (200, 180, `EXPLOTAVEH`), su secuencia `EXPLOTADO` a los 4 ticks, las llamas y el bucle `YAMA`, que baja al final;
   - cada llama es un `Flash` con `element`: dura su secuencia (11 ticks) y se pinta ordenado con el mapa y los personajes (`LiveEffects`), con su círculo de 40 × 40 (§1.13). **Nuestro**: sin la acción que la quita. La semilla es la de su nombre;
@@ -460,7 +471,7 @@ En los datos:
   - Los SEC que miran: su sector en planta (`containsPoint`), el de debajo (`locate`, **nuestro** entre sectores que se solapan: el más cercano en z), su plano, el agua y las normales de `inwardNormal`.
   - **Nuestro**: el `rand` es el de MSVC con una semilla del mundo (`PSTExpl`), no el global. Los lanzados en un tick vuelan desde el siguiente. No chocan con nada que no sea el SEC.
   - **Nuestro**: sin la velocidad de su animación (todas sus secuencias son de un fotograma).
-- **Las chispas** (`Sparks`, en [src/sim/sparks.ts](../../src/sim/sparks.ts); `Debris.sparks`): §1.14 tal cual, con sus números al azar, sus factores, su caja, sus colores y su coma fija. El mundo las mueve después de su trozo, en su punto proyectado (`WorldOptions.project`); se apagan cuando el trozo para y se van con la última.
+- **Las chispas** (`Sparks`, en [src/sim/sparks.ts](../../src/sim/sparks.ts); `Debris.sparks`, y las del polvo de los tiros, `Dust.sparks` con `dustSparks`: 16, del color del suelo, [disparo.md §1.10](disparo.md#110-la-metralleta-del-comando-metralleta)): §1.14 tal cual, con sus números al azar, sus factores, su caja, sus colores y su coma fija. El mundo las mueve después de su trozo, en su punto proyectado (`WorldOptions.project`); se apagan cuando el trozo para y se van con la última.
   - El motor (`LiveEffects`) pinta cada viva como un sprite de 2 × 2, de su color, debajo del sprite de su trozo y en su sitio del orden. Lo que va delante del trozo las tapa también (`LiveUnitView.under`, `underBounds`).
   - **Nuestro**: se mueven siempre, se vean o no (el original, solo si las pintó en el fotograma anterior). El contador global de las fases de color empieza en 0. La proyección es la del port ([projection.ts](../../src/engine/map/projection.ts)). Sin un `project`, no hay chispas.
 - **La sacudida** (`Shake`, en [src/sim/shake.ts](../../src/sim/shake.ts); `World.shake`): la bomba la pone en marcha y el mundo cuenta sus ticks después de las pisadas. La curva, `shakeAmplitude`, es la de §1.12, tal como está en el código.
