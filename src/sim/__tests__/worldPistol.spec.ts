@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { PISTOL_SOUND, WOUND_SOUND } from '../sound'
 import type { VerbTarget } from '../verbAction'
-import { PISTOL, PISTOL_STATE, type Unit, type World } from '../world'
+import { PISTOL, GUN_STATE, type Unit, type World } from '../world'
 import {
   armed,
   barrel,
@@ -57,7 +57,7 @@ describe('the pistol', () => {
     expect(a.path).toEqual([])
     expect(a.pose).toEqual({ name: 'DESENFUNDAPISTOLA', speed: 1 })
     expect(a.kit!.running).toBe('PISTOLA')
-    expect(a.verb).toMatchObject({ verb: 'PISTOLA', phase: 'hold', state: PISTOL_STATE.out })
+    expect(a.verb).toMatchObject({ verb: 'PISTOLA', phase: 'hold', state: GUN_STATE.out })
     // The other verbs still show; a tap on the map does not walk it.
     w.command({ type: 'moveTo', unit: 'A', x: 750, y: 150, run: false })
     run(w, 6)
@@ -97,10 +97,10 @@ describe('the pistol', () => {
       { anim: 'DISPARO', sequence: 'DISPAROPISTOLA', x: a.x, y: a.y, angle: 0, shooter: 'A' },
     ])
     expect(a.pose).toEqual({ name: 'DISPARAPISTOLA', speed: 1 })
-    expect(state(a)).toBe(PISTOL_STATE.cooling)
+    expect(state(a)).toBe(GUN_STATE.cooling)
     expect(w.lastShot).toMatchObject({ shooter: 'A', target: 'S', outcome: 'hit' })
     w.step()
-    expect(state(a)).toBe(PISTOL_STATE.out)
+    expect(state(a)).toBe(GUN_STATE.out)
     tap(w, at(w, 'S'))
     w.step()
     expect(s.energy?.current).toBe(20)
@@ -125,7 +125,7 @@ describe('the pistol', () => {
     w.step()
     tap(w, at(w, 'S'))
     w.step()
-    expect(w.unit('A')!.verb?.state).toBe(PISTOL_STATE.aiming)
+    expect(w.unit('A')!.verb?.state).toBe(GUN_STATE.aiming)
     expect(until(w, () => s.energy!.current < 100)).toBe(5)
   })
 
@@ -165,12 +165,12 @@ describe('the pistol', () => {
     drawn(w)
     tap(w, at(w, 'S'))
     w.step()
-    expect(state(a)).toBe(PISTOL_STATE.cooling)
+    expect(state(a)).toBe(GUN_STATE.cooling)
     tap(w, at(w, 'T'))
     run(w, 10)
     expect(a.angle).toBe(180)
     expect(w.unit('T')!.energy?.current).toBe(100)
-    expect(state(a)).toBe(PISTOL_STATE.out)
+    expect(state(a)).toBe(GUN_STATE.out)
   })
 
   it('out of range (301 in 3D), says IM and does not shoot; the weapon stays out', () => {
@@ -183,7 +183,7 @@ describe('the pistol', () => {
     expect(w.takeSounds()).toEqual([])
     expect(w.flashes).toEqual([])
     expect(w.unit('S')!.energy?.current).toBe(100)
-    expect(state(a)).toBe(PISTOL_STATE.out)
+    expect(state(a)).toBe(GUN_STATE.out)
     expect(a.kit!.running).toBe('PISTOLA')
     expect(w.lastShot).toMatchObject({ outcome: 'range' })
   })
@@ -209,16 +209,16 @@ describe('the pistol', () => {
 
   it('tells before the tap whether it could shoot there: out of range, the line cut, or yes', () => {
     const w = world([gunner(150), soldier('S', 451), soldier('T', 400)])
-    expect(w.pistolBlocked('A', at(w, 'T'))).toBeNull()
+    expect(w.weaponBlocked('A', at(w, 'T'))).toBeNull()
     drawn(w)
-    expect(w.pistolBlocked('A', at(w, 'S'))).toBe('range')
-    expect(w.pistolBlocked('A', at(w, 'T'))).toBeNull()
-    expect(w.pistolBlocked('A', { x: 460, y: 150, unit: null, object: null })).toBe('range')
-    expect(w.pistolBlocked('A', { x: 440, y: 150, unit: null, object: null })).toBeNull()
+    expect(w.weaponBlocked('A', at(w, 'S'))).toBe('range')
+    expect(w.weaponBlocked('A', at(w, 'T'))).toBeNull()
+    expect(w.weaponBlocked('A', { x: 460, y: 150, unit: null, object: null })).toBe('range')
+    expect(w.weaponBlocked('A', { x: 440, y: 150, unit: null, object: null })).toBeNull()
 
     const wall = worldOn([gunner(150), soldier('S', 450)], (c) => (c === 3 ? null : {}))
     drawn(wall)
-    expect(wall.pistolBlocked('A', at(wall, 'S'))).toBe('line')
+    expect(wall.weaponBlocked('A', at(wall, 'S'))).toBe('line')
     // What it says is what the shot does.
     tap(wall, at(wall, 'S'))
     wall.step()
@@ -286,7 +286,7 @@ describe('the pistol', () => {
     drawn(again)
     pistol(again)
     again.step()
-    expect(a.verb).toMatchObject({ verb: 'PISTOLA', phase: 'end', state: PISTOL_STATE.none })
+    expect(a.verb).toMatchObject({ verb: 'PISTOLA', phase: 'end', state: GUN_STATE.none })
     expect(a.pose).toBeNull()
     expect(a.kit!.running).toBeNull()
     expect(a.arbiter?.owner).toBeNull()

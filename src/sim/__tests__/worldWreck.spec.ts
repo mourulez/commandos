@@ -6,7 +6,7 @@ import { IMPACT } from '../explosion'
 import { impactBarrel, type ObjectInit } from '../objects'
 import type { VerbTarget } from '../verbAction'
 import type { KitInput } from '../verbs'
-import { PISTOL_STATE, type World } from '../world'
+import { GUN_STATE, type World } from '../world'
 import { VEHICLE_BLAST_TYPE, VEHICLE_IMPACTS, WRECK_DEFAULTS } from '../wreck'
 import { armed, barrel, BERET, beret, run, seq, soldier, until, world } from './fixtures'
 
@@ -28,6 +28,9 @@ const CRAFT: CraftParams = {
     { entry: [35, -30, 0], drawn: false, animation: null, angle: 0, exitAngle: 0 },
     { entry: [35, 30, 0], drawn: false, animation: null, angle: 0, exitAngle: 0 },
   ],
+  sharesImpact: false,
+  takesSide: false,
+  givesSideBack: false,
   open: false,
   motor: {
     kind: 'car',
@@ -99,7 +102,7 @@ describe('the truck blows up (acExplotaVeh)', () => {
     const target: VerbTarget = { x: 600, y: 150, unit: null, object: 'CAMION' }
     const shots = () => w.object('CAMION')!.wreck!.left[IMPACT.shot]
     // Each shot once the last one has cooled down.
-    const ready = () => until(w, () => w.unit('A')!.verb?.state === PISTOL_STATE.out, 60)
+    const ready = () => until(w, () => w.unit('A')!.verb?.state === GUN_STATE.out, 60)
     for (let i = 0; i < 29; i++) {
       const before = shots()
       ready()
@@ -199,7 +202,7 @@ describe('the truck blows up (acExplotaVeh)', () => {
     for (const d of w.debris) expect(d.sparks).toBeNull()
   })
 
-  it('stops where it is, with its driver inside; OURS: its explosion reaches him too', () => {
+  it('stops where it is, with its driver inside, whom its explosion does not reach (not in the physics grid)', () => {
     const w = world([driver(400)], [truck(), barrel('BARRIL1', 720)])
     w.command({ type: 'use', unit: 'D', object: 'CAMION' })
     until(w, () => w.unit('D')!.aboard !== null)
@@ -212,7 +215,8 @@ describe('the truck blows up (acExplotaVeh)', () => {
     run(w, 30)
     expect([camion.x, camion.y]).toEqual(at)
     const d = w.unit('D')!
-    expect(d.death).not.toBeNull()
-    expect(d.aboard).toBeNull()
+    expect(d.death).toBeNull()
+    expect(d.energy!.current).toBe(d.energy!.max)
+    expect(d.aboard).not.toBeNull()
   })
 })

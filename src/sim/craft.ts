@@ -51,6 +51,18 @@ export interface CraftParams {
   canShoot: boolean
   /** `.SALIDAATIERRA` (`+0x6c`): getting out looks for the shore first (FUN_00538de0). */
   toLand: boolean
+  /**
+   * `.REPARTEIMPACTO` (`+0x3c`): an MSGA_IMPACTO on it is shared out among its passengers
+   * (FUN_0051d9d0, `shareImpact`). The raft's.
+   */
+  sharesImpact: boolean
+  /** `.CHIVABANDO` (`+0x28`): it takes the side of a passenger that gets in. */
+  takesSide: boolean
+  /**
+   * `.NOSIGUECHIVANDO` (`+0x2c` = value == 0): empty, it goes back to its own side. Without it
+   * (`+0x2c` = 1) it keeps the last passenger's.
+   */
+  givesSideBack: boolean
   seats: readonly SeatParams[]
   /**
    * It has acVehDescubierto (the raft): its passengers are drawn on their seats and the soldiers
@@ -79,9 +91,12 @@ export interface CraftState extends CraftParams {
   blocked: boolean
   /** Where its pilot drives it; null: nowhere. */
   order: CraftOrder | null
+  /** Its side now (`+0x58`, and the vehicle's `bicho+0x108`) and its own (`+0x5c`). */
+  side: 0 | 1 | 2
+  readonly ownSide: 0 | 1 | 2
 }
 
-export function createCraft(params: CraftParams): CraftState {
+export function createCraft(params: CraftParams, side: 0 | 1 | 2 = 0): CraftState {
   return {
     ...params,
     vehicle: createVehicle(params.motor),
@@ -89,7 +104,36 @@ export function createCraft(params: CraftParams): CraftState {
     pilot: null,
     blocked: false,
     order: null,
+    side,
+    ownSide: side,
   }
+}
+
+/** MSGA_ENTRA_EN_HABITACULO (FUN_0051de00): with CHIVABANDO, it takes the passenger's side. */
+export function sideOnEntry(c: CraftState, passenger: 0 | 1 | 2): void {
+  if (c.takesSide) c.side = passenger
+}
+
+/**
+ * MSGA_SALIDA_DE_HABITACULO (FUN_0051de00): empty and with NOSIGUECHIVANDO (`+0x2c` = 0), back to
+ * its own side.
+ */
+export function sideOnExit(c: CraftState): void {
+  if (occupied(c) === 0 && c.givesSideBack) c.side = c.ownSide
+}
+
+/**
+ * acPilotaje's MSGA_IMPACTO (FUN_0051d9d0), what each passenger gets: with `.REPARTEIMPACTO`, the
+ * power over how many sit in it (`occupants`, `+0x138` set), whole, to each but its driver
+ * (`+0x13c`), who gets it only if alone. Without it, nobody gets anything.
+ */
+export function shareImpact(c: CraftState, power: number): { unit: string; power: number }[] {
+  const inside = c.occupants.filter((o): o is string => o !== null)
+  if (!c.sharesImpact || inside.length === 0) return []
+  const each = Math.trunc(power / inside.length)
+  return inside
+    .filter((id) => id !== c.pilot || inside.length === 1)
+    .map((unit) => ({ unit, power: each }))
 }
 
 /**

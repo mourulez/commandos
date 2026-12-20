@@ -1,23 +1,84 @@
-// The sparks a vehicle's debris throw while they fly (FUN_00483060 with sparks: a ClassAcPSChispas
-// with one ClassFireBolt particle system). Screen particles: the system lives in map pixels, on the
-// piece's point projected, and its particles fly with their own gravity, change colour every tick
-// and die after PARTICLELIFE ticks or 100 pixels away. Pure: the world gives the piece's point
-// on the screen. docs/motor/explosiones.md, "Las chispas".
+// The sparks a vehicle's debris throw while they fly (FUN_00483060 with sparks) and the ones a
+// shot's dust throws where it misses (FUN_005d1380): a ClassAcPSChispas with one ClassFireBolt
+// particle system. Screen particles: the system lives in map pixels, on the piece's (or the
+// dust's) point projected, and its particles fly with their own gravity, change colour every tick
+// and die after PARTICLELIFE ticks or 100 pixels away. Pure: the world gives the point on the
+// screen. docs/motor/explosiones.md, "Las chispas", and docs/motor/disparo.md.
 
 import { footprintSeed, nextRandom } from './footprints'
+
+/** What a ClassAcPSChispas record fixes (FUN_00520740): the others come with `SparksLaunch`. */
+export interface SparksRecord {
+  /** `.NPARTICLES` (`+0x1c`). */
+  count: number
+  /** `.PARTICLELIFE` (`+0x2c`). */
+  life: number
+  /** `.ANG` (`+0x10`). */
+  angle: number
+  /** `.POSRAND` (`+0x24`). */
+  posRand: number
+  /** `.COLOR` (`+0x14`, `+0x16`, `+0x18`). */
+  color: readonly [number, number, number]
+}
 
 /**
  * FUN_00483060's `.CHISPAS`: `.POS [0 0] .GRAV [0 g] .ANG -90 .ANGRAND a .POSRAND 1
  * .NPARTICLES 32 .PARTICLELIFE 32 .PARTICLETYPE DPIXEL .COLOR [255 200 96]`, with `a` and `g` from
  * the piece's own random numbers.
  */
-export const SPARKS = {
+export const SPARKS: SparksRecord = {
   count: 32,
   life: 32,
   angle: -90,
   posRand: 1,
   color: [255, 200, 96],
-} as const
+}
+
+/** The sector types of water (`sector+0x48`): shallow 1 and deep 3. */
+const WATER_TYPES: ReadonlySet<number> = new Set([1, 3])
+/** The sector type of snow or sand (2). */
+const SNOW_TYPE = 2
+
+/**
+ * The colour of a dust's sparks (FUN_005d1380, `0x5d1526`), by the type of the sector under it:
+ * water (1 or 3) blue-green; snow or sand (2) white with the map's `.SNOW` (`.GESTORMAPDRAW`,
+ * `[mundo+0x1448]+0x20`, FUN_0057c6a0: 1 if it is not given), sand-coloured without it; any other,
+ * brown.
+ */
+export function dustColor(sectorType: number | undefined, snow: boolean): [number, number, number] {
+  if (sectorType !== undefined && WATER_TYPES.has(sectorType)) return [0, 150, 160]
+  if (sectorType === SNOW_TYPE) return snow ? [200, 190, 210] : [176, 148, 104]
+  return [196, 93, 0]
+}
+
+/**
+ * The record of a dust's sparks (FUN_005d1380, `DAT_007b1190`): `.POS [0 0] .GRAV [0 g] .ANG -90
+ * .NPARTICLES 16 .POSRAND 1 .PARTICLETYPE 3 .PARTICLELIFE 32`, its colour by the ground
+ * (`dustColor`) and, drawn in this order, `g` = `rand() % 400 / 1000 + 0.2` and `.ANGRAND`
+ * `rand() % 60 + 10`, or `rand() % 10 + 10` on water (its colour's red is 0). OURS: the random
+ * numbers are `nextRandom`'s from `seed`, not the CRT's. With the next seed.
+ */
+export function dustSparks(
+  sectorType: number | undefined,
+  snow: boolean,
+  seed: number,
+): [SparksRecord & SparksLaunch, number] {
+  const color = dustColor(sectorType, snow)
+  const [g, s1] = nextRandom(seed)
+  const [a, s2] = nextRandom(s1)
+  return [
+    {
+      count: 16,
+      life: 32,
+      angle: -90,
+      posRand: 1,
+      color,
+      gravity: (g % 400) / 1000 + 0.2,
+      angleRand: color[0] === 0 ? (a % 10) + 10 : (a % 60) + 10,
+    },
+    s2,
+  ]
+}
 /** At most this many are born in a tick (ClassFireBolt `+0x40`). */
 const BIRTHS_PER_TICK = 5
 /** The system stops being born every this many ticks, for one (`+0x70`). */
@@ -58,6 +119,10 @@ export interface Spark {
 /** A piece's sparks (ClassAcPSChispas and its ClassFireBolt). */
 export interface Sparks {
   readonly sparks: Spark[]
+  /** Its record's `.PARTICLELIFE`, `.ANG` and `.POSRAND`. */
+  readonly life: number
+  readonly angle: number
+  readonly posRand: number
   /** Free ones (`+0x74`). */
   free: number
   /** Born this tick (`+0x40`). */
@@ -118,11 +183,16 @@ function rgb888(c: number): number {
 
 /**
  * A piece's sparks as they are made (FUN_00521070 → FUN_0047e500, FUN_0047dba0, FUN_0047e340):
- * all free and stopped, the box around the origin. `counter` is the game's count of sparks ever
- * made (`0x77c8e4`): each takes the next one as its colour phase. With the next counter.
+ * all free and stopped, the box around the origin, with its `record` (the debris' SPARKS unless
+ * told). `counter` is the game's count of sparks ever made (`0x77c8e4`): each takes the next one
+ * as its colour phase. With the next counter.
  */
-export function createSparks(launch: SparksLaunch, counter: number): [Sparks, number] {
-  const n = SPARKS.count
+export function createSparks(
+  launch: SparksLaunch,
+  counter: number,
+  record: SparksRecord = SPARKS,
+): [Sparks, number] {
+  const n = record.count
   const step = f(1 / (n * 100))
   const sparks: Spark[] = []
   let c = counter
@@ -149,6 +219,9 @@ export function createSparks(launch: SparksLaunch, counter: number): [Sparks, nu
   return [
     {
       sparks,
+      life: record.life,
+      angle: record.angle,
+      posRand: record.posRand,
       free: n,
       born: 0,
       stopped: true,
@@ -161,7 +234,7 @@ export function createSparks(launch: SparksLaunch, counter: number): [Sparks, nu
       seed: footprintSeed('FIREBOLT'),
       angleRand: launch.angleRand,
       gravity: f(launch.gravity),
-      colors: sparkColors(SPARKS.color),
+      colors: sparkColors(record.color),
       on: true,
       done: false,
     },
@@ -241,7 +314,7 @@ function stepSpark(s: Sparks, p: Spark): void {
 /** FUN_0047e2e0: a year older; dead if too old or out of its box. */
 function dies(s: Sparks, p: Spark): boolean {
   p.age = (p.age + 1) & 0xff
-  if (p.age >= SPARKS.life) return true
+  if (p.age >= s.life) return true
   const [bx, by, bw, bh] = s.box
   const x0 = bx * FIXED
   const y0 = by * FIXED
@@ -250,14 +323,14 @@ function dies(s: Sparks, p: Spark): boolean {
 
 /** FUN_0047e0d0: born where the system is, give or take `.POSRAND`, at its angle and speed. */
 function birth(s: Sparks, p: Spark): void {
-  let angle = f(SPARKS.angle)
+  let angle = f(s.angle)
   if (s.angleRand !== 0) angle = f(angle + (roll(s) % (2 * s.angleRand + 1)) - s.angleRand)
   const speed = f(p.k * BIRTH_SPEED)
   const rad = (angle * Math.PI) / 180
   const vx = f(Math.cos(rad) * speed)
   const vy = f(Math.sin(rad) * speed)
   // `.POSRAND` (1): y first, then x.
-  const spread: number = SPARKS.posRand
+  const spread = s.posRand
   const dy = (roll(s) % (2 * spread + 1)) - spread
   const dx = (roll(s) % (2 * spread + 1)) - spread
   p.x = f(s.x + dx)

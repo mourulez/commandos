@@ -39,6 +39,9 @@ const TRUCK: CraftParams = {
     { entry: [35, 30, 0], drawn: false, animation: null, angle: 0, exitAngle: 0 },
     { entry: [-55, 0, 0], drawn: false, animation: null, angle: 0, exitAngle: 0 },
   ],
+  sharesImpact: false,
+  takesSide: false,
+  givesSideBack: false,
   open: false,
   motor: {
     kind: 'car',

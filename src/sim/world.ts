@@ -28,7 +28,10 @@ import {
   exitCandidates,
   parkCraft,
   pastHull,
+  shareImpact,
   shoreCandidates,
+  sideOnEntry,
+  sideOnExit,
   type CraftState,
 } from './craft'
 import {
@@ -110,7 +113,7 @@ import {
   type DebrisGround,
   type DebrisLaunch,
 } from './debris'
-import { createSparks, stepSparks, type Sparks } from './sparks'
+import { createSparks, dustSparks, stepSparks, type Sparks } from './sparks'
 import { BOMB_SHAKE, startShake, stepShake, type Shake } from './shake'
 import { findPath, type Route } from './nav/path'
 import {
@@ -151,10 +154,12 @@ import {
 import {
   aimShot,
   bulletShot,
+  commandoBullet,
   MISS_DUST,
   PISTOL_FLASH,
   PUFF_RADIUS,
   RIFLE_SHOT,
+  SMG,
   SMG_FLASH,
   SOLDIER_PISTOL_SHOT,
   PISTOL_RANGE,
@@ -162,6 +167,8 @@ import {
   resolveShot,
   shotBlocked,
   shotPoint,
+  type Puff,
+  type ShotEffect,
   type ShotSink,
   type Vec3,
 } from './shot'
@@ -198,6 +205,7 @@ import {
   isDecoyVerb,
   startVerbAction,
   stepVerbAction,
+  type Burst,
   type VerbAction,
   type VerbResult,
   type VerbTarget,
@@ -209,6 +217,7 @@ import {
   setAvailable,
   setPosture,
   slotOf,
+  spendRounds,
   verbDef,
   verbPriority,
   verbShown,
@@ -309,6 +318,9 @@ export const SEQ = {
   drawPistol: 'DESENFUNDAPISTOLA',
   aimPistol: 'APUNTAPISTOLA',
   firePistol: 'DISPARAPISTOLA',
+  drawSmg: 'DESENFUNDAMETRALLETA',
+  aimSmg: 'APUNTAMETRALLETA',
+  fireSmg: 'DISPARAMETRALLETA',
   /**
    * AuEscalar's (COMANDO.ANM): taking hold of the wall (a chain, 4 ticks, on to the loop), climbing
    * (a loop of 14 ticks) and getting over the top (a chain of 16, on to ANDAR).
@@ -898,10 +910,9 @@ export interface Crater {
 
 /**
  * ClassAUDisparar's states (`+0x28`): 0 without the weapon, 1 with it out, 2 aiming, 3 cooling
- * down. (4, the delayed shot of the grenade, and 5, the burst of the submachine gun, are not
- * used yet.)
+ * down, 5 the submachine gun's burst. (4, the delayed shot of the grenade, is not used yet.)
  */
-export const PISTOL_STATE = { none: 0, out: 1, aiming: 2, cooling: 3 } as const
+export const GUN_STATE = { none: 0, out: 1, aiming: 2, cooling: 3, burst: 5 } as const
 
 /**
  * The pistol of ClassAUDisparar (docs/motor/disparo.md): it reaches 300 (`0x6dceb4`); its impact
@@ -916,6 +927,65 @@ export const PISTOL = {
   AIM_TOLERANCE: 5,
   AIM_WAIT: 4,
 } as const
+
+/** The commandos' weapons the port fires: their verbs. */
+export type GunVerb = 'PISTOLA' | 'METRALLETA'
+
+export const isGunVerb = (verb: VerbId): verb is GunVerb =>
+  verb === 'PISTOLA' || verb === 'METRALLETA'
+
+/**
+ * What changes from one weapon to another in ClassAUDisparar (the table of weapons at
+ * `0x7501e0`, `+0x30` its index): how far it reaches (the test of FUN_00426cf0), the ticks of
+ * cooling down (`+0x2c`), its sequences to draw, aim and fire, and its muzzle flash.
+ */
+export interface GunDef {
+  range: number
+  cooldown: number
+  draw: string
+  aim: string
+  fire: string
+  flash: ShotEffect
+}
+
+export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
+  PISTOLA: {
+    range: PISTOL.RANGE,
+    cooldown: PISTOL.COOLDOWN,
+    draw: SEQ.drawPistol,
+    aim: SEQ.aimPistol,
+    fire: SEQ.firePistol,
+    flash: PISTOL_FLASH,
+  },
+  METRALLETA: {
+    range: SMG.RANGE,
+    cooldown: SMG.COOLDOWN,
+    draw: SEQ.drawSmg,
+    aim: SEQ.aimSmg,
+    fire: SEQ.fireSmg,
+    flash: SMG_FLASH,
+  },
+}
+
+/**
+ * The dust a shot leaves where it misses, as an element of the world (FUN_005d1380: a bicho with
+ * ClassAcPuff and ClassAcPSChispas). Made in the tick `born`, its actions run from the next one
+ * (`FUN_006195e0` puts it in the list of those to come, FUN_00619630 moves them in after the
+ * tick); its tick counts DISPFALL's ANDAR down (8) and, past it, takes it away (MSG_DESTRUIR):
+ * it is there on ticks `born + 1` to `until` = `born + 9`. Meanwhile the physics finds what
+ * touches it (`touchDusts`), and its sparks fly.
+ */
+export interface Dust {
+  readonly id: string
+  readonly at: Vec3
+  readonly sector: number
+  readonly born: number
+  readonly until: number
+  /** What it hits with, while it has power; null: nothing (or spent). */
+  puff: Puff | null
+  /** Its sparks (ClassAcPSChispas), null without a projection or once they are done. */
+  sparks: Sparks | null
+}
 
 /**
  * An effect played once where a shot leaves or ends (OURS: a list of the world's, emptied as each
@@ -952,8 +1022,11 @@ export interface ShotReport {
   shooter: string
   /** The element aimed at; null for a point. */
   target: string | null
-  /** It reached the element, it missed, or it was not fired: out of range, or no free line. */
-  outcome: 'hit' | 'miss' | 'range' | 'line'
+  /**
+   * It reached the element, it missed, it started a burst (the submachine gun's bullets only
+   * raise dust), or it was not fired: out of range, or no free line.
+   */
+  outcome: 'hit' | 'miss' | 'burst' | 'range' | 'line'
 }
 
 /**
@@ -1092,6 +1165,12 @@ export interface WorldOptions {
   destructibles?: readonly DestructibleInit[]
   /** The sequences of each ANM a house's debris may use, in the ANM's order (FUN_00483bd0). */
   debrisSequences?: Readonly<Record<string, readonly string[]>>
+  /**
+   * The map's `.SNOW` (`.GESTORMAPDRAW`, `[mundo+0x1448]+0x20`): its dust's sparks on snow are
+   * white, on sand sand-coloured. Default true, as the game's (FUN_0057c6a0) with no
+   * `.GESTORMAPDRAW`: neither MAPA0000 nor MAPA0001 gives one.
+   */
+  snow?: boolean
 }
 
 /**
@@ -1181,6 +1260,20 @@ export class World {
   readonly flashes: Flash[] = []
   /** The pieces the explosions have thrown (`Debris`), in order: the gone ones leave. */
   readonly debris: Debris[] = []
+  /** The dust of the shots that missed (`Dust`), in order: the gone ones leave. */
+  readonly dusts: Dust[] = []
+  /**
+   * What each character or object moved in the last whole tick (OURS: the game moves everyone in
+   * its physics before the actions; here each one moves in its own turn, so the burst takes the
+   * move of the tick before, the same for all).
+   */
+  private readonly lastMoves = new Map<string, readonly [number, number]>()
+  /** The dust's random numbers, for its sparks (the game's `rand`; OURS: seeded with a name). */
+  private dustSeed = footprintSeed('DISPFALL')
+  /** Dust made so far: their ids. */
+  private dustMade = 0
+  /** The map's `.SNOW` (`WorldOptions.snow`). */
+  private readonly snow: boolean
   /** The screen's shake (the world's `+0x144`), or null before a bomb sets it off. */
   shake: Shake | null = null
   /** The debris' random numbers (the game's `rand`; OURS: seeded with a name). */
@@ -1227,6 +1320,7 @@ export class World {
     // The follower remembers obstacles by id: `choq:<index>`, also for ones built without it.
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
     this.project = options.project ?? null
+    this.snow = options.snow ?? true
     this.climbable = climbableEdges(mesh)
     this.brains = options.brains ?? new SoldierBrains()
     this.choq = obstacles ?? []
@@ -1407,6 +1501,11 @@ export class World {
 
   /** Advances one tick. */
   step(): void {
+    // What each one moved in the last tick, before it is forgotten (the burst follows it).
+    this.lastMoves.clear()
+    for (const b of [...this.units, ...this.objects])
+      if (b.x !== b.prevX || b.y !== b.prevY)
+        this.lastMoves.set(b.id, [b.x - b.prevX, b.y - b.prevY])
     for (const u of this.units) {
       u.prevX = u.x
       u.prevY = u.y
@@ -1461,6 +1560,7 @@ export class World {
     this.placeHulls()
     for (const u of this.units) if (u.aboard) this.followCraft(u, u.aboard)
     this.touchOthers(walkers)
+    this.touchDusts()
     this.closePhysics(walkers)
     this.burnOnContact()
     // The bombs and barrels that explode hit what is around them once every object has had its
@@ -1468,7 +1568,9 @@ export class World {
     // or starts being destroyed, on the next one.
     const exploded: WorldObject[] = []
     for (const o of this.objects) {
-      const event = stepObject(o, o.holder === null ? null : (this.unit(o.holder) ?? null))
+      const holder = o.holder === null ? null : (this.unit(o.holder) ?? null)
+      const deep = this.mesh.sectors[o.sector]?.typeId === DEEP_WATER
+      const event = stepObject(o, holder, deep)
       if (event === 'exploded') exploded.push(o)
     }
     // The pieces thrown in this tick fly from the next one (ASSUMED: their action is added to the
@@ -1498,6 +1600,7 @@ export class World {
     }
     for (let i = this.debris.length - 1; i >= 0; i--)
       if (this.debris[i]!.gone) this.debris.splice(i, 1)
+    this.stepDusts()
     // The ones that carry AcPisar leave their marks; the manager ages them after the characters'
     // actions, once per tick (FUN_0059bad0).
     const marks = this.footprints
@@ -1688,7 +1791,10 @@ export class World {
       },
       shoot: (to, target) => this.soldierShot(u, gun, to, target),
       burstSound: () => this.sounds.push({ ...SMG_SOUND, at: [u.x, u.y] }),
-      bullet: (angle, distance, jitter, z) => {
+      bullet: (angle, distance, jitter, to, target) => {
+        // At an element, its feet (`+0x10`) and its height; at a point, its height and 0.
+        const t = target === null ? undefined : this.unit(target)
+        const [z, height] = t ? [t.z, t.height] : [to[2], 0]
         const record = bulletShot(
           this.mesh,
           this.obstacles,
@@ -1698,6 +1804,7 @@ export class World {
           distance,
           jitter,
           z,
+          height,
         )
         this.muzzleFlash(u, SMG_FLASH)
         resolveShot(this.shotSink(), record)
@@ -1931,8 +2038,8 @@ export class World {
     if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
     if (kit.running !== null && u.verb && u.verb.phase !== 'end') {
       // The weapon out: a tap on the map is its target (its method 4 takes MSGA_ACTUASOBRE*).
-      if (kit.running === verb && verb === 'PISTOLA' && target) {
-        this.aimPistol(u, u.verb, target)
+      if (kit.running === verb && isGunVerb(verb) && target) {
+        this.aimGun(u, u.verb, target)
         return
       }
       // The running verb touched again is undone; a verb with a target is aimed anew (OURS: on a
@@ -1965,7 +2072,7 @@ export class World {
     else if (verb === 'BOMBATIEMPO') this.startBomb(u, action)
     else if (verb === 'CEPO') this.startTrap(u, action)
     else if (verb === 'CUCHILLO') this.startKnife(u, action)
-    else if (verb === 'PISTOLA') this.startPistol(u, action, target)
+    else if (isGunVerb(verb)) this.startGun(u, action, target)
     if (action.phase === 'end') arbiter.release(claim)
     else kit.running = verb
     // The knife on no soldier: the tap is a point to walk to (OURS).
@@ -2001,7 +2108,7 @@ export class World {
       else if (action.verb === 'BOMBATIEMPO') over = this.stepBomb(u, action)
       else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
       else if (action.verb === 'CUCHILLO') over = this.stepKnife(u, action)
-      else if (action.verb === 'PISTOLA') over = this.stepPistol(u, action)
+      else if (isGunVerb(action.verb)) over = this.stepGun(u, action)
       else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard))
         over = this.stepExit(u, action)
       else if (action.verb === 'TRAJEBUZO') this.stepDive(u)
@@ -2084,7 +2191,7 @@ export class World {
     else if (action.verb === 'CUCHILLO') {
       this.endOrder(u)
       this.endKnife(u, action)
-    } else if (action.verb === 'PISTOLA') this.putPistolAway(u, action)
+    } else if (isGunVerb(action.verb)) this.putGunAway(u, action)
     else return true
     endVerbAction(action)
     u.arbiter?.release(this.verbClaim(u, action.verb))
@@ -2844,12 +2951,14 @@ export class World {
   /**
    * An explosion (FUN_00575670 → FUN_005754e0), from a bomb, a barrel or a house or tree being
    * destroyed:
-   * - with a radius, every element around it but its maker that it reaches (`blastReachesBody`,
-   *   FUN_005750a0: its top less than 1 away, or the line) gets MSGA_IMPACTO of its type and
-   *   power: a character with acMuerte (`impact`: it dies or is hurt, commandos too), a bomb
-   *   (`impactBomb`: it explodes on its next tick), a barrel (`impactBarrel`, if the type
-   *   explodes it). Around it is `blastAround` (FUN_0043f300): by each one's volume, a cylinder
-   *   of its radius and height.
+   * - with a radius, every element of the physics' grid around it but its maker that it reaches
+   *   (`blastReachesBody`, FUN_005750a0: its top less than 1 away, or the line) gets MSGA_IMPACTO
+   *   of its type and power: a character with acMuerte (`impact`: it dies or is hurt, commandos
+   *   too), a bomb (`impactBomb`: it explodes on its next tick), a barrel (`impactBarrel`, if the
+   *   type explodes it), a vehicle that blows up (`hitVehicle`), the raft (`impactRaft`, which
+   *   shares it out among those on board). Around it is `blastAround` (FUN_0043f300): by each
+   *   one's volume, a cylinder of its radius and height. The grid only holds the physics' list
+   *   (`inPhysics`): nobody in a vehicle, camouflaged, in a house, carried or a body.
    * - every house and tree (the explosion detectors, FUN_00598140) whose volume it touches
    *   (`blastTouches`) and reaches (`blastReachesVolume`) gets it too (`hit`).
    * The push after it (FUN_005752c0) and the noise (the world's `+0x147c`) are left out.
@@ -2859,16 +2968,19 @@ export class World {
     const hit = { type: blast.type, power: blast.power, from: blast.from }
     if (blast.radius > 0) {
       for (const u of this.units) {
-        if (u.id === blast.from || u.holder !== null || !around(u)) continue
+        if (u.id === blast.from || !this.inPhysics(u) || !around(u)) continue
         if (blastReachesBody(this.mesh, blast, u)) this.impact(u, hit)
       }
       for (const other of this.objects) {
         if (other.id === blast.from || other.holder !== null || other.removed) continue
-        if (other.kind !== 'bomb' && other.kind !== 'barrel' && !other.wreck) continue
+        const raft = other.kind === 'raft'
+        if (other.kind !== 'bomb' && other.kind !== 'barrel' && !other.wreck && !raft) continue
+        if (raft && !lying(other)) continue
         if (other.exploded || !blastAround(blast, { ...other, polygon: this.hullOf(other) }))
           continue
         if (!blastReachesBody(this.mesh, blast, other)) continue
-        if (other.wreck) this.hitVehicle(other, blast.type, blast.from)
+        if (raft) this.impactRaft(other, hit)
+        else if (other.wreck) this.hitVehicle(other, blast.type, blast.from)
         else if (other.kind === 'bomb') impactBomb(other)
         else impactBarrel(other, blast.type)
       }
@@ -3350,26 +3462,28 @@ export class World {
   }
 
   /**
-   * ClassAUDisparar's start with the pistol (method 12, FUN_00426040), when its verb is touched:
-   * the walk stops (INFERRED: the action takes the motor with its `.CARISMA`), it asks for
-   * DESENFUNDAPISTOLA (speed 1, once) and counts as many ticks as it lasts (`+0x104`), says NM and
-   * has the weapon out (state 1). The action lasts until something cancels it (`hold`). A target
+   * ClassAUDisparar's start (method 12, FUN_00426040), when its verb is touched: the walk stops
+   * (INFERRED: the action takes the motor with its `.CARISMA`), it asks for the weapon's
+   * DESENFUNDA… (speed 1, once) and counts as many ticks as it lasts (`+0x104`), says NM and has
+   * the weapon out (state 1). The action lasts until something cancels it (`hold`). A target
    * given with it (OURS: the engine only sends one with the weapon out) is aimed at at once.
    */
-  private startPistol(u: Unit, action: VerbAction, target: VerbTarget | null): void {
+  private startGun(u: Unit, action: VerbAction, target: VerbTarget | null): void {
+    const gun = GUNS[action.verb as GunVerb]
     this.endOrder(u)
     u.turnTo = null
     action.phase = 'hold'
-    action.state = PISTOL_STATE.out
+    action.state = GUN_STATE.out
     action.weapon = {
-      drawing: this.duration(u, SEQ.drawPistol),
+      drawing: this.duration(u, gun.draw),
       cooldown: 0,
       shot: null,
       point: null,
+      burst: null,
     }
-    this.playOnce(u, SEQ.drawPistol)
+    this.playOnce(u, gun.draw)
     this.say(u, 'NM')
-    if (target) this.aimPistol(u, action, target)
+    if (target) this.aimGun(u, action, target)
   }
 
   /** How many ticks one of the unit's sequences lasts (`bicho+0x3d0`): its `b`, whole. */
@@ -3384,36 +3498,37 @@ export class World {
   }
 
   /**
-   * A tap on the map with the pistol out (its method 4, FUN_00427800): on a character (alive or
+   * A tap on the map with the weapon out (its method 4, FUN_00427800): on a character (alive or
    * not, a commando too: the game does not look) or an object, it aims at that element
-   * (FUN_00427200, a shot of type 1); anywhere else, at the point on the ground (FUN_004272f0,
-   * type 2). OURS: its own body is a point. Aiming (FUN_004262f0): the angle to it (`+0xe8`), the
-   * turn asked for (MSGO_MOTOR_SETANG, at most 45° a tick), 4 ticks of waiting for it (`+0xec`)
-   * and, unless it is cooling down, the shot pending and state 2. Cooling down, the tap only turns
-   * it: that shot is lost.
+   * (FUN_00427200: the pistol's type 1, the submachine gun's 9); anywhere else, at the point on
+   * the ground (FUN_004272f0: 2, 10). OURS: its own body is a point. Aiming (FUN_004262f0): the
+   * angle to it (`+0xe8`), the turn asked for (MSGO_MOTOR_SETANG, at most 45° a tick), 4 ticks of
+   * waiting for it (`+0xec`) and, unless it is cooling down, the shot pending and state 2. Cooling
+   * down, the tap only turns it: that shot is lost. During the burst (state 5) the method is not
+   * called: the tap does nothing.
    */
-  private aimPistol(u: Unit, action: VerbAction, target: VerbTarget): void {
+  private aimGun(u: Unit, action: VerbAction, target: VerbTarget): void {
     const w = action.weapon
-    if (!w) return
-    const { object, unit, point } = this.pistolAim(u, target)
+    if (!w || action.state === GUN_STATE.burst) return
+    const { object, unit, point } = this.gunAim(u, target)
     const element: Body | null = object ?? unit
     const [x, y] = element ? [element.x, element.y] : [target.x, target.y]
     action.angle = this.angleTo(u, x, y)
     u.turnTo = action.angle
     action.ticks = PISTOL.AIM_WAIT
-    if (action.state === PISTOL_STATE.cooling) return
+    if (action.state === GUN_STATE.cooling) return
     action.object = object?.id ?? null
     action.unit = unit?.id ?? null
     w.shot = element ? 'element' : 'point'
     w.point = point
-    action.state = PISTOL_STATE.aiming
+    action.state = GUN_STATE.aiming
   }
 
   /**
-   * What a tap with the pistol out aims at (`aimPistol`): the object there, lying on the map; or
+   * What a tap with the weapon out aims at (`aimGun`): the object there, lying on the map; or
    * else the character there, not itself nor one carried; or else the point on the ground.
    */
-  private pistolAim(
+  private gunAim(
     u: Unit,
     target: VerbTarget,
   ): { object: WorldObject | null; unit: Unit | null; point: [number, number, number] | null } {
@@ -3425,20 +3540,56 @@ export class World {
     return { object, unit, point }
   }
 
+  /** The commando's weapon out, its verb: PISTOLA or METRALLETA; null without one. */
+  private gunOut(u: Unit | undefined): { action: VerbAction; gun: GunDef } | null {
+    const action = u?.verb
+    if (!action || !action.weapon || action.phase === 'end' || !isGunVerb(action.verb)) return null
+    return { action, gun: GUNS[action.verb] }
+  }
+
   /**
-   * Whether the commando `id` could not shoot its pistol at `target` from where it is, and why:
-   * the test of its shot (`firePistol`: FUN_00426cf0, the range and the line) at what the tap
-   * aims at. The game asks it of the point under the mouse for its cursor (ClassAUDisparar's
-   * method 14, FUN_004276f0), which is CUR_NPISTOLA when the answer is no; with a finger, the
-   * engine asks it of the tap (OURS). Null for one that can, or that has no pistol out.
+   * Whether the commando `id` could not shoot its weapon at `target` from where it is, and why:
+   * the test of its shot (`fireGun`: FUN_00426cf0, the range and the line) at what the tap aims
+   * at. The game asks it of the point under the mouse for its cursor (ClassAUDisparar's method
+   * 14, FUN_004276f0), which is the weapon's cursor of "no" (CUR_NPISTOLA, CUR_NPTOMIRA) when the
+   * answer is no; with a finger, the engine asks it of the tap (OURS). Null for one that can, or
+   * that has no weapon out.
    */
-  pistolBlocked(id: string, target: VerbTarget): 'range' | 'line' | null {
+  weaponBlocked(id: string, target: VerbTarget): 'range' | 'line' | null {
     const u = this.unit(id)
-    if (u?.verb?.verb !== 'PISTOLA' || !u.verb.weapon || u.verb.phase === 'end') return null
-    const { object, unit, point } = this.pistolAim(u, target)
+    const out = this.gunOut(u)
+    if (!u || !out) return null
+    const { object, unit, point } = this.gunAim(u, target)
     const element = object ?? unit
     const to = element ? shotPoint(element) : point!
-    return shotBlocked(this.mesh, this.obstacles, shotPoint(u), to, u.sector, PISTOL.RANGE)
+    return shotBlocked(this.mesh, this.obstacles, shotPoint(u), to, u.sector, out.gun.range)
+  }
+
+  /**
+   * Whether a tap of the commando `id` on the map now would be a shot: its weapon out, neither
+   * cooling down (the tap only turns it) nor in a burst (the tap does nothing). Drawing it or
+   * aiming, the tap aims anew.
+   */
+  weaponReady(id: string): boolean {
+    const out = this.gunOut(this.unit(id))
+    return (
+      out !== null && (out.action.state === GUN_STATE.out || out.action.state === GUN_STATE.aiming)
+    )
+  }
+
+  /**
+   * Whether the commando `id` is still on the shot it aimed: aiming (turning, or waiting to be
+   * drawn), in the burst, or with its weapon's DISPARA… not over yet. A shot refused (IM) is
+   * over.
+   */
+  firing(id: string): boolean {
+    const u = this.unit(id)
+    const out = this.gunOut(u)
+    if (!u || !out) return false
+    const { action, gun } = out
+    if (action.state === GUN_STATE.aiming || action.state === GUN_STATE.burst) return true
+    if (u.pose?.name !== gun.fire) return false
+    return !(u.sequence === gun.fire && u.timePos >= this.duration(u, gun.fire))
   }
 
   /** The point on the ground at (x, y): the height of the sector there, or `z` off the map. */
@@ -3448,87 +3599,127 @@ export class World {
   }
 
   /**
-   * One tick of ClassAUDisparar with the pistol (method 3, FUN_00427bd0):
+   * One tick of ClassAUDisparar (method 3, FUN_00427bd0):
    * - drawing (`+0x104` > 0): it only counts down; a tap meanwhile leaves the shot pending, which
    *   goes off once it is drawn.
-   * - 1, the weapon out: the pistol never runs out of ammunition, so it stays out.
+   * - 1, the weapon out: without ammunition (the submachine gun's, spent), it stops (method 13,
+   *   IM). The pistol never runs out, so it stays out.
    * - 2, aiming: facing its angle within 5°, or once its counter of 4 has run out, it shoots
-   *   (`firePistol`).
+   *   (`fireGun`).
    * - 3, cooling down: once its ticks (`+0xfc`) are counted, back to 1.
-   * The pose (OURS: the port does not follow the ANMs' chains): once DESENFUNDAPISTOLA or
-   * DISPARAPISTOLA is over, or once it is no longer hurt, APUNTAPISTOLA, while the weapon is out.
+   * - 5, the burst (`stepBurst`).
+   * The pose (OURS: the port does not follow the ANMs' chains): once the weapon's DESENFUNDA… or
+   * DISPARA… is over, or once it is no longer hurt, its APUNTA…, while the weapon is out. Returns
+   * whether the action is over.
    */
-  private stepPistol(u: Unit, action: VerbAction): boolean {
+  private stepGun(u: Unit, action: VerbAction): boolean {
     const w = action.weapon!
+    const gun = GUNS[action.verb as GunVerb]
     if (w.drawing > 0) {
       w.drawing--
       return false
     }
-    this.holdAim(u)
-    if (action.state === PISTOL_STATE.cooling) {
-      if (--w.cooldown <= 0) action.state = PISTOL_STATE.out
-      return false
+    this.holdAim(u, gun)
+    switch (action.state) {
+      case GUN_STATE.cooling:
+        if (--w.cooldown <= 0) action.state = GUN_STATE.out
+        return false
+      case GUN_STATE.burst:
+        this.stepBurst(u, action)
+        return false
+      case GUN_STATE.out:
+        if (this.ammoOf(u, action.verb as GunVerb) > 0) return false
+        this.putGunAway(u, action)
+        endVerbAction(action)
+        return true
+      case GUN_STATE.aiming:
+        if (
+          Math.abs(wrap180(u.angle - action.angle)) >= PISTOL.AIM_TOLERANCE &&
+          action.ticks-- >= 1
+        )
+          return false
+        this.fireGun(u, action)
+        return false
     }
-    if (action.state !== PISTOL_STATE.aiming) return false
-    if (Math.abs(wrap180(u.angle - action.angle)) >= PISTOL.AIM_TOLERANCE && action.ticks-- >= 1)
-      return false
-    this.firePistol(u, action)
     return false
   }
 
-  /** APUNTAPISTOLA while the weapon is out, once the other animations are over (`stepPistol`). */
-  private holdAim(u: Unit): void {
+  /** The ammunition left for the weapon (`+0x48[i]`): the pistol's never runs out. */
+  private ammoOf(u: Unit, verb: GunVerb): number {
+    return u.kit?.ammo[verb] ?? 1
+  }
+
+  /** The weapon's APUNTA… while it is out, once the other animations are over (`stepGun`). */
+  private holdAim(u: Unit, gun: GunDef): void {
     if (u.hurt > 0) return
     const pose = u.pose?.name
-    if (pose === SEQ.aimPistol) return
+    if (pose === gun.aim) return
     const over =
       !pose ||
-      ((pose === SEQ.drawPistol || pose === SEQ.firePistol) &&
+      ((pose === gun.draw || pose === gun.fire) &&
         u.sequence === pose &&
         u.timePos >= this.duration(u, pose))
-    if (over) this.requestPose(u, SEQ.aimPistol, 1)
+    if (over) this.requestPose(u, gun.aim, 1)
   }
 
   /**
-   * The shot of state 2 (FUN_00427bd0): first the test (FUN_00426cf0: in range, 300 + 0.1 in 3D
-   * between the two shot points, or to the point aimed at, and a free line, `shotBlocked`);
-   * failing it, nothing aimed at (FUN_00426470), it says IM and has the weapon out (state 1). Then
-   * the muzzle flash (DISPAROPISTOLA), DISPARAPISTOLA (speed 1, once), and the shot goes off in
-   * this same tick (FUN_004273e0 → FUN_005d2c70 at the element, FUN_005d2e80 at a point): its
-   * record, resolved (`resolveShot`). Then nothing aimed at and 1 tick of cooling down (state 3).
-   * The pistol spends nothing. An element no longer there to shoot at (carried, picked up) is
-   * not shot at (OURS: IM).
+   * The shot of state 2 (FUN_00427bd0): first the test (FUN_00426cf0: in range, the weapon's
+   * + 0.1 in 3D between the two shot points, or to the point aimed at, and a free line,
+   * `shotBlocked`); failing it, nothing aimed at (FUN_00426470), it says IM and has the weapon
+   * out (state 1). Then the muzzle flash (DISPAROPISTOLA, DISPAROMETRALLETA) on the hot spot of
+   * its DISPARA… (speed 1, once), and FUN_004273e0:
+   * - the pistol's shot goes off in this same tick (FUN_005d2c70 at the element, FUN_005d2e80 at a
+   *   point): its record, resolved (`resolveShot`). Then nothing aimed at and 1 tick of cooling
+   *   down (state 3). The pistol spends nothing.
+   * - the submachine gun's burst is armed (types 9 and 10, `armBurst`): MET0 starts on the
+   *   shooter, state 5; nothing spent, no cooling down yet.
+   * An element no longer there to shoot at (carried, picked up) is not shot at (OURS: IM).
    */
-  private firePistol(u: Unit, action: VerbAction): void {
+  private fireGun(u: Unit, action: VerbAction): void {
     const w = action.weapon!
+    const verb = action.verb as GunVerb
+    const gun = GUNS[verb]
     const element = this.shotElement(action)
     const from = shotPoint(u)
     const to: Vec3 | null = w.shot === 'element' ? element && shotPoint(element) : w.point
     const target = w.shot === 'element' ? (action.unit ?? action.object) : null
     const blocked = to
-      ? shotBlocked(this.mesh, this.obstacles, from, to, u.sector, PISTOL.RANGE)
+      ? shotBlocked(this.mesh, this.obstacles, from, to, u.sector, gun.range)
       : 'line'
-    this.forgetAim(action)
     if (!to || blocked) {
+      this.forgetAim(action)
       this.lastShot = { tick: this.tick, shooter: u.id, target, outcome: blocked ?? 'line' }
-      action.state = PISTOL_STATE.out
+      action.state = GUN_STATE.out
       this.say(u, 'IM')
       return
     }
     this.flashes.push({
-      id: `${u.id}:${PISTOL_FLASH.sequence}:${this.tick}`,
-      anim: PISTOL_FLASH.anim,
-      sequence: PISTOL_FLASH.sequence,
+      id: `${u.id}:${gun.flash.sequence}:${this.tick}`,
+      anim: gun.flash.anim,
+      sequence: gun.flash.sequence,
       x: u.x,
       y: u.y,
       z: u.z,
       angle: u.angle,
       tick: this.tick,
-      ticks: PISTOL_FLASH.ticks,
+      ticks: gun.flash.ticks,
       shooter: u.id,
+      muzzle: gun.fire,
     })
-    this.playOnce(u, SEQ.firePistol)
-    action.ticks = this.duration(u, SEQ.firePistol)
+    this.playOnce(u, gun.fire)
+    action.ticks = this.duration(u, gun.fire)
+    if (verb === 'METRALLETA') {
+      // At an element, its feet (`+8..+0x10`) and how it moved; at a point, the point aimed at.
+      const aim: Vec3 = element ? [element.x, element.y, element.z] : w.point!
+      const moved = (element && this.lastMoves.get(element.id)) ?? ([0, 0] as const)
+      this.forgetAim(action)
+      w.burst = this.armBurst(u, aim, moved)
+      u.sound = SMG_SOUND
+      action.state = GUN_STATE.burst
+      this.lastShot = { tick: this.tick, shooter: u.id, target, outcome: 'burst' }
+      return
+    }
+    this.forgetAim(action)
     const record = aimShot(this.mesh, this.obstacles, PISTOL_SHOT, u, from, to, target)
     resolveShot(this.shotSink(), record)
     this.lastShot = {
@@ -3537,11 +3728,73 @@ export class World {
       target,
       outcome: record.hit === null ? 'miss' : 'hit',
     }
-    w.cooldown = PISTOL.COOLDOWN
-    action.state = PISTOL_STATE.cooling
+    w.cooldown = gun.cooldown
+    action.state = GUN_STATE.cooling
   }
 
-  /** The element the pistol aims at, if it is still there to be shot at: on the map, not carried. */
+  /**
+   * The burst armed (FUN_005cfdf0, FUN_005d0250 at an element): `n & ~2 | 1` bullets (5), the
+   * vector from the shooter to the point in the plane turned by −spread/2 (−10°), turning
+   * spread/(n − 1) (5°) after each bullet, at the point's height, and the target's last move
+   * added to it every tick. Its random numbers are the shooter's (FUN_005c08f0, seeded with
+   * `bicho+0x14`; OURS: seeded with its id and the tick).
+   */
+  private armBurst(u: Unit, aim: Vec3, moved: readonly [number, number]): Burst {
+    const rounds = (SMG.ROUNDS & ~2) | 1
+    const a = (-SMG.SPREAD / 2) * (Math.PI / 180)
+    const dx = aim[0] - u.x
+    const dy = aim[1] - u.y
+    return {
+      left: rounds,
+      rounds,
+      offset: [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)],
+      z: aim[2],
+      step: SMG.SPREAD / (rounds - 1),
+      velocity: [moved[0], moved[1]],
+      seed: footprintSeed(`${u.id}:${this.tick}`),
+    }
+  }
+
+  /**
+   * One tick of the burst (state 5, `0x427def` → FUN_005d4100): the vector follows the target's
+   * move; one bullet (`+0x24` = 0, every tick) to the shooter's place + the vector + a jitter of
+   * `(rand() & 7) − 4` in x and then in y (none for the middle one, when `(n + 1) >> 1` are left),
+   * at the point's height: the commando's bullet (`commandoBullet`, FUN_005d1a00); one less, and
+   * the vector turns. With none left, MET0 stops (FUN_005d9840(0)) and it is over: 10 ticks of
+   * cooling down, state 3; that last bullet spends nothing. Otherwise one round is spent
+   * (`spendRounds`), and below 1 the verb is no longer available.
+   */
+  private stepBurst(u: Unit, action: VerbAction): void {
+    const w = action.weapon!
+    const b = w.burst!
+    b.offset[0] += b.velocity[0]
+    b.offset[1] += b.velocity[1]
+    let jx = 0
+    let jy = 0
+    if (b.left !== (b.rounds + 1) >> 1) {
+      let r: number
+      ;[r, b.seed] = nextRandom(b.seed)
+      jx = (r & 7) - 4
+      ;[r, b.seed] = nextRandom(b.seed)
+      jy = (r & 7) - 4
+    }
+    const end: Vec3 = [u.x + b.offset[0] + jx, u.y + b.offset[1] + jy, b.z]
+    resolveShot(this.shotSink(), commandoBullet(this.mesh, this.obstacles, u, shotPoint(u), end))
+    b.left--
+    const a = b.step * (Math.PI / 180)
+    const [ox, oy] = b.offset
+    b.offset = [ox * Math.cos(a) - oy * Math.sin(a), ox * Math.sin(a) + oy * Math.cos(a)]
+    if (b.left > 0) {
+      if (u.kit) spendRounds(u.kit, 'METRALLETA', 1)
+      return
+    }
+    u.sound = null
+    w.burst = null
+    w.cooldown = SMG.COOLDOWN
+    action.state = GUN_STATE.cooling
+  }
+
+  /** The element the weapon aims at, if it is still there to be shot at: on the map, not carried. */
   private shotElement(action: VerbAction): (Body & { id: string }) | null {
     if (action.object) {
       const o = this.object(action.object)
@@ -3562,8 +3815,9 @@ export class World {
   /**
    * What a shot does to the world (FUN_005d18b0): MSGA_IMPACTO to a character (`impact`: a body
    * or one dying takes nothing, nor the boat, which has no acMuerte); to a barrel, which explodes
-   * (`impactBarrel`, a shot is type 0); to another object, nothing; the dust where it misses, and
-   * its sound.
+   * (`impactBarrel`, a shot is type 0); to a vehicle that blows up, one of its shots
+   * (`hitVehicle`); to another object, nothing; the dust where it misses, as an element
+   * (`makeDust`), and its sound.
    */
   private shotSink(): ShotSink {
     return {
@@ -3589,37 +3843,167 @@ export class World {
           tick: this.tick,
           ticks: anim === MISS_DUST.anim ? MISS_DUST.ticks : 0,
         })
-        if (puff > 0) this.puff(at, puff)
+        if (anim === MISS_DUST.anim) this.makeDust(at, puff)
       },
       sound: (sound) => this.sounds.push(sound),
     }
   }
 
   /**
-   * The dust of a submachine gun's bullet (ClassAcPuff, its volume of 5 × 5): OURS, until its
-   * tick is read, it hits once, in the tick it appears, whoever's body it touches (within 5 plus
-   * their radius, at their height) with its power.
+   * The dust where a shot misses (FUN_005d1380): an element in the sector under it, with its
+   * ClassAcPuff (`puff`, what it hits with, if anything) and its ClassAcPSChispas (`dustSparks`,
+   * with the colour of that sector's ground; none without a projection). It is there from the
+   * next tick to `until` (`Dust`).
    */
-  private puff(at: Vec3, power: number): void {
-    for (const u of this.units) {
-      if (u.holder !== null || u.death) continue
-      const reach = PUFF_RADIUS + u.radius
-      if ((u.x - at[0]) ** 2 + (u.y - at[1]) ** 2 >= reach * reach) continue
-      if (at[2] < u.z - PUFF_RADIUS || at[2] > u.z + u.height + PUFF_RADIUS) continue
-      this.impact(u, { type: 0, power, from: null })
+  private makeDust(at: Vec3, puff: Puff | null): void {
+    const sector = locate(this.mesh, at[0], at[1], at[2])
+    let sparks: Sparks | null = null
+    if (this.project) {
+      const [record, seed] = dustSparks(this.mesh.sectors[sector]?.typeId, this.snow, this.dustSeed)
+      this.dustSeed = seed
+      ;[sparks, this.sparksMade] = createSparks(record, this.sparksMade, record)
+    }
+    this.dusts.push({
+      id: `dust:${this.dustMade++}`,
+      at,
+      sector,
+      born: this.tick,
+      until: this.tick + MISS_DUST.ticks + 1,
+      puff: puff && { ...puff },
+      sparks,
+    })
+  }
+
+  /**
+   * The physics' contacts with the dust (FUN_004406a0's second pass; ClassAcPuff's message,
+   * FUN_005cf960), after everyone has moved: the dust is a cylinder PUFF_RADIUS round and high
+   * with its foot at its point, touched as an explosion's cylinder touches (FUN_0043e170,
+   * `blastAround`: heights overlapping, a circle or a hull in the plane). While it is there and has
+   * power, the first one of the physics' list that touches it, of its side (any if it has none),
+   * gets MSGA_IMPACTO (`dustHit`) and, hitting once, the dust has no power left: even if the
+   * impact does nothing to it (a trap, a decoy, the boat). The ones of other sides do not spend
+   * it. OURS, the order of the list: the characters (`inPhysics`: not the bodies, the camouflaged,
+   * those in a vehicle or a house, nor the carried), the barrels and the bombs, the truck, the
+   * raft and the traps and decoys, each in the world's order.
+   */
+  private touchDusts(): void {
+    for (const d of this.dusts) {
+      const puff = d.puff
+      if (!puff || !(d.born < this.tick && this.tick <= d.until)) continue
+      const volume: Blast = {
+        x: d.at[0],
+        y: d.at[1],
+        z: d.at[2],
+        sector: d.sector,
+        type: 0,
+        radius: PUFF_RADIUS,
+        power: 0,
+        from: null,
+      }
+      for (const target of this.dustCandidates()) {
+        const side = 'kit' in target ? target.side : (target.craft?.side ?? target.side)
+        if (puff.side !== null && side !== puff.side) continue
+        const polygon = 'kit' in target ? null : this.hullOf(target)
+        if (!blastAround(volume, { ...target, polygon })) continue
+        this.dustHit(target, puff)
+        if (puff.once) {
+          d.puff = null
+          break
+        }
+      }
+    }
+  }
+
+  /** The elements of the physics' list the dust can touch, in the order `touchDusts` takes them. */
+  private dustCandidates(): (Unit | WorldObject)[] {
+    const out: (Unit | WorldObject)[] = this.units.filter((u) => this.inPhysics(u))
+    const onMap = this.objects.filter((o) => lying(o) && !o.removed)
+    out.push(...onMap.filter((o) => o.kind === 'barrel' || o.kind === 'bomb'))
+    out.push(...onMap.filter((o) => o.craft && o.kind !== 'raft' && this.drivable(o)))
+    out.push(...onMap.filter((o) => o.kind === 'raft'))
+    out.push(...onMap.filter((o) => o.kind === 'trap' || o.kind === 'decoy'))
+    return out
+  }
+
+  /**
+   * MSGA_IMPACTO from the dust (`touchDusts`): to a character (`impact`, from the shooter); a
+   * barrel explodes (`impactBarrel`); a bomb explodes on its next tick (`impactBomb`); a vehicle
+   * that blows up counts a shot (`hitVehicle`); the raft (`impactRaft`). The trap and the decoy
+   * have nothing to do with it.
+   */
+  private dustHit(target: Unit | WorldObject, puff: Puff): void {
+    const hit = { type: puff.type, power: puff.power, from: puff.from }
+    if ('kit' in target) {
+      this.impact(target, hit)
+      return
+    }
+    if (target.kind === 'barrel') impactBarrel(target, hit.type)
+    else if (target.kind === 'bomb') impactBomb(target)
+    else if (target.kind === 'raft') this.impactRaft(target, hit)
+    else if (target.wreck) this.hitVehicle(target, hit.type, hit.from)
+  }
+
+  /**
+   * MSGA_IMPACTO on the raft. Its acZodiac marks it (`+0x2c`, FUN_0053e110): with nobody on board,
+   * its tick punctures it (`stepObject`). Its acPilotaje (FUN_0051d9d0) shares it out among those
+   * on board (`shareImpact`, `.REPARTEIMPACTO`): each gets its part from the raft, the driver only
+   * if alone; and if their energy was above 0 and is now below 1 together, it tells the raft
+   * MSGA_ULTIMO_PASAJERO_MUERTO (`+0x30`): it is punctured too. MSGA_VEHICULO_EN_APUROS, which it
+   * sends them, nobody takes.
+   */
+  private impactRaft(
+    o: WorldObject,
+    hit: { type: number; power: number; from: string | null },
+  ): void {
+    o.impacted = true
+    const c = o.craft
+    if (!c) return
+    const inside = (): Unit[] =>
+      c.occupants.flatMap((id) => {
+        const p = id === null ? undefined : this.unit(id)
+        return p ? [p] : []
+      })
+    const energy = () => inside().reduce((sum, p) => sum + (p.energy?.current ?? 0), 0)
+    const before = energy()
+    for (const share of shareImpact(c, hit.power)) {
+      const p = this.unit(share.unit)
+      if (p) this.impact(p, { type: hit.type, power: share.power, from: o.id })
+    }
+    if (before > 0 && energy() < 1) o.lastPassengerDead = true
+  }
+
+  /**
+   * The dust's tick, after the other actions: ClassAcPuff counts DISPFALL's ANDAR down and sends
+   * MSGA_CHISPAS_ON to its sparks, which give birth at its point on the screen (`stepSparks`);
+   * at `until` it sends MSGA_CHISPAS_OFF and MSG_DESTRUIR: it goes, its sparks with it (INFERRED:
+   * the bicho's graph and systems go when it is destroyed). Not in the tick it was made in.
+   */
+  private stepDusts(): void {
+    for (let i = this.dusts.length - 1; i >= 0; i--) {
+      const d = this.dusts[i]!
+      if (d.born >= this.tick) continue
+      if (this.tick >= d.until) {
+        this.dusts.splice(i, 1)
+        continue
+      }
+      if (d.sparks && this.project) {
+        stepSparks(d.sparks, this.project(d.at[0], d.at[1], d.at[2]))
+        if (d.sparks.done) d.sparks = null
+      }
     }
   }
 
   /**
-   * ClassAUDisparar's stop (method 13, FUN_004261e0), when its verb is touched again or another
-   * action takes its place: it lets the animation go (MSGA_ARMA_ENFUNDADA), says NM (the pistol
-   * always has ammunition; IM without it), and has no weapon (state 0). Dying, `die` lets it go
-   * with nothing said.
+   * ClassAUDisparar's stop (method 13, FUN_004261e0), when its verb is touched again, another
+   * action takes its place or it has no ammunition left: it lets the animation go
+   * (MSGA_ARMA_ENFUNDADA), says NM if it has ammunition left and IM if not, the burst's MET0 stops
+   * if it was sounding, and it has no weapon (state 0). Dying, `die` lets it go with nothing said.
    */
-  private putPistolAway(u: Unit, action: VerbAction): void {
+  private putGunAway(u: Unit, action: VerbAction): void {
     u.pose = null
-    this.say(u, 'NM')
-    action.state = PISTOL_STATE.none
+    this.say(u, this.ammoOf(u, action.verb as GunVerb) > 0 ? 'NM' : 'IM')
+    if (action.weapon?.burst) u.sound = null
+    action.state = GUN_STATE.none
     action.weapon = null
   }
 
@@ -4700,7 +5084,8 @@ export class World {
    * tells its motor whether somebody drives (`VehicleState.pilot`). With acVehDescubierto, an open
    * vehicle, its passengers are left in the soldiers' sight (ASSUMPTION: the game keeps them in
    * its lists 8 and 0x10 when the vehicle's flags have 0x10; which action sets it has not been
-   * read). CHIVABANDO (the vehicle takes the passenger's side) is not modelled: objects have none.
+   * read). With CHIVABANDO the vehicle takes the passenger's side (MSGA_ENTRA_EN_HABITACULO,
+   * `sideOnEntry`).
    */
   private board(u: Unit, o: WorldObject, c: CraftState): void {
     const choice = chooseSeat(c, u.rider?.skills ?? 0)
@@ -4720,6 +5105,7 @@ export class World {
       u.aboard = { craft: o.id, seat: choice.seat, pilot: choice.pilot }
     }
     if (u.aboard.pilot) c.pilot = u.id
+    sideOnEntry(c, u.side)
     u.running = false
     u.crouched = false
     u.turnTo = null
@@ -4872,7 +5258,7 @@ export class World {
 
   /**
    * Out of the vehicle (FUN_005388a0): its seat is free, a pilot leaves it without a driver
-   * (stopped), it is back in the lists and shown, standing at `place` (or where the vehicle is,
+   * (stopped), the vehicle's side may go back (`sideOnExit`), it is back in the lists and shown, standing at `place` (or where the vehicle is,
    * when it dies in it and there is nowhere else: OURS), facing as the vehicle does.
    */
   private leaveCraft(
@@ -4890,6 +5276,8 @@ export class World {
         c.order = null
         vehicleStop(c.vehicle)
       }
+      // MSGA_SALIDA_DE_HABITACULO: empty, with NOSIGUECHIVANDO, back to its own side.
+      sideOnExit(c)
       place ??= this.exitPoint(u, aboard, craft, false) ?? undefined
     }
     u.aboard = null

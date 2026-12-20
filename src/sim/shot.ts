@@ -1,6 +1,7 @@
 // The shot, common to every weapon: the record a weapon fills (on the stack, in the game) and
 // resolves (FUN_005d18b0), the line it flies along (FUN_005d04d0) and its range (FUN_005cf680).
-// The commandos' pistol and the soldiers' weapons (ClassAcDisparar, soldierGun.ts) fill it.
+// The commandos' pistol and submachine gun and the soldiers' weapons (ClassAcDisparar,
+// soldierGun.ts) fill it.
 // Pure. See docs/motor/disparo.md.
 
 import { containsPoint, exitEdge, locate, sectorZ, type NavMesh } from './nav/navMesh'
@@ -44,11 +45,26 @@ export interface ShotRecord {
   sound: AttachedSound | null
   /** `+0x44`, `+0x4c`, `+0x50`: missed, the effect left at `to`. */
   missEffect: { anim: string; sequence: string } | null
-  /**
-   * `+0x2c`: the power the miss's dust hits with (ClassAcPuff), the submachine gun's bullet; 0
-   * for none.
-   */
-  puff: number
+  /** What the miss's dust hits with (ClassAcPuff), a submachine gun's bullet; null: nothing. */
+  puff: Puff | null
+}
+
+/**
+ * What a submachine gun bullet's dust hits with (FUN_005d1380 → ClassAcPuff, FUN_005d0840): the
+ * first element of the physics' list that touches it while it lasts gets MSGA_IMPACTO of this
+ * type and power from `from`, if its side is `side` (null: any, the game's −1).
+ */
+export interface Puff {
+  /** `+0x2c` of the record (the puff's `+0x2c`). */
+  power: number
+  /** `+0x24` (the puff's `+0x30`): MSGA_IMPACTO's type. */
+  type: number
+  /** `+0x20` (the puff's `+0x34`): the side it hits; null for any (−1). */
+  side: 0 | 1 | 2 | null
+  /** `+0x48` (the puff's `+0x28`): it hits once, the first one; its power goes to 0. */
+  once: boolean
+  /** The shooter (the puff's `+0x40`). */
+  from: string
 }
 
 /** How a weapon shoots: what the game's functions of each weapon write in the record. */
@@ -76,9 +92,8 @@ export const PISTOL_FLASH: ShotEffect = { anim: 'DISPARO', sequence: 'DISPAROPIS
 export const MISS_DUST: ShotEffect = { anim: 'DISPFALL', sequence: 'ANDAR', ticks: 8 }
 
 /**
- * The muzzle flash of a soldier's submachine gun: DISPARO.ANM's DISPAROMETRALLETA (8 directions).
- * INFERRED: as long as the pistol's; the missions do not convert it yet (no soldier of theirs
- * carries one), so it is not drawn.
+ * The muzzle flash of a submachine gun: DISPARO.ANM's DISPAROMETRALLETA, 8 directions, 3 frames in
+ * 4 ticks. The driver's comes out of the hot spot of his DISPARAMETRALLETA (FUN_00427bd0).
  */
 export const SMG_FLASH: ShotEffect = { anim: 'DISPARO', sequence: 'DISPAROMETRALLETA', ticks: 4 }
 
@@ -116,10 +131,24 @@ export const SOLDIER_PISTOL_SHOT: WeaponShot = {
   sound: PISTOL_SOUND,
 }
 
-/** The power of a submachine gun bullet's dust (FUN_005d2850, `+0x2c` = 30). */
+/** The power of a soldier's submachine gun bullet's dust (FUN_005d2850, `+0x2c` = 30). */
 export const BULLET_POWER = 30
-/** The dust's collision volume (FUN_005d01a0): 5 × 5. */
+/** The power of a commando's submachine gun bullet's dust (FUN_005d1a00, `+0x2c` = 100). */
+export const COMMANDO_BULLET_POWER = 100
+/** The dust's collision volume (FUN_005d01a0): a cylinder 5 round and 5 high. */
 export const PUFF_RADIUS = 5
+
+/**
+ * The commandos' submachine gun (the table of weapons at `0x7501e0`, record 3): it reaches 400
+ * (`0x6f7c28`, FUN_005d0ec0 / FUN_005d0f00); 10 ticks of cooling down after a burst (`+0x2c`);
+ * its burst is 5 bullets (`+0x78`) over 20° (`0x6dcf1c`), one a tick (FUN_005cfdf0, FUN_005d4100).
+ */
+export const SMG = {
+  RANGE: 400,
+  COOLDOWN: 10,
+  ROUNDS: 5,
+  SPREAD: 20,
+} as const
 
 /** FUN_005cfb20(0, 0): where a shot leaves from or aims at, its place with `z` + its height. */
 export function shotPoint(b: ShotBody): Vec3 {
@@ -258,15 +287,17 @@ export function aimShot(
     noise: weapon.noise && { ...weapon.noise },
     sound: weapon.sound,
     missEffect: hit === null ? weapon.missEffect : null,
-    puff: 0,
+    puff: null,
   }
 }
 
 /**
- * A bullet of the submachine gun (FUN_004fd660 → FUN_005d2850): its end `distance` away along
- * `angle` plus the jitter, at the height `z`, cut short by the line (SEC and CHOQ) with no
- * element looked for. No element, no power, no noise nor sound (MET0 goes once a burst): the miss
- * and its dust, which hits with BULLET_POWER (`puff`).
+ * A bullet of a soldier's submachine gun (FUN_004fd660 → FUN_005d2850): its end `distance` away
+ * along `angle` plus the jitter, at the height `z` (the target's feet, `+0x10`, or the point's),
+ * cut short by the line (SEC and CHOQ) with no element looked for. The line is tested up to
+ * `height` over the end (the target's `.VOLCOLISION .H`, 0 for a point) and, cut, the end goes
+ * back along the line to its feet by the same fraction: the dust rises there. No element, no power, no noise nor sound (MET0 goes once a burst): the miss
+ * and its dust, which hits the first ally that touches it with BULLET_POWER (side 2, once).
  */
 export function bulletShot(
   mesh: NavMesh,
@@ -277,14 +308,13 @@ export function bulletShot(
   distance: number,
   jitter: readonly [number, number],
   z: number,
+  height = 0,
 ): ShotRecord {
   const rad = (angle * Math.PI) / 180
-  let end: Vec3 = [
-    from[0] + Math.cos(rad) * distance + jitter[0],
-    from[1] + Math.sin(rad) * distance + jitter[1],
-    z,
-  ]
-  const line = shotLine(mesh, obstacles, from, end, shooter.sector)
+  const x = from[0] + Math.cos(rad) * distance + jitter[0]
+  const y = from[1] + Math.sin(rad) * distance + jitter[1]
+  let end: Vec3 = [x, y, z]
+  const line = shotLine(mesh, obstacles, from, [x, y, z + height], shooter.sector)
   if (!line.clear) end = along(from, end, line.t)
   return {
     shooter: shooter.id,
@@ -295,7 +325,34 @@ export function bulletShot(
     noise: null,
     sound: null,
     missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
-    puff: BULLET_POWER,
+    puff: { power: BULLET_POWER, type: 0, side: 2, once: true, from: shooter.id },
+  }
+}
+
+/**
+ * A bullet of a commando's submachine gun (FUN_005d4100 → FUN_005d4080, type 2 → FUN_005d1a00,
+ * with a height of 0): from its shot point to `end`, cut short by the line (SEC and CHOQ) with no element looked for.
+ * No element, no impact, no sound (the burst's MET0 is): the noise MET1 (type 3), the miss and its
+ * dust, which hits the first one that touches it, of any side, with COMMANDO_BULLET_POWER.
+ */
+export function commandoBullet(
+  mesh: NavMesh,
+  obstacles: ObstacleField | null,
+  shooter: { id: string; sector: number },
+  from: Vec3,
+  to: Vec3,
+): ShotRecord {
+  const line = shotLine(mesh, obstacles, from, to, shooter.sector)
+  return {
+    shooter: shooter.id,
+    from,
+    to: line.clear ? to : along(from, to, line.t),
+    hit: null,
+    impact: { type: 0, power: 0 },
+    noise: { kind: 3, code: 'MET1' },
+    sound: null,
+    missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
+    puff: { power: COMMANDO_BULLET_POWER, type: 0, side: null, once: true, from: shooter.id },
   }
 }
 
@@ -303,8 +360,8 @@ export function bulletShot(
 export interface ShotSink {
   /** MSGA_IMPACTO to the element (FUN_00587990). */
   impact(target: string, impact: { type: number; power: number; from: string }): void
-  /** An effect played once at a point (FUN_005d1380), its dust hitting with `puff` if above 0. */
-  effect(anim: string, sequence: string, at: Vec3, puff: number): void
+  /** An effect played once at a point (FUN_005d1380), its dust hitting with `puff` if any. */
+  effect(anim: string, sequence: string, at: Vec3, puff: Puff | null): void
   /** A sound played once (FUN_005d8520). */
   sound(sound: PlayedSound): void
 }
@@ -313,8 +370,8 @@ export interface ShotSink {
  * FUN_005d18b0, the steps the port carries out:
  * 1. with an element and a power, MSGA_IMPACTO to it (without one, the noise PING at the end: for
  *    the ears, which nobody has yet);
- * 2. missed, the effect at the end (the dust of DISPFALL; OURS: without its particles), which
- *    hits whom it touches with the record's `+0x2c` (the submachine gun's bullet);
+ * 2. missed, the effect at the end (the dust of DISPFALL and its sparks), which hits the first
+ *    one that touches it with the record's `+0x2c` (a submachine gun's bullet);
  * 4. its sound at the origin.
  * Step 3, the noise of the shot (FUN_005da150), stays in the record: nobody hears it yet.
  */

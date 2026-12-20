@@ -452,6 +452,12 @@ export interface EntityPilotage {
   canShoot: boolean
   /** `.SALIDAATIERRA` (`+0x6c`): getting out looks for the shore. */
   toLand: boolean
+  /** `.REPARTEIMPACTO` (`+0x3c`): an impact on it is shared out among its passengers. */
+  sharesImpact: boolean
+  /** `.CHIVABANDO` (`+0x28`): it takes the side of a passenger that gets in. */
+  takesSide: boolean
+  /** `.NOSIGUECHIVANDO` not 0 (`+0x2c` = 0): empty, it goes back to its own side. */
+  givesSideBack: boolean
   seats: EntitySeat[]
 }
 
@@ -503,6 +509,9 @@ export function entityPilotage(entity: MissionEntity): EntityPilotage | null {
     fastSpeed: asNumber(misGet(p, 'FASTVEL')) ?? 10,
     canShoot: (asNumber(misGet(p, 'FTCANSHOOT')) ?? 0) !== 0,
     toLand: (asNumber(misGet(p, 'SALIDAATIERRA')) ?? 0) !== 0,
+    sharesImpact: (asNumber(misGet(p, 'REPARTEIMPACTO')) ?? 0) !== 0,
+    takesSide: (asNumber(misGet(p, 'CHIVABANDO')) ?? 0) !== 0,
+    givesSideBack: (asNumber(misGet(p, 'NOSIGUECHIVANDO')) ?? 0) !== 0,
     seats,
   }
 }

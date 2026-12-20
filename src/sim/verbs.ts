@@ -151,7 +151,8 @@ export const VERBS: readonly VerbDef[] = [
   verb('JERINGUILLALETAL', 35, 4, 'target', 'auJeringar'),
   verb('MIRILLA', 12, 5, 'target', 'auDisparar', ammo('MIRILLA')),
   verb('ARPON', 72, 5, 'target', 'auDisparar', ammo('ARPON')),
-  verb('METRALLETA', 32, 5, 'target', 'auDisparar', ammo('METRALLETA')),
+  // Held, as the pistol: the same ClassAUDisparar, with the submachine gun (`+0x30` = 3).
+  verb('METRALLETA', 32, 5, 'held', 'auDisparar', ammo('METRALLETA')),
   verb('GRANADA', 6, 5, 'target', 'auDisparar', ammo('GRANADA')),
   // Immediate, as in the game (`+0x74` = 1): AuManejaSegnuelo puts it in front, wherever a tap is.
   verb('SEGNUELO', 37, 6, 'immediate', 'auManejaSegnuelo', objects('SEGNUELO')),
@@ -377,7 +378,11 @@ export function verbCount(kit: Kit, id: VerbId): number | null {
   }
 }
 
-/** Whether the verb shows: available, and its counter, if it has one, above 0. */
+/**
+ * Whether the verb shows: available and, unless it spends ammunition, with its counter, if it has
+ * one, above 0. A weapon's verb shows while it is available (FUN_005def30 only asks that): the
+ * submachine gun's with 4 rounds left shows 0 and still fires its last burst.
+ */
 export function verbVisible(kit: Kit, id: VerbId): boolean {
   if (kit.aboard) {
     if (id === kit.aboard.exit) return true
@@ -385,6 +390,7 @@ export function verbVisible(kit: Kit, id: VerbId): boolean {
   }
   const slot = slotOf(kit, id)
   if (!slot?.available) return false
+  if (verbDef(id).resource.kind === 'ammo') return true
   const count = verbCount(kit, id)
   return count === null || count > 0
 }
@@ -415,6 +421,16 @@ export function spend(kit: Kit, weapon: Weapon, shots = 1): void {
   if (!w.spends) return
   kit.ammo[weapon] = Math.max(0, kit.ammo[weapon] - w.perShot * shots)
   if (kit.ammo[weapon] <= 0 && w.verb) setAvailable(kit, w.verb, false)
+}
+
+/**
+ * The submachine gun's burst spends round by round (FUN_00427bd0, state 5): `rounds` taken from
+ * the weapon's ammunition, not `perShot` each; below 1 its verb is not available (FUN_0055ef40).
+ */
+export function spendRounds(kit: Kit, weapon: Weapon, rounds: number): void {
+  kit.ammo[weapon] = Math.max(0, kit.ammo[weapon] - rounds)
+  const verb = WEAPONS[weapon].verb
+  if (kit.ammo[weapon] < 1 && verb) setAvailable(kit, verb, false)
 }
 
 /**

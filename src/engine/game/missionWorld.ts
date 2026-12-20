@@ -121,6 +121,9 @@ function craftOf(entity: MissionEntity): CraftParams | null {
     fastSpeed: pilotage.fastSpeed,
     canShoot: pilotage.canShoot,
     toLand: pilotage.toLand,
+    sharesImpact: pilotage.sharesImpact,
+    takesSide: pilotage.takesSide,
+    givesSideBack: pilotage.givesSideBack,
     seats: pilotage.seats.map((s) => ({
       entry: s.entry,
       drawn: s.drawn,
@@ -234,6 +237,7 @@ export function missionObjects(
         craft: craftOf(e),
         wake: entityWake(e),
         wreck: wreckOf(e),
+        side: entitySide(e),
       },
     ]
   })

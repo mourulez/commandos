@@ -72,11 +72,30 @@ export interface WeaponHold {
   shot: 'element' | 'point' | null
   /** `+0xf0..+0xf8`: the point aimed at. */
   point: [number, number, number] | null
+  /** The submachine gun's burst under way (`+0x108`, state 5); null: none. */
+  burst: Burst | null
+}
+
+/**
+ * The submachine gun's burst (`ClassAUDisparar+0x108`, FUN_005cfdf0 and FUN_005d4100): how many
+ * bullets are left (`+0x20`) of how many (`+0x1c`), the vector from the shooter to the next one's
+ * end (`+0x08`, `+0x0c`) and its height (`+0x10`), what it turns between bullets (`+0x14`, `+0x18`:
+ * its sine and cosine, as degrees here), what the target moved in the last tick (`+0x30`, `+0x34`)
+ * and the jitter's random numbers (`+4`).
+ */
+export interface Burst {
+  left: number
+  readonly rounds: number
+  offset: [number, number]
+  readonly z: number
+  readonly step: number
+  readonly velocity: readonly [number, number]
+  seed: number
 }
 
 /**
  * The verbs that do something: the posture, camouflage, the diving suit, the decoy, the raft, the
- * time bomb, the trap, the knife, the pistol and getting out of the raft.
+ * time bomb, the trap, the knife, the pistol, the submachine gun and getting out of a vehicle.
  */
 export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'AGACHARSE',
@@ -91,6 +110,7 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'CEPO',
   'CUCHILLO',
   'PISTOLA',
+  'METRALLETA',
   'BARCA',
   'CAMION',
 ])

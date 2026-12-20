@@ -194,16 +194,29 @@ const KIND_SEQUENCE: Readonly<Record<ObjectKind, string>> = {
   vehicle: 'ANDAR',
 }
 
-/** BARCA.ANM: the raft afloat, and inflating (forwards) or folding (backwards). */
-export const RAFT_SEQUENCE = { afloat: 'ANDAR', inflate: 'INFLAR' } as const
+/** BARCA.ANM: the raft afloat, inflating (forwards) or folding (backwards), and punctured. */
+export const RAFT_SEQUENCE = { afloat: 'ANDAR', inflate: 'INFLAR', punctured: 'PINCHAR' } as const
+/**
+ * How deep a punctured raft starts sinking on deep water (FUN_0053e6e0): its draw parameter
+ * (`bicho+0x21c`) at 20, then one row less a tick, down to 1.
+ */
+export const RAFT_SINK_ROW = 20
 /** FUN_0053e6b0 waits for the animation, but never more than this many ticks. */
 const RAFT_WAIT_MAX = 40
 
 /**
  * ClassAcZodiac's states (`+0x24`, its tick FUN_0053e790): 3 afloat; 4 inflating; 5 asked to
- * fold; 6 folding; 7 folded (in a container, or on the map before it goes in or out).
+ * fold; 6 folding; 7 folded (in a container, or on the map before it goes in or out); 8
+ * punctured.
  */
-export const RAFT = { afloat: 3, inflating: 4, fold: 5, folding: 6, folded: 7 } as const
+export const RAFT = {
+  afloat: 3,
+  inflating: 4,
+  fold: 5,
+  folding: 6,
+  folded: 7,
+  punctured: 8,
+} as const
 
 /**
  * How near the hand has to bring the body (`bicho+0x17c`, 2 in the bicho's constructor, `0x6de424`):
@@ -255,6 +268,8 @@ export interface ObjectInit {
   wake?: WakeParams | null
   /** Its acExplotaVeh (the truck's): it blows up. */
   wreck?: WreckInit | null
+  /** Its `.BANDO`: 0 neutral (and by default), 1 German, 2 allied. */
+  side?: 0 | 1 | 2
 }
 
 export interface WorldObject extends Body {
@@ -336,6 +351,24 @@ export interface WorldObject extends Body {
   wake: WakeState | null
   /** Its acExplotaVeh, null without one. */
   wreck: Wreck | null
+  /**
+   * Its side (`bicho+0x108`, FUN_00559320): its `.BANDO`; a vehicle's changes with the passengers
+   * it takes (`CraftState.side`, CHIVABANDO).
+   */
+  side: 0 | 1 | 2
+  /**
+   * The raft's marks of this tick (ClassAcZodiac `+0x2c`, `+0x30`): an MSGA_IMPACTO came, and its
+   * acPilotaje said MSGA_ULTIMO_PASAJERO_MUERTO. Cleared after its tick.
+   */
+  impacted: boolean
+  lastPassengerDead: boolean
+  /** The punctured raft sinks (ClassAcZodiac `+0x34`): its draw parameter goes down. */
+  sinking: boolean
+  /**
+   * Its draw parameter (`bicho+0x21c`): 0, drawn whole; from 1 on, the rows of its figure from
+   * that one down are blended 50 % with what is behind (the punctured raft sinking).
+   */
+  sinkRow: number
 }
 
 export function createObject(init: ObjectInit): WorldObject {
@@ -399,9 +432,14 @@ export function createObject(init: ObjectInit): WorldObject {
     on: false,
     dropped: 0,
     sound: null,
-    craft: init.craft ? createCraft(init.craft) : null,
+    craft: init.craft ? createCraft(init.craft, init.side ?? 0) : null,
     wake: null,
     wreck: init.wreck ? createWreck(init.id, init.wreck) : null,
+    side: init.side ?? 0,
+    impacted: false,
+    lastPassengerDead: false,
+    sinking: false,
+    sinkRow: 0,
   }
 }
 
@@ -474,6 +512,11 @@ export function enterContainer(o: WorldObject, holder: string): void {
   o.shown = false
   o.sound = null
   if (o.kind === 'raft') o.state = RAFT.folded
+  // OURS: drawn whole again (nothing seen resets `bicho+0x21c`).
+  o.sinking = false
+  o.sinkRow = 0
+  // MSGA_ENTRADAENCONTENEDOR unblocks its acPilotaje (FUN_0051de00).
+  if (o.craft) o.craft.blocked = false
   if (o.craft) parkCraft(o.craft)
   if (o.kind === 'bomb') stopBomb(o)
 }
@@ -537,7 +580,8 @@ export function springTrap(o: WorldObject): boolean {
 
 /**
  * MSGA_OBJETO_RECOGER, a commando asks the raft to be picked up (FUN_0053de80). Afloat and with
- * nobody on board, it starts folding and says not yet; folded, yes. Anything else says no.
+ * nobody on board, it starts folding and says not yet; folded, yes; punctured, it is folded at
+ * once (7, with no animation) and says yes. Anything else says no.
  */
 export function askToPickUp(o: WorldObject): boolean {
   if (o.kind !== 'raft') return false
@@ -546,7 +590,20 @@ export function askToPickUp(o: WorldObject): boolean {
     o.state = RAFT.fold
     return false
   }
+  if (o.state === RAFT.punctured) o.state = RAFT.folded
   return o.state === RAFT.folded
+}
+
+/**
+ * The raft punctured (FUN_0053e540(8)): state 8, sinking (`+0x34`), PINCHAR forwards, and
+ * MSGA_ESTOY_PINCHADA blocks its acPilotaje (`+0x48`): nobody gets in.
+ */
+function puncture(o: WorldObject): void {
+  o.state = RAFT.punctured
+  o.ticks = 0
+  o.sinking = true
+  playObject(o, RAFT_SEQUENCE.punctured, 1)
+  if (o.craft) o.craft.blocked = true
 }
 
 /** What happened to an object in its tick, for the world to answer: a bomb or a barrel exploded. */
@@ -562,8 +619,15 @@ export type ObjectEvent = 'exploded' | null
  * - 4, inflating: once INFLAR is over (FUN_0053e6b0, at most 40 ticks), afloat (ANDAR); 3.
  * - 5, asked to fold: INFLAR backwards; 6. With somebody on board, back to 3.
  * - 6, folding: once INFLAR is over, folded; 7.
+ * - 3, afloat: with MSGA_ULTIMO_PASAJERO_MUERTO, or an impact with nobody on board (FUN_0053de20),
+ *   it is punctured (`puncture`); 8.
+ * - 8, punctured (FUN_0053e6e0): sinking on deep water (its sector of type 3, `deep`), its draw
+ *   parameter goes to RAFT_SINK_ROW and then down one a tick to 1 (`+0x28` never reaches PINCHAR's
+ *   length in this state, so it goes on). Touched (`freed`), it is afloat again: ANDAR, still
+ *   (speed 0), and still blocked and drawn as it was.
+ * Its marks of the tick (`impacted`, `lastPassengerDead`) are cleared after it.
  */
-export function stepObject(o: WorldObject, holder: Body | null): ObjectEvent {
+export function stepObject(o: WorldObject, holder: Body | null, deep = false): ObjectEvent {
   if (o.removed) return null
   if (holder) {
     o.x = holder.x
@@ -614,7 +678,24 @@ export function stepObject(o: WorldObject, holder: Body | null): ObjectEvent {
           o.state = RAFT.folded
         }
         break
+      case RAFT.afloat:
+        if (o.lastPassengerDead || (o.impacted && (!o.craft || occupied(o.craft) === 0)))
+          puncture(o)
+        break
+      case RAFT.punctured:
+        if (o.sinking && deep) {
+          if (o.sinkRow === 0) o.sinkRow = RAFT_SINK_ROW
+          if (o.sinkRow > 1) o.sinkRow--
+        }
+        if (o.freed) {
+          o.state = RAFT.afloat
+          o.ticks = 0
+          playObject(o, RAFT_SEQUENCE.afloat, 0)
+        }
+        break
     }
+    o.impacted = false
+    o.lastPassengerDead = false
   }
   o.freed = false
   return event

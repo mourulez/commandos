@@ -5,7 +5,9 @@ import { ObstacleField } from '../nav/obstacles'
 import { gridSec, type CellSpec } from '../nav/__tests__/fixtures'
 import {
   aimShot,
+  bulletShot,
   clampToRange,
+  commandoBullet,
   PISTOL_SHOT,
   resolveShot,
   shotBlocked,
@@ -172,5 +174,47 @@ describe('aimShot and resolveShot', () => {
     )
     expect(record).toMatchObject({ hit: null, to: [250, 50, 0] })
     expect(record.missEffect).toEqual({ anim: 'DISPFALL', sequence: 'ANDAR' })
+  })
+})
+
+describe('the bullets of the submachine guns', () => {
+  const shooter = { id: 'D', sector: 0 }
+
+  it("the commando's: no element, MET1, its dust 100 to anyone, once", () => {
+    const r = commandoBullet(row(), null, shooter, from, [350, 50, 0])
+    expect(r).toMatchObject({
+      hit: null,
+      to: [350, 50, 0],
+      noise: { kind: 3, code: 'MET1' },
+      sound: null,
+      missEffect: { anim: 'DISPFALL', sequence: 'ANDAR' },
+      puff: { power: 100, type: 0, side: null, once: true, from: 'D' },
+    })
+  })
+
+  it("the commando's is cut short by the line: its dust falls on the trunk", () => {
+    const r = commandoBullet(row(), trunk(200), shooter, from, [350, 50, 0])
+    expect(r.to[0]).toBeLessThan(200)
+  })
+
+  it("the soldier's: 30, to the allies only (side 2), once; it ends at the feet", () => {
+    const r = bulletShot(row(), null, shooter, from, 0, 300, [0, 0], 0, 40)
+    expect(r.to).toEqual([350, 50, 0])
+    expect(r.puff).toEqual({ power: 30, type: 0, side: 2, once: true, from: 'D' })
+    expect(r.noise).toBeNull()
+  })
+
+  it("the soldier's tests the line to the target's top, and goes back to the feet by as much", () => {
+    // A trunk 30 high: the line to the feet crosses it; the one to the top (40), over it, not.
+    const low = trunk(200, 50, 0, 30)
+    expect(bulletShot(row(), low, shooter, from, 0, 300, [0, 0], 0, 40).to).toEqual([350, 50, 0])
+    const cut = bulletShot(row(), low, shooter, from, 0, 300, [0, 0], 0, 0)
+    expect(cut.to[0]).toBeLessThan(200)
+    // Cut, it goes back to the feet's line by as much.
+    expect(cut.to[2]).toBeCloseTo(40 - (40 * (cut.to[0] - 50)) / 300, 6)
+  })
+
+  it('the pistol and the rifle raise no dust that hits', () => {
+    expect(aimShot(row(), null, PISTOL_SHOT, shooter, from, [350, 50, 40], null).puff).toBeNull()
   })
 })

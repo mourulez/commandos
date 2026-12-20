@@ -128,8 +128,17 @@ export interface GunHost {
   shoot(to: Vec3, target: string | null): void
   /** The submachine gun's MET0, once a burst. */
   burstSound(): void
-  /** One bullet of the submachine gun, `distance` away along `angle` with the jitter. */
-  bullet(angle: number, distance: number, jitter: [number, number], z: number): void
+  /**
+   * One bullet of the submachine gun, `distance` away along `angle` with the jitter: at the feet
+   * of its element (`target`) or at the point `to` (FUN_004fd660).
+   */
+  bullet(
+    angle: number,
+    distance: number,
+    jitter: [number, number],
+    to: Vec3,
+    target: string | null,
+  ): void
   /** Its place and its shot point, to measure the burst from. */
   readonly from: Vec3
   /** FUN_004fd530: MSGO_MOTOR_PARAR and MSGO_MOTOR_SETANG(angle): it fires standing. */
@@ -200,6 +209,6 @@ function fire(gun: GunState, host: GunHost): void {
   const distance = Math.hypot(to[0] - x, to[1] - y)
   const jx = (rand(gun) % 11) - 5
   const jy = (rand(gun) % 11) - 5
-  host.bullet(gun.burstAngle, distance, [jx, jy], to[2])
+  host.bullet(gun.burstAngle, distance, [jx, jy], to, gun.target)
   gun.burstAngle += gun.burstStep
 }

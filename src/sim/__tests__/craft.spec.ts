@@ -9,7 +9,10 @@ import {
   exitCandidates,
   pastHull,
   seatPose,
+  shareImpact,
   shoreCandidates,
+  sideOnEntry,
+  sideOnExit,
   type CraftParams,
 } from '../craft'
 import { createVehicle, RAFT_MAX_PADDLE, stepVehicle, vehicleGoTo, vehicleKind } from '../vehicle'
@@ -26,6 +29,9 @@ const ZODIAC: CraftParams = {
     { entry: [-15, 6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: -60 },
     { entry: [-15, -6, 0], drawn: true, animation: 'EMBARCADO', angle: 0, exitAngle: 130 },
   ],
+  sharesImpact: true,
+  takesSide: true,
+  givesSideBack: false,
   open: true,
   motor: { kind: 'raft', maxSpeed: 4, radius: 30, hull: [], sequence: 'ANDAR', sound: 'REMA' },
 }
@@ -154,5 +160,45 @@ describe("the truck's exit past its hull (FUN_00537fc0)", () => {
 
   it('an offset that does not reach the hull stays at the point', () => {
     expect(pastHull(hull, 0, 10, 0, 20)).toEqual([0, 0])
+  })
+})
+
+describe("acPilotaje's impact and side (FUN_0051d9d0, CHIVABANDO)", () => {
+  const seated = (params: CraftParams, ...ids: string[]) => {
+    const c = createCraft(params, 1)
+    ids.forEach((id, i) => (c.occupants[i] = id))
+    c.pilot = ids[0] ?? null
+    return c
+  }
+
+  it('shares it out (.REPARTEIMPACTO): power / n to each but the pilot, who gets it only if alone', () => {
+    expect(shareImpact(seated(ZODIAC, 'M', 'C'), 100)).toEqual([{ unit: 'C', power: 50 }])
+    expect(shareImpact(seated(ZODIAC, 'M', 'C', 'B'), 100)).toEqual([
+      { unit: 'C', power: 33 },
+      { unit: 'B', power: 33 },
+    ])
+    expect(shareImpact(seated(ZODIAC, 'M'), 100)).toEqual([{ unit: 'M', power: 100 }])
+    expect(shareImpact(seated(ZODIAC), 100)).toEqual([])
+    expect(shareImpact(seated({ ...ZODIAC, sharesImpact: false }, 'M', 'C'), 100)).toEqual([])
+  })
+
+  it('takes the side of who gets in with CHIVABANDO; gives it back when empty only with NOSIGUECHIVANDO', () => {
+    const keeps = createCraft(ZODIAC, 1)
+    expect(keeps.side).toBe(1)
+    sideOnEntry(keeps, 2)
+    expect(keeps.side).toBe(2)
+    sideOnExit(keeps)
+    expect(keeps.side).toBe(2)
+    const back = createCraft({ ...ZODIAC, givesSideBack: true }, 1)
+    sideOnEntry(back, 2)
+    back.occupants[0] = 'M'
+    sideOnExit(back)
+    expect(back.side).toBe(2)
+    back.occupants[0] = null
+    sideOnExit(back)
+    expect(back.side).toBe(1)
+    const none = createCraft({ ...ZODIAC, takesSide: false }, 1)
+    sideOnEntry(none, 2)
+    expect(none.side).toBe(1)
   })
 })

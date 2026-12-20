@@ -13,6 +13,7 @@ import {
   setAllowed,
   setPosture,
   spend,
+  spendRounds,
   VERBS,
   verbCount,
   verbShown,
@@ -47,11 +48,15 @@ describe('the catalog', () => {
 })
 
 describe('the uses', () => {
-  it('the pistol is held: drawn when touched, the taps on the map its shots; the other weapons are armed', () => {
-    expect(VERBS.find((v) => v.id === 'PISTOLA')!.use).toBe('held')
-    for (const id of ['MIRILLA', 'METRALLETA', 'ARPON', 'GRANADA'])
+  it('the pistol and the submachine gun are held: drawn when touched, the taps on the map their shots; the other weapons are armed', () => {
+    for (const id of ['PISTOLA', 'METRALLETA'])
+      expect(VERBS.find((v) => v.id === id)!.use).toBe('held')
+    for (const id of ['MIRILLA', 'ARPON', 'GRANADA'])
       expect(VERBS.find((v) => v.id === id)!.use).toBe('target')
-    expect(VERBS.filter((v) => v.use === 'held').map((v) => v.id)).toEqual(['PISTOLA'])
+    expect(VERBS.filter((v) => v.use === 'held').map((v) => v.id)).toEqual([
+      'PISTOLA',
+      'METRALLETA',
+    ])
   })
 })
 
@@ -64,6 +69,21 @@ describe("MAPA0000's kits at the start", () => {
     expect(driver.ammo.METRALLETA).toBe(100)
     expect(verbCount(driver, 'METRALLETA')).toBe(20)
     expect(verbCount(driver, 'BOTIQUIN')).toBe(6)
+  })
+
+  it('spends the rounds of a burst; with 4 the verb shows at 0, below 1 it is no longer available', () => {
+    const k = mapa0000Kit('CONDUC')
+    spendRounds(k, 'METRALLETA', 4)
+    expect(k.ammo.METRALLETA).toBe(96)
+    expect(verbCount(k, 'METRALLETA')).toBe(19)
+    spendRounds(k, 'METRALLETA', 92)
+    expect(verbCount(k, 'METRALLETA')).toBe(0)
+    expect(verbVisible(k, 'METRALLETA')).toBe(true)
+    spendRounds(k, 'METRALLETA', 3)
+    expect(verbVisible(k, 'METRALLETA')).toBe(true)
+    spendRounds(k, 'METRALLETA', 1)
+    expect(k.ammo.METRALLETA).toBe(0)
+    expect(verbVisible(k, 'METRALLETA')).toBe(false)
   })
 
   it('the marine has the raft hidden, and a harpoon with no number', () => {
@@ -107,7 +127,7 @@ describe("MAPA0000's kits at the start", () => {
     expect(verbStack([driver]).find((e) => e.id === 'METRALLETA')).toEqual({
       id: 'METRALLETA',
       count: 20,
-      use: 'target',
+      use: 'held',
     })
     expect(verbStack([beret]).find((e) => e.id === 'SEGNUELO')).toEqual({
       id: 'SEGNUELO',

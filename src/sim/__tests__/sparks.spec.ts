@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { createSparks, sparkColors, SPARKS, stepSparks, type Sparks } from '../sparks'
+import {
+  createSparks,
+  dustColor,
+  dustSparks,
+  sparkColors,
+  SPARKS,
+  stepSparks,
+  type Sparks,
+} from '../sparks'
 
 const live = (s: Sparks) => s.sparks.filter((p) => p.live).length
 const make = (angleRand = 30, gravity = 0.4) => createSparks({ angleRand, gravity }, 0)[0]
@@ -108,5 +116,32 @@ describe("a piece's sparks (ClassAcPSChispas, ClassFireBolt)", () => {
     stepSparks(s, AT)
     // Born again where the system is, or free.
     expect(!p.live || p.age === 0).toBe(true)
+  })
+})
+
+describe("a shot's dust sparks (FUN_005d1380)", () => {
+  it('take the colour of the ground: water, snow (or sand without .SNOW), the rest', () => {
+    expect(dustColor(1, true)).toEqual([0, 150, 160])
+    expect(dustColor(3, false)).toEqual([0, 150, 160])
+    expect(dustColor(2, true)).toEqual([200, 190, 210])
+    expect(dustColor(2, false)).toEqual([176, 148, 104])
+    expect(dustColor(0, true)).toEqual([196, 93, 0])
+    expect(dustColor(undefined, true)).toEqual([196, 93, 0])
+  })
+
+  it('are 16 of life 32 up (−90), with a gravity of 0.2 to 0.6 and ANGRAND 10–69, 10–19 on water', () => {
+    let seed = 1
+    for (let i = 0; i < 200; i++) {
+      const [ground, s1] = dustSparks(0, true, seed)
+      const [water, s2] = dustSparks(3, true, s1)
+      seed = s2
+      expect(ground).toMatchObject({ count: 16, life: 32, angle: -90, posRand: 1 })
+      expect(ground.gravity).toBeGreaterThanOrEqual(0.2)
+      expect(ground.gravity).toBeLessThan(0.6)
+      expect(ground.angleRand).toBeGreaterThanOrEqual(10)
+      expect(ground.angleRand).toBeLessThan(70)
+      expect(water.angleRand).toBeGreaterThanOrEqual(10)
+      expect(water.angleRand).toBeLessThan(20)
+    }
   })
 })
