@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 
+import { enterFullscreen } from './fullscreen'
 import { useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
@@ -12,23 +13,12 @@ function syncState() {
   ui.setFullscreen(document.fullscreenElement !== null)
 }
 
-async function lockLandscape() {
-  const orientation = screen.orientation
-  if (!orientation || typeof orientation.lock !== 'function') return
-  try {
-    await orientation.lock('landscape')
-  } catch {
-    // Not every browser allows locking; RotateDeviceOverlay is the fallback.
-  }
-}
-
 async function toggle() {
   try {
     if (document.fullscreenElement) {
       await document.exitFullscreen()
     } else {
-      await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-      await lockLandscape()
+      await enterFullscreen()
     }
   } catch (error) {
     console.warn('Fullscreen request failed', error)
