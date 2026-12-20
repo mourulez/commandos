@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vu
 import background from '@assets/menus/background-wide.png'
 import FullscreenButton from './FullscreenButton.vue'
 import MenuText from './MenuText.vue'
+import { menuGrid } from './menuGrid'
 import { useSharpImage } from './sharp'
 
 const props = defineProps<{ screen: 'title' | 'pause' | 'loading' | 'error' }>()
@@ -14,18 +15,27 @@ const submenu = ref<'restart' | 'options' | null>(null)
 const primary = useTemplateRef<HTMLButtonElement>('primary')
 watch(submenu, () => primary.value?.focus(), { flush: 'post' })
 
-// Coordinates in the 2560 × 1024 artwork. Crop the sides equally in landscape.
-// Leave room for the title even in a narrow desktop window.
-const readScale = () => Math.min(window.innerHeight / 1024, window.innerWidth / 840)
-const scale = ref(readScale())
+function readViewport() {
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    pixelRatio: window.devicePixelRatio || 1,
+    coarse: window.matchMedia?.('(pointer: coarse)').matches ?? false,
+  }
+}
+
+const viewport = ref(readViewport())
+const grid = computed(() => menuGrid(viewport.value))
+// Only the backdrop uses artwork coordinates. Its cover crop is independent of lettering.
+const artScale = computed(() => Math.max(viewport.value.height / 1024, viewport.value.width / 2560))
 const resize = () => {
-  scale.value = readScale()
+  viewport.value = readViewport()
 }
 onMounted(() => window.addEventListener('resize', resize))
 onUnmounted(() => window.removeEventListener('resize', resize))
 const { src, sharp } = useSharpImage(
   () => background,
-  () => scale.value,
+  () => artScale.value,
 )
 
 const title = computed(() => {
@@ -38,66 +48,66 @@ const title = computed(() => {
 <template>
   <section
     class="menu"
-    :style="{ '--px': scale + 'px' }"
+    :style="{ '--px': grid.layout + 'px' }"
     :aria-label="screen === 'pause' ? 'Pausa' : 'Commandos'"
   >
     <img
       class="backdrop"
-      :class="{ sharp: sharp || scale < 1 }"
+      :class="{ sharp: sharp || artScale < 1 }"
       :src="src ?? background"
       alt=""
       draggable="false"
     />
     <div v-if="submenu !== 'options'" class="fullscreen"><FullscreenButton /></div>
-    <h1><MenuText :text="title" :scale="scale" :size="89" /></h1>
+    <h1><MenuText :text="title" :grid="grid" :size="67" /></h1>
     <div class="actions">
       <p v-if="screen === 'loading'" role="status">
-        <MenuText text="Cargando misión…" :scale="scale" />
+        <MenuText text="Cargando misión…" :grid="grid" />
       </p>
       <template v-else-if="screen === 'error'">
-        <p role="alert"><MenuText text="Error de carga" :scale="scale" /></p>
+        <p role="alert"><MenuText text="Error de carga" :grid="grid" /></p>
         <button type="button" @click="emit('restart')">
-          <MenuText text="Reintentar" :scale="scale" />
+          <MenuText text="Reintentar" :grid="grid" />
         </button>
       </template>
       <template v-else-if="submenu === 'restart'">
         <button type="button" @click="emit('restart')">
-          <MenuText text="Reiniciar" :scale="scale" />
+          <MenuText text="Reiniciar" :grid="grid" />
         </button>
         <button ref="primary" type="button" @click="submenu = null">
-          <MenuText text="Cancelar" :scale="scale" />
+          <MenuText text="Cancelar" :grid="grid" />
         </button>
       </template>
       <template v-else-if="submenu === 'options'">
         <FullscreenButton v-slot="{ active }">
           <MenuText
             :text="active ? 'Salir de pantalla completa' : 'Pantalla completa'"
-            :scale="scale"
+            :grid="grid"
           />
         </FullscreenButton>
         <button ref="primary" type="button" @click="submenu = null">
-          <MenuText text="Volver" :scale="scale" />
+          <MenuText text="Volver" :grid="grid" />
         </button>
       </template>
       <template v-else>
         <button v-if="screen === 'title'" type="button" @click="emit('start')">
-          <MenuText text="Nueva partida" :scale="scale" />
+          <MenuText text="Nueva partida" :grid="grid" />
         </button>
         <button v-else type="button" @click="submenu = 'restart'">
-          <MenuText text="Reiniciar nivel" :scale="scale" />
+          <MenuText text="Reiniciar nivel" :grid="grid" />
         </button>
-        <button type="button" disabled><MenuText text="Guardar partida" :scale="scale" /></button>
-        <button type="button" disabled><MenuText text="Cargar partida" :scale="scale" /></button>
+        <button type="button" disabled><MenuText text="Guardar partida" :grid="grid" /></button>
+        <button type="button" disabled><MenuText text="Cargar partida" :grid="grid" /></button>
         <button type="button" @click="submenu = 'options'">
-          <MenuText text="Opciones" :scale="scale" />
+          <MenuText text="Opciones" :grid="grid" />
         </button>
         <button v-if="screen === 'pause'" ref="primary" type="button" @click="emit('resume')">
-          <MenuText text="Continuar" :scale="scale" />
+          <MenuText text="Continuar" :grid="grid" />
         </button>
       </template>
     </div>
     <div class="version" :aria-label="'Versión ' + version">
-      <MenuText :text="version" :scale="scale" :size="34" />
+      <MenuText :text="version" :grid="grid" :size="26" />
     </div>
   </section>
 </template>
@@ -132,24 +142,26 @@ const title = computed(() => {
 
 h1 {
   position: absolute;
-  top: calc(50% - 365 * var(--px));
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(50% - 274 * var(--px));
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
   margin: 0;
   line-height: 0;
 }
 
 .actions {
   position: absolute;
-  top: calc(50% - 211 * var(--px));
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(50% - 158 * var(--px));
+  inset-inline: 0;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: min(100%, 840 * var(--px));
-  height: calc(500 * var(--px));
+  width: min(100%, 630 * var(--px));
+  height: calc(375 * var(--px));
 }
 
 .actions > * {
@@ -157,9 +169,9 @@ h1 {
   align-items: center;
   justify-content: center;
   width: max-content;
-  min-width: calc(550 * var(--px));
+  min-width: calc(413 * var(--px));
   flex: 1;
-  max-height: calc(125 * var(--px));
+  max-height: calc(94 * var(--px));
   margin: 0;
   padding: 0;
   border: none;

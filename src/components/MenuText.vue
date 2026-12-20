@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
 
+import { maskLettering, menuFontSize, type MenuGrid } from './menuGrid'
 import { useSharpImage } from './sharp'
 
-const props = defineProps<{ text: string; scale: number; size?: number }>()
-const fontSize = computed(() => props.size ?? 55)
+const props = defineProps<{ text: string; grid: MenuGrid; size?: number }>()
+const fontSize = computed(() => menuFontSize(props.size ?? 41, props.grid))
 const bitmap = ref<string | null>(null)
 const width = ref(0)
 const { src, sharp } = useSharpImage(
   () => bitmap.value,
-  () => props.scale,
+  () => props.grid.pixel,
 )
 
-// Typeset once at the native scale of the menu artwork. A change of viewport size
-// only rescales that image, exactly like the frame in VerbCard.
+// Rasterize at game resolution. Only useSharpImage enlarges the finished glyphs.
 watchEffect(async (onCleanup) => {
   const size = fontSize.value
   const label = props.text.toUpperCase()
@@ -33,25 +33,32 @@ watchEffect(async (onCleanup) => {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) return
+  // Below 22 px the nearest whole-pixel edges of neighbouring letters can touch.
+  const spacing = size < 22 ? '1px' : '0px'
   ctx.font = font
+  ctx.letterSpacing = spacing
   canvas.width = Math.ceil(ctx.measureText(label).width) + 4
   canvas.height = size + 8
   ctx.font = font
+  ctx.letterSpacing = spacing
   ctx.fillStyle = '#fff'
   ctx.fillText(label, 2, size)
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  maskLettering(pixels.data)
+  ctx.putImageData(pixels, 0, 0)
   width.value = canvas.width
   bitmap.value = canvas.toDataURL()
 })
 </script>
 
 <template>
-  <span class="label" :style="{ fontSize: fontSize * scale + 'px' }">
+  <span class="label" :style="{ fontSize: fontSize * grid.pixel + 'px' }">
     <span :class="{ accessible: src }">{{ text }}</span>
     <img
       v-if="src"
       :src="src"
-      :class="{ sharp: sharp || scale < 1 }"
-      :style="{ width: width * scale + 'px' }"
+      :class="{ sharp }"
+      :style="{ width: width * grid.pixel + 'px' }"
       alt=""
       draggable="false"
     />
@@ -87,7 +94,6 @@ img {
   image-rendering: pixelated;
 }
 
-/* As with the verb icons, let the browser filter a reduction. */
 .sharp {
   image-rendering: auto;
 }

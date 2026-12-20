@@ -15,19 +15,9 @@
 // "sharp bilinear", as in emulators: blocks of the same size, sharp inside, with edges softened by
 // at most a device pixel.
 
-/**
- * Map rows the original game shows: at 1024×768 (4:3, one game pixel per map pixel) the top HUD
- * bar takes ≈47 rows, leaving 721 rows of map. Measured on a capture of the real game.
- */
-export const GAME_VISIBLE_ROWS = 721
+import { basePixelScale, GAME_VISIBLE_ROWS } from '@/bridge/pixelScale'
 
-/**
- * Smallest map pixel, in CSS pixels, on a touch screen. A CSS pixel on a phone or a tablet is
- * physically much smaller than on a desktop monitor, so at one CSS pixel the characters are too
- * small to play: there the map pixel is at least this big, and the screen shows fewer rows.
- * Not a whole number of device pixels on most phones: drawn sharp bilinear.
- */
-export const TOUCH_MIN_PIXEL_SIZE = 4 / 3
+export { GAME_VISIBLE_ROWS, TOUCH_MIN_PIXEL_SIZE } from '@/bridge/pixelScale'
 
 /** Closest the player can zoom in, relative to the base scale. */
 export const MAX_ZOOM_IN = 1.5
@@ -100,9 +90,7 @@ export class Camera {
     minPixelSize?: number,
   ): number {
     const scale = Math.max(
-      1,
-      Math.round(deviceHeight / visibleRows),
-      minPixelSize === undefined ? Math.round(pixelRatio) : pixelRatio * minPixelSize,
+      basePixelScale(deviceHeight, pixelRatio, visibleRows, minPixelSize),
       Math.ceil(deviceWidth / mapWidth),
       Math.ceil(deviceHeight / mapHeight),
     )
