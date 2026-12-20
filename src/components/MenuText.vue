@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
 
-import { maskLettering, menuFontSize, type MenuGrid } from './menuGrid'
+import { menuFontSize, type MenuGrid } from './menuGrid'
 import { useSharpImage } from './sharp'
 
 const props = defineProps<{ text: string; grid: MenuGrid; size?: number }>()
@@ -13,7 +13,7 @@ const { src, sharp } = useSharpImage(
   () => props.grid.pixel,
 )
 
-// Rasterize at game resolution. Only useSharpImage enlarges the finished glyphs.
+// Keep the antialiased edges from fillText at game resolution. Only useSharpImage enlarges them.
 watchEffect(async (onCleanup) => {
   const size = fontSize.value
   const label = props.text.toUpperCase()
@@ -43,9 +43,6 @@ watchEffect(async (onCleanup) => {
   ctx.letterSpacing = spacing
   ctx.fillStyle = '#fff'
   ctx.fillText(label, 2, size)
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  maskLettering(pixels.data)
-  ctx.putImageData(pixels, 0, 0)
   width.value = canvas.width
   bitmap.value = canvas.toDataURL()
 })

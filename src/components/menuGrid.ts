@@ -31,8 +31,3 @@ export function menuFontSize(size: number, grid: MenuGrid): number {
   // Below 13 pixels the counters of the version digits close up on short touch screens.
   return Math.max(13, Math.round((size * grid.layout) / grid.pixel))
 }
-
-/** Match sprite transparency: the browser's antialiasing only determines coverage. */
-export function maskLettering(rgba: Uint8ClampedArray): void {
-  for (let i = 3; i < rgba.length; i += 4) rgba[i] = rgba[i]! >= 128 ? 255 : 0
-}

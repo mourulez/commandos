@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { Camera, TOUCH_MIN_PIXEL_SIZE } from '@/engine/map/camera'
-import { maskLettering, menuFontSize, menuGrid } from '../menuGrid'
+import { menuFontSize, menuGrid } from '../menuGrid'
 import { sharpFactor } from '../sharp'
 
 describe('Menu lettering', () => {
@@ -44,13 +44,5 @@ describe('Menu lettering', () => {
     expect(menuFontSize(26, grid)).toBe(13)
     expect(menuFontSize(41, grid)).toBe(14)
     expect(grid.pixel * 2.625).toBe(3.5)
-  })
-
-  it('leaves only solid or transparent pixels before scaling', () => {
-    const data = new Uint8ClampedArray(
-      [0, 1, 127, 128, 254, 255].flatMap((a) => [255, 255, 255, a]),
-    )
-    maskLettering(data)
-    expect(Array.from(data.filter((_, i) => i % 4 === 3))).toEqual([0, 0, 0, 255, 255, 255])
   })
 })
