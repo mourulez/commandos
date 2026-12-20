@@ -49,6 +49,11 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   FUSL: { file: 'FUSIL' },
   /** "metralleta de mano": once a burst of a soldier's submachine gun (FUN_004fd270). */
   MET0: { file: 'METRALL0' },
+  /**
+   * "metralleta pesada": the machine-gun nest's, in a loop while it fires its burst
+   * (FUN_00514e80, ClassAcNidoMetralleta).
+   */
+  MET1: { file: 'AMETRALL' },
   /** A German's "¡alto!": a soldier that sees a commando (FUN_004d9ca0). */
   ALTO: { file: 'ALTO' },
   /** Loading the rifle: a soldier that takes aim, calm (state 7 of its brain). */
