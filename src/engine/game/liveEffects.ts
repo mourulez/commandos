@@ -16,7 +16,7 @@ import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitV
 /** A vehicle's flame is sorted 40 round and 40 high (FUN_005020b0: FUN_00558d40(40, 40)). */
 const FLAME_SORT = { radius: 40, height: 40 } as const
 /** A spark is 2 by 2 pixels (`.PARTICLETYPE DPIXEL`, FUN_004867b0). */
-const SPARK_SIZE = 2
+export const SPARK_SIZE = 2
 
 /** The views shown: in order, and those that go into the order after everything else. */
 export interface EffectViews {

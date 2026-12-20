@@ -129,6 +129,21 @@ describe('a tap with the pistol out', () => {
     })
   })
 
+  it("is a shot with each one's weapon: the pistol or the submachine gun", () => {
+    const a = commando('A', 100, true)
+    const d = {
+      ...commando('D', 200, false),
+      kit: { running: 'METRALLETA' },
+      verb: { verb: 'METRALLETA', phase: 'hold' },
+    } as unknown as Unit
+    const [sx, sy] = worldToScreen(440, 100)
+    expect(
+      shotOrders([a, d], [a, d], [], sx, sy, [440, 100], boxes).map(
+        (o) => o.type === 'verb' && o.verb,
+      ),
+    ).toEqual(['PISTOLA', 'METRALLETA'])
+  })
+
   it('at a fellow commando too, never at itself; and is no shot when none has it out', () => {
     const a = commando('A', 100, true)
     const b = commando('B', 200, true)

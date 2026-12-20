@@ -9,7 +9,7 @@
 import { misGet } from '@/formats/mis'
 import type { MissionEntity } from '@/formats/entities'
 import { lying, type WorldObject } from '@/sim/objects'
-import type { Command, Unit } from '@/sim/world'
+import { isGunVerb, type Command, type GunVerb, type Unit } from '@/sim/world'
 
 /** A box on the map, in map pixels: from (x, y), `width` × `height`. */
 export interface PickBox {
@@ -23,7 +23,9 @@ export interface PickBox {
 export type BoxOf<T> = (thing: T) => PickBox | null
 
 /** `.BOXSELECCIONREL [ x y ancho alto ]` of the entity (FUN_0055aa20), or null if it has none. */
-export function selectionBoxOf(entity: MissionEntity): readonly [number, number, number, number] | null {
+export function selectionBoxOf(
+  entity: MissionEntity,
+): readonly [number, number, number, number] | null {
   const v = misGet(entity.tree, 'BOXSELECCIONREL')
   if (!Array.isArray(v) || v.length < 4) return null
   const [x, y, w, h] = v
@@ -111,16 +113,25 @@ export function eyeAt(
   )
 }
 
-/** Whether the commando has its weapon out: its PISTOLA (a `held` verb) running. */
-export const hasWeaponOut = (u: Unit) =>
-  u.kit?.running === 'PISTOLA' && u.verb !== null && u.verb.phase !== 'end'
+/**
+ * The weapon the commando has out: its PISTOLA or METRALLETA (`held` verbs) running; null
+ * without one.
+ */
+export function weaponOut(u: Unit): GunVerb | null {
+  const running = u.kit?.running
+  if (!running || !isGunVerb(running) || u.verb === null || u.verb.phase === 'end') return null
+  return running
+}
+
+/** Whether the commando has a weapon out (`weaponOut`). */
+export const hasWeaponOut = (u: Unit) => weaponOut(u) !== null
 
 /**
- * A tap on the map with the pistol out (docs/motor/disparo.md): a shot from each selected
- * commando that has it out, at the character under the tap (alive or dead, a commando too, as
- * the game does not look; not itself, nor a body carried; `accept` leaves the hidden ones out) or
- * the object there, and at the point on the ground `point`. Empty when none has it out: the tap
- * is not a shot.
+ * A tap on the map with a weapon out (docs/motor/disparo.md): a shot from each selected
+ * commando that has one out, with its weapon's verb, at the character under the tap (alive or
+ * dead, a commando too, as the game does not look; not itself, nor a body carried; `accept`
+ * leaves the hidden ones out) or the object there, and at the point on the ground `point`. Empty
+ * when none has one out: the tap is not a shot.
  */
 export function shotOrders(
   selected: readonly Unit[],
@@ -133,13 +144,17 @@ export function shotOrders(
   accept: (unit: Unit) => boolean = () => true,
 ): Command[] {
   const object = objectAt(objects, mx, my, boxes.objects)?.id ?? null
-  return selected.filter(hasWeaponOut).map((shooter) => {
+  return selected.flatMap((shooter): Command[] => {
+    const verb = weaponOut(shooter)
+    if (!verb) return []
     const hit = targetAt(units, mx, my, boxes.units, (u) => u !== shooter && accept(u))
-    return {
-      type: 'verb',
-      unit: shooter.id,
-      verb: 'PISTOLA',
-      target: { x: point[0], y: point[1], unit: hit?.id ?? null, object },
-    }
+    return [
+      {
+        type: 'verb',
+        unit: shooter.id,
+        verb,
+        target: { x: point[0], y: point[1], unit: hit?.id ?? null, object },
+      },
+    ]
   })
 }

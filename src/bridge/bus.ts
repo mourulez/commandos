@@ -159,8 +159,11 @@ export interface UnitStatus {
   weapon: WeaponState | null
 }
 
-/** ClassAUDisparar's state: drawing it, out, aiming (the shot pending) or cooling down. */
-export type WeaponState = 'drawing' | 'out' | 'aiming' | 'cooling'
+/**
+ * ClassAUDisparar's state: drawing it, out, aiming (the shot pending), in the submachine gun's
+ * burst or cooling down.
+ */
+export type WeaponState = 'drawing' | 'out' | 'aiming' | 'burst' | 'cooling'
 
 /** A shot, for the debug panel. Plain data. */
 export interface ShotReport {
@@ -168,8 +171,11 @@ export interface ShotReport {
   shooter: string
   /** The element aimed at; null for a point. */
   target: string | null
-  /** It reached the element, it missed, or it was not fired: out of range, or no free line. */
-  outcome: 'hit' | 'miss' | 'range' | 'line'
+  /**
+   * It reached the element, it missed, it started a burst (its bullets only raise dust), or it
+   * was not fired: out of range, or no free line.
+   */
+  outcome: 'hit' | 'miss' | 'burst' | 'range' | 'line'
 }
 
 /**

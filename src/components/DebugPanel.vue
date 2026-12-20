@@ -51,6 +51,7 @@ const WEAPON: Record<WeaponState, string> = {
   drawing: 'desenfundando',
   out: 'con el arma fuera',
   aiming: 'apuntando',
+  burst: 'ráfaga',
   cooling: 'enfriando',
 }
 
@@ -58,6 +59,7 @@ const WEAPON: Record<WeaponState, string> = {
 const SHOTS: Record<ShotReport['outcome'], string> = {
   hit: 'alcanzado',
   miss: 'fallo',
+  burst: 'ráfaga',
   range: 'sin tiro: fuera de alcance',
   line: 'sin tiro: sin línea',
 }

@@ -32,7 +32,7 @@ import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
 import { waterDrift, type WaterParams } from '@/sim/water'
-import { BLOOD, GRAPPLE, PISTOL_STATE, World, type HouseInit, type Unit } from '@/sim/world'
+import { BLOOD, GRAPPLE, GUN_STATE, isGunVerb, World, type HouseInit, type Unit } from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
@@ -49,11 +49,12 @@ import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
 import { TapMarkLayer } from './tapMarkLayer'
-import type { TapCursor } from './tapMarks'
+import { gunMarkHolds, shotMarks, type TapCursor } from './tapMarks'
 import {
   eyeAt,
   hasWeaponOut,
   objectAt,
+  weaponOut,
   selectionBoxOf,
   shotOrders,
   targetAt,
@@ -84,8 +85,9 @@ function weaponState(unit: Unit): WeaponState | null {
   const action = unit.verb
   if (!action?.weapon || !hasWeaponOut(unit)) return null
   if (action.weapon.drawing > 0) return 'drawing'
-  if (action.state === PISTOL_STATE.aiming) return 'aiming'
-  if (action.state === PISTOL_STATE.cooling) return 'cooling'
+  if (action.state === GUN_STATE.aiming) return 'aiming'
+  if (action.state === GUN_STATE.burst) return 'burst'
+  if (action.state === GUN_STATE.cooling) return 'cooling'
   return 'out'
 }
 
@@ -390,13 +392,19 @@ export function createGameSession(
       state.swapped = sim.tileSwaps.length
     }
     const lit = state.flames.update(sim.destructibles)
-    state.flashes.update(sim.flashes, loop.tick, (id) => sim.unit(id)?.anim ?? null)
+    state.flashes.update(sim.flashes, loop.tick, (id) => sim.unit(id)?.anim ?? null, sim.dusts)
     const effects = state.effects.update(sim.debris, sim.flashes, loop.tick, loop.alpha)
     // The marks first: a commando with one shows no destination marker.
     state.tapMark.update(performance.now(), loop.tick, (id, mark) => {
       const unit = sim.unit(id)
       if (!unit || unit.death) return false
-      if (mark.cursor === 'NPISTOLA') return hasWeaponOut(unit) && state!.selected.includes(id)
+      const gun = gunMarkHolds(
+        mark.cursor,
+        weaponOut(unit),
+        state!.selected.includes(id),
+        sim.firing(id),
+      )
+      if (gun !== null) return gun
       return mark.cursor === 'USAR' ? unit.use?.object === mark.target : !!unit.kit?.climbing
     })
     updateUnits(sim, views, loop.alpha)
@@ -406,7 +414,14 @@ export function createGameSession(
     updateScenery(scenery, loop.tick, state.context.anims)
     // A house's debris go into the order after the rest (FUN_00622c50 → FUN_006220a0).
     sortLive(
-      [...views, ...objectViews, ...scenery.map((s) => s.view), ...effects.shown, ...lit, ...effects.late],
+      [
+        ...views,
+        ...objectViews,
+        ...scenery.map((s) => s.view),
+        ...effects.shown,
+        ...lit,
+        ...effects.late,
+      ],
       live,
     )
     // The shake: a new random move on every frame drawn while it runs (OURS: the whole map, the
@@ -899,7 +914,7 @@ export function createGameSession(
         return
       }
 
-      // The pistol out: the tap is a shot from every selected commando that has it out, before
+      // A weapon out: the tap is a shot from every selected commando that has one out, before
       // anything else (the original has no "ir a" with the weapon out), at the character or
       // object there or at the ground. Not half a double tap.
       const shots = shotOrders(
@@ -914,22 +929,25 @@ export function createGameSession(
       )
       if (shots.length > 0) {
         lastTap = null
-        // The pistol with the stop sign (CUR_NPISTOLA, the game's cursor where it cannot shoot)
-        // stays where the tap landed for those that cannot shoot there, out of range or with the
-        // line cut: until another shot of theirs, or until they are not selected or have put it
-        // away. Their earlier marks go: they shoot somewhere else.
+        // Each one's weapon's cursor stays where the tap landed (tapMarks.ts): its "no"
+        // (CUR_NPISTOLA, CUR_NPTOMIRA) for those that cannot shoot there, out of range or with
+        // the line cut; its "yes" (CUR_PISTOLA, CUR_PTOMIRA) for those whose tap is a shot. A
+        // new mark takes the place of a shooter's earlier one; a tap while it cools down or
+        // fires its burst leaves none and takes none away.
         const sim = state.sim
-        const blocked = shots.filter(
-          (o) => o.type === 'verb' && !!o.target && sim.pistolBlocked(o.unit, o.target),
+        const targets = new Map(
+          shots.flatMap((o) =>
+            o.type === 'verb' && o.target && isGunVerb(o.verb)
+              ? [[o.unit, { verb: o.verb, target: o.target }] as const]
+              : [],
+          ),
         )
-        state.tapMark.marks.release(shots.map((o) => o.unit))
-        markTap(
-          'NPISTOLA',
-          mx,
-          my,
-          blocked.map((o) => o.unit),
-          null,
+        const marks = shotMarks(
+          [...targets].map(([unit, { verb }]) => ({ unit, verb })),
+          (unit) => sim.weaponBlocked(unit, targets.get(unit)!.target) !== null,
+          (unit) => sim.weaponReady(unit),
         )
+        for (const [cursor, units] of marks) markTap(cursor, mx, my, units, null)
         for (const order of shots) sim.command(order)
         return
       }
@@ -946,7 +964,9 @@ export function createGameSession(
 
       // The eye: a soldier that sees, shown on the map. The same one again hides its cone,
       // another one takes its place (the game keeps one). Not an order, nor half a double tap.
-      const seer = settings.othersVisible ? eyeAt(state.sim.units, commandos, mx, my, state.boxes.units) : null
+      const seer = settings.othersVisible
+        ? eyeAt(state.sim.units, commandos, mx, my, state.boxes.units)
+        : null
       if (seer) {
         state.watched = state.watched === seer ? null : seer
         sendWatched(true)

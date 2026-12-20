@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { TapMarks, type TapMark } from '../tapMarks'
+import { gunMarkHolds, shotMarks, TapMarks, type TapMark } from '../tapMarks'
 
 describe('tap marks', () => {
   it('stay while some of their commandos go on, and go when none does', () => {
@@ -37,5 +37,53 @@ describe('tap marks', () => {
     marks.release(['B'])
     expect(marks.has('B')).toBe(false)
     expect(marks.has('A')).toBe(true)
+  })
+})
+
+describe("the weapons' marks (OURS)", () => {
+  const shooters = [
+    { unit: 'A', verb: 'PISTOLA' as const },
+    { unit: 'D', verb: 'METRALLETA' as const },
+  ]
+
+  it("each one's weapon: its no where it cannot shoot, its yes where the tap is a shot, none cooling", () => {
+    expect([
+      ...shotMarks(
+        shooters,
+        () => false,
+        () => true,
+      ),
+    ]).toEqual([
+      ['PISTOLA', ['A']],
+      ['PTOMIRA', ['D']],
+    ])
+    expect([
+      ...shotMarks(
+        shooters,
+        () => true,
+        () => true,
+      ),
+    ]).toEqual([
+      ['NPISTOLA', ['A']],
+      ['NPTOMIRA', ['D']],
+    ])
+    expect([
+      ...shotMarks(
+        shooters,
+        (u) => u === 'D',
+        () => false,
+      ),
+    ]).toEqual([['NPTOMIRA', ['D']]])
+  })
+
+  it('the yes holds while that shot goes on; the no while it is selected; neither with another weapon', () => {
+    expect(gunMarkHolds('PTOMIRA', 'METRALLETA', true, true)).toBe(true)
+    expect(gunMarkHolds('PTOMIRA', 'METRALLETA', true, false)).toBe(false)
+    expect(gunMarkHolds('NPTOMIRA', 'METRALLETA', true, false)).toBe(true)
+    expect(gunMarkHolds('NPTOMIRA', 'METRALLETA', false, false)).toBe(false)
+    expect(gunMarkHolds('PISTOLA', 'PISTOLA', true, true)).toBe(true)
+    expect(gunMarkHolds('NPISTOLA', null, true, false)).toBe(false)
+    expect(gunMarkHolds('PISTOLA', 'METRALLETA', true, true)).toBe(false)
+    expect(gunMarkHolds('USAR', null, true, false)).toBeNull()
   })
 })

@@ -2,10 +2,11 @@
 // back), the map items in front of it drawn again (clipped to its rectangle) and the destination
 // marker. An object of the world (the decoy), animated scenery (a flag) and what the world throws
 // or lights (debris, a vehicle's flames) are drawn the same way, never selected. A sprite with the
-// bit 2 of its ANM flags is drawn added to what is behind (docs/formatos/anm.md, open). Reads the
-// simulation, never changes it.
+// bit 2 of its ANM flags is drawn added to what is behind (docs/formatos/anm.md, open). The
+// punctured raft sinks: from its `sinkRow` down, its rows are drawn at 50 % (the blitter's half
+// blend from the row in `bicho+0x21c`, FUN_0064a220). Reads the simulation, never changes it.
 
-import { Container, Graphics, Sprite, type Spritesheet } from 'pixi.js'
+import { Container, Graphics, Rectangle, Sprite, Texture, type Spritesheet } from 'pixi.js'
 
 import type { AnmFile } from '@/formats/anm'
 import type { WorldObject } from '@/sim/objects'
@@ -57,6 +58,10 @@ export class LiveUnitView {
   /** The ring again, faint, over the occluders: the selected unit never gets lost behind a tree. */
   private readonly ringOver = new Graphics()
   private readonly sprite = new Sprite()
+  /** The rows of a sinking raft from its `sinkRow` down, at 50 %; the sprite has the rest. */
+  private readonly sunk = new Sprite()
+  /** The pieces of the sheet's frames the sinking raft is drawn with, by frame, row and half. */
+  private readonly cuts = new Map<string, Texture>()
   /** The body carried on the back, over the sprite. */
   private readonly riderSprite = new Sprite()
   private riding = false
@@ -129,6 +134,7 @@ export class LiveUnitView {
       this.ring,
       this.under,
       this.sprite,
+      this.sunk,
       this.riderSprite,
       this.occluders.view,
       this.occluders.clip,
@@ -216,6 +222,7 @@ export class LiveUnitView {
     )
     if (!placement) {
       this.sprite.visible = false
+      this.sunk.visible = false
       this.riderSprite.visible = false
       return
     }
@@ -236,6 +243,12 @@ export class LiveUnitView {
     // A mirrored sprite is flipped in place, inside the same rectangle (docs/formatos/anm.md).
     this.sprite.scale.x = placement.mirror ? -1 : 1
     this.sprite.position.set(placement.x + (placement.mirror ? placement.width : 0), placement.y)
+    this.drawSunk(
+      placement.frame,
+      'sinkRow' in unit ? unit.sinkRow : 0,
+      placement.height,
+      this.sprite.blendMode,
+    )
 
     // Clip rectangle: the sprite, the body on its back and the ring.
     const rx = RING_RADIUS + 2
@@ -323,7 +336,42 @@ export class LiveUnitView {
     return this.volume
   }
 
+  /**
+   * A sinking raft (`sinkRow` > 0 and inside its frame): the sprite keeps the rows above it and
+   * `sunk`, at 50 %, the rest, both on pieces of the frame's texture; otherwise the whole frame.
+   */
+  private drawSunk(frame: string, row: number, height: number, blendMode: Sprite['blendMode']) {
+    const sunk = row > 0 && row < height
+    this.sunk.visible = sunk
+    if (!sunk) return
+    this.sprite.texture = this.cut(frame, 0, row)
+    this.sunk.texture = this.cut(frame, row, height - row)
+    this.sunk.alpha = 0.5
+    this.sunk.blendMode = blendMode
+    this.sunk.scale.x = this.sprite.scale.x
+    this.sunk.position.set(this.sprite.x, this.sprite.y + row)
+  }
+
+  /** The rows `top` to `top + rows` of the sheet's `frame`, as a texture (kept). */
+  private cut(frame: string, top: number, rows: number): Texture {
+    const key = `${frame}:${top}:${rows}`
+    let texture = this.cuts.get(key)
+    if (!texture) {
+      const whole = this.sheet.textures[frame]!
+      const f = whole.frame
+      texture = new Texture({
+        source: whole.source,
+        frame: new Rectangle(f.x, f.y + top, f.width, rows),
+      })
+      this.cuts.set(key, texture)
+    }
+    return texture
+  }
+
   destroy(): void {
+    // The pieces share the sheet's source: only they go.
+    for (const texture of this.cuts.values()) texture.destroy(false)
+    this.cuts.clear()
     this.invalidate()
     // Its Graphics' own contexts too: views come and go (the debris).
     this.root.destroy({ children: true, context: true })
