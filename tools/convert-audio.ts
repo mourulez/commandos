@@ -1,4 +1,4 @@
-// Copies the commandos' voices into assets/audio/voices/ and the effects into assets/audio/effects/.
+// Copies voices, effects and mission music into assets/audio/.
 // Usage: pnpm convert:audio
 //
 // Input:
@@ -16,6 +16,7 @@
 //   voices/<VOICE><TYPE><NN>.wav   the same WAV, untouched (PCM mono at 11 025 Hz, 8 or 16 bits):
 //                                  the browser decodes it as it is
 //   effects/<FILE>.wav             likewise
+//   music/TENS<NN>.wav             the five mission intros from ESA/, also unchanged
 
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -29,6 +30,7 @@ const WAVE = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS', 'SONIDO'
 const ESA = join(WAVE, 'ESA')
 const OUT = join(ROOT, 'assets', 'audio', 'voices')
 const EFFECTS_OUT = join(ROOT, 'assets', 'audio', 'effects')
+const MUSIC_OUT = join(ROOT, 'assets', 'audio', 'music')
 
 /** A line of a commando: its voice, its kind and its number. */
 export const VOICE_FILE = /^(GB|SN|MA|SA|DR|SP|PI|PR)(SE|MV|NM|IM|SD|DI)(\d\d)\.WAV$/i
@@ -78,6 +80,14 @@ function main() {
     copyFileSync(source, join(EFFECTS_OUT, `${file}.wav`))
   }
   console.log(`Effects → ${relative(ROOT, EFFECTS_OUT)}: ${files.join(' ')}`)
+
+  // The intro cues live alongside the voices. Keep the title music already in this folder.
+  mkdirSync(MUSIC_OUT, { recursive: true })
+  for (const name of ['TENS01', 'TENS02', 'TENS03', 'TENS04', 'TENS05']) {
+    const source = join(ESA, `${name}.WAV`)
+    checkPcmWave(readFileSync(source), name)
+    copyFileSync(source, join(MUSIC_OUT, `${name}.wav`))
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

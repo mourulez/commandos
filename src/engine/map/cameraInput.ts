@@ -1,6 +1,5 @@
 // Pointer input for the camera. One finger (or the mouse) drags the map; with more fingers it
-// follows their midpoint, and two fingers pinch to zoom (our addition: the game has no zoom; the
-// limits are in camera.ts).
+// follows their midpoint. Pinch or use the desktop wheel to zoom within camera.ts's limits.
 // Native DOM events on the canvas: they cover the empty areas too, and the coordinates are CSS
 // pixels, the same units as `app.screen`.
 
@@ -10,7 +9,7 @@ import type { Camera } from './camera'
 export interface CameraInputOptions {
   /** Called after every camera change. */
   onChange: () => void
-  /** A pinch has ended: the zoom will not change until the next one. */
+  /** A pinch or a burst of wheel events has ended. */
   onZoomEnd?: () => void
   /** A short press without movement, in CSS pixels relative to the canvas. */
   onTap?: (x: number, y: number) => void
@@ -19,7 +18,7 @@ export interface CameraInputOptions {
    * as well when the finger lifts.
    */
   onLongPress?: (x: number, y: number) => void
-  /** The player moved the camera (a drag or a pinch). */
+  /** The player moved or zoomed the camera. */
   onUserMove?: () => void
 }
 
@@ -31,6 +30,19 @@ export interface CameraInputOptions {
 const TAP_SLOP_TOUCH = 12
 const TAP_SLOP_MOUSE = 5
 const TAP_MAX_MS = 500
+const WHEEL_END_MS = 120
+
+// One typical notch is 100 CSS pixels or three lines. Keep fractional trackpad steps.
+function wheelSteps(event: WheelEvent): number {
+  switch (event.deltaMode) {
+    case WheelEvent.DOM_DELTA_LINE:
+      return event.deltaY / 3
+    case WheelEvent.DOM_DELTA_PAGE:
+      return event.deltaY
+    default:
+      return event.deltaY / 100
+  }
+}
 
 export function attachCameraInput(
   element: HTMLElement,
@@ -39,6 +51,7 @@ export function attachCameraInput(
 ): () => void {
   const pointers = new Map<number, { x: number; y: number }>()
   let zooming = false
+  let wheelEnd: ReturnType<typeof setTimeout> | undefined
   // Tap tracking: only a gesture that never had a second pointer and never moved is a tap.
   let tap: { id: number; x: number; y: number; time: number; slop: number } | null = null
   let longPress: ReturnType<typeof setTimeout> | null = null
@@ -48,7 +61,7 @@ export function attachCameraInput(
     longPress = null
   }
 
-  const local = (e: PointerEvent) => {
+  const local = (e: MouseEvent) => {
     const rect = element.getBoundingClientRect()
     return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
@@ -126,8 +139,27 @@ export function attachCameraInput(
     tap = null
   }
 
-  // Swallow the wheel so the page neither scrolls nor zooms (ctrl + wheel) over the map.
-  const onWheel = (e: WheelEvent) => e.preventDefault()
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault()
+    if (!window.matchMedia('(pointer: fine)').matches || pointers.size >= 2) return
+
+    const steps = wheelSteps(e)
+    if (!steps) return
+    const { x, y } = local(e)
+    const previous = camera.zoom
+    camera.zoomAt(x, y, 1.1 ** -steps)
+    if (camera.zoom === previous) return
+
+    tap = null
+    stopLongPress()
+    onUserMove?.()
+    onChange()
+    // As with pinch, defer the canvas reallocation until zooming stops.
+    clearTimeout(wheelEnd)
+    wheelEnd = setTimeout(() => {
+      if (!zooming) onZoomEnd?.()
+    }, WHEEL_END_MS)
+  }
 
   element.addEventListener('pointerdown', onPointerDown)
   element.addEventListener('pointermove', onPointerMove)
@@ -137,6 +169,7 @@ export function attachCameraInput(
 
   return () => {
     stopLongPress()
+    clearTimeout(wheelEnd)
     element.removeEventListener('pointerdown', onPointerDown)
     element.removeEventListener('pointermove', onPointerMove)
     element.removeEventListener('pointerup', onPointerUp)

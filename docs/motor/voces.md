@@ -1,8 +1,14 @@
 # Las voces de los comandos
 
-Las frases que dice un comando al seleccionarlo, al mandarlo andar, al fallar una acción, herido o al morir, y los efectos de sonido. La música solo suena en el menú de inicio, con `DATOS/MUSICA/menu.wav` en bucle. Al pausar una misión se suspenden las voces y los efectos junto con su reloj de reproducción. Al continuar se reanudan desde el mismo punto. En Opciones, Música controla esa pista y Sonidos controla las voces y los efectos. El navegador recuerda ambos ajustes.
+Las frases que dice un comando al seleccionarlo, al mandarlo andar, al fallar una acción, herido o al morir, y los efectos de sonido. Al pausar una misión se suspenden las voces y los efectos junto con su reloj de reproducción. Al continuar se reanudan desde el mismo punto. En Opciones, Música controla el tema de inicio y la música de misión. Sonidos controla las voces y los efectos. El navegador recuerda ambos ajustes.
 
 Código: [src/audio/voices.ts](../../src/audio/voices.ts) (tabla y reglas, puro), [src/audio/webVoicePlayer.ts](../../src/audio/webVoicePlayer.ts) (Web Audio), [src/audio/speech.ts](../../src/audio/speech.ts) y [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts) (cuándo). Los WAV los copia `pnpm convert:audio` ([tools/README.md](../../tools/README.md)).
+
+## Música de misión
+
+En el ejecutable original, al terminar el guion de introducción (`FUN_00591640` devuelve cero), `0x59beb0` llama a `FUN_005948a0`. Esta elige un único WAV de `DATOS/RECURSOS/SONIDO/WAVE/ESA/` por orden de entrada. El contador global `0x781b9c` recorre `TENS01`, `TENS02`, `TENS03`, `TENS04` y `TENS05` y vuelve a cero. La selección es independiente del número de misión. Usa el canal 8 de `FUN_005f7520` y la reproducción puntual de `FUN_005d6e70` con volumen 0,75. Las piezas duran entre 7,4 y 13,7 segundos.
+
+En el port, [music.ts](../../src/components/music.ts) mantiene `DATOS/MUSICA/menu.wav` en bucle en el inicio. Como todavía se omite la introducción, cada mapa cargado con éxito, incluido un reinicio, toma el siguiente fragmento. Recargar la página reinicia la secuencia. La pausa conserva la posición y Continuar solo reanuda una pieza si aún no terminó.
 
 ## Los ficheros (observado)
 

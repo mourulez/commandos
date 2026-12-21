@@ -8,6 +8,7 @@ import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
 import SquadPortraits from '@/components/SquadPortraits.vue'
 import VerbStack from '@/components/VerbStack.vue'
 import { enterFullscreen } from '@/components/fullscreen'
+import { useMusic } from '@/components/music'
 import { useDebugStore } from '@/stores/debug'
 import { useUiStore } from '@/stores/ui'
 
@@ -28,6 +29,14 @@ const screen = computed(() => {
   if (debug.mapStatus !== 'loaded') return debug.mapStatus
   return menuOpen.value ? 'pause' : null
 })
+
+useMusic(
+  () => {
+    if (!session.value) return 'title'
+    return debug.mapStatus === 'loaded' ? 'mission' : null
+  },
+  () => ui.musicEnabled && !ui.isPaused,
+)
 
 function syncFullscreen() {
   ui.isFullscreen = !!document.fullscreenElement
@@ -63,6 +72,12 @@ function onVisibilityChange() {
   if (document.hidden) onPageHide()
 }
 
+function onContextMenu(event: MouseEvent) {
+  if (event.button !== 2 || !window.matchMedia('(pointer: fine)').matches) return
+  if ('pointerType' in event && event.pointerType === 'touch') return
+  event.preventDefault()
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (
     screen.value ||
@@ -88,6 +103,7 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('fullscreenchange', syncFullscreen)
   document.addEventListener('visibilitychange', onVisibilityChange)
+  document.addEventListener('contextmenu', onContextMenu)
   window.addEventListener('pagehide', onPageHide)
   window.addEventListener('keydown', onKeydown)
   onVisibilityChange()
@@ -96,6 +112,7 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('fullscreenchange', syncFullscreen)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  document.removeEventListener('contextmenu', onContextMenu)
   window.removeEventListener('pagehide', onPageHide)
   window.removeEventListener('keydown', onKeydown)
 })

@@ -12,6 +12,20 @@ enableAutoUnmount(afterEach)
 
 const play = vi.fn<() => Promise<void>>()
 const pause = vi.fn<() => void>()
+const tracks: AudioTrackStub[] = []
+
+class AudioTrackStub {
+  play = play
+  pause = pause
+  loop = false
+  ended = false
+  volume = 1
+  src: string
+  constructor(src: string) {
+    this.src = src
+    tracks.push(this)
+  }
+}
 
 beforeEach(() => {
   play.mockReset().mockResolvedValue(undefined)
@@ -21,13 +35,8 @@ beforeEach(() => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
   })
-  vi.stubGlobal(
-    'Audio',
-    class {
-      play = play
-      pause = pause
-    },
-  )
+  tracks.length = 0
+  vi.stubGlobal('Audio', AudioTrackStub)
 })
 
 function render(search = '', fullscreen = false) {
@@ -87,9 +96,9 @@ async function key(key: string) {
   await flushPromises()
 }
 
-async function loaded() {
+async function loaded(mission = '0000') {
   await flushPromises()
-  bus.emit('engine:map-loaded', { mission: '0000', tiles: 1, entities: 1 })
+  bus.emit('engine:map-loaded', { mission, tiles: 1, entities: 1 })
   await flushPromises()
 }
 
@@ -104,6 +113,32 @@ afterEach(() => {
 })
 
 describe('Game menus', () => {
+  it('suppresses desktop right-click in menus and gameplay without changing touch or keyboard', async () => {
+    let desktop = true
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: desktop && query === '(pointer: fine)',
+    }))
+    const { wrapper, click } = render()
+    function blocked(selector: string, button = 2, pointerType = 'mouse') {
+      const event = new PointerEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button,
+        pointerType,
+      })
+      wrapper.get(selector).element.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(blocked('.menu')).toBe(true)
+    expect(blocked('.menu', 0, '')).toBe(false)
+    expect(blocked('.menu', 2, 'touch')).toBe(false)
+    await click('Nueva partida')
+    await loaded()
+    expect(blocked('canvas')).toBe(true)
+    desktop = false
+    expect(blocked('canvas')).toBe(false)
+  })
+
   it('tries fullscreen on touch devices and continues after denial without asking again', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
     const { click, request, wrapper } = render('', true)
@@ -230,6 +265,56 @@ describe('Game menus', () => {
     await click('Volver')
     await click('Continuar')
     expect(pause).toHaveBeenCalledOnce()
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(tracks[1]?.src).toContain('TENS01.wav')
+  })
+
+  it('plays one cue after loading, resumes it in place and never replays a finished cue', async () => {
+    const { click } = render('?nivel=1')
+    expect(play).not.toHaveBeenCalled()
+    await loaded()
+    expect(tracks).toHaveLength(1)
+    const cue = tracks[0]!
+    expect(cue.src).toContain('TENS01.wav')
+    expect(cue.loop).toBe(false)
+    expect(cue.volume).toBe(0.75)
+    await visibilityChange(true)
+    expect(pause).toHaveBeenCalledOnce()
+    await visibilityChange(false)
+    expect(play).toHaveBeenCalledOnce()
+    await click('Continuar')
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(tracks).toHaveLength(1)
+    cue.ended = true
+    await key('p')
+    await click('Continuar')
+    expect(play).toHaveBeenCalledTimes(2)
+  })
+
+  it('cycles the same five intros on level 2, once per successful start', async () => {
+    const { click } = render('?nivel=2')
+    for (const n of [1, 2, 3, 4, 5, 1]) {
+      if (tracks.length) {
+        await click('Abrir menú de pausa')
+        await click('Reiniciar nivel')
+        await click('Reiniciar')
+      }
+      await loaded('0001')
+      expect(tracks[tracks.length - 1]?.src).toContain(`TENS0${n}.wav`)
+    }
+    expect(play).toHaveBeenCalledTimes(6)
+  })
+
+  it('retries a blocked mission cue on touch and cancels pending retries on pause', async () => {
+    play.mockRejectedValue(new DOMException('Gesture required', 'NotAllowedError'))
+    render('?nivel=2')
+    await loaded('0001')
+    window.dispatchEvent(new Event('touchend'))
+    await flushPromises()
+    expect(play).toHaveBeenCalledTimes(2)
+    await visibilityChange(true)
+    window.dispatchEvent(new Event('click'))
+    expect(play).toHaveBeenCalledTimes(2)
   })
 
   it('retries blocked menu music on a click and stops it when starting the mission', async () => {
@@ -388,11 +473,14 @@ describe('Game menus', () => {
     expect(destroy).toHaveBeenCalledOnce()
     expect(wrapper.find('canvas').exists()).toBe(false)
     expect(location.search).toBe('?debug=1')
-    expect(play).toHaveBeenCalledOnce()
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(tracks[1]?.src).toContain('menu.wav')
+    expect(tracks[1]?.loop).toBe(true)
     expect(wrapper.get('h1').text()).toBe('Menú principal')
     await click('Nueva partida')
     await loaded()
     expect(createEngine).toHaveBeenCalledTimes(2)
+    expect(tracks[2]?.src).toContain('TENS02.wav')
     expect(useUiStore().isPaused).toBe(false)
   })
 

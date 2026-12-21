@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import { useUiStore } from '@/stores/ui'
-import { useMenuMusic } from './menuMusic'
 import background from '@assets/menus/background-wide.png'
 import FullscreenButton from './FullscreenButton.vue'
 import MenuText from './MenuText.vue'
@@ -15,7 +14,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ start: []; resume: []; restart: []; leave: [] }>()
 const ui = useUiStore()
-useMenuMusic(() => ui.musicEnabled && props.screen === 'title')
 const version =
   document.querySelector<HTMLMetaElement>('meta[name="game-version"]')?.content ?? '0.000'
 const submenu = ref<'restart' | 'leave' | 'options' | null>(null)
