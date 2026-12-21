@@ -29,6 +29,7 @@ import { FLAME, type DestructibleInit, type TileSwap } from '@/sim/destructible'
 import { LADDER_DRAW_RADIUS } from '@/sim/ladder'
 import { CRATER, explosionSort, type ObjectInit, type WorldObject } from '@/sim/objects'
 import { shakeAmplitude, shakeOffset } from '@/sim/shake'
+import { turretFacing } from '@/sim/turret'
 import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
@@ -380,9 +381,13 @@ export function createGameSession(
       for (const { effect, volume, at } of played)
         speech.effect(effect, volume, at && { dx: at[0] - lx, dy: at[1] - ly })
       speech.attach(
-        [...state.sim.units, ...state.sim.objects, ...state.sim.destructibles].flatMap((u) =>
-          u.sound ? [{ id: u.id, ...u.sound, dx: u.x - lx, dy: u.y - ly }] : [],
-        ),
+        [...state.sim.units, ...state.sim.objects, ...state.sim.destructibles].flatMap((u) => [
+          ...(u.sound ? [{ id: u.id, ...u.sound, dx: u.x - lx, dy: u.y - ly }] : []),
+          // A turret's burst (the boat's METL), apart from its motor.
+          ...('gunSound' in u && u.gunSound
+            ? [{ id: `${u.id}:gun`, ...u.gunSound, dx: u.x - lx, dy: u.y - ly }]
+            : []),
+        ]),
       )
     }
     const water = state.sim.water
@@ -504,6 +509,14 @@ export function createGameSession(
       if (!view.root.visible && (state!.commandos.includes(unit) || settings.othersVisible))
         view.root.visible = true
       view.setRiding(unit.grapple?.state === GRAPPLE.carrying)
+      const turret = unit.turret
+      view.setTurret(
+        turret && {
+          sequence: turret.sequence,
+          angle: turretFacing(turret),
+          position: turret.position,
+        },
+      )
       view.update(unit, alpha, sim.destinationZ(unit), !state!.tapMark.marks.has(unit.id))
     })
   }
@@ -751,6 +764,8 @@ export function createGameSession(
         const anim = characterAnim(character, anims)
         // The body it carries on its back, by its graphic (the game's table at 0x750898).
         const rider = BODY_ON_BACK[anim]
+        // A vehicle's turret, drawn over it with its own graphic (the patrol boat's TLANC).
+        const turretAnim = sim.units[i]!.turret?.anim
         const view = new LiveUnitView(
           anim,
           anims[anim],
@@ -764,6 +779,7 @@ export function createGameSession(
             : [],
           rider && anims[rider] ? { anim: rider, anm: anims[rider] } : null,
           selectionBoxOf(character),
+          turretAnim && anims[turretAnim] ? { anim: turretAnim, anm: anims[turretAnim] } : null,
         )
         if (!commandos.includes(sim.units[i]!)) view.root.visible = settings.othersVisible
         return view

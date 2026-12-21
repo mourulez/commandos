@@ -16,18 +16,19 @@ import { SPARK_SIZE } from './liveEffects'
 
 /**
  * The muzzle's hot spot (screen pixels from the shooter's point) in the direction it faces: the
- * first HOTSPOT of the sprite of the first frame of its firing sequence (DISPARAPISTOLA unless
- * told) in its ANM. [0, 0] without one.
+ * HOTSPOT `index` (the first unless told) of the sprite of the first frame of its firing sequence
+ * (DISPARAPISTOLA unless told) in its ANM. [0, 0] without one.
  */
 export function muzzleOffset(
   anm: AnmFile | undefined,
   angle: number,
   firing: string = SEQ.firePistol,
+  index = 0,
 ): [number, number] {
   const sequence = anm?.sequences.find((s) => s.name === firing)
   const sprites = sequence?.frames[0]
   if (!sprites || sprites.length === 0) return [0, 0]
-  const hotspot = sprites[angleToDir(angle, sprites.length)]?.hotspots[0]
+  const hotspot = sprites[angleToDir(angle, sprites.length)]?.hotspots[index]
   return hotspot ? [hotspot[0], hotspot[1]] : [0, 0]
 }
 
@@ -94,9 +95,10 @@ export class FlashLayer {
     const elapsed = Math.max(0, tick - 1 - f.tick)
     const frame = seq ? frameAt(elapsed, seq.duration, seq.frames, false) : 0
     let [ax, ay] = screenAnchor(f.x, f.y, f.z)
-    const shooter = f.shooter ? shooterAnim(f.shooter) : null
+    // A turret's flash comes out of its own graphic's hot spots.
+    const shooter = f.muzzleAnim ?? (f.shooter ? shooterAnim(f.shooter) : null)
     if (shooter) {
-      const [hx, hy] = muzzleOffset(this.anims[shooter], f.angle, f.muzzle)
+      const [hx, hy] = muzzleOffset(this.anims[shooter], f.angle, f.muzzle, f.hotspot)
       ax += hx
       ay += hy
     }

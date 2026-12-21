@@ -238,11 +238,14 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
     expect(sim.takeSounds().filter((x) => x.effect === 'PIPA')).toHaveLength(3)
   })
 
-  it('has the muzzle flashes of the pistol, the submachine gun and the nest and the dust (DISPFALL) in its sprites', () => {
+  it('has the muzzle flashes of the pistol, the submachine gun, the nest (and the turret) and the dust (DISPFALL) in its sprites', () => {
     const anims = load<Record<string, AnmFile>>(id, 'anims')
+    // Level 2's patrol boat has a turret (acTorreta): its hot spots flash DISPAROVEHICULOS.
+    const turret = id === '0001' ? ['DISPAROVEHICULOS'] : []
     expect(anims.DISPARO?.sequences.map((s) => s.name)).toEqual([
       'DISPAROMETRALLETA',
       'DISPAROPISTOLA',
+      ...turret,
       'RAFAGANIDO',
       'DISPARONIDO',
     ])
@@ -619,6 +622,96 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     expect(sharpest).toBeLessThan(1.9)
     // acLVigilar: the cone goes round, 15° a tick.
     expect(heads).toEqual([15, 30, 45])
+  })
+
+  /** Puts the green beret at (x, y), on the sector there, with no walk. */
+  function placeBeret(sim: ReturnType<typeof mission>['sim'], x: number, y: number): Unit {
+    const beret = sim.unit('COMANDO')!
+    beret.x = beret.prevX = x
+    beret.y = beret.prevY = y
+    beret.sector = locate(sim.mesh, x, y)
+    beret.path = []
+    return beret
+  }
+
+  it('has its turret (acTorreta, TLANC) and its crew (acclancha)', () => {
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    expect(boat.turret).toMatchObject({
+      anim: 'TLANC',
+      position: [0, 0, 12],
+      left: 360,
+      right: 0,
+      cannon: false,
+      arc: 15,
+      rounds: 10,
+      reload: 5,
+      sound: 'METL',
+      angle: 235,
+      sequence: 'REPOSO',
+    })
+    expect(boat.crew).toMatchObject({ state: 0, charisma: 400, target: null, paused: false })
+  })
+
+  it('waiting at its first point: turns its turret to a commando it sees and shoots him dead', () => {
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    const beret = placeBeret(sim, boat.x + 150, boat.y)
+    const turret = boat.turret!
+    const facings: number[] = []
+    const flashes = new Set<string>()
+    let seen = -1
+    let fired = -1
+    let sound = false
+    for (let t = 1; t <= 120 && !beret.death; t++) {
+      sim.step()
+      if (seen < 0 && boat.crew!.target === 'COMANDO') seen = t
+      if (fired < 0 && turret.burst) fired = t
+      if (seen > 0 && fired < 0) facings.push(turret.angle)
+      sound ||= boat.gunSound?.effect === 'METL'
+      for (const f of sim.flashes) if (f.shooter === boat.id) flashes.add(f.sequence)
+    }
+    expect(seen).toBeGreaterThan(0)
+    // It aims at the top of him (FUN_004f7d30) and its vision follows him.
+    expect(boat.crew!.aim[2]).toBe(beret.z + beret.height)
+    // 5° a tick the short way round, from 235° to 360°, and the burst facing him.
+    expect(facings.slice(1, 4)).toEqual([240, 245, 250])
+    expect(fired - seen).toBe(26)
+    expect(turret.angle).toBe(0)
+    expect(sound).toBe(true)
+    expect(flashes).toEqual(new Set(['DISPAROVEHICULOS']))
+    expect(beret.death).not.toBeNull()
+    // Dead, he is no target: the crew is calm again and the turret rests as it was turned.
+    for (let t = 0; t < 20; t++) sim.step()
+    expect(boat.crew).toMatchObject({ state: 0, target: null, paused: false })
+    expect(turret.state).toBe(0)
+    expect(boat.gunSound).toBeNull()
+  })
+
+  it('under way: stops its motor and pauses its patrol while it shoots, then goes on', () => {
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    while (boat.stepDistance < 3) sim.step()
+    const a = (boat.angle * Math.PI) / 180
+    const beret = placeBeret(
+      sim,
+      Math.round(boat.x + 200 * Math.cos(a)),
+      Math.round(boat.y + 200 * Math.sin(a)),
+    )
+    let paused = false
+    for (let t = 0; t < 60 && !paused; t++) {
+      sim.step()
+      paused = boat.crew!.paused
+    }
+    expect(paused).toBe(true)
+    expect(boat.vehicle!.hasGoal).toBe(false)
+    for (let t = 0; t < 60 && !beret.death; t++) sim.step()
+    expect(beret.death).not.toBeNull()
+    expect(boat.stepDistance).toBeLessThan(1)
+    for (let t = 0; t < 30; t++) sim.step()
+    expect(boat.crew!.paused).toBe(false)
+    expect(boat.vehicle!.hasGoal).toBe(true)
+    expect(boat.stepDistance).toBeGreaterThan(2)
   })
 })
 

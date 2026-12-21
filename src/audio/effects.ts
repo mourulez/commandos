@@ -54,6 +54,11 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
    * (FUN_00514e80, ClassAcNidoMetralleta).
    */
   MET1: { file: 'AMETRALL' },
+  /**
+   * "metralleta lancha": the patrol boat's turret's (`acTorreta .SONIDOMETRALLETA LANCHA`, FUN_005343b0),
+   * in a loop while it fires its burst.
+   */
+  METL: { file: 'METRLANC' },
   /** A German's "¡alto!": a soldier that sees a commando (FUN_004d9ca0). */
   ALTO: { file: 'ALTO' },
   /** Loading the rifle: a soldier that takes aim, calm (state 7 of its brain). */

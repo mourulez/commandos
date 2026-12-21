@@ -9,6 +9,7 @@ import {
   BODY_ON_BACK,
   elemFrameName,
   entityDeath,
+  entityTurret,
   missionPhase,
   resolveEntities,
   type MissionEntity,
@@ -73,6 +74,10 @@ const firedGuns = (entities: readonly MissionEntity[]) =>
 const hasNest = (entities: readonly MissionEntity[]) =>
   entities.some((e) => e.actions.some((a) => a.name.toUpperCase() === 'ACNIDOMETRALLETA'))
 
+/** The graphics of the vehicles' turrets (`acTorreta .TORRETA .ANIM`: the patrol boat's TLANC). */
+const turretAnims = (entities: readonly MissionEntity[]) =>
+  entities.flatMap((e) => entityTurret(e)?.anim ?? [])
+
 /**
  * The sequences kept of an extra ANM that is not taken whole: DISPARO.ANM has the flashes of
  * every weapon and vehicle (48 directions some of them), and the port only draws the pistol's
@@ -84,6 +89,8 @@ const hasNest = (entities: readonly MissionEntity[]) =>
 export function extraSequences(entities: readonly MissionEntity[]): Record<string, string[]> {
   const flashes = firedGuns(entities).map((g) => GUN_FLASHES[g]!)
   if (hasNest(entities)) flashes.push('RAFAGANIDO', 'DISPARONIDO')
+  // A turret's hot spots flash DISPAROVEHICULOS (FUN_005ec970).
+  if (turretAnims(entities).length > 0) flashes.push('DISPAROVEHICULOS')
   if (flashes.length === 0) return {}
   return { DISPARO: flashes, DISPFALL: ['ANDAR'] }
 }
@@ -99,7 +106,8 @@ export function extraSequences(entities: readonly MissionEntity[]): Record<strin
  * one of its disguise (ESPIADES → MUERT-ED), which it looks up while disguised; whoever fires the
  * pistol or the submachine gun (`auDisparar .ARMAS PISTOLA`, `METRALLETA`) shows its muzzle flash
  * (DISPARO, `extraSequences`) and raises the dust where it misses (DISPFALL, FUN_005d1380), and
- * so does the machine-gun nest (`AcNidoMetralleta`).
+ * so do the machine-gun nest (`AcNidoMetralleta`) and a vehicle's turret (`acTorreta`), which is
+ * drawn with its own graphic (`.TORRETA .ANIM`).
  */
 export function extraAnims(entities: readonly MissionEntity[]): string[] {
   const has = (e: MissionEntity, action: string) =>
@@ -109,7 +117,10 @@ export function extraAnims(entities: readonly MissionEntity[]): string[] {
     out.push('EXPLOS1', 'BOQUETET', 'EXPLCASA')
   if (entities.some((e) => has(e, 'ACEXPLOTAVEH'))) out.push('GRNDEXPL')
   if (entities.some((e) => entityDeath(e) !== null)) out.push('SANGRE')
-  if (firedGuns(entities).length > 0 || hasNest(entities)) out.push('DISPARO', 'DISPFALL')
+  const turrets = turretAnims(entities)
+  if (firedGuns(entities).length > 0 || hasNest(entities) || turrets.length > 0)
+    out.push('DISPARO', 'DISPFALL')
+  for (const anim of turrets) if (!out.includes(anim)) out.push(anim)
   for (const e of entities) {
     if (!has(e, 'AUGARFIO')) continue
     for (const { anim } of e.graphics) {
