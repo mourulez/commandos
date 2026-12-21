@@ -131,7 +131,49 @@ En MAPA0001 la lancha no suelta nada mientras espera. Se mueve en el tick 1203; 
 
 `ClassAcLVigilar` (vtable `0x6edd6c`; tick `FUN_0050ebe0`; constructor `FUN_0050e8f0`, que deja el ángulo en 0) no lee nada del MIS salvo el carisma. En calma (`+0x28 = 0`, `FUN_0050e350`) suma **15°** cada tick (el double de `0x6de000`), lo lleva a [0, 360) y se lo manda a la vista con **`MSGO_VISTA_SETANGCABEZA`** (id `0x13ae`). La vista lo toma como objetivo de la cabeza y vuelve al rango base (`FUN_005b7730`); con `.PASO 90` la cabeza lo sigue sin retraso. **El cono da una vuelta entera cada 24 ticks (1,2 s)**, con rango 600 y apertura 70°. Con un enemigo a la vista (`+0x28 = 1`) lo sigue; eso es detección.
 
-`acclancha` (`ClassAcCLancha`, vtable `0x6ec8c8`; tick `FUN_004f8050`, mensajes `FUN_004f81c0`) no hace nada en calma: con `MSGA_ENEMIGO_VISTO` se queda con el enemigo, y al perderlo manda `MSGA_VIGILAR_ON` y `MSGA_PATRULLA_UNPAUSE`. Es la reacción, para cuando haya detección.
+**Fijada en un elemento** (`MSGA_FIJAR_VISTA(nombre, punto)`, mensajes `FUN_0050eda0`: `+0x28 = 1`): cada `MSGA_VISTA_ELEMENTOVISIBLE` (`FUN_0050e4c0`) mira el bando del elemento (`FUN_0040893b`): 0, una pisada; 1, un alemán (`ALEMAN_VISTO`); **2, un enemigo: `MSGA_ENEMIGO_VISTO(elemento, posición)` a las acciones del bicho** y, si es el que sigue, guarda dónde lo ha visto (`+0x4c`). En su tick, si lo vio, guarda ese punto como el último (`+0x58`) y gira la cabeza hacia él (`FUN_0050e3d0`: el ángulo desde el rumbo del cuerpo, en [−180, 180), con `SETANGCABEZA`, que vuelve al rango base); si no, manda **`MSGA_ENEMIGO_PERDIDODEVISTA(nombre, último punto)`** y **`MSGA_VIGILAR_ON`**: vuelve a la calma, desde donde tenía la cabeza. Lo visto se vacía para el tick siguiente.
+
+## El ataque de la lancha: `acclancha` (observado)
+
+`ClassAcCLancha` (vtable `0x6ec8c8`; lector `FUN_004f7830`, que lee `.CARISMA`, 400, en `+0x20`; tick `FUN_004f8050`; mensajes `FUN_004f81c0`) es la reacción de la lancha a lo que ve su `acLVigilar`. Su estado (`+0x4c`): 0 en calma, 2 atacando, 3 lo ha perdido.
+
+- **`MSGA_ENEMIGO_VISTO(elemento, posición)`** guarda el elemento (`+0x50`) y la posición (`+0x28`) y llama a `FUN_004f7f80`:
+  - si está muriéndose o muerto (`+0x228 & 0x1000`, `FL_MUERTO`) y es su blanco, lo da por perdido (estado 3); muerto, nunca lo toma;
+  - si va en un habitáculo (`*(bicho+0x180) == 2`, los de la balsa), no lo toma;
+  - si no tiene blanco, lo toma; si es otro, solo si está más cerca, en el plano, que su blanco cuando lo tomó (`+0x40`); si es el suyo, lo vuelve a tomar si la posición no es la de la mira (`+0x28` ≠ `+0x34`), y como la mira lleva el alto sumado, **cada vez que lo ve**.
+- **Tomarlo** (`FUN_004f7d30`): lo guarda como blanco (`+0x54`), **suma a la z el alto de su volumen** (`+0x58` del bicho: apunta a lo alto de él), copia el punto a la mira (`+0x34..+0x3c`), guarda la distancia al cuadrado en el plano (`+0x40`), manda **`MSGA_FIJAR_VISTA(nombre, mira)`** a su `acLVigilar` y pasa al estado 2.
+- **`MSGA_ENEMIGO_PERDIDODEVISTA`**: ya no le interesa, sin blanco, estado 3.
+- **Tick**: atacando (`FUN_004f7950`), manda **`MSGA_TORRETA_APUNTA(mira)`** a su torreta y, si la lancha se ha movido en el último tick (`FUN_0055af50`, el paso de su simulador, > 0), **`MSGO_MOTOR_PARAR`** a su motor, con su carisma, y **`MSGA_PATRULLA_PAUSE`** a su `acPatrulla`. Perdido: **`MSGA_VIGILAR_ON`** y **`MSGA_PATRULLA_UNPAUSE`**, sin blanco, y a la calma.
+
+## La torreta: `acTorreta` (observado)
+
+`ClassAcTorreta` (vtable `0x6ef89c`; constructor `FUN_00534160`, lector `FUN_005343b0`, tick `FUN_005354f0`, mensajes `FUN_00534ce0`) es un arma con su propio gráfico y su propio rumbo, sobre el vehículo. Lo que lee, con lo que deja sin la clave:
+
+| Clave | Campo | Sin ella | LANCHA |
+|---|---|---|---|
+| `.TORRETA [ .ANIM … .POSICION … ]` | el gráfico | — | `TLANC`, `[0 0 12]` |
+| `.LIMITEIZ`, `.LIMITEDE` | `+0x9c`, `+0xa0` (cruzados se cambian y se apunta en `+0x98`) | 360, 0 | — |
+| `.TIPODISPARO` | `+0x4c`: `METRALLETA` 0, `CANON` 1 | 0 | — |
+| `.SONIDOMETRALLETA` | el de la ráfaga (`FUN_005cf7d0`, volumen 0,75): `LANCHA` → `METL`, `TANQUE` → `METT`, `NORMAL` → `MET0`, `PESADA` → `MET1` | `MET0` | `METL` |
+| `.IMPACTO` | `+0x54` | — | — |
+| `.RANGOSEGURIDAD` | `+0x40` | 0 | — |
+| `.ALCANCEMINIMO` | `+0xa4` | 100 | — |
+| `.ARCO` | `+0x30`, la abertura de la ráfaga | 15 | — |
+| `.RAFAGA` | `+0x44`, las balas | 10 | — |
+| `.RECARGA` | `+0x50`, los ticks entre ráfagas | 20 | 5 |
+
+`.ALCANCE` no lo lee. `TLANC.ANM` tiene `REPOSO` y `METRALLETA`, de un frame y 24 direcciones; `METRALLETA` lleva dos puntos calientes por dirección, los dos cañones.
+
+- **`MSGA_TORRETA_APUNTA(punto)`**: solo en reposo (estado 0): guarda el punto (`+0x80`) y pasa al 2. `MSGA_PUEDO_DISPARAR` contesta 1.
+- **Tick**: baja la recarga (`+0x58`), deja el rumbo (`+0x28`) en [0, 360) y, en reposo, como el del vehículo más el relativo (`+0x3c`, `FUN_00535180`). Por estados:
+  - **0** reposo, secuencia `REPOSO`;
+  - **2** (`FUN_00534f10`): el rumbo al punto (`atan2`, [0, 360)) y el giro, el corto si su arco es la vuelta entera; fuera de su arco (o dentro de uno cruzado), se queda en reposo; si el giro no cae en el punto (el ángulo menos el giro, normalizado y truncado), da un `LIMITEIZ` entero hacia el otro lado (las dos ramas miran el signo al revés, `jnp` en `0x535039` y `jp` en `0x53508d`); pasos = giro / 5, de −5 o +5, y al 1;
+  - **1** (`FUN_005353b0`): **5° por tick** mientras quedan pasos; acabados, el rumbo es el del punto, estado 3, la distancia en el plano (al menos `RANGOSEGURIDAD`) y dispara: la ametralladora, su ráfaga (`FUN_005351e0`, «METRALLETA»); el cañón, el obús (`FUN_00533f80`) más allá de `ALCANCEMINIMO` y la ráfaga «CERCANIA» más cerca; guarda el rumbo relativo al vehículo;
+  - **3** vuelve al 0;
+  - **4** la ráfaga (`FUN_00533f30` → `FUN_005d4100`): acabada, reposo y `REPOSO`.
+- **Disparar** (`FUN_005351e0`): solo con la recarga a 0. El punto, a 1000 como mucho (en 3D) del vehículo; la ráfaga (`FUN_005cfdf0(punto, ARCO, RAFAGA, 0)`, la de la metralleta del comando, [disparo.md](disparo.md)), estado 4, la recarga (el cañón, la mitad) y la secuencia.
+- **La ráfaga**: `RAFAGA & ~2 | 1` balas (10 → **9**), una por tick, abiertas `ARCO` grados (15 / 8 = 1,875° entre bala y bala), a la altura del punto. Quien dispara es alemán, así que cada bala es la del soldado (`FUN_005d4080`, tipo 0 → `FUN_005d2850`, con alto 0): **acaba en el punto, a lo alto del blanco**, sin elemento, y su polvo hiere con 30 al primero del bando 2 que lo toque ([disparo.md](disparo.md)). Ese polvo nace en lo alto del cilindro del blanco y lo toca porque en la pasada de contactos el cuerpo es el primero del par y la prueba de alturas lo deja tocar por arriba ([disparo.md](disparo.md#a-quién-llega-el-polvo-obs-salvo-donde-se-dice)).
+- **Los fogonazos**: los puntos calientes del gráfico disparan su animación por defecto, `DISPARO`, secuencia `DISPAROVEHICULOS` (`FUN_005ec970`, cadena en `0x6fa774`).
 
 ## En el port: la lancha
 
@@ -139,7 +181,10 @@ En MAPA0001 la lancha no suelta nada mientras espera. Se mueve en el tick 1203; 
 - [hull.ts](../../src/sim/nav/hull.ts): el casco contra una arista (`hullEdgeContact`, `FUN_0043a460` con un polígono) y la corrección del paso (`hullWallStep`, `FUN_0043c720`).
 - [navMesh.ts](../../src/sim/nav/navMesh.ts): `traceCentre` (fase 1 con la regla del simulador) y `bodyWallContact` (fase 4 para cualquier forma, con el parachoques y el aviso como funciones); `walkerWall` es esa fase con el cuerpo y el parachoques del peatón.
 - [world.ts](../../src/sim/world.ts): `World.move` es la física de cualquier cuerpo, con sus piezas en `BodyPhysics` (`walkerPhysics`, `vehiclePhysics`). Un `Unit` con `vehicle` conduce con su motor en lugar de andar, con su casco (el polígono de `.VOLCOLISION`, girado por su ángulo), con su propia secuencia (`LANCHA`). Las órdenes `moveTo` son `GOTO` + `SETVEL`; `stop` y `face`, `PARAR`. `World.arrivedAt` es el `PUNTOALCANZADO` de cada motor: el de la lancha y el de los que andan, que [patrol.ts](../../src/sim/patrol.ts) usa para acabar el tramo.
-- [watch.ts](../../src/sim/watch.ts): `stepLookout`, `acLVigilar`.
+- [watch.ts](../../src/sim/watch.ts): `stepLookout`, `acLVigilar`, con el elemento fijado (`fixLookout`, `lookoutSaw`, `lookoutOn`; `LookoutHost.lost` es `MSGA_ENEMIGO_PERDIDODEVISTA`).
+- [patrolBoat.ts](../../src/sim/patrolBoat.ts): `acclancha` (`CrewState`): `crewSees` (`MSGA_ENEMIGO_VISTO`), `crewLost` y `stepCrew`, con lo que manda en un `CrewHost`. El mundo (`stepCrewOf`, en la pasada de la vista, después de los nidos) le pasa cada elemento de bando 2 que ha visto la lancha, en su orden, con `dead` (`FL.DEAD`) y `aboard` (va en un vehículo); parar el motor es la orden `stop`, y mientras `paused` el `acPatrulla` no avanza.
+- [turret.ts](../../src/sim/turret.ts): `acTorreta` (`TurretState`, `createTurret`, `turretAim`, `stepTurret`, `turretFacing`). [burst.ts](../../src/sim/burst.ts): la ráfaga (`armBurst`, `burstBullet`), la misma de la metralleta del comando. El mundo (`stepTurretOf`) arma la ráfaga, pone `Unit.gunSound` (`METL`, 0,75) mientras dura y suelta cada bala con `bulletShot` (la del soldado) desde el punto de tiro de la lancha, con dos fogonazos `DISPAROVEHICULOS` en los puntos calientes de `METRALLETA` (`Flash.muzzleAnim`, `Flash.hotspot`).
+- Se pinta con [liveUnitView.ts](../../src/engine/game/liveUnitView.ts) (`setTurret`): el gráfico de la torreta, con su secuencia y su rumbo, en `.POSICION` desde el punto de la lancha. `tools/elements.ts` mete en el atlas de la misión `TLANC` y la secuencia `DISPAROVEHICULOS`; `METL` es `METRLANC.WAV` ([effects.ts](../../src/audio/effects.ts)).
 - [wake.ts](../../src/sim/wake.ts): la estela de cualquier bicho con `AcPSTail`. `createWake` monta el sistema, `stepWake` es el tick de la acción y `forEachWakeDot` da los cuadrados que se dibujan. El mundo la avanza al final del tick, con las pisadas, con el emisor que le da `WorldOptions.project` (la proyección del motor) solo sobre agua profunda. [wakeLayer.ts](../../src/engine/game/wakeLayer.ts) los pinta en el suelo, sobre las pisadas y bajo los objetos cocidos, con un sprite blanco teñido por partícula.
 - [missionWorld.ts](../../src/engine/game/missionWorld.ts): `isVehicle` (un elemento con un `.MOTOR` modelado) lo mete con los personajes. Se simula y se dibuja en vivo, ordenado con su polígono girado por su rumbo (`LiveUnitView`, `footprint`).
 - Lectura del MIS en [entities.ts](../../src/formats/entities.ts): `entityMotor`, `shapeRadius`, `hasLookout` y `entityWake`, que lee los números como `atof` (el lector del MIS deja `1.0` como texto).
@@ -156,11 +201,14 @@ Lo que no es igual:
 
 - Con un casco no se corren las fases 8 (CHOQ) ni `0x10` (los demás bichos): no se han leído el contacto de un polígono con un círculo o un polígono (`FUN_0043db30`, `FUN_0043ac60`) ni la corrección para un cuerpo poligonal (`FUN_0043e9d0`). En la ruta de MAPA0001 el casco no pasa a menos de 54 de ningún CHOQ.
 - El empujón de otro cuerpo (método 21, `sim+0xa0`) y las fuerzas del integrador (`FUN_00437d00`) no están: el paso es siempre la mezcla 0,9 / 0,1.
+- La torreta: **nuestro**, la `.POSICION` se gira con el rumbo de la lancha (es `[0 0 12]`, así que solo cuenta la altura), la torreta se pinta encima del sprite de la lancha (no se ordena aparte) y cada bala suelta dos fogonazos de 2 ticks, como `RAFAGANIDO` en el nido (no se ha leído cuándo disparan los puntos calientes, `FUN_005ed110`, `FUN_005eca40`). No están el obús del cañón (`FUN_00533f80`), `MSGA_MI_VISTA_ES_INTERESANTE` y `…YANO_ES_INTERESANTE`, los `MSGO_VISTA_SETVIS` del constructor de la torreta y del lector de `acclancha`, ni el estado 1 de `acclancha`.
 - La estela se simula como si siempre se viera en pantalla. En el juego, fuera de pantalla las partículas se congelan, y al volver a verse se liberan todas. La pantalla es cosa del render, y la simulación no la conoce.
 - La estela está siempre encendida, porque nadie entra en un habitáculo ni manda `BURBUJAS_OFF`. No están los mensajes, ni el empujón del gráfico.
 - Las partículas se dibujan en el tick, sin interpolar entre ticks como el barco.
 
 Con todo ello, en MAPA0001 la lancha espera 1200 ticks, sube el río (puntos 1 a 7, del tick 1348 al 2070), espera otros 1200 en el extremo y baja hasta volver al punto 0 en el tick 4331, y vuelve a empezar. No se rinde nunca. Roza la orilla una vez por vuelta, subiendo, hacia (430, 1520). Lo que antes la dejaba dando vueltas en el punto 6 era la tolerancia, que el documento daba por 0: pasa a unos 10 del punto, dentro de los 16,5.
+
+Si ve a un comando a pie (en la orilla o en el agua somera; los de la balsa no), lo toma, para el motor si iba en marcha y pausa la ruta; la torreta gira 5° por tick hacia él (de 235° a 0°, 26 ticks) y suelta ráfagas de 9 balas con `METL` cada 5 ticks de recarga: dos ráfagas matan a un comando de 200 de energía. Muerto o perdido de vista, vuelve a la calma, retoma la ruta y la torreta descansa donde quedó girada.
 
 ## La balsa: subir, remar y bajar
 
@@ -393,7 +441,7 @@ Supuestos y diferencias:
 
 ## Pendiente
 
-1. Lo demás de la lancha: la torreta (`acTorreta`, ataque), la reacción de `acclancha`, `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
+1. Lo demás de la lancha: el oído (no oye los tiros), `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
 2. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono): la lancha no lo hace; el camión, con nuestra aproximación (arriba).
 3. Los otros motores de vehículo (`MotorTanque`…). Del camión, lo que falta está [arriba](#en-el-port-el-camión).
 4. La balsa: la mochila del vehículo, la mano sobre ella y el rebote sin piloto.
