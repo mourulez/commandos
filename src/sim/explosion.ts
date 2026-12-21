@@ -109,6 +109,12 @@ export const BLAST_EYE_HEIGHT = 40
  *   the polygon overlap (FUN_0043db30; INFERRED: the same overlap as FUN_0061ed50's).
  * The game walks its grid of elements (cells of 256, FUN_00583e70) over the point ± (radius + 0.5)
  * first.
+ *
+ * The heights' test is not symmetric: the second's foot no higher than the first's top, and the
+ * first's foot below the second's top. Here the explosion is the first; `bodyFirst`, the body is:
+ * the physics' contacts with the dust (FUN_0043f4a0), where the one that looks for contacts (a
+ * body with a simulator) is the first and the dust, which has none, the second. So the dust at
+ * the top of a body touches it (a turret's, born at the top of its target).
  */
 export function blastAround(
   blast: Blast,
@@ -120,8 +126,12 @@ export function blastAround(
     height: number
     polygon?: readonly Point[] | null
   },
+  bodyFirst = false,
 ): boolean {
-  if (body.z > blast.z + blast.radius || !(blast.z < body.z + body.height)) return false
+  const high = bodyFirst
+    ? blast.z <= body.z + body.height && body.z < blast.z + blast.radius
+    : body.z <= blast.z + blast.radius && blast.z < body.z + body.height
+  if (!high) return false
   const reach = blast.radius + body.radius
   const dx = Math.abs(body.x - blast.x)
   const dy = Math.abs(body.y - blast.y)
@@ -184,7 +194,8 @@ export function bodyTouches(
 ): boolean {
   const { volume } = element
   if (body.z >= element.z + volume.height || element.z > body.z + body.height) return false
-  if (volume.kind === 'prism') return circleTouchesPolygon(body.x, body.y, body.radius, volume.points)
+  if (volume.kind === 'prism')
+    return circleTouchesPolygon(body.x, body.y, body.radius, volume.points)
   const reach = body.radius + volume.radius
   return (body.x - element.x) ** 2 + (body.y - element.y) ** 2 < reach * reach
 }

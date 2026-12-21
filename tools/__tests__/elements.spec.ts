@@ -66,4 +66,13 @@ describe('extraAnims', () => {
     expect(extraAnims(others)).toEqual([])
     expect(extraSequences(others)).toEqual({})
   })
+
+  it('takes the flashes of a machine-gun nest and the dust of its bullets', () => {
+    const nest = entities('[ .CLASS BICHO .TOKEN N .ACCIONES [ [ AcNidoMetralleta [ ] ] ] ]')
+    expect(extraAnims(nest)).toEqual(['DISPARO', 'DISPFALL'])
+    expect(extraSequences(nest)).toEqual({
+      DISPARO: ['RAFAGANIDO', 'DISPARONIDO'],
+      DISPFALL: ['ANDAR'],
+    })
+  })
 })

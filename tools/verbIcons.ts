@@ -36,17 +36,32 @@ export interface Stamp {
   texture: { rows: [number, number]; x: [number, number] }
 }
 
+/**
+ * Another image of the recipe's WAD (or of `wad`, the same way as the recipe's) drawn over its
+ * `file`, with its top-left corner at (`x`, `y`) from `file`'s: the pieces of a building, as the
+ * map places them (their VOL tiles); the machine gun on its tripod, as their ANMs place them.
+ */
+export interface IconPart {
+  file: string
+  x: number
+  y: number
+  wad?: string
+}
+
 /** How one icon is made (verb-icons.json). */
 export interface IconRecipe {
   /** `IT_…`. */
   item: string
   /**
    * `GLOBAL` for GLOBAL.WAD; `<DIR>/<NAME>` for `RECURSOS/<DIR>/<NAME>.WAD` (a sprite: the raft's,
-   * for BARCA); otherwise it is looked for in the WADs of OPCIONES.
+   * for BARCA; the map's, for CASA: `BMPS/MAP/FASE0000`); otherwise it is looked for in the WADs
+   * of OPCIONES.
    */
   wad?: string
   /** The image in the WAD. */
   file: string
+  /** More images of the WAD drawn over it, in order (`compose`). */
+  parts?: IconPart[]
   /** Of the source, after `stamp` and `extendDown`; the bounding box of its pixels if absent. */
   crop?: Crop
   /** Degrees, clockwise. */
@@ -226,6 +241,25 @@ export function stamp(src: Img, g: Stamp): Img {
       out.rgba.set(src.rgba.subarray(s, s + 4), at(out, tx, ty))
     }
   }
+  return out
+}
+
+/**
+ * `base` with each part drawn over it, in order, at its place from `base`'s top-left corner, on
+ * an image just big enough for all of them.
+ */
+export function compose(base: Img, parts: readonly { img: Img; x: number; y: number }[]): Img {
+  const x0 = Math.min(0, ...parts.map((p) => p.x))
+  const y0 = Math.min(0, ...parts.map((p) => p.y))
+  const x1 = Math.max(base.width, ...parts.map((p) => p.x + p.img.width))
+  const y1 = Math.max(base.height, ...parts.map((p) => p.y + p.img.height))
+  const out: Img = {
+    width: x1 - x0,
+    height: y1 - y0,
+    rgba: new Uint8Array((x1 - x0) * (y1 - y0) * 4),
+  }
+  over(out, base, -x0, -y0)
+  for (const p of parts) over(out, p.img, p.x - x0, p.y - y0)
   return out
 }
 

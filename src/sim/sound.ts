@@ -76,3 +76,9 @@ export const RIFLE_SOUND: AttachedSound = { effect: 'FUSL', volume: 0.75 }
  * place, 0.75.
  */
 export const SMG_SOUND: AttachedSound = { effect: 'MET0', volume: 0.75 }
+
+/**
+ * ClassAcNidoMetralleta's sound while it fires (AMETRALL.WAV, the heavy machine gun; its
+ * constructor, FUN_00514a80, `MET1`). INFERRED: at 0.75, as the other attached ones.
+ */
+export const NEST_SOUND: AttachedSound = { effect: 'MET1', volume: 0.75 }

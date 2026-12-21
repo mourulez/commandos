@@ -142,7 +142,12 @@ describe('the line of an explosion (FUN_00612840)', () => {
 
 describe('a character touches an element (FUN_0043f4a0 → FUN_0043e170)', () => {
   const body = (x: number, z = 0) => ({ x, y: 0, z, radius: 10, height: 40 })
-  const element = { x: 0, y: 0, z: 100, volume: { kind: 'cylinder' as const, radius: 10, height: 50 } }
+  const element = {
+    x: 0,
+    y: 0,
+    z: 100,
+    volume: { kind: 'cylinder' as const, radius: 10, height: 50 },
+  }
 
   it('across, closer than their two radii', () => {
     expect(bodyTouches(body(19.9, 100), element)).toBe(true)
@@ -160,7 +165,7 @@ describe('a character touches an element (FUN_0043f4a0 → FUN_0043e170)', () =>
 describe('around the explosion (FUN_0043f300 → FUN_0043e170)', () => {
   const body = (x: number, y: number, z = 0) => ({ x, y, z, radius: 10, height: 40 })
 
-  it('across, closer than its radius and the body\'s together', () => {
+  it("across, closer than its radius and the body's together", () => {
     expect(blastAround(blast(0, 0), body(109, 0))).toBe(true)
     expect(blastAround(blast(0, 0), body(110, 0))).toBe(false)
     expect(blastAround(blast(0, 0), body(0, 109.9))).toBe(true)
@@ -170,11 +175,19 @@ describe('around the explosion (FUN_0043f300 → FUN_0043e170)', () => {
     expect(blastAround(blast(0, 0), body(77, 77))).toBe(true)
   })
 
-  it('high: the body\'s foot no higher than the point and the radius, its top above the point', () => {
+  it("high: the body's foot no higher than the point and the radius, its top above the point", () => {
     expect(blastAround(blast(0, 0, 100), body(0, 0, 200))).toBe(true)
     expect(blastAround(blast(0, 0, 100), body(0, 0, 201))).toBe(false)
     expect(blastAround(blast(0, 0, 100), body(0, 0, 61))).toBe(true)
     expect(blastAround(blast(0, 0, 100), body(0, 0, 60))).toBe(false)
+  })
+
+  it('with the body first (the dust, FUN_0043f4a0): touching its top is enough', () => {
+    expect(blastAround(blast(0, 0, 40), body(0, 0, 0))).toBe(false)
+    expect(blastAround(blast(0, 0, 40), body(0, 0, 0), true)).toBe(true)
+    expect(blastAround(blast(0, 0, 40.1), body(0, 0, 0), true)).toBe(false)
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 199.9), true)).toBe(true)
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 200), true)).toBe(false)
   })
 })
 

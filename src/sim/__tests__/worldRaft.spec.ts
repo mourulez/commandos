@@ -214,10 +214,14 @@ describe('the raft', () => {
   })
 
   it('a commando without ClassAUManejaItem walks to it with the hand and leaves it afloat', () => {
-    const w = world(150, { x: 560, y: 150 }, {
-      items: [{ token: 'IT_MANO', available: true }],
-      actions: [{ name: 'auCoger', charisma: 200 }],
-    })
+    const w = world(
+      150,
+      { x: 560, y: 150 },
+      {
+        items: [{ token: 'IT_MANO', available: true }],
+        actions: [{ name: 'auCoger', charisma: 200 }],
+      },
+    )
     const a = w.unit('A')!
     w.command({
       type: 'verb',

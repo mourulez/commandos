@@ -165,21 +165,32 @@ describe('missionRuins', () => {
 
   it(".QUEMA counts only for an element in the physics' list: CHOC in its .LISTAS, in any case", () => {
     const entities = load<EntitiesFile>('0001', 'entities').entities
-    const header = load<{ houseExplosions: MissionHouseExplosions }>('0001', 'mission').houseExplosions
+    const header = load<{ houseExplosions: MissionHouseExplosions }>(
+      '0001',
+      'mission',
+    ).houseExplosions
     // No element gives .QUEMA: give one to every acExplotaCasa.
     const quema = (e: MissionEntity, lists?: MisList): MissionEntity => ({
       ...e,
       tree: lists
-        ? e.tree.map((item) => (isMisEntry(item) && item.key === 'LISTAS' ? { ...item, value: lists } : item))
+        ? e.tree.map((item) =>
+            isMisEntry(item) && item.key === 'LISTAS' ? { ...item, value: lists } : item,
+          )
         : e.tree,
       actions: e.actions.map((a) =>
-        /^acExplotaCasa$/i.test(a.name) ? { ...a, params: [...a.params, { key: 'QUEMA', value: 30 }] } : a,
+        /^acExplotaCasa$/i.test(a.name)
+          ? { ...a, params: [...a.params, { key: 'QUEMA', value: 30 }] }
+          : a,
       ),
     })
     const burns = (list: ReturnType<typeof missionRuins>, id: string) =>
       list.find((d) => d.id === id)?.burns
     const vol = load<VolFile>('0001', 'vol').polys
-    const list = missionRuins(vol, entities.map((e) => quema(e)), header)
+    const list = missionRuins(
+      vol,
+      entities.map((e) => quema(e)),
+      header,
+    )
     // CASA_CARCEL: .LISTAS [ EJEC CHOC TIP ]; DEPOSITO, no .LISTAS.
     expect(burns(list, 'CASA_CARCEL')).toBe(30)
     expect(burns(list, 'DEPOSITO')).toBe(0)

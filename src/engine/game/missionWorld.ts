@@ -6,13 +6,17 @@ import type { AnmFile } from '@/formats/anm'
 import {
   carriesAcDejarRastro,
   carriesAcPisar,
+  entityBoatCrew,
   entityBrain,
   entityDeath,
   entityGun,
+  entityGunner,
   entityMotor,
+  entityNest,
   entityPilotage,
   entityRider,
   entitySide,
+  entityTurret,
   entityVision,
   entityWake,
   entityWatch,
@@ -27,9 +31,11 @@ import type { VolPoly } from '@/formats/vol'
 import { frameAt, sequenceTable } from '@/sim/animation'
 import { COMMANDOS } from '@/sim/constants'
 import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
-import type { CraftParams } from '@/sim/craft'
+import { CRAFT_TYPE, type CraftParams } from '@/sim/craft'
+import { NEST_SEQ } from '@/sim/nest'
 import { buildNavMesh, type NavMesh } from '@/sim/nav/navMesh'
 import { obstaclesFromVol } from '@/sim/nav/obstacles'
+import type { LadderParams } from '@/sim/ladder'
 import { EXPLOSION, objectKind, type ObjectInit } from '@/sim/objects'
 import { patrolRoute } from '@/sim/patrol'
 import { SoldierBrains } from '@/sim/soldiers'
@@ -39,7 +45,7 @@ import { DEFAULT_MAX_SPEED, vehicleKind, type VehicleParams } from '@/sim/vehicl
 import { SOLDIER_EYES, type VisionParams } from '@/sim/vision'
 import type { WaterParams } from '@/sim/water'
 import type { DestructibleInit } from '@/sim/destructible'
-import { World, type Behaviour, type HouseInit, type Unit } from '@/sim/world'
+import { HOUSE_TYPE, World, type Behaviour, type HouseInit, type Unit } from '@/sim/world'
 import { isDrawable } from '../map/entityPose'
 import { worldToScreen } from '../map/projection'
 import { wreckOf } from './missionRuins'
@@ -58,8 +64,8 @@ export function isGreenBeret(entity: MissionEntity, anims: Readonly<Record<strin
 
 /**
  * A character: an entity that walks (an `ANDAR` of 8 directions with more than one frame), standing
- * on the map on its own. Characters are simulated and drawn live, not baked. The gunner of the
- * machine-gun nest is part of the nest (it has a parent) and stays baked.
+ * on the map on its own, or starting in a vehicle (the truck's driver, the machine-gun nest's
+ * gunner). Characters are simulated and drawn live, not baked.
  */
 export function isCharacter(
   entity: MissionEntity,
@@ -112,6 +118,8 @@ function vehicleOf(entity: MissionEntity): VehicleParams | null {
  * `.MOTOR`, if it has both and the motor is modelled. Null otherwise.
  */
 function craftOf(entity: MissionEntity): CraftParams | null {
+  const nest = nestCraft(entity)
+  if (nest) return nest
   const pilotage = entityPilotage(entity)
   const motor = vehicleOf(entity)
   if (!pilotage || !motor) return null
@@ -133,6 +141,39 @@ function craftOf(entity: MissionEntity): CraftParams | null {
     })),
     open: entity.actions.some((a) => a.name.toUpperCase() === 'ACVEHDESCUBIERTO'),
     motor,
+  }
+}
+
+/**
+ * The habitáculo ClassAcNidoMetralleta's constructor builds (FUN_00514a80, `+0x100`): of
+ * ARMA_ESTATICA (`+0x110` = 0x10), one seat at its point with CANONERO, drawn by its
+ * acVehDescubierto; it takes the side of whoever sits at it and is neutral again empty
+ * (MSGA_ENTRA_EN_HABITACULO, MSGA_SALIDA_DE_HABITACULO). Its `MotorObjeto .FIJO` does not drive:
+ * the world turns the nest, never moves it. Null: no AcNidoMetralleta.
+ */
+function nestCraft(entity: MissionEntity): CraftParams | null {
+  const nest = entityNest(entity)
+  if (!nest) return null
+  const open = entity.actions.some((a) => a.name.toUpperCase() === 'ACVEHDESCUBIERTO')
+  return {
+    type: CRAFT_TYPE.staticGun,
+    normalSpeed: 0,
+    fastSpeed: 0,
+    canShoot: false,
+    toLand: false,
+    sharesImpact: false,
+    takesSide: true,
+    givesSideBack: true,
+    seats: [{ entry: [0, 0, 0], drawn: open, animation: 'CANONERO', angle: 0, exitAngle: null }],
+    open,
+    motor: {
+      kind: 'car',
+      maxSpeed: 0,
+      radius: entity.collisionRadius,
+      hull: [],
+      sequence: nest.bunker ? NEST_SEQ.bunker : NEST_SEQ.still,
+      sound: null,
+    },
   }
 }
 
@@ -200,10 +241,41 @@ function bombParams(
 }
 
 /**
+ * A ladder's acEscala (its reader, FUN_00527710): `.PUNTOALTO` and `.PUNTOBAJO`, without which
+ * it finds no wall; `.DESENRROLLADA`, `.PORTATIL` (0 by default) and `.BAJA` (1 by default).
+ * Null: no acEscala, or no points.
+ */
+export function ladderParams(entity: MissionEntity): LadderParams | null {
+  const action = entity.actions.find((a) => a.name.toUpperCase() === 'ACESCALA')
+  if (!action) return null
+  const point = (key: string) => {
+    const v = misGet(action.params, key)
+    return Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => typeof n === 'number')
+      ? ([v[0], v[1], v[2]] as [number, number, number])
+      : null
+  }
+  const flag = (key: string, fallback: boolean) => {
+    const v = misGet(action.params, key)
+    return typeof v === 'number' ? Math.trunc(v) !== 0 : fallback
+  }
+  const high = point('PUNTOALTO')
+  const low = point('PUNTOBAJO')
+  if (!high || !low) return null
+  return {
+    high,
+    low,
+    unrolled: flag('DESENRROLLADA', false),
+    portable: flag('PORTATIL', false),
+    fromAbove: flag('BAJA', true),
+  }
+}
+
+/**
  * The objects the world models (`objectKind`: the decoys, the rafts, the barrels, the bombs, the
- * traps): the ones a commando carries (its `.ELEMENTOS`, in its container) and the ones standing
- * on the map. They are drawn live, not baked. Without their sequences: `createMissionWorld` adds
- * them from the ANM.
+ * traps, the ladders): the ones a commando carries (its `.ELEMENTOS`, in its container) and the
+ * ones standing on the map. They are drawn live, not baked. Without their sequences:
+ * `createMissionWorld` adds them from the ANM. A ladder may have no graphic (the macro ESCALA,
+ * painted on the map): it is not drawn, and a tap takes it by its box once unrolled.
  */
 export function missionObjects(
   entities: readonly MissionEntity[],
@@ -214,9 +286,10 @@ export function missionObjects(
     const actions = e.actions.map((a) => a.name)
     const kind = objectKind(actions)
     const graphic = e.graphics[0]
-    if (!kind || !graphic) return []
+    const ladder = kind === 'ladder' ? ladderParams(e) : null
+    if (!kind || (!graphic && !ladder)) return []
     const carried = e.carried && e.parent !== null && tokens.has(e.parent)
-    const onMap = !e.carried && !e.parent && e.position !== null
+    const onMap = !e.carried && !e.parent && (e.position !== null || ladder !== null)
     if (!carried && !onMap) return []
     return [
       {
@@ -225,7 +298,7 @@ export function missionObjects(
         kind,
         actions,
         macro: e.macro ?? e.token,
-        anim: graphic.anim,
+        anim: graphic?.anim ?? '',
         // A polygon's is its farthest vertex (the truck's), as the game's `bicho+0x54`.
         radius: shapeRadius(e.collision) ?? e.collisionRadius,
         height: e.collision?.h,
@@ -238,6 +311,8 @@ export function missionObjects(
         wake: entityWake(e),
         wreck: wreckOf(e),
         side: entitySide(e),
+        nest: entityNest(e),
+        ladder,
       },
     ]
   })
@@ -292,13 +367,14 @@ export interface MissionCast {
   objects: ObjectInit[]
   /** The scenery that plays a loop (`animatedScenery`): the flags. */
   scenery: MissionEntity[]
-  /** The houses a patrol goes into. */
+  /** The houses: a patrol goes into any; a commando, into the houses. */
   houses: HouseInit[]
 }
 
 /**
- * The houses (`acCasa`): where one goes in and comes out (`.XYZENTRADA`, `.XYZSALIDA`). Only the
- * patrols' links use them (the truck driver of MAPA0001 goes into the BUNKER). With an
+ * The houses (`acCasa`): where one goes in and comes out (`.XYZENTRADA`, `.XYZSALIDA`), and the
+ * kind of their habitáculo (`houseType`). The patrols' links go into any (the truck driver of
+ * MAPA0001 goes into the BUNKER); the commandos, into the houses (docs/motor/casas.md). With an
  * acCasaLogica, it falls with the house or tree its `.TOKENCASA` names (`HouseInit.falls`). A
  * macro whose `$acCasaLogica` the element does not give (CARCEL_INT, the BUNKER) has none.
  */
@@ -316,8 +392,22 @@ export function missionHouses(entities: readonly MissionEntity[]): HouseInit[] {
     const logic = e.actions.find((a) => a.name.toUpperCase() === 'ACCASALOGICA')
     const token = logic && misGet(logic.params, 'TOKENCASA')
     const falls = typeof token === 'string' && token !== '' ? token : null
-    return [{ id: e.token, entry, exit: point('XYZSALIDA') ?? entry, falls }]
+    return [{ id: e.token, entry, exit: point('XYZSALIDA') ?? entry, falls, type: houseType(casa) }]
   })
+}
+
+/**
+ * The kind of an acCasa's habitáculo (its reader, FUN_004eed40): `.CARCEL` above 0, the prison;
+ * else `.NUMREGENSOLDIERS` above 0, the barracks; else the house, the one the commandos go into.
+ */
+function houseType(casa: MissionEntity['actions'][number] | undefined): number {
+  const value = (key: string) => {
+    const v = casa && misGet(casa.params, key)
+    return typeof v === 'number' ? v : 0
+  }
+  if (value('CARCEL') > 0) return HOUSE_TYPE.prison
+  if (Math.round(value('NUMREGENSOLDIERS')) !== 0) return HOUSE_TYPE.barracks
+  return HOUSE_TYPE.house
 }
 
 export function missionCast(
@@ -325,10 +415,14 @@ export function missionCast(
   anims: Readonly<Record<string, AnmFile>>,
   missionInterface: MissionInterface,
 ): MissionCast {
-  // The vehicles a pilot starts in (the truck of MAPA0001 and its `.PILOTO`).
+  // The vehicles a pilot starts in (the truck of MAPA0001 and its `.PILOTO`; the machine-gun
+  // nest of MAPA0000 and its gunner).
   const vehicles = new Set(
     entities
-      .filter((e) => objectKind(e.actions.map((a) => a.name)) === 'vehicle')
+      .filter((e) => {
+        const kind = objectKind(e.actions.map((a) => a.name))
+        return kind === 'vehicle' || kind === 'nest'
+      })
       .map((e) => e.token),
   )
   const characters = entities.filter(
@@ -382,6 +476,12 @@ function squads(characters: readonly MissionEntity[]): Map<string, Behaviour> {
     members.forEach((m, i) => out.set(m.token, behaviours[i]!))
   }
   return out
+}
+
+/** Its acMetrallero, at the nest it starts in (its parent), or null. */
+function gunnerOf(entity: MissionEntity) {
+  const gunner = entityGunner(entity)
+  return gunner && entity.parent ? { nest: entity.parent, ...gunner } : null
 }
 
 /** Its vision organ, with the eyes at its height (`bicho+0x58`, the `.H` of `.VOLCOLISION`). */
@@ -464,8 +564,11 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         side: entitySide(character),
         brain: entityBrain(character),
         gun: entityGun(character),
+        gunner: gunnerOf(character),
         leavesTrail: carriesAcDejarRastro(character),
         rider: entityRider(character),
+        turret: entityTurret(character),
+        crew: entityBoatCrew(character),
         // Its `.PILOTO`: it starts in the vehicle the MIS gives it as parent.
         inside: character.parent,
       }

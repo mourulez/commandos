@@ -14,6 +14,7 @@ import type { VolFile } from '@/formats/vol'
 import { COMMANDOS } from '@/sim/constants'
 import { RUIN } from '@/sim/destructible'
 import { IMPACT } from '@/sim/explosion'
+import { locate } from '@/sim/nav/navMesh'
 import { findPath } from '@/sim/nav/path'
 import { impactBarrel } from '@/sim/objects'
 import { distance3, PISTOL_RANGE, shotLine, shotPoint } from '@/sim/shot'
@@ -68,12 +69,15 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
       'CAMION on the map',
       ...[1, 2, 3, 4, 5].map((n) => `BARRIL${n} on the map`),
       'BALSA on the map',
+      'AMETRALLADORA2 on the map',
     ],
     scenery: [],
   },
   '0001': {
     commandos: ['COMANDO', 'FRANCOT', 'LANCHERO', 'ARTIFIC', 'CONDUC'],
     objects: [
+      'ESCALA_EXT on the map',
+      'ESCALA_INT on the map',
       'CAMION on the map',
       'SEGNUELOUNO in COMANDO',
       'BALSA in LANCHERO',
@@ -81,8 +85,10 @@ const EXPECTED: Record<string, { commandos: string[]; objects: string[]; scenery
       'BOMBA2 in ARTIFIC',
       'CEPO1 in ARTIFIC',
       ...[1, 2, 3, 4].map((n) => `BARRIL${n} on the map`),
+      'METR_NORTE on the map',
+      'METR_ESTE on the map',
     ],
-    // The barrier (BARR) and the ladder (ESCALERA) play once: they stay baked.
+    // The barrier (BARR) plays once: it stays baked. The ladder is an object, drawn live.
     scenery: ['BANDERA', 'BANDERA2'],
   },
 }
@@ -232,11 +238,16 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
     expect(sim.takeSounds().filter((x) => x.effect === 'PIPA')).toHaveLength(3)
   })
 
-  it('has the muzzle flashes of the pistol and the submachine gun and the dust (DISPFALL) in its sprites', () => {
+  it('has the muzzle flashes of the pistol, the submachine gun, the nest (and the turret) and the dust (DISPFALL) in its sprites', () => {
     const anims = load<Record<string, AnmFile>>(id, 'anims')
+    // Level 2's patrol boat has a turret (acTorreta): its hot spots flash DISPAROVEHICULOS.
+    const turret = id === '0001' ? ['DISPAROVEHICULOS'] : []
     expect(anims.DISPARO?.sequences.map((s) => s.name)).toEqual([
       'DISPAROMETRALLETA',
       'DISPAROPISTOLA',
+      ...turret,
+      'RAFAGANIDO',
+      'DISPARONIDO',
     ])
     expect(anims.DISPFALL?.sequences.map((s) => s.name)).toEqual(['ANDAR'])
     const atlas = files[Object.keys(files).find((p) => p.endsWith(`/${id}/mission.json`))!] as {
@@ -552,7 +563,8 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
       [1203, 2078],
       [3272, 4339],
     ])
-  })
+    // 4500 ticks of the whole level: more than the default 5 s on a loaded run.
+  }, 20_000)
 
   it('leaves its wake (AcPSTail) behind it on deep water while it sails, none while it waits', () => {
     const { sim } = mission('0001')
@@ -610,6 +622,96 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     expect(sharpest).toBeLessThan(1.9)
     // acLVigilar: the cone goes round, 15° a tick.
     expect(heads).toEqual([15, 30, 45])
+  })
+
+  /** Puts the green beret at (x, y), on the sector there, with no walk. */
+  function placeBeret(sim: ReturnType<typeof mission>['sim'], x: number, y: number): Unit {
+    const beret = sim.unit('COMANDO')!
+    beret.x = beret.prevX = x
+    beret.y = beret.prevY = y
+    beret.sector = locate(sim.mesh, x, y)
+    beret.path = []
+    return beret
+  }
+
+  it('has its turret (acTorreta, TLANC) and its crew (acclancha)', () => {
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    expect(boat.turret).toMatchObject({
+      anim: 'TLANC',
+      position: [0, 0, 12],
+      left: 360,
+      right: 0,
+      cannon: false,
+      arc: 15,
+      rounds: 10,
+      reload: 5,
+      sound: 'METL',
+      angle: 235,
+      sequence: 'REPOSO',
+    })
+    expect(boat.crew).toMatchObject({ state: 0, charisma: 400, target: null, paused: false })
+  })
+
+  it('waiting at its first point: turns its turret to a commando it sees and shoots him dead', () => {
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    const beret = placeBeret(sim, boat.x + 150, boat.y)
+    const turret = boat.turret!
+    const facings: number[] = []
+    const flashes = new Set<string>()
+    let seen = -1
+    let fired = -1
+    let sound = false
+    for (let t = 1; t <= 120 && !beret.death; t++) {
+      sim.step()
+      if (seen < 0 && boat.crew!.target === 'COMANDO') seen = t
+      if (fired < 0 && turret.burst) fired = t
+      if (seen > 0 && fired < 0) facings.push(turret.angle)
+      sound ||= boat.gunSound?.effect === 'METL'
+      for (const f of sim.flashes) if (f.shooter === boat.id) flashes.add(f.sequence)
+    }
+    expect(seen).toBeGreaterThan(0)
+    // It aims at the top of him (FUN_004f7d30) and its vision follows him.
+    expect(boat.crew!.aim[2]).toBe(beret.z + beret.height)
+    // 5° a tick the short way round, from 235° to 360°, and the burst facing him.
+    expect(facings.slice(1, 4)).toEqual([240, 245, 250])
+    expect(fired - seen).toBe(26)
+    expect(turret.angle).toBe(0)
+    expect(sound).toBe(true)
+    expect(flashes).toEqual(new Set(['DISPAROVEHICULOS']))
+    expect(beret.death).not.toBeNull()
+    // Dead, he is no target: the crew is calm again and the turret rests as it was turned.
+    for (let t = 0; t < 20; t++) sim.step()
+    expect(boat.crew).toMatchObject({ state: 0, target: null, paused: false })
+    expect(turret.state).toBe(0)
+    expect(boat.gunSound).toBeNull()
+  })
+
+  it('under way: stops its motor and pauses its patrol while it shoots, then goes on', () => {
+    const { sim } = mission('0001')
+    const boat = sim.unit('LANCHA')!
+    while (boat.stepDistance < 3) sim.step()
+    const a = (boat.angle * Math.PI) / 180
+    const beret = placeBeret(
+      sim,
+      Math.round(boat.x + 200 * Math.cos(a)),
+      Math.round(boat.y + 200 * Math.sin(a)),
+    )
+    let paused = false
+    for (let t = 0; t < 60 && !paused; t++) {
+      sim.step()
+      paused = boat.crew!.paused
+    }
+    expect(paused).toBe(true)
+    expect(boat.vehicle!.hasGoal).toBe(false)
+    for (let t = 0; t < 60 && !beret.death; t++) sim.step()
+    expect(beret.death).not.toBeNull()
+    expect(boat.stepDistance).toBeLessThan(1)
+    for (let t = 0; t < 30; t++) sim.step()
+    expect(boat.crew!.paused).toBe(false)
+    expect(boat.vehicle!.hasGoal).toBe(true)
+    expect(boat.stepDistance).toBeGreaterThan(2)
   })
 })
 
@@ -696,6 +798,75 @@ describe('the raft of level 1 (BALSA)', () => {
     until(sim, () => marine.aboard === null || marine.verb?.phase === 'end')
     expect(marine.aboard).toBeNull()
     expect(sim.mesh.sectors[marine.sector]!.walkable).toBe(true)
+  })
+
+  /** The marine in the raft, rowed out into the river, and out of it again diving. */
+  function diverBesideRaft() {
+    const { sim } = mission('0000')
+    for (const u of sim.units) if (!u.kit) u.gun = null
+    const marine = sim.unit('LANCHERO')!
+    const raft = sim.object('BALSA')!
+    sim.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    until(sim, () => marine.aboard !== null)
+    const [x0, y0] = [raft.x, raft.y]
+    const seen = new Set([raft.sector])
+    const queue = [raft.sector]
+    let away: readonly [number, number] | null = null
+    while (queue.length > 0 && !away) {
+      for (const p of sim.mesh.sectors[queue.shift()!]!.portals) {
+        const s = sim.mesh.sectors[p.to]!
+        if (seen.has(p.to) || !s.water) continue
+        seen.add(p.to)
+        queue.push(p.to)
+        const c = [
+          s.points.reduce((t, q) => t + q[0], 0) / s.points.length,
+          s.points.reduce((t, q) => t + q[1], 0) / s.points.length,
+        ] as const
+        if (Math.hypot(c[0] - x0, c[1] - y0) >= 150) away = c
+      }
+    }
+    sim.command({ type: 'moveTo', unit: 'LANCHERO', x: away![0], y: away![1], run: false })
+    sim.step()
+    until(sim, () => raft.craft!.order === null || raft.craft!.vehicle.gaveUp)
+    sim.command({ type: 'verb', unit: 'LANCHERO', verb: 'TRAJEBUZO' })
+    until(sim, () => marine.aboard === null)
+    expect(marine.diving).toBe(true)
+    sim.takeSaid()
+    return { sim, marine, raft }
+  }
+
+  it('takes the marine in from the water, diving, at the helm (AuBucear on ACZODIAC)', () => {
+    const { sim, marine, raft } = diverBesideRaft()
+    const [x0, y0] = [marine.x, marine.y]
+    expect(Math.hypot(raft.x - x0, raft.y - y0)).toBeGreaterThan(marine.radius + 30)
+    // The tap on the raft is AuBucear's: not a point, the way into it, marked with the hand.
+    expect(sim.canUse('LANCHERO', 'BALSA')).toBe(true)
+    sim.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    sim.step()
+    expect(sim.usingElement('LANCHERO')).toBe('BALSA')
+    expect(marine.diving).toBe(true)
+    expect(sim.takeSaid()).toEqual([{ unit: 'LANCHERO', line: 'MV' }])
+    until(sim, () => marine.aboard !== null, 200)
+    expect(marine.aboard).toEqual({ craft: 'BALSA', seat: 0, pilot: true })
+    expect(marine.diving).toBe(false)
+    expect(marine.sound).toBeNull()
+    expect(marine.kit!.running).toBeNull()
+    expect(sim.usingElement('LANCHERO')).toBeNull()
+    expect(sim.takeSaid()).toEqual([{ unit: 'LANCHERO', line: 'NM' }])
+    expect(verbStack([marine.kit!]).map((e) => e.id)).toEqual(['BARCA', 'TRAJEBUZO'])
+  })
+
+  it('forgets the raft with a tap on the water, and stays diving', () => {
+    const { sim, marine, raft } = diverBesideRaft()
+    sim.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    sim.step()
+    const away = [2 * marine.x - raft.x, 2 * marine.y - raft.y] as const
+    sim.command({ type: 'moveTo', unit: 'LANCHERO', x: away[0], y: away[1], run: false })
+    sim.step()
+    expect(sim.usingElement('LANCHERO')).toBeNull()
+    until(sim, () => marine.path.length === 0, 200)
+    expect(marine.aboard).toBeNull()
+    expect(marine.diving).toBe(true)
   })
 })
 
@@ -856,5 +1027,166 @@ describe('the houses (acCasa) and the ones they fall with (acCasaLogica)', () =>
     const named = cast.houses.flatMap((h) => (h.falls ? [h.falls] : []))
     expect(named.length).toBeGreaterThan(0)
     expect(named.filter((name) => !ruins.has(name))).toEqual([])
+  })
+})
+
+describe('the machine-gun nests (NIDOMET)', () => {
+  /** Puts a character at (x, y), on the sector there, with no walk. */
+  function place(sim: ReturnType<typeof mission>['sim'], u: Unit, x: number, y: number) {
+    u.x = u.prevX = x
+    u.y = u.prevY = y
+    u.sector = locate(sim.mesh, x, y)
+    u.path = []
+  }
+
+  it('level 1: AMETRALLADORA2 is a nest of ARMA_ESTATICA with its German gunner at it', () => {
+    const { sim } = mission('0000')
+    const nest = sim.object('AMETRALLADORA2')!
+    const gunner = sim.unit('ART_AMETRALLADORA')!
+    expect(nest.kind).toBe('nest')
+    expect(nest.nest).toMatchObject({ reload: 10, burst: 10, range: 600, turn: 180, rest: -60 })
+    expect(nest.craft).toMatchObject({ type: 0x10, open: true, occupants: ['ART_AMETRALLADORA'] })
+    expect(nest.craft!.side).toBe(1)
+    expect(gunner.aboard).toEqual({ craft: 'AMETRALLADORA2', seat: 0, pilot: true })
+    expect(gunner.gunner).toMatchObject({ range: 180, charisma: 300 })
+    expect(gunner.vision?.range).toBe(640)
+    sim.step()
+    expect(gunner.pose?.name).toBe('CANONERO')
+    // Taken: nobody gets in.
+    expect(sim.canUse('CONDUC', 'AMETRALLADORA2')).toBe(false)
+  })
+
+  it('level 2: METR_NORTE and METR_ESTE turn 60° to each side, their gunners too', () => {
+    const { sim } = mission('0001')
+    for (const id of ['METR_NORTE', 'METR_ESTE']) {
+      const nest = sim.object(id)!
+      expect(nest.nest?.turn).toBe(60)
+      expect(nest.craft?.occupants).toEqual([`ART_${id}`])
+      expect(sim.unit(`ART_${id}`)!.gunner?.range).toBe(60)
+    }
+  })
+
+  it('level 1: fires a burst at a commando that moves in front of it, and cries out', () => {
+    const { sim } = mission('0000')
+    for (const u of sim.units) if (u.gun && !u.gunner) u.gun = null
+    const nest = sim.object('AMETRALLADORA2')!
+    const beret = sim.unit('COMANDO')!
+    place(sim, beret, 205, 380)
+    const gunner = sim.unit('ART_AMETRALLADORA')!
+    const heard: string[] = []
+    // Seen standing still (when its sweep comes by): ¡alto!, but no burst.
+    for (let t = 0; t < 200 && gunner.gunner!.target === null; t++) {
+      sim.step()
+      heard.push(...sim.takeSounds().map((p) => p.effect))
+    }
+    expect(nest.nest!.state).toBe(0)
+    sim.command({ type: 'moveTo', unit: 'COMANDO', x: 260, y: 420, run: false })
+    let sound = false
+    let turned = false
+    const flashes = new Set<string>()
+    for (let t = 0; t < 200 && !beret.death; t++) {
+      sim.step()
+      heard.push(...sim.takeSounds().map((p) => p.effect))
+      sound ||= nest.sound?.effect === 'MET1'
+      for (const f of sim.flashes) if (f.shooter === nest.id) flashes.add(f.sequence)
+      turned ||= Math.abs(nest.angle - 300) > 5
+    }
+    expect(heard[0]).toBe('ALTO')
+    expect(turned).toBe(true)
+    expect(sound).toBe(true)
+    expect(flashes).toContain('RAFAGANIDO')
+    expect(beret.death).not.toBeNull()
+    // The body: ¡un muerto!, and the alarm 20 ticks later.
+    for (let t = 0; t < 60; t++) {
+      sim.step()
+      heard.push(...sim.takeSounds().map((p) => p.effect))
+    }
+    expect(heard).toContain('VMUE')
+    expect(heard.indexOf('ALRM')).toBeGreaterThan(heard.indexOf('VMUE'))
+  })
+
+  it('level 1: aims at a commando that stands still, but does not fire', () => {
+    const { sim } = mission('0000')
+    const nest = sim.object('AMETRALLADORA2')!
+    const beret = sim.unit('COMANDO')!
+    place(sim, beret, 230, 440)
+    for (let t = 0; t < 150; t++) sim.step()
+    expect(sim.unit('ART_AMETRALLADORA')!.gunner!.target).toBe('COMANDO')
+    expect(nest.nest!.state).toBe(0)
+    expect(beret.energy!.current).toBe(beret.energy!.max)
+  })
+
+  it('level 1: a tap reaches the gunner at the nest: the knife from behind, or the pistol', () => {
+    const knifed = mission('0000').sim
+    const gunner = knifed.unit('ART_AMETRALLADORA')!
+    place(knifed, knifed.unit('COMANDO')!, 40, 660)
+    knifed.command({
+      type: 'verb',
+      unit: 'COMANDO',
+      verb: 'CUCHILLO',
+      target: { x: gunner.x, y: gunner.y, unit: gunner.id, object: null },
+    })
+    for (let t = 0; t < 200 && !gunner.death; t++) knifed.step()
+    expect(gunner.death).not.toBeNull()
+    expect(knifed.unit('COMANDO')!.death).toBeNull()
+    for (let t = 0; t < 30; t++) knifed.step()
+    expect(gunner.aboard).toBeNull()
+    expect(knifed.object('AMETRALLADORA2')!.craft!.occupants).toEqual([null])
+
+    const shot = mission('0000').sim
+    const target = shot.unit('ART_AMETRALLADORA')!
+    place(shot, shot.unit('COMANDO')!, 40, 660)
+    shot.command({ type: 'verb', unit: 'COMANDO', verb: 'PISTOLA' })
+    for (let t = 0; t < 5; t++) shot.step()
+    for (let i = 0; i < 10 && !target.death; i++) {
+      shot.command({
+        type: 'verb',
+        unit: 'COMANDO',
+        verb: 'PISTOLA',
+        target: { x: target.x, y: target.y, unit: target.id, object: null },
+      })
+      for (let t = 0; t < 20; t++) shot.step()
+    }
+    expect(target.death).not.toBeNull()
+  })
+
+  it('level 1: with its gunner dead, only the driver gets in; each tap a burst, NIDO out', () => {
+    const { sim } = mission('0000')
+    const nest = sim.object('AMETRALLADORA2')!
+    const gunner = sim.unit('ART_AMETRALLADORA')!
+    const driver = sim.unit('CONDUC')!
+    // MSGA_IMPACTO on the nest goes to its gunner.
+    sim.impact(gunner, { type: 0, power: 500, from: 'COMANDO' })
+    for (let t = 0; t < 30; t++) sim.step()
+    expect(gunner.death?.phase).toBe('body')
+    expect(gunner.aboard).toBeNull()
+    expect(nest.craft!.occupants).toEqual([null])
+    expect(nest.craft!.side).toBe(0)
+    expect(sim.canUse('CONDUC', 'AMETRALLADORA2')).toBe(true)
+    expect(sim.canUse('COMANDO', 'AMETRALLADORA2')).toBe(false)
+    expect(sim.canUse('LANCHERO', 'AMETRALLADORA2')).toBe(false)
+    place(sim, driver, 140, 640)
+    sim.command({ type: 'use', unit: 'CONDUC', object: 'AMETRALLADORA2' })
+    for (let t = 0; t < 200 && !driver.aboard; t++) sim.step()
+    expect(driver.aboard).toEqual({ craft: 'AMETRALLADORA2', seat: 0, pilot: true })
+    expect(driver.unlisted).toBe(false)
+    expect(nest.craft!.side).toBe(2)
+    expect(verbStack([driver.kit!]).map((e) => e.id)).toEqual(['NIDO'])
+    // The nearest soldier, PATR_NORTE#2, about 390 away: in the bullets' 400.
+    const soldier = sim.unit('PATR_NORTE#2')!
+    sim.command({ type: 'moveTo', unit: 'CONDUC', x: soldier.x, y: soldier.y, run: false })
+    const poses = new Set<string>()
+    for (let t = 0; t < 15; t++) {
+      sim.step()
+      poses.add(driver.pose?.name ?? '')
+    }
+    expect(poses).toContain('CANONERODISPARA')
+    expect(soldier.death).not.toBeNull()
+    expect(nest.nest!.state).toBe(0)
+    sim.command({ type: 'verb', unit: 'CONDUC', verb: 'NIDO' })
+    for (let t = 0; t < 10; t++) sim.step()
+    expect(driver.aboard).toBeNull()
+    expect(nest.craft!.side).toBe(0)
+    expect(sim.mesh.sectors[driver.sector]!.walkable).toBe(true)
   })
 })

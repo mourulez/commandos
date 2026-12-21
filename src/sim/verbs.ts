@@ -3,9 +3,9 @@
 // engine builds a kit from the mission and asks for the stack. See docs/motor/verbos.md.
 
 /**
- * The verbs of the catalog: the game's `IT_…` names without the prefix, and ours (BARCA and
- * CAMION: getting out of the raft and of the truck, instead of the game's photos in their
- * container).
+ * The verbs of the catalog: the game's `IT_…` names without the prefix, and ours (BARCA, CAMION,
+ * NIDO and CASA: getting out of the raft, of the truck, of the machine-gun nest and of a house,
+ * instead of the game's photos in their container).
  */
 export const VERB_IDS = [
   'AGACHARSE',
@@ -35,6 +35,8 @@ export const VERB_IDS = [
   'PIOLET',
   'BARCA',
   'CAMION',
+  'NIDO',
+  'CASA',
 ] as const
 export type VerbId = (typeof VERB_IDS)[number]
 
@@ -142,6 +144,10 @@ export const VERBS: readonly VerbDef[] = [
   verb('BARCA', -1, 0, 'immediate', 'auUsarVehiculo'),
   // OURS too (id −2): the same, out of the truck.
   verb('CAMION', -2, 0, 'immediate', 'auUsarVehiculo'),
+  // OURS too (id −3): the same, out of a house (docs/motor/casas.md).
+  verb('CASA', -3, 0, 'immediate', 'auUsarVehiculo'),
+  // OURS too (id −4): the same, away from the machine-gun nest (docs/motor/nido.md).
+  verb('NIDO', -4, 0, 'immediate', 'auUsarVehiculo'),
   verb('AGACHARSE', 70, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
   verb('LEVANTARSE', 71, 1, 'immediate', 'auAgacharse', NONE, 'posture'),
   // Held (ClassAUDisparar starts when touched, and the taps on the map go to it while it runs).
@@ -280,19 +286,23 @@ export interface Kit {
    * keeps it.
    */
   climbing: boolean
-  /** The vehicle it sits in, as the stack shows it (`KitAboard`); null: on foot. The world keeps it. */
+  /**
+   * The vehicle it sits in or the house it is in, as the stack shows it (`KitAboard`); null: on
+   * foot. The world keeps it.
+   */
   aboard: KitAboard | null
 }
 
 /**
- * A commando in a vehicle: the verb that gets it out (ours, with its vehicle's picture), and the
+ * A commando in a habitáculo, a vehicle or a house: the verb that gets it out (ours, with its
+ * vehicle's or house's picture), and the
  * only others that show (the game's `+0x90` of its table, BPERMITIDOENVEHICULOS, read by
  * FUN_005dcf70: the rifle with the sight and the diving suit, and auUsarVehiculo's method 17,
  * FUN_00434c70, says whether this vehicle lets them).
  */
 export interface KitAboard {
-  /** The vehicle, by id: several commandos share the verb only in the same one. */
-  craft: string
+  /** The vehicle or the house, by id: several commandos share the verb only in the same one. */
+  element: string
   exit: VerbId
   allowed: readonly VerbId[]
 }
@@ -497,7 +507,7 @@ export function verbStack(kits: readonly Kit[]): StackEntry[] {
   const aboard = primary.aboard
   if (
     aboard &&
-    kits.every((k) => k.aboard?.craft === aboard.craft && k.aboard.exit === aboard.exit)
+    kits.every((k) => k.aboard?.element === aboard.element && k.aboard.exit === aboard.exit)
   )
     out.push({ id: aboard.exit, count: null, use: verbDef(aboard.exit).use })
   const ordered = [...primary.verbs].sort((a, b) => {

@@ -23,6 +23,7 @@ import {
   BOARD_USE,
   chooseSeat,
   CRAFT_TYPE,
+  CRAFT_USE,
   craftUse,
   DIVE_OUT_USE,
   exitCandidates,
@@ -122,6 +123,7 @@ import {
   DIVE_SOUND,
   EXPLOSION_SOUND,
   KNIFE_SOUND,
+  NEST_SOUND,
   SMG_SOUND,
   TRAP_SOUND,
   WOUND_SOUND,
@@ -156,6 +158,7 @@ import {
   bulletShot,
   commandoBullet,
   MISS_DUST,
+  nestBullet,
   PISTOL_FLASH,
   PUFF_RADIUS,
   RIFLE_SHOT,
@@ -167,6 +170,7 @@ import {
   resolveShot,
   shotBlocked,
   shotPoint,
+  type LineBody,
   type Puff,
   type ShotEffect,
   type ShotSink,
@@ -186,14 +190,17 @@ import {
   inReach,
   leaveContainer,
   lying,
+  playObject,
   type Masks,
   namedLike,
   onWater,
   PICK,
+  placeLadder,
   RAFT,
   solidWhenPut,
   springTrap,
   stepObject,
+  unrollLadder,
   USE_BARREL,
   USE_BODY,
   type Body,
@@ -237,6 +244,8 @@ import {
 } from './sight'
 import {
   createGun,
+  fireAt,
+  fireOff,
   GUN_SEQ,
   stepGun,
   WEAPON,
@@ -253,7 +262,50 @@ import {
   type TrailPrint,
   type TrailWalker,
 } from './trail'
-import { createVision, visionCone, type VisionParams, type VisionState } from './vision'
+import { createVision, setHead, visionCone, type VisionParams, type VisionState } from './vision'
+import { ladderApproach, ladderStance, ladderTouch, ladderWall, LADDER } from './ladder'
+import {
+  createGunner,
+  gunnerDies,
+  gunnerFiring,
+  gunnerHit,
+  gunnerSees,
+  stepGunner,
+  type GunnerHost,
+  type GunnerSeen,
+  type GunnerState,
+} from './gunner'
+import {
+  NEST_FLASH,
+  NEST_SEQ,
+  NEST_STATE,
+  nestAim,
+  nestEmptied,
+  nestFire,
+  nestFiring,
+  stepNest,
+  type NestHost,
+  type NestState,
+} from './nest'
+import { armBurst, burstBullet } from './burst'
+import {
+  createCrew,
+  crewLost,
+  crewSees,
+  stepCrew,
+  type CrewHost,
+  type CrewState,
+} from './patrolBoat'
+import {
+  createTurret,
+  stepTurret,
+  TURRET_SEQ,
+  turretAim,
+  turretFacing,
+  type TurretHost,
+  type TurretParams,
+  type TurretState,
+} from './turret'
 import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import {
@@ -271,10 +323,15 @@ import {
 import {
   createLookout,
   createWatch,
+  fixLookout,
+  fixWatch,
   footprintNews,
+  lookoutOn,
+  lookoutSaw,
   stepLookout,
   stepWatch,
   turnHead,
+  watchOn,
   watchSaw,
   type LookoutState,
   type WatchParams,
@@ -344,8 +401,9 @@ export interface Said {
 }
 
 /**
- * The bits of the use mask a plain tap acts on (`World.canUse`): the barrel's. The rest of
- * auUsar (houses, vehicles, switches…) is not modelled, so a tap on them is a point.
+ * The bits of an object's use mask a plain tap acts on (`World.canUse`): the barrel's. Vehicles
+ * and houses have their own check (`canBoard`, `canEnter`); the rest of auUsar (switches…) is not
+ * modelled, so a tap on them is a point.
  */
 const HANDLED_USE = USE_BARREL
 
@@ -365,21 +423,37 @@ interface Reach {
 
 /** auUsar (ClassAUUsar), started by a plain tap on an element the commando can use. */
 interface UseAction extends Reach {
+  /** The object, or the house (`house`). */
   object: string
   /**
-   * A vehicle's: the point it gets in from (MSGA_POS_SUBIDA, FUN_00538de0), which it walks to
-   * instead of the element. Null for the others.
+   * A vehicle's or a house's: the point it gets in from (MSGA_POS_SUBIDA: FUN_00538de0, a house's
+   * `.XYZENTRADA`), which it walks to instead of the element. Null for the others.
    */
   board: [number, number] | null
+  /**
+   * Into a house (`stepHouse`): `state` 2 walks to its door, 3 waits for it (acUsaHab's state 3,
+   * `ticks` its count `+0x64`).
+   */
+  house?: boolean
+  /**
+   * To a ladder (`stepLadderUse`): `board` is the point of its side that MSGA_ESCALA_GET_PUNTOS
+   * gives (FUN_00432720, `ladderApproach`), which it walks to.
+   */
+  ladder?: boolean
 }
 
 /**
- * AuEscalar climbing a wall (ClassAUEscalar, docs/motor/escalar.md), for a commando with
- * `.ESCALAMUROS SI`. Its state (`+0x28`): 0 idle, 2 walking to the foot of the wall, 3 turning to
- * it, 4 climbing (the motor's `climb`).
+ * AuEscalar climbing a wall or a ladder (ClassAUEscalar, docs/motor/escalar.md): every commando
+ * with auEscalar climbs the ladders; only one with `.ESCALAMUROS SI` the walls. Its state
+ * (`+0x28`): 0 idle, 2 walking to the foot of the wall, 3 turning to it, 4 climbing (the motor's
+ * `climb`). A ladder starts it straight in 4 (FUN_00428f50).
  */
 export interface ClimbAction {
+  /** `.ESCALAMUROS SI` (bit 1 of `bicho+0x30c`): it climbs walls too. */
+  readonly walls: boolean
   state: 0 | 2 | 3 | 4
+  /** The ladder it climbs (`+0x190`), or null: a wall. */
+  ladder: string | null
   /** The edge it goes to climb (`+0x30`…), on the side it starts from. */
   edge: ClimbEdge | null
   /** Where it walks to: CLIMB_FOOT into that side from the tapped point. */
@@ -418,8 +492,12 @@ export const CRAFT_ARRIVAL = 17
  */
 export const LINK_REACH = 200
 
-/** Our verbs to get out of a vehicle: out of the raft, out of the truck. */
-const isExitVerb = (verb: VerbId) => verb === 'BARCA' || verb === 'CAMION'
+/** Our verbs to get out of a habitáculo: out of the raft, out of the truck, out of a house. */
+/** Degrees in [0, 360). */
+const normalizeAngle = (deg: number) => ((deg % 360) + 360) % 360
+
+const isExitVerb = (verb: VerbId) =>
+  verb === 'BARCA' || verb === 'CAMION' || verb === 'NIDO' || verb === 'CASA'
 
 /**
  * MSGO_MOTOR_GETVEL: the vehicle counts as stopped, and a commando gets out of it (auUsarVehiculo
@@ -584,6 +662,11 @@ export interface UnitInit {
   brain?: BrainParams | null
   /** Its AcDisparar: the brain fires with it. None: it does not fire. */
   gun?: GunParams | null
+  /**
+   * Its acMetrallero (gunner.ts): the nest it sits at (`inside`), its `.RANGOVISION` and its
+   * `.CARISMA`. None: it is no gunner.
+   */
+  gunner?: { nest: string; range: number; charisma: number } | null
   /** It carries AcDejarRastro: it leaves logical footprints the soldiers see. Default false. */
   leavesTrail?: boolean
   /**
@@ -596,13 +679,40 @@ export interface UnitInit {
    * parent): it is put in at the start, as `board` does. Null: on foot.
    */
   inside?: string | null
+  /** Its acTorreta (turret.ts): a gun drawn over it that turns and fires bursts. None: none. */
+  turret?: TurretParams | null
+  /** Its acclancha (patrolBoat.ts, the patrol boat): it attacks what its acLVigilar sees. */
+  crew?: { charisma: number } | null
 }
 
-/** A house a patrol goes into (`acCasa`): where it goes in and comes out (`.XYZENTRADA`, `.XYZSALIDA`). */
+/**
+ * The kinds of acCasa's habitáculo (`+0x8c`, set by its reader FUN_004eed40): with `.CARCEL`, the
+ * prison (tooltip `0CAR`); without it, the barracks if it has `.NUMREGENSOLDIERS` (`0GUA`) and the
+ * house if not (`0CAS`). Its tick (FUN_004f07e0) lets the commandos use only the house, and the
+ * prison with a prisoner in it.
+ */
+export const HOUSE_TYPE = { prison: 0x80, barracks: 0x100, house: 0x200 } as const
+
+/** acCasa's habitáculo: FUN_00537b60(0x14), twenty seats. */
+export const HOUSE_SEATS = 20
+
+/**
+ * The ticks a commando waits for the door, going in (acUsaHab's state 3, FUN_00538c00) and coming
+ * out (state 4, FUN_00538c30): its count (`+0x64`) starts at 5 and goes in or out when it is
+ * spent.
+ */
+export const HOUSE_DOOR = 5
+
+/**
+ * A house (`acCasa`): where one goes in and comes out (`.XYZENTRADA`, `.XYZSALIDA`). The patrols
+ * go into any; the commandos, into the houses (`HOUSE_TYPE.house`).
+ */
 export interface HouseInit {
   id: string
   entry: readonly [number, number, number]
   exit: readonly [number, number, number]
+  /** Its habitáculo's kind (`HOUSE_TYPE`); a house if absent. */
+  type?: number
   /**
    * Its acCasaLogica's `.TOKENCASA`: the house or tree that, giving way, takes this one with it
    * (`World.houseFalls`). Null or absent: none.
@@ -825,6 +935,8 @@ export interface Unit {
   brain: BrainState | null
   /** Its AcDisparar, null without one. */
   gun: GunState | null
+  /** Its acMetrallero, null without one. */
+  gunner: GunnerState | null
   /** What its vision saw in its last pass (a soldier's); null before the first, or without one. */
   sight: Sight | null
   /**
@@ -843,6 +955,15 @@ export interface Unit {
    * does nothing but its patrol.
    */
   house: string | null
+  /** Its acTorreta, null without one. */
+  turret: TurretState | null
+  /** Its acclancha, null without one. */
+  crew: CrewState | null
+  /**
+   * The sound of its turret's burst (`.SONIDOMETRALLETA`, the boat's METL), at its place in a loop
+   * while the burst lasts; null: none. Apart from `sound`, which its motor keeps.
+   */
+  gunSound: AttachedSound | null
 }
 
 /** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
@@ -1014,6 +1135,10 @@ export interface Flash {
   readonly shooter?: string
   /** The shooter's sequence whose hot spot is the muzzle: DISPARAPISTOLA if not given. */
   readonly muzzle?: string
+  /** The ANM that sequence is in: the shooter's if not given (a turret's, its own graphic's). */
+  readonly muzzleAnim?: string
+  /** Which of its hot spots: the first if not given. */
+  readonly hotspot?: number
 }
 
 /** The last shot fired or refused, for the debug panel. */
@@ -1062,6 +1187,12 @@ const STALL_TICKS = 16
 const FREE_TICKS = 4
 /** The seed of the physics' generator at every step: "FISICA_SEED" (0x6ddecc, FUN_004367d0). */
 const PHYSICS_SEED = footprintSeed('FISICA_SEED')
+
+/** The turret's burst sound (FUN_005cf7d0(3, code, 0.75), from its reader FUN_005343b0). */
+const TURRET_VOLUME = 0.75
+
+/** A turret's muzzle flash (DISPARO.ANM): what its hot spots default to (FUN_005ec970). */
+export const TURRET_FLASH = 'DISPAROVEHICULOS'
 /**
  * The priority a route follower reads for a bicho without a simulator (FUN_0048f250): 5, above a
  * pedestrian's 1, so it goes round it.
@@ -1074,8 +1205,10 @@ const radians = (deg: number) => (deg * Math.PI) / 180
 const wrap180 = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
 
 /** AuEscalar with nothing to do (its method 13, FUN_004285a0). */
-const idleClimb = (): ClimbAction => ({
+const idleClimb = (walls: boolean): ClimbAction => ({
+  walls,
   state: 0,
+  ladder: null,
   edge: null,
   foot: null,
   angle: 0,
@@ -1129,7 +1262,8 @@ export type Command =
   | { type: 'verb'; unit: string; verb: VerbId; target?: VerbTarget | null }
   /**
    * A plain tap on an element the commando can use (`World.canUse`): auUsar goes to it and acts
-   * on it (FUN_005de4d0). The barrel, for the green beret: he picks it up.
+   * on it (FUN_005de4d0). The barrel, for the green beret: he picks it up; a vehicle or a house
+   * (`object` is then the house's id): he gets in.
    */
   | { type: 'use'; unit: string; object: string }
   /**
@@ -1328,6 +1462,8 @@ export class World {
     this.units = inits.map((init) => this.createUnit(init))
     this.objects = (options.objects ?? []).map(createObject)
     for (const o of this.objects) this.placeObject(o)
+    // `.AUTOMATICO`: nobody gets into it (FUN_005155d0 leaves its use mask without 0x10).
+    for (const o of this.objects) if (o.nest && o.craft) o.craft.blocked = o.nest.automatic
     this.placeHulls()
     ;(options.objects ?? []).forEach((init, i) => {
       if (init.wake) this.objects[i]!.wake = this.createWake(init.wake)
@@ -1372,8 +1508,9 @@ export class World {
       }
       const trap = init.kit?.trap
       if (u.kit.charisma.AUMANEJACEPO !== undefined && trap) u.trap = { token: trap }
-      // AuEscalar climbs walls only with `.ESCALAMUROS SI` (bit 1 of `bicho+0x30c`).
-      if (u.kit.charisma.AUESCALAR !== undefined && init.kit?.climbsWalls) u.climb = idleClimb()
+      // AuEscalar climbs the ladders, and the walls only with `.ESCALAMUROS SI` (bit 1 of
+      // `bicho+0x30c`).
+      if (u.kit.charisma.AUESCALAR !== undefined) u.climb = idleClimb(!!init.kit?.climbsWalls)
     })
     for (const u of this.units) this.askActions(u)
     this.footprints = options.footprints ?? null
@@ -1413,11 +1550,47 @@ export class World {
    */
   canUse(unitId: string, objectId: string): boolean {
     const u = this.unit(unitId)
+    if (!u?.kit || u.death) return false
+    if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') {
+      const o = this.object(objectId)
+      return !!o && this.canDiveTo(u, o)
+    }
+    const h = this.standingHouse(objectId)
+    if (h) return this.canEnter(u, h)
     const o = this.object(objectId)
-    if (!u?.kit || u.death || !o || !lying(o)) return false
-    if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') return false
+    if (!o || !lying(o)) return false
     if (o.craft) return this.canBoard(u, o, o.craft)
+    if (o.ladder) return this.canUseLadder(u, o)
     return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
+  }
+
+  /**
+   * A ladder on its wall (not in state 5), for a commando on foot whose use mask meets the
+   * ladder's (acEscala's 0x101, auUsar's 0x1: FUN_005de3f0). Rolled up too: auUsar goes to it
+   * and touches it, and the ladder answers (`ladderTouch`), unrolling or not.
+   */
+  private canUseLadder(u: Unit, o: WorldObject): boolean {
+    if (!o.ladder?.wall || o.state === LADDER.none) return false
+    if (u.aboard || u.house || u.holder !== null || u.diving) return false
+    return (o.masks.use & u.masks.use) !== 0
+  }
+
+  /**
+   * A commando can go into the house (MSG_SOY_UNA_CASA → MSGA_ENTRAR_HABITACULO): it has acUsaHab
+   * and is on foot, with auUsarVehiculo's bit 8, which acCasa's use mask has while it is a house
+   * (FUN_004eed40, FUN_004f07e0: not the barracks, nor a prison without a prisoner, which the
+   * world does not model); and a seat is free (FUN_00538b20, FUN_00536df0).
+   */
+  private canEnter(u: Unit, h: HouseInit): boolean {
+    if (!u.rider || u.aboard || u.house || u.holder !== null || u.diving) return false
+    if ((h.type ?? HOUSE_TYPE.house) !== HOUSE_TYPE.house) return false
+    if ((u.masks.use & CRAFT_USE.seat) === 0) return false
+    return !this.houseFull(h)
+  }
+
+  /** Whether all of the house's seats are taken (FUN_00538b20: `+0xc` against `+0x8`). */
+  private houseFull(h: HouseInit): boolean {
+    return this.units.filter((x) => x.house === h.id).length >= HOUSE_SEATS
   }
 
   /**
@@ -1433,8 +1606,9 @@ export class World {
     my: number,
   ): { face: number; x: number; y: number; z: number } | null {
     const u = this.unit(unitId)
-    if (!u?.climb || u.death || u.aboard || u.house || u.holder !== null || u.climb.state === 4)
-      return null
+    const climb = u?.climb
+    if (!u || !climb?.walls || u.death || u.aboard || u.house || u.holder !== null) return null
+    if (climb.state === 4) return null
     const faces = this.wallFaceList()
     for (let i = 0; i < faces.length; i++) {
       const hit = faceHit(this.mesh, faces[i]!, mx, my)
@@ -1470,6 +1644,33 @@ export class World {
   private canBoard(u: Unit, o: WorldObject, c: CraftState): boolean {
     if (!u.rider || u.aboard || !this.drivable(o)) return false
     return (craftUse(c) & u.masks.use & BOARD_USE) !== 0
+  }
+
+  /**
+   * Diving, a tap on an element is AuBucear's (FUN_005e0570 gives MSGA_ACTUASOBREELEMENTO to the
+   * running verb's action; its method 4, FUN_004222a0): on one with ACZODIAC's bit in its use mask
+   * (`elemento+0x23c & 0x2000`, the raft) it is not a point but the way into it (`startDiveTo`),
+   * and the cursor over it is the hand on the lever (IT_TRAJEBUZO's `+0x78`, CUR_USAR, by its
+   * method 14, FUN_00422010, on what method 15, FUN_00422030, saw under the mouse). OURS: only if
+   * the commando could get into it now (`canBoard`); the game goes to it anyway, and touching it
+   * comes out of the water whether it gets in or not.
+   */
+  private canDiveTo(u: Unit, o: WorldObject): boolean {
+    if (!u.diving || u.aboard || u.kit?.running !== 'TRAJEBUZO') return false
+    if (!o.craft || !lying(o) || (o.masks.use & DIVE_OUT_USE) === 0) return false
+    return this.canBoard(u, o, o.craft)
+  }
+
+  /**
+   * The element a commando is on its way to use, or null: auUsar's (`use`), or the one AuBucear
+   * goes to (`+0x19c`, while `+0x16c`).
+   */
+  usingElement(unitId: string): string | null {
+    const u = this.unit(unitId)
+    if (!u) return null
+    if (u.use) return u.use.object
+    const dive = u.verb
+    return u.diving && dive?.verb === 'TRAJEBUZO' && dive.phase === 'hold' ? dive.object : null
   }
 
   /** The graph the unit walks on: a diver's while it dives, the walkers' otherwise. */
@@ -1535,14 +1736,15 @@ export class World {
     for (const u of this.units) if (u.alert > 0) u.alert--
     // The dead do nothing of their own; a brain out of its calm has paused its patrol
     // (MSGA_PATRULLA_PAUSE).
+    // The boat's acclancha pauses its patrol while it attacks (MSGA_PATRULLA_PAUSE).
     for (const u of this.units)
-      if (!u.death && (!u.brain || isCalm(u.brain))) u.behaviour?.tick(u, this)
+      if (!u.death && (!u.brain || isCalm(u.brain)) && !u.crew?.paused) u.behaviour?.tick(u, this)
     // AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION:
     // the organs' tick comes after the actions').
     for (const u of this.units) {
       if (!u.vision) continue
       if (u.watch) stepWatch(u.watch, u.vision, u)
-      if (u.lookout) stepLookout(u.lookout, u.vision)
+      if (u.lookout) stepLookout(u.lookout, u.vision, this.lookoutHost(u))
       turnHead(u.vision)
     }
     // The physics moves each character without looking at the others (FUN_00440430 with every
@@ -1556,7 +1758,8 @@ export class World {
     }
     // The vehicles the commandos get into move with the characters (OURS: after them, so that
     // their pilots' orders of this tick reach them), and their passengers go with them.
-    for (const o of this.objects) if (o.craft && this.drivable(o)) this.driveCraft(o, o.craft)
+    for (const o of this.objects)
+      if (o.craft && !o.nest && this.drivable(o)) this.driveCraft(o, o.craft)
     this.placeHulls()
     for (const u of this.units) if (u.aboard) this.followCraft(u, u.aboard)
     this.touchOthers(walkers)
@@ -1615,7 +1818,8 @@ export class World {
     // The logical footprints: the old ones age, the commandos leave new ones.
     ageTrail(this.trail)
     for (const u of this.units) {
-      if (!u.trail || u.death || u.holder !== null || u.aboard || u.climb?.motor) continue
+      if (!u.trail || u.death || u.holder !== null || u.aboard || u.house || u.climb?.motor)
+        continue
       const print = leaveTrail(u.trail, u, this.mesh.sectors[u.sector]?.typeId)
       if (print) this.trail.push(print)
     }
@@ -1648,7 +1852,7 @@ export class World {
       })
       u.sight = { tick: this.tick, seen: seen.map((t) => t.id) }
       // AcVigilar's watcher (FUN_0053c350): where the element it is fixed on is.
-      for (const t of seen) watchSaw(u.watch!, t.id, [t.x, t.y, t.z])
+      if (u.watch) for (const t of seen) watchSaw(u.watch, t.id, [t.x, t.y, t.z])
       if (u.side === 1) for (const t of seen) if (t.flags & FL.ALLY) seenByGermans.add(t.id)
     }
     const host = this.brainHost()
@@ -1665,13 +1869,327 @@ export class World {
       perceive(u.brain, u, seen, host)
       stepBrain(u.brain, u, host)
     }
+    // MSGO_MOTOR_SETANG to the nests in this tick: the motor turns to the one with the most
+    // charisma (the gunner's acMetrallero over the nest's own AcNidoMetralleta).
+    const turns = new Map<string, { angle: number; charisma: number }>()
+    const turn = (id: string, angle: number, charisma: number) => {
+      const was = turns.get(id)
+      if (!was || charisma >= was.charisma) turns.set(id, { angle, charisma })
+    }
+    for (const u of this.units) {
+      if (!u.gunner || u.death) continue
+      const gunner = this.gunnerHost(u, u.gunner, turn)
+      gunnerSees(u.gunner, this.gunnerSeen(u, byId), gunner)
+      stepGunner(u.gunner, gunner)
+    }
     for (const u of this.units) if (u.gun && !u.death) stepGun(u.gun, this.gunHost(u))
+    for (const o of this.objects) if (o.nest && !o.removed) this.stepNestOf(o, o.nest, turn)
+    for (const u of this.units) if (u.crew && u.lookout && !u.death) this.stepCrewOf(u, byId)
+    for (const u of this.units) if (u.turret && !u.death) this.stepTurretOf(u, u.turret)
+    for (const [id, { angle }] of turns) {
+      const o = this.object(id)
+      if (o) o.angle = normalizeAngle(angle)
+    }
     for (const u of this.units) if (u.side === 2) u.seen = seenByGermans.has(u.id)
+  }
+
+  /** What acLVigilar tells the boat's other actions: losing its target (`stepLookout`). */
+  private lookoutHost(u: Unit) {
+    return {
+      x: u.x,
+      y: u.y,
+      angle: u.angle,
+      lost: () => {
+        if (u.crew) crewLost(u.crew)
+      },
+    }
+  }
+
+  /**
+   * The patrol boat's acLVigilar and acclancha in this tick: what its vision saw
+   * (MSGA_VISTA_ELEMENTOVISIBLE, FUN_0050e4c0), in the order seen: an element of side 2 (the
+   * commandos, alive or dead, FUN_0040893b) is MSGA_ENEMIGO_VISTO to acclancha (`crewSees`), and
+   * then, if it is the one the vision follows, seen there (`lookoutSaw`). Then acclancha's tick
+   * (`stepCrew`): the turret's aim, and the motor stopped and the patrol paused, or unpaused.
+   */
+  private stepCrewOf(u: Unit, byId: ReadonlyMap<string, SightTarget>): void {
+    const crew = u.crew!
+    const lookout = u.lookout!
+    const host: CrewHost = {
+      x: u.x,
+      y: u.y,
+      fixVision: (id, at) => fixLookout(lookout, id, [at[0], at[1], at[2]]),
+      turretAim: (at) => {
+        if (u.turret) turretAim(u.turret, at)
+      },
+      moving: this.lastMoves.has(u.id),
+      stopMotor: () => this.apply({ type: 'stop', unit: u.id }),
+      watchOn: () => lookoutOn(lookout),
+    }
+    for (const id of u.sight?.seen ?? []) {
+      const t = byId.get(id)
+      if (!t || t.side !== 2) continue
+      const seen = this.unit(id)
+      crewSees(
+        crew,
+        {
+          id,
+          x: t.x,
+          y: t.y,
+          z: t.z,
+          height: t.height,
+          dead: (t.flags & FL.DEAD) !== 0,
+          aboard: seen?.aboard != null,
+        },
+        host,
+      )
+      lookoutSaw(lookout, id, [t.x, t.y, t.z])
+    }
+    stepCrew(crew, host)
+  }
+
+  /**
+   * ClassAcTorreta's tick (`stepTurret`): its burst (`armBurst` at the point, `.ARCO` and
+   * `.RAFAGA`; its sound, `.SONIDOMETRALLETA`, on the vehicle while it lasts) lets out a bullet a
+   * tick from the vehicle's point. A German vehicle's are a soldier's (type 0, FUN_005d2850 with a
+   * height of 0: `bulletShot`; the burst's constructor, FUN_005cfbe0, by the side of the shooter):
+   * their dust hits the commandos with 30. Its muzzle flashes (DISPAROVEHICULOS, the default of the
+   * turret's hot spots, FUN_005ec970) on the two hot spots of its graphic's METRALLETA (OURS: one
+   * for each bullet, as the nest's RAFAGANIDO).
+   */
+  private stepTurretOf(u: Unit, t: TurretState): void {
+    const host: TurretHost = {
+      x: u.x,
+      y: u.y,
+      z: u.z,
+      angle: u.angle,
+      fire: (point, arc, rounds) => {
+        t.burst = armBurst(u, point, arc, rounds, [0, 0], footprintSeed(`${u.id}:${this.tick}`))
+        u.gunSound = { effect: t.sound, volume: TURRET_VOLUME }
+      },
+      burstTick: () => {
+        const b = t.burst
+        if (!b) return false
+        const { end, more } = burstBullet(b, u)
+        const from = shotPoint(u)
+        resolveShot(
+          this.shotSink(),
+          bulletShot(
+            this.mesh,
+            this.obstacles,
+            { id: u.id, sector: u.sector },
+            from,
+            (Math.atan2(end[1] - from[1], end[0] - from[0]) * 180) / Math.PI,
+            Math.hypot(end[0] - from[0], end[1] - from[1]),
+            [0, 0],
+            end[2],
+          ),
+        )
+        this.turretFlashes(u, t)
+        if (!more) {
+          t.burst = null
+          u.gunSound = null
+        }
+        return more
+      },
+    }
+    stepTurret(t, host)
+  }
+
+  /** The turret's muzzle flashes, one on each hot spot of its METRALLETA. */
+  private turretFlashes(u: Unit, t: TurretState): void {
+    const [px, py, pz] = t.position
+    const a = (u.angle * Math.PI) / 180
+    for (const hotspot of [0, 1])
+      this.flashes.push({
+        id: `${u.id}:turret:${hotspot}:${this.tick}`,
+        anim: 'DISPARO',
+        sequence: TURRET_FLASH,
+        x: u.x + px * Math.cos(a) - py * Math.sin(a),
+        y: u.y + px * Math.sin(a) + py * Math.cos(a),
+        z: u.z + pz,
+        angle: turretFacing(t),
+        tick: this.tick,
+        ticks: 2,
+        shooter: u.id,
+        muzzleAnim: t.anim,
+        muzzle: TURRET_SEQ.fire,
+        hotspot,
+      })
+  }
+
+  /**
+   * What the gunner's vision hands its acMetrallero in this tick (MSGA_VISTA_ELEMENTOVISIBLE): the
+   * live commandos and the bodies, with what each moved in its last tick.
+   */
+  private gunnerSeen(u: Unit, byId: ReadonlyMap<string, SightTarget>): GunnerSeen[] {
+    return (u.sight?.seen ?? []).flatMap((id): GunnerSeen[] => {
+      const t = byId.get(id)
+      if (!t) return []
+      const body = (t.flags & (FL.DEAD_GERMAN | FL.DEAD_ALLY)) !== 0
+      if (!body && (t.flags & FL.ALLY) === 0) return []
+      const [dx, dy] = this.lastMoves.get(id) ?? [0, 0]
+      return [
+        {
+          id,
+          x: t.x,
+          y: t.y,
+          z: t.z,
+          kind: body ? 'body' : 'enemy',
+          dying: false,
+          step: [dx, dy, 0],
+        },
+      ]
+    })
+  }
+
+  /** What a gunner's acMetrallero asks of the world. */
+  private gunnerHost(
+    u: Unit,
+    g: GunnerState,
+    turn: (id: string, angle: number, charisma: number) => void,
+  ): GunnerHost {
+    const o = this.object(g.nest)
+    return {
+      x: u.x,
+      y: u.y,
+      z: u.z,
+      angle: u.angle,
+      inNest: u.aboard?.craft === g.nest,
+      nest: o ? [o.x, o.y, o.z] : [u.x, u.y, u.z],
+      targetState: (id) => {
+        const t = this.unit(id)
+        return {
+          gone: !t || t.death !== null || t.holder !== null,
+          moved: this.lastMoves.has(id),
+        }
+      },
+      aim: (point, step) => {
+        if (o?.nest) nestAim(o.nest, point, step)
+      },
+      fire: () => {
+        if (o?.nest) nestFire(o.nest)
+      },
+      turnNest: (angle) => turn(g.nest, angle, g.charisma),
+      getOut: () => {
+        const aboard = u.aboard
+        const craft = aboard && this.craftOf(aboard)
+        if (!aboard || !craft) return
+        const place = this.exitPoint(u, aboard, craft, false)
+        if (place) this.leaveCraft(u, aboard, false, place)
+      },
+      getIn: () => {
+        const c = o?.craft
+        if (!o || !c || u.aboard || c.occupants[0] !== null || !this.drivable(o)) return
+        this.board(u, o, c)
+      },
+      face: (angle) => this.apply({ type: 'face', unit: u.id, angle: normalizeAngle(angle) }),
+      rifle: (point) => {
+        if (!u.gun) return
+        if (point) fireAt(u.gun, point)
+        else fireOff(u.gun)
+      },
+      head: (angle) => {
+        if (u.vision) setHead(u.vision, angle, g.charisma)
+      },
+      fixWatch: (id, at) => {
+        if (u.watch) fixWatch(u.watch, id, [at[0], at[1], at[2]])
+      },
+      watchOn: () => {
+        if (u.watch) watchOn(u.watch)
+      },
+      sound: (effect) => this.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
+    }
+  }
+
+  /**
+   * ClassAcNidoMetralleta's tick (`stepNest`): whoever sits at it is allied or not
+   * (MSGA_PREGUNTA_BANDO); its motor (MotorObjeto `.FIJO`) turns it at once, at the end of the
+   * tick, to the angle asked with the most charisma (INFERRED: MSGO_MOTOR_SETANG on a fixed motor
+   * is not read); its flashes come out of the hot spot of its
+   * DISPARA; its bullets are a soldier's (`bulletShot`, FUN_005d2850, with no jitter) or, with a
+   * commando at it, its own (`nestBullet`, FUN_005d3c70). OURS: RAFAGANIDO, one frame, is shown
+   * again on every bullet of the burst, as the burst's light.
+   */
+  private stepNestOf(
+    o: WorldObject,
+    n: NestState,
+    turn: (id: string, angle: number, charisma: number) => void,
+  ): void {
+    const id = o.craft?.occupants[0]
+    const gunner = id ? this.unit(id) : undefined
+    const allied = gunner?.side === 2
+    const flash = (sequence: string, ticks: number) =>
+      this.flashes.push({
+        id: `${o.id}:${sequence}:${this.tick}`,
+        anim: 'DISPARO',
+        sequence,
+        x: o.x,
+        y: o.y,
+        z: o.z,
+        angle: o.angle,
+        tick: this.tick,
+        ticks,
+        shooter: o.id,
+        muzzle: NEST_SEQ.fire,
+      })
+    if (n.state === NEST_STATE.firing && n.burstCount < n.burst) flash(NEST_FLASH.burst, 1)
+    const host: NestHost = {
+      x: o.x,
+      y: o.y,
+      z: o.z,
+      angle: o.angle,
+      allied,
+      turn: (angle) => turn(o.id, angle, n.charisma),
+      sequence: (name) => {
+        if (o.sequence !== name) playObject(o, name, 1)
+      },
+      flash: (name) => flash(name, name === NEST_FLASH.tail ? 2 : 1),
+      sound: (on) => {
+        o.sound = on ? NEST_SOUND : null
+      },
+      bullet: (to) => {
+        const from = shotPoint(o)
+        const shooter = { id: o.id, sector: o.sector }
+        const record = allied
+          ? nestBullet(this.mesh, this.obstacles, shooter, from, to, this.lineBodies(o))
+          : bulletShot(
+              this.mesh,
+              this.obstacles,
+              shooter,
+              from,
+              o.angle,
+              Math.hypot(to[0] - o.x, to[1] - o.y),
+              [0, 0],
+              to[2],
+            )
+        resolveShot(this.shotSink(), record)
+      },
+    }
+    stepNest(n, host)
+  }
+
+  /**
+   * What a commando's bullet from a nest may run into (FUN_005cf8b0): the physics' list but the
+   * commandos (side 2), the nest itself and what sits at it: the characters (`inPhysics`), the
+   * barrels and bombs, the vehicles and the other nests, each as its cylinder.
+   */
+  private lineBodies(nest: WorldObject): LineBody[] {
+    const bodies: LineBody[] = []
+    for (const u of this.units) if (u.side !== 2 && this.inPhysics(u)) bodies.push(u)
+    for (const o of this.objects) {
+      if (o === nest || !lying(o) || o.removed) continue
+      if (o.kind === 'barrel' || o.kind === 'bomb' || o.kind === 'nest' || o.wreck)
+        bodies.push({ id: o.id, x: o.x, y: o.y, z: o.z, radius: o.radius, height: o.height })
+    }
+    return bodies
   }
 
   /** A live soldier with a vision and AcVigilar looks every tick. */
   private looks(u: Unit): boolean {
-    return !u.death && u.vision !== null && u.watch !== null && u.holder === null
+    return (
+      !u.death && u.vision !== null && (u.watch !== null || u.lookout !== null) && u.holder === null
+    )
   }
 
   /**
@@ -1965,12 +2483,18 @@ export class World {
             fire: Math.trunc(Math.abs(init.sequences[GUN_SEQ.fire]?.duration ?? 0)),
           })
         : null,
+      gunner: init.gunner
+        ? createGunner(init.gunner.nest, init.gunner.range, init.gunner.charisma)
+        : null,
       sight: null,
       patrolSpeed: null,
       trail: init.leavesTrail ? createTrailWalker({ x, y, z, angle: init.angle }) : null,
       aboard: null,
       rider: init.rider ? { skills: init.rider.skills } : null,
       house: null,
+      turret: init.turret ? createTurret(init.turret, init.angle) : null,
+      crew: init.crew ? createCrew(init.crew.charisma) : null,
+      gunSound: null,
     }
   }
 
@@ -2111,7 +2635,7 @@ export class World {
       else if (isGunVerb(action.verb)) over = this.stepGun(u, action)
       else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard))
         over = this.stepExit(u, action)
-      else if (action.verb === 'TRAJEBUZO') this.stepDive(u)
+      else if (action.verb === 'TRAJEBUZO') over = this.stepDive(u, action)
       else over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(this.verbClaim(u, action.verb))
     }
@@ -2287,7 +2811,7 @@ export class World {
     u.arbiter?.release(this.gotoClaim(u))
     u.diving = true
     u.running = false
-    this.stepDive(u)
+    this.stepDive(u, action)
     u.pose = u.sequences[SEQ.dive] ? { name: SEQ.dive, speed: 1 } : null
     // Its sound at +0x17c starts on the diver (FUN_005d7300, FUN_005d8570(1)).
     u.sound = DIVE_SOUND
@@ -2301,8 +2825,53 @@ export class World {
    * commando in the last tick (`bicho+0x230`, `seen`) and it is in the world's list, it leaves it
    * (`unlisted`): no soldier sees it any more, however near, until it comes out of the water.
    */
-  private stepDive(u: Unit): void {
+  private stepDive(u: Unit, action: VerbAction): boolean {
     if (u.diving && !u.seen && !u.unlisted) u.unlisted = true
+    return action.object !== null && this.diveContact(u, action, action.object)
+  }
+
+  /**
+   * AuBucear's MSGA_ACTUASOBREELEMENTO (FUN_004222a0) on an element with ACZODIAC's bit: it keeps
+   * it (`+0x19c`, with `+0x16c` = 1; `action.object`) and goes to where it is, diving (method 23,
+   * FUN_0041e960, which says MV, not on a double tap; a tap is never one here). A tap on the map
+   * forgets it (`apply`).
+   */
+  private startDiveTo(u: Unit, action: VerbAction, o: WorldObject): void {
+    action.object = o.id
+    this.say(u, 'MV')
+    this.walkTo(u, o.x, o.y, false)
+  }
+
+  /**
+   * The diver going to its raft (`+0x16c`), each tick (method 3, FUN_00422e30): once it touches
+   * one with ACZODIAC's bit (MSGA_COLISION_DINAMICA sets `+0x170` bit 1), it forgets it, comes out
+   * of the water by force (FUN_004221a0(1): MSGO_MOTOR_SETBUCEAR with 0x80), cancels itself
+   * (method 13: NM) and sends MSG_ACTUASOBRE to it: acZodiac only marks it (`+0x38`), acPilotaje
+   * answers MSG_SOY_UN_VEHICULO, which the commando (FUN_00560bf0) turns into
+   * MSGA_ENTRAR_HABITACULO, and its acUsaHab (FUN_0053a4c0) gets it into a seat at once
+   * (FUN_005393c0, FUN_00538530: `board`), from where it is, not from the shore. OURS: the
+   * contact is the cylinders' (`touching`, the raft's body that of its SimBalsa, `+0xc0`); and, if
+   * the raft cannot be got into any more (full, punctured), it stays diving where it is instead of
+   * coming out (on deep water too) with nowhere to go. Returns whether the dive is over.
+   */
+  private diveContact(u: Unit, action: VerbAction, id: string): boolean {
+    const o = this.object(id)
+    if (!o?.craft || !lying(o) || (o.masks.use & DIVE_OUT_USE) === 0) {
+      action.object = null
+      return false
+    }
+    const c = o.craft
+    if (!this.touching(u, { x: o.x, y: o.y, z: o.z, radius: c.vehicle.radius, height: o.height }))
+      return false
+    action.object = null
+    if (!this.canBoard(u, o, c)) {
+      this.endOrder(u)
+      return false
+    }
+    this.surface(u)
+    endVerbAction(action)
+    this.board(u, o, c)
+    return true
   }
 
   /**
@@ -2974,12 +3543,15 @@ export class World {
       for (const other of this.objects) {
         if (other.id === blast.from || other.holder !== null || other.removed) continue
         const raft = other.kind === 'raft'
-        if (other.kind !== 'bomb' && other.kind !== 'barrel' && !other.wreck && !raft) continue
+        const nest = other.kind === 'nest'
+        if (other.kind !== 'bomb' && other.kind !== 'barrel' && !other.wreck && !raft && !nest)
+          continue
         if (raft && !lying(other)) continue
         if (other.exploded || !blastAround(blast, { ...other, polygon: this.hullOf(other) }))
           continue
         if (!blastReachesBody(this.mesh, blast, other)) continue
         if (raft) this.impactRaft(other, hit)
+        else if (nest) this.impactNest(other, hit)
         else if (other.wreck) this.hitVehicle(other, blast.type, blast.from)
         else if (other.kind === 'bomb') impactBomb(other)
         else impactBarrel(other, blast.type)
@@ -3015,6 +3587,11 @@ export class World {
       for (const u of this.units)
         if (u.house === h.id) this.impact(u, { ...HOUSE_FALL_IMPACT, from: u.id })
     }
+  }
+
+  /** Whether the house is standing: its acCasa is there (`houseFalls`). */
+  houseStands(id: string): boolean {
+    return this.standingHouse(id) !== null
   }
 
   /** A house that is standing (`acCasa`), by id; null if there is none or it has fallen. */
@@ -3175,6 +3752,7 @@ export class World {
     if (u.deathCharisma === null || !energy || u.death || u.holder !== null) return
     // AcBap's messages (FUN_004dd910): MSGA_IMPACTO alerts it.
     if (u.brain) brainHit(u.brain, u)
+    if (u.gunner) gunnerHit(u.gunner)
     const instant = INSTANT_DEATH.has(hit.type)
     if (instant || hit.power >= energy.current) {
       energy.current = 0
@@ -3256,6 +3834,7 @@ export class World {
     u.patrolSpeed = null
     // MSGA_ARGG to its brain and its weapon.
     if (u.brain) brainDies(u.brain, u)
+    if (u.gunner) gunnerDies(u.gunner)
     const last = u.name.charCodeAt(u.name.length - 1) || 0
     const n = u.sequences[`${SEQ.death}2`] ? ((last + this.tick) & 1) + 1 : 1
     d.sequence = `${SEQ.death}${n}`
@@ -3733,58 +4312,25 @@ export class World {
   }
 
   /**
-   * The burst armed (FUN_005cfdf0, FUN_005d0250 at an element): `n & ~2 | 1` bullets (5), the
-   * vector from the shooter to the point in the plane turned by −spread/2 (−10°), turning
-   * spread/(n − 1) (5°) after each bullet, at the point's height, and the target's last move
-   * added to it every tick. Its random numbers are the shooter's (FUN_005c08f0, seeded with
+   * The burst armed (`armBurst`, FUN_005cfdf0; FUN_005d0250 at an element adds its last move):
+   * 5 bullets over 20°. Its random numbers are the shooter's (FUN_005c08f0, seeded with
    * `bicho+0x14`; OURS: seeded with its id and the tick).
    */
   private armBurst(u: Unit, aim: Vec3, moved: readonly [number, number]): Burst {
-    const rounds = (SMG.ROUNDS & ~2) | 1
-    const a = (-SMG.SPREAD / 2) * (Math.PI / 180)
-    const dx = aim[0] - u.x
-    const dy = aim[1] - u.y
-    return {
-      left: rounds,
-      rounds,
-      offset: [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)],
-      z: aim[2],
-      step: SMG.SPREAD / (rounds - 1),
-      velocity: [moved[0], moved[1]],
-      seed: footprintSeed(`${u.id}:${this.tick}`),
-    }
+    return armBurst(u, aim, SMG.SPREAD, SMG.ROUNDS, moved, footprintSeed(`${u.id}:${this.tick}`))
   }
 
   /**
-   * One tick of the burst (state 5, `0x427def` → FUN_005d4100): the vector follows the target's
-   * move; one bullet (`+0x24` = 0, every tick) to the shooter's place + the vector + a jitter of
-   * `(rand() & 7) − 4` in x and then in y (none for the middle one, when `(n + 1) >> 1` are left),
-   * at the point's height: the commando's bullet (`commandoBullet`, FUN_005d1a00); one less, and
-   * the vector turns. With none left, MET0 stops (FUN_005d9840(0)) and it is over: 10 ticks of
-   * cooling down, state 3; that last bullet spends nothing. Otherwise one round is spent
-   * (`spendRounds`), and below 1 the verb is no longer available.
+   * One tick of the burst (state 5, `0x427def` → FUN_005d4100, `burstBullet`): the commando's
+   * bullet (`commandoBullet`, FUN_005d1a00). With none left, MET0 stops (FUN_005d9840(0)) and it
+   * is over: 10 ticks of cooling down, state 3; that last bullet spends nothing. Otherwise one
+   * round is spent (`spendRounds`), and below 1 the verb is no longer available.
    */
   private stepBurst(u: Unit, action: VerbAction): void {
     const w = action.weapon!
-    const b = w.burst!
-    b.offset[0] += b.velocity[0]
-    b.offset[1] += b.velocity[1]
-    let jx = 0
-    let jy = 0
-    if (b.left !== (b.rounds + 1) >> 1) {
-      let r: number
-      ;[r, b.seed] = nextRandom(b.seed)
-      jx = (r & 7) - 4
-      ;[r, b.seed] = nextRandom(b.seed)
-      jy = (r & 7) - 4
-    }
-    const end: Vec3 = [u.x + b.offset[0] + jx, u.y + b.offset[1] + jy, b.z]
+    const { end, more } = burstBullet(w.burst!, u)
     resolveShot(this.shotSink(), commandoBullet(this.mesh, this.obstacles, u, shotPoint(u), end))
-    b.left--
-    const a = b.step * (Math.PI / 180)
-    const [ox, oy] = b.offset
-    b.offset = [ox * Math.cos(a) - oy * Math.sin(a), ox * Math.sin(a) + oy * Math.cos(a)]
-    if (b.left > 0) {
+    if (more) {
       if (u.kit) spendRounds(u.kit, 'METRALLETA', 1)
       return
     }
@@ -3829,6 +4375,7 @@ export class World {
         }
         const o = this.object(target)
         if (o?.wreck) this.hitVehicle(o, hit.type, hit.from)
+        else if (o?.nest) this.impactNest(o, hit)
         else if (o) impactBarrel(o, hit.type)
       },
       effect: (anim, sequence, at, puff) => {
@@ -3878,7 +4425,8 @@ export class World {
    * The physics' contacts with the dust (FUN_004406a0's second pass; ClassAcPuff's message,
    * FUN_005cf960), after everyone has moved: the dust is a cylinder PUFF_RADIUS round and high
    * with its foot at its point, touched as an explosion's cylinder touches (FUN_0043e170,
-   * `blastAround`: heights overlapping, a circle or a hull in the plane). While it is there and has
+   * `blastAround` with the body first, as FUN_0043f4a0 takes them: the dust's foot no higher than
+   * the body's top, the body's foot below the dust's top; a circle or a hull in the plane). While it is there and has
    * power, the first one of the physics' list that touches it, of its side (any if it has none),
    * gets MSGA_IMPACTO (`dustHit`) and, hitting once, the dust has no power left: even if the
    * impact does nothing to it (a trap, a decoy, the boat). The ones of other sides do not spend
@@ -3904,7 +4452,7 @@ export class World {
         const side = 'kit' in target ? target.side : (target.craft?.side ?? target.side)
         if (puff.side !== null && side !== puff.side) continue
         const polygon = 'kit' in target ? null : this.hullOf(target)
-        if (!blastAround(volume, { ...target, polygon })) continue
+        if (!blastAround(volume, { ...target, polygon }, true)) continue
         this.dustHit(target, puff)
         if (puff.once) {
           d.puff = null
@@ -3919,7 +4467,8 @@ export class World {
     const out: (Unit | WorldObject)[] = this.units.filter((u) => this.inPhysics(u))
     const onMap = this.objects.filter((o) => lying(o) && !o.removed)
     out.push(...onMap.filter((o) => o.kind === 'barrel' || o.kind === 'bomb'))
-    out.push(...onMap.filter((o) => o.craft && o.kind !== 'raft' && this.drivable(o)))
+    out.push(...onMap.filter((o) => o.craft && o.kind !== 'raft' && !o.nest && this.drivable(o)))
+    out.push(...onMap.filter((o) => o.kind === 'nest'))
     out.push(...onMap.filter((o) => o.kind === 'raft'))
     out.push(...onMap.filter((o) => o.kind === 'trap' || o.kind === 'decoy'))
     return out
@@ -3940,7 +4489,18 @@ export class World {
     if (target.kind === 'barrel') impactBarrel(target, hit.type)
     else if (target.kind === 'bomb') impactBomb(target)
     else if (target.kind === 'raft') this.impactRaft(target, hit)
+    else if (target.kind === 'nest') this.impactNest(target, hit)
     else if (target.wreck) this.hitVehicle(target, hit.type, hit.from)
+  }
+
+  /**
+   * MSGA_IMPACTO on a machine-gun nest: ClassAcNidoMetralleta passes it on whole to whoever sits
+   * at it (FUN_00514320), from the same shooter; empty, nothing happens.
+   */
+  private impactNest(o: WorldObject, hit: { type: number; power: number; from: string | null }) {
+    const id = o.craft?.occupants[0]
+    const p = id ? this.unit(id) : undefined
+    if (p) this.impact(p, hit)
   }
 
   /**
@@ -4276,6 +4836,11 @@ export class World {
   private actOn(u: Unit, o: WorldObject): void {
     if (o.kind === 'barrel') this.startBarrel(u, o)
     else if (o.kind === 'trap') this.takeTrap(u, o)
+    else if (o.ladder) {
+      const touch = ladderTouch(o.state, o.ladder.wall, o.ladder.params, u.z)
+      if (touch === 'unroll') unrollLadder(o)
+      else if (touch === 'climb') this.startLadderClimb(u, o)
+    }
   }
 
   /** auUsar's claim on the motor: its `.CARISMA`. */
@@ -4332,7 +4897,7 @@ export class World {
       u.arbiter.release(claim)
       return
     }
-    Object.assign(climb, idleClimb(), { state: 2, edge: foot.edge, foot: foot.point })
+    Object.assign(climb, idleClimb(climb.walls), { state: 2, edge: foot.edge, foot: foot.point })
     if (u.kit) u.kit.climbing = true
     this.say(u, 'MV')
     this.walkTo(u, foot.point[0], foot.point[1], false, undefined, foot.sector)
@@ -4348,7 +4913,7 @@ export class World {
     if (climb.state === 3) u.turnTo = null
     if (climb.state >= 3) u.pose = null
     if (climb.motor) this.updateSector(u)
-    Object.assign(climb, idleClimb())
+    Object.assign(climb, idleClimb(climb.walls))
     if (u.kit) u.kit.climbing = false
     u.arbiter?.release(this.climbClaim(u))
     if (line) this.say(u, line)
@@ -4464,13 +5029,39 @@ export class World {
    * (FUN_00432c60: MSG_ACTUASOBRE), as the hand does. It says MV as it starts walking (method 23).
    */
   private startUse(u: Unit, objectId: string): void {
-    const o = this.object(objectId)
-    if (!o || !this.canUse(u.id, o.id) || !u.arbiter) return
+    if (!this.canUse(u.id, objectId) || !u.arbiter) return
+    const h = this.standingHouse(objectId)
+    const o = h ? null : this.object(objectId)
+    if (!h && !o) return
+    if (o && u.verb && this.canDiveTo(u, o)) {
+      this.startDiveTo(u, u.verb, o)
+      return
+    }
     if (u.verb && u.verb.phase !== 'end' && !this.cancelVerb(u)) return
     if (!this.takeOver(u)) return
     const claim = this.useClaim(u)
     if (!u.arbiter.claim(claim)) {
       u.arbiter.release(claim)
+      return
+    }
+    if (h) {
+      // A house's MSGA_POS_SUBIDA is its seat's `.ENTRADA`, its `.XYZENTRADA` (FUN_005392e0).
+      const [x, y, z] = h.entry
+      const board: [number, number] = [x, y]
+      u.use = { state: 2, object: h.id, unit: null, ticks: 0, angle: 0, board, house: true }
+      this.say(u, 'MV')
+      const sector = locate(this.mesh, x, y, z)
+      this.walkTo(u, x, y, false, undefined, sector >= 0 ? sector : undefined)
+      return
+    }
+    if (!o) return
+    if (o.ladder?.wall) {
+      // MSGA_ESCALA_GET_PUNTOS: the foot of the ladder on its side (FUN_00432720).
+      const at = ladderApproach(this.mesh, o.ladder.wall, u.radius, u.z)
+      const board: [number, number] = [at.point[0], at.point[1]]
+      u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board, ladder: true }
+      this.say(u, 'MV')
+      this.walkTo(u, board[0], board[1], false, undefined, at.sector)
       return
     }
     if (o.craft) {
@@ -4493,12 +5084,86 @@ export class World {
 
   /** One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is over. */
   private stepUse(u: Unit, use: UseAction): boolean {
+    if (use.house) return this.stepHouse(u, use)
+    if (use.ladder) return this.stepLadderUse(u, use)
     if (use.board) return this.stepBoard(u, use, use.board)
     const step = this.stepReach(u, use)
     if (step === 'busy') return false
     const o = this.object(use.object)
     if (step === 'there' && o) this.actOn(u, o)
     return true
+  }
+
+  /**
+   * auUsar on its way to a ladder (FUN_00432c60), by its state:
+   * - 2: walking to the ladder's foot on its side (`ladderApproach`). Once the walk is over (its
+   *   "ir a"'s end, `+0x164`): within reach of the ladder (FUN_0055aca0, `inReach`: its body is
+   *   the wall's height and more, so from the top too), it stops and turns to it (FUN_00432410:
+   *   the angle kept, a counter of 3); then 5. Not within reach, it gives up (method 13).
+   * - 5: facing it within 5°, or once the counter has gone below 0, it touches it
+   *   (MSG_ACTUASOBRE): the ladder answers (`actOn`).
+   * The ladder gone off the map (or off its wall), it gives up. Returns whether it is over.
+   */
+  private stepLadderUse(u: Unit, use: UseAction): boolean {
+    const o = this.object(use.object)
+    if (!o?.ladder?.wall || !lying(o)) {
+      this.endOrder(u)
+      return true
+    }
+    if (use.state === 2) {
+      if (u.path.length > 0) return false
+      if (!inReach(u, o)) return true
+      this.endOrder(u)
+      use.angle = this.angleTo(u, o.x, o.y)
+      u.turnTo = use.angle
+      use.ticks = 3
+      use.state = 5
+      return false
+    }
+    if (Math.abs(u.angle - use.angle) >= 5 && use.ticks-- >= 1) return false
+    u.turnTo = null
+    this.actOn(u, o)
+    return true
+  }
+
+  /**
+   * MSG_SOY_UNA_ESCALA reaches the commando (FUN_00560bf0): AuEscalar becomes its action
+   * (FUN_00560100) and takes the message (FUN_00428f50, state 0): of the ladder's two edges, the
+   * one of its side (`ladderStance`), and the commando is put by the ladder on that side, its
+   * radius and 0.1 from the wall's line, at its own height; then MSGO_MOTOR_SETTREPAR with the
+   * ladder's flag (FUN_00428ce0): up if the other side is not lower, down otherwise. If the motor
+   * starts climbing (`startClimb`, which does not ask whether the edge is climbable): state 4, and
+   * going up it asks for ESCALAR_EMPIEZA; from then on it is a wall's climb. If not: IM, and it is
+   * over. Without AuEscalar, nothing.
+   */
+  private startLadderClimb(u: Unit, o: WorldObject): void {
+    const climb = u.climb
+    const wall = o.ladder?.wall
+    if (!climb || !wall || !u.arbiter || climb.state === 4) return
+    if (u.verb && u.verb.phase !== 'end' && !this.cancelVerb(u)) return
+    if (!this.takeOver(u)) return
+    const claim = this.climbClaim(u)
+    if (!u.arbiter.claim(claim)) {
+      u.arbiter.release(claim)
+      return
+    }
+    const { edge, point } = ladderStance(wall, u.radius, u.z)
+    this.endOrder(u)
+    u.turnTo = null
+    u.x = point[0]
+    u.y = point[1]
+    this.updateSector(u)
+    Object.assign(climb, idleClimb(climb.walls), { state: 4, ladder: o.id, edge })
+    if (u.kit) u.kit.climbing = true
+    const up = climbsUp(this.mesh, edge, u.x, u.y, u.z)
+    const motor = startClimb(this.mesh, this.climbable, edge, up, u, true)
+    if (!motor) {
+      this.endClimb(u, climb, 'IM')
+      return
+    }
+    climb.motor = motor
+    if (up) this.requestPose(u, SEQ.climbStart, 1)
+    else climb.animating = true
   }
 
   /**
@@ -4618,6 +5283,15 @@ export class World {
       stepObject(o, this.unit(o.holder) ?? null)
       return
     }
+    if (o.ladder) {
+      const { high, low } = o.ladder.params
+      const wall = ladderWall(this.mesh, high, low)
+      if (wall) {
+        placeLadder(o, wall, locate(this.mesh, wall.x, wall.y, wall.z))
+        return
+      }
+      placeLadder(o, null, -1)
+    }
     o.sector = locate(this.mesh, o.x, o.y)
     const s = this.mesh.sectors[o.sector]
     o.z = o.prevZ = s ? sectorZ(s, o.x, o.y) : 0
@@ -4642,8 +5316,9 @@ export class World {
       this.aboardOrder(u, u.aboard, command)
       return
     }
-    // In a house it does nothing but its patrol (which takes it out).
-    if (u.house) return
+    // In a house it does nothing but its patrol (which takes it out), and a commando nothing but
+    // its verbs: the one that takes it out (CASA) is all its stack shows.
+    if (u.house && command.type !== 'verb') return
     if (command.type === 'verb') {
       this.startVerb(u, command.verb, command.target ?? null)
       return
@@ -4713,6 +5388,8 @@ export class World {
       if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
       const running = u.verb?.phase === 'end' ? null : (u.kit?.running ?? null)
       if (running !== null && running !== 'TRAJEBUZO') return
+      // The dive's MSGA_ACTUASOBREPUNTO forgets the raft it was going to (`+0x16c`, `+0x19c`).
+      if (running === 'TRAJEBUZO' && u.verb) u.verb.object = null
       // A commando walks with its auGoto (ASSUMPTION: dropped if a higher action has the motor).
       if (u.arbiter && running === null && !u.arbiter.claim(this.gotoClaim(u))) {
         u.arbiter.release(this.gotoClaim(u))
@@ -4975,9 +5652,24 @@ export class World {
     u.angle = o.angle
     u.heading = o.angle
     u.sector = o.sector
-    u.pose =
-      seat.animation && u.sequences[seat.animation] ? { name: seat.animation, speed: 1 } : null
+    const name = seat.animation && this.seatAnimation(u, o, seat.animation)
+    u.pose = name ? { name, speed: 1 } : null
     if (u.pose) this.playPose(u, travelled)
+  }
+
+  /**
+   * The seat's `.ANIMACION` the passenger plays (null if its ANM has none). At a machine-gun nest
+   * that fires, or while its gunner has it fire (acMetrallero's state 5: `+0x7c`, the seat's
+   * animation and DISPARAR, CABO's CANONERODISPARAR), the firing one: OURS for a commando at it,
+   * whose ANM has `<animation>DISPARA` (MECANIC's CANONERODISPARA).
+   */
+  private seatAnimation(u: Unit, o: WorldObject, animation: string): string | null {
+    const firing = (u.gunner && gunnerFiring(u.gunner)) || (o.nest && nestFiring(o.nest))
+    if (firing) {
+      const fire = [`${animation}DISPARAR`, `${animation}DISPARA`].find((n) => u.sequences[n])
+      if (fire) return fire
+    }
+    return u.sequences[animation] ? animation : null
   }
 
   /** The vehicle a passenger is in, with its state. */
@@ -5077,6 +5769,107 @@ export class World {
   }
 
   /**
+   * auUsar on its way into a house: once the walk is over near its door (OURS, as `stepBoard`; the
+   * game's acUsaHab acts when it touches the house, MSGA_COLISION_DINAMICA), it asks for the door
+   * (MSGA_CASA_GET_IN, which opens it) and waits HOUSE_DOOR ticks (its state 3, FUN_00538c00);
+   * then it goes in (`enterHouse`). If the walk ended elsewhere it gives up saying NM; if the house
+   * can no longer be gone into (it fell, it is full), silently. Returns whether it is over.
+   */
+  private stepHouse(u: Unit, use: UseAction): boolean {
+    const h = this.standingHouse(use.object)
+    if (!h || !this.canEnter(u, h)) {
+      this.endOrder(u)
+      return true
+    }
+    if (use.state === 2) {
+      if (u.path.length > 0) return false
+      if (Math.hypot(h.entry[0] - u.x, h.entry[1] - u.y) > BOARD_REACH + u.radius) {
+        this.say(u, 'NM')
+        return true
+      }
+      use.state = 3
+      use.ticks = HOUSE_DOOR
+      return false
+    }
+    if (use.ticks > 0) {
+      use.ticks--
+      return false
+    }
+    this.enterHouse(u, h)
+    return true
+  }
+
+  /**
+   * Into the house (FUN_00538530, as into a vehicle; a patrol's link too, `linkEnter`): it stops,
+   * is out of the world (not drawn, not seen, not solid: `bicho+0x138`, out of the lists of
+   * collisions and of sight) where it stands, and a commando's stack shows only the verb that
+   * takes it out (CASA, ours), standing.
+   */
+  private enterHouse(u: Unit, h: HouseInit): void {
+    this.endOrder(u)
+    u.arbiter?.release(this.gotoClaim(u))
+    u.house = h.id
+    u.unlisted = true
+    u.running = false
+    u.turnTo = null
+    u.path = []
+    u.destination = null
+    if (u.kit) {
+      u.crouched = false
+      u.kit.aboard = { element: h.id, exit: 'CASA', allowed: [] }
+      setPosture(u.kit, false)
+    }
+  }
+
+  /**
+   * Out of the house at (x, y, z) (FUN_005388a0; a patrol's link, `linkLeave`): back in the world
+   * and shown, its stack back.
+   */
+  private leaveHouse(u: Unit, [x, y, z]: readonly [number, number, number]): void {
+    Object.assign(u, { x, y, z, prevX: x, prevY: y, prevZ: z, house: null, unlisted: false })
+    u.path = []
+    u.destination = null
+    this.updateSector(u)
+    if (u.kit) u.kit.aboard = null
+  }
+
+  /**
+   * CASA (ours), the verb that takes a commando out of its house: MSGA_PUEDO_BAJAR, which in a
+   * house (FUN_0053a470 → FUN_005377f0) puts it where its seat's `.SALIDA` (the house's
+   * `.XYZSALIDA`) lies in a sector, asks for the door (MSGA_CASA_GET_OUT) and waits HOUSE_DOOR
+   * ticks, still in (its state 4, FUN_00538c30); then it is out (`leaveHouse`). Without a sector
+   * there, the game does nothing: OURS, it says IM and stays in. Returns whether the verb is over.
+   */
+  private stepHouseExit(u: Unit, action: VerbAction): boolean {
+    const h = this.standingHouse(u.house)
+    if (!h) {
+      endVerbAction(action, 'IM')
+      return true
+    }
+    if (action.state === 0) {
+      const [x, y, z] = h.exit
+      const sector = locate(this.mesh, x, y, z)
+      if (sector < 0) {
+        endVerbAction(action, 'IM')
+        this.say(u, 'IM')
+        return true
+      }
+      Object.assign(u, { x, y, prevX: x, prevY: y, sector })
+      u.z = u.prevZ = sectorZ(this.mesh.sectors[sector]!, x, y)
+      action.state = 4
+      action.ticks = HOUSE_DOOR
+      return false
+    }
+    if (action.ticks > 0) {
+      action.ticks--
+      return false
+    }
+    this.leaveHouse(u, [u.x, u.y, u.z])
+    endVerbAction(action)
+    return true
+  }
+
+  /**
    * The commando gets in (FUN_00537670 picks its seat, `chooseSeat`; FUN_00538530 puts it in): it
    * stops, leaves the world's lists of collisions (MOTOR_BORRAFISICA), is hidden and drawn on its
    * seat; its stack shows the verb to get out. A newcomer that drives takes the driver's seat from
@@ -5114,8 +5907,13 @@ export class World {
     if (!c.open) u.unlisted = true
     if (u.kit) {
       u.kit.aboard = {
-        craft: o.id,
-        exit: (c.type & CRAFT_TYPE.raft) !== 0 ? 'BARCA' : 'CAMION',
+        element: o.id,
+        exit:
+          (c.type & CRAFT_TYPE.raft) !== 0
+            ? 'BARCA'
+            : (c.type & CRAFT_TYPE.staticGun) !== 0
+              ? 'NIDO'
+              : 'CAMION',
         allowed: [
           ...((o.masks.use & DIVE_OUT_USE) !== 0 ? (['TRAJEBUZO'] as const) : []),
           ...(c.canShoot ? (['MIRILLA'] as const) : []),
@@ -5138,6 +5936,16 @@ export class World {
     const craft = this.craftOf(aboard)
     if (!craft || !aboard.pilot) return
     const { c, o } = craft
+    // At a machine-gun nest, auUsarVehiculo's tap (FUN_004340c0, the habitáculo's flags 5) is
+    // MSGA_TORRETA_APUNTA to the nest: it turns there and fires a burst.
+    if (o.nest) {
+      if (command.type === 'moveTo') {
+        const sector = locate(this.mesh, command.x, command.y, o.z)
+        const z = sector >= 0 ? sectorZ(this.mesh.sectors[sector]!, command.x, command.y) : o.z
+        nestFire(o.nest, [command.x, command.y, z])
+      }
+      return
+    }
     // A patrol's messages go straight to the motor of the vehicle it is in (FUN_005163f0:
     // MSGO_MOTOR_GOTO + MSGO_MOTOR_SETVEL; MSGO_MOTOR_PARAR to turn), not through auUsarVehiculo.
     if (command.type === 'moveTo' && command.direct) {
@@ -5175,6 +5983,7 @@ export class World {
    * the verb is over.
    */
   private stepExit(u: Unit, action: VerbAction): boolean {
+    if (u.house && action.verb === 'CASA') return this.stepHouseExit(u, action)
     const aboard = u.aboard
     const craft = aboard && this.craftOf(aboard)
     if (!aboard || !craft) {
@@ -5246,6 +6055,17 @@ export class World {
     return null
   }
 
+  /**
+   * Whether this commando sits at a machine-gun nest's gun: a tap on the map is its
+   * MSGA_TORRETA_APUNTA (`aboardOrder`), not a point to walk to.
+   */
+  atGun(unitId: string): boolean {
+    const u = this.unit(unitId)
+    const aboard = u?.aboard
+    if (!u?.kit || u.death || !aboard?.pilot) return false
+    return this.object(aboard.craft)?.nest != null
+  }
+
   /** Another character, on the map and solid, overlaps a commando's body at (x, y, z). */
   private unitAt(x: number, y: number, z: number, u: Unit): boolean {
     return this.units.some((other) => {
@@ -5276,8 +6096,10 @@ export class World {
         c.order = null
         vehicleStop(c.vehicle)
       }
-      // MSGA_SALIDA_DE_HABITACULO: empty, with NOSIGUECHIVANDO, back to its own side.
+      // MSGA_SALIDA_DE_HABITACULO: empty, with NOSIGUECHIVANDO, back to its own side; a nest's
+      // burst is over.
       sideOnExit(c)
+      if (craft.o.nest) nestEmptied(craft.o.nest)
       place ??= this.exitPoint(u, aboard, craft, false) ?? undefined
     }
     u.aboard = null
@@ -5366,12 +6188,9 @@ export class World {
       this.board(u, o, o.craft)
       return u.aboard !== null
     }
-    if (!this.standingHouse(name)) return false
-    this.endOrder(u)
-    u.house = name
-    u.unlisted = true
-    u.path = []
-    u.destination = null
+    const h = this.standingHouse(name)
+    if (!h || this.houseFull(h)) return false
+    this.enterHouse(u, h)
     return true
   }
 
@@ -5402,9 +6221,7 @@ export class World {
     }
     const h = this.standingHouse(u.house)
     if (!h) return false
-    const [x, y, z] = h.exit
-    Object.assign(u, { x, y, z, prevX: x, prevY: y, prevZ: z, house: null, unlisted: false })
-    this.updateSector(u)
+    this.leaveHouse(u, h.exit)
     return true
   }
 

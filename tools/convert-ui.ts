@@ -9,6 +9,8 @@
 //   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/GLOBAL/CURSORES.WAD   the mouse cursors
 //   source-data/original/DATOS/RECURSOS/ELEM/BARCA.WAD   the raft, for our verb to get out of it
 //   source-data/original/DATOS/RECURSOS/ELEM/CAMION.WAD  the truck, for our verb to get out of it
+//   source-data/original/DATOS/RECURSOS/BMPS/MAP/FASE0000.WAD  MAPA0000's house by the sentry
+//     box (CASA0000–CASA0003), for our verb to get out of a house
 //   tools/verb-icons.json   how each verb's icon is made from its picture
 //
 // Output:
@@ -28,7 +30,7 @@ import { fileURLToPath } from 'node:url'
 import { decodeWadImage, parseWad, type WadFile } from '../src/formats/wad.ts'
 import { mirrorBottomStrip, verbFrame, type Rect } from './frame.ts'
 import { encodePng } from './png.ts'
-import { iconLayers, type IconRecipe, type Img } from './verbIcons.ts'
+import { compose, iconLayers, type IconRecipe, type Img } from './verbIcons.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const RESOURCES = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS')
@@ -219,12 +221,23 @@ function verbIcons(global: WadFile): Record<string, { width: number; file: strin
       const { image: i, rgba } = image(global, name, 'GLOBAL.WAD')
       original = { width: i.width, height: i.height, rgba }
     } else if (recipe.wad) {
-      // A sprite of the game's graphics (`ELEM/BARCA`, `ELEM/CAMION`: the raft and the truck, for
-      // our verbs to get out of them).
-      const [dir, file] = recipe.wad.split('/') as [string, string]
-      const wad = parseWad(readFileSync(findFile(join(RESOURCES, dir), `${file}.WAD`)))
-      const { image: i, rgba } = image(wad, name, `${file}.WAD`)
-      original = { width: i.width, height: i.height, rgba }
+      // A sprite of the game's graphics (`ELEM/BARCA`, `ELEM/CAMION`: the raft and the truck;
+      // `ELEM/METRBASE` with `ELEM/METRALLA`, the machine-gun nest; and `BMPS/MAP/FASE0000`, the
+      // house by the sentry box of MAPA0000, in its pieces: for our verbs to get out of them).
+      const sprite = (n: string, path: string = recipe.wad!): Img => {
+        const slash = path.lastIndexOf('/')
+        const dir = path.slice(0, slash)
+        const file = `${path.slice(slash + 1)}.WAD`
+        const wad = parseWad(readFileSync(findFile(join(RESOURCES, ...dir.split('/')), file)))
+        const { image: i, rgba } = image(wad, n.toUpperCase(), file)
+        return { width: i.width, height: i.height, rgba }
+      }
+      original = sprite(name)
+      if (recipe.parts)
+        original = compose(
+          original,
+          recipe.parts.map((p) => ({ img: sprite(p.file, p.wad), x: p.x, y: p.y })),
+        )
     } else original = options.get(name)
     if (!original) throw new Error(`${recipe.file} (${recipe.item}) not in OPCIONES`)
     icons[recipe.item] = [...iconLayers(original, recipe)].map(([width, layer]) => {

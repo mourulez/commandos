@@ -1,6 +1,6 @@
 // A character drawn live over the baked map: selection ring, sprite (and the body it carries on its
 // back), the map items in front of it drawn again (clipped to its rectangle) and the destination
-// marker. An object of the world (the decoy), animated scenery (a flag) and what the world throws
+// marker; a vehicle's turret (the patrol boat's TLANC) over it, by its own facing. An object of the world (the decoy), animated scenery (a flag) and what the world throws
 // or lights (debris, a vehicle's flames) are drawn the same way, never selected. A sprite with the
 // bit 2 of its ANM flags is drawn added to what is behind (docs/formatos/anm.md, open). The
 // punctured raft sinks: from its `sinkRow` down, its rows are drawn at 50 % (the blitter's half
@@ -43,10 +43,20 @@ const UNIT_HEIGHT = 40
 /** The body on the back (MUERTO-C.ANM): its one frame of ANDAR, by the carrier's direction. */
 const RIDER_SEQUENCE = 'ANDAR'
 
-/** The ANM of the body a character can carry on its back (`BODY_ON_BACK`). */
+/** The ANM of the body a character can carry on its back (`BODY_ON_BACK`), or of its turret. */
 export interface RiderAnim {
   anim: string
   anm: AnmFile | undefined
+}
+
+/**
+ * A turret as it is drawn now (ClassAcTorreta's graphic): its sequence, where it faces and where
+ * it is from the vehicle's point (`.POSICION`, turned by the vehicle's facing).
+ */
+export interface TurretPose {
+  readonly sequence: string
+  readonly angle: number
+  readonly position: readonly [number, number, number]
 }
 
 type Rect = ScreenRect
@@ -65,6 +75,9 @@ export class LiveUnitView {
   /** The body carried on the back, over the sprite. */
   private readonly riderSprite = new Sprite()
   private riding = false
+  /** Its turret, over the sprite. */
+  private readonly turretSprite = new Sprite()
+  private turretPose: TurretPose | null = null
   private readonly occluders: OccluderOverlay
   /** The character as a volume on its last drawn frame, to sort it among the others. */
   private volume: SortablePoly | null = null
@@ -105,6 +118,8 @@ export class LiveUnitView {
     private readonly rider: RiderAnim | null = null,
     /** Its `.BOXSELECCIONREL [ x y ancho alto ]` (`selectionBoxOf`); null: its sprite's box. */
     private readonly selectionBox: readonly [number, number, number, number] | null = null,
+    /** Its turret's graphic (`.TORRETA .ANIM`); null without one. */
+    private readonly turret: RiderAnim | null = null,
   ) {
     for (const [ring, alpha] of [
       [this.ring, 0.9],
@@ -128,6 +143,7 @@ export class LiveUnitView {
     this.ringOver.visible = false
     this.ring.visible = selected
     this.riderSprite.visible = false
+    this.turretSprite.visible = false
     this.occluders = new OccluderOverlay(source)
     this.root.addChild(
       this.destination,
@@ -136,6 +152,7 @@ export class LiveUnitView {
       this.sprite,
       this.sunk,
       this.riderSprite,
+      this.turretSprite,
       this.occluders.view,
       this.occluders.clip,
       this.ringOver,
@@ -172,6 +189,12 @@ export class LiveUnitView {
   setRiding(riding: boolean): void {
     this.riding = riding && this.rider !== null
     if (!this.riding) this.riderSprite.visible = false
+  }
+
+  /** How its turret is drawn from now on (it has one); null: not drawn. */
+  setTurret(pose: TurretPose | null): void {
+    this.turretPose = this.turret ? pose : null
+    if (!this.turretPose) this.turretSprite.visible = false
   }
 
   /** The baked map changed (layers, hidden tiles): rebuild the occluder data and clones. */
@@ -224,6 +247,7 @@ export class LiveUnitView {
       this.sprite.visible = false
       this.sunk.visible = false
       this.riderSprite.visible = false
+      this.turretSprite.visible = false
       return
     }
     this.drawnBox ??= {
@@ -260,6 +284,7 @@ export class LiveUnitView {
       y1: Math.max(placement.y + placement.height, anchor[1] + ry),
     }
     this.drawRider(unit.angle, anchor, frameSize, box)
+    this.drawTurret(x, y, z, unit.angle, frameSize, box)
     const { x0, y0, x1, y1 } = box
     this.volume = {
       name: unit.id,
@@ -313,6 +338,51 @@ export class LiveUnitView {
     this.riderSprite.texture = this.sheet.textures[placement.frame]!
     this.riderSprite.scale.x = placement.mirror ? -1 : 1
     this.riderSprite.position.set(
+      placement.x + (placement.mirror ? placement.width : 0),
+      placement.y,
+    )
+    box.x0 = Math.min(box.x0, placement.x)
+    box.y0 = Math.min(box.y0, placement.y)
+    box.x1 = Math.max(box.x1, placement.x + placement.width)
+    box.y1 = Math.max(box.y1, placement.y + placement.height)
+  }
+
+  /**
+   * The turret, at its `.POSICION` from the vehicle's point (turned by the vehicle's facing), with
+   * its own sequence and facing (its 24 directions); grows `box` to take it in.
+   */
+  private drawTurret(
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    frameSize: (frame: string) => { width: number; height: number } | undefined,
+    box: Rect,
+  ): void {
+    const pose = this.turretPose
+    const turret = this.turret
+    if (!pose || !turret) return
+    const a = (angle * Math.PI) / 180
+    const [px, py, pz] = pose.position
+    const anchor = screenAnchor(
+      x + px * Math.cos(a) - py * Math.sin(a),
+      y + px * Math.sin(a) + py * Math.cos(a),
+      z + pz,
+    )
+    const placement = framePlacement(
+      turret.anim,
+      turret.anm,
+      pose.sequence,
+      0,
+      pose.angle,
+      anchor,
+      frameSize,
+    )
+    this.turretSprite.visible = placement !== null
+    if (!placement) return
+    this.turretSprite.texture = this.sheet.textures[placement.frame]!
+    this.turretSprite.scale.x = placement.mirror ? -1 : 1
+    this.turretSprite.position.set(
       placement.x + (placement.mirror ? placement.width : 0),
       placement.y,
     )

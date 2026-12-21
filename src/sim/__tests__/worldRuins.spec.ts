@@ -19,7 +19,13 @@ import {
 import { IMPACT } from '../explosion'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
-import { BARREL_STATE, EXPLOSION_SORT, explosionSort, impactBarrel, type ObjectInit } from '../objects'
+import {
+  BARREL_STATE,
+  EXPLOSION_SORT,
+  explosionSort,
+  impactBarrel,
+  type ObjectInit,
+} from '../objects'
 import { EXPLOSION_SOUND } from '../sound'
 import { World, type UnitInit } from '../world'
 
