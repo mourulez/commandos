@@ -1,6 +1,6 @@
 # Las voces de los comandos
 
-Las frases que dice un comando al seleccionarlo, al mandarlo andar, al fallar una acción, herido o al morir, y los efectos de sonido. La música de inicio y pausa usa `DATOS/MUSICA/menu.wav` en bucle y se detiene al volver al mapa. En Opciones, Música controla esa pista y Sonidos controla las voces y los efectos. El navegador recuerda ambos ajustes.
+Las frases que dice un comando al seleccionarlo, al mandarlo andar, al fallar una acción, herido o al morir, y los efectos de sonido. La música solo suena en el menú de inicio, con `DATOS/MUSICA/menu.wav` en bucle. Al pausar una misión se suspenden las voces y los efectos junto con su reloj de reproducción. Al continuar se reanudan desde el mismo punto. En Opciones, Música controla esa pista y Sonidos controla las voces y los efectos. El navegador recuerda ambos ajustes.
 
 Código: [src/audio/voices.ts](../../src/audio/voices.ts) (tabla y reglas, puro), [src/audio/webVoicePlayer.ts](../../src/audio/webVoicePlayer.ts) (Web Audio), [src/audio/speech.ts](../../src/audio/speech.ts) y [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts) (cuándo). Los WAV los copia `pnpm convert:audio` ([tools/README.md](../../tools/README.md)).
 
