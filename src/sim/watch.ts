@@ -252,24 +252,80 @@ export const LOOKOUT_STEP = 15
 
 /** ClassAcLVigilar (`acLVigilar`, the patrol boat's): where it has turned the head. */
 export interface LookoutState {
-  /** `+0x6c`: 0 from its constructor (FUN_0050e8f0). */
+  /** `+0x6c`: 0 from its constructor (FUN_0050e8f0); fixed, the target's from the body. */
   angle: number
+  /**
+   * MSGA_FIJAR_VISTA: the element it follows (`+0x2c`, its name; `+0x28` = 1), where it saw it in
+   * this tick (`+0x4c`, emptied every tick; null: not seen) and where last (`+0x58`). Null: calm.
+   */
+  fixed: { id: string; at: Point3 | null; last: Point3 } | null
 }
 
 export function createLookout(): LookoutState {
-  return { angle: 0 }
+  return { angle: 0, fixed: null }
+}
+
+/** What acLVigilar tells the boat's other actions (the bicho's message, `+0x4c` of its vtable). */
+export interface LookoutHost {
+  /** The body's facing (FUN_00616ee0). */
+  readonly x: number
+  readonly y: number
+  readonly angle: number
+  /** MSGA_ENEMIGO_PERDIDODEVISTA(name, where last), then MSGA_VIGILAR_ON. */
+  lost(id: string, last: Point3): void
 }
 
 /**
- * One tick of acLVigilar in calm (FUN_0050ebe0 → FUN_0050e350): the head goes round, LOOKOUT_STEP
+ * One tick of acLVigilar (FUN_0050ebe0). In calm (FUN_0050e350) the head goes round, LOOKOUT_STEP
  * degrees further every tick from the body's facing, which it hands to the vision with
  * MSGO_VISTA_SETANGCABEZA; that also puts the base range back (FUN_005b7730). A whole turn every
- * 24 ticks.
+ * 24 ticks. Fixed on an element: seen in this tick, the head turns to it (FUN_0050e3d0, from the
+ * body's facing, within [−180, 180)); not seen, MSGA_ENEMIGO_PERDIDODEVISTA and MSGA_VIGILAR_ON
+ * (calm again, from where the head was). Where it saw it is emptied for the next tick.
  */
-export function stepLookout(lookout: LookoutState, vision: VisionState): void {
-  lookout.angle = normalize(lookout.angle + LOOKOUT_STEP)
-  vision.headTarget = lookout.angle
+export function stepLookout(lookout: LookoutState, vision: VisionState, host?: LookoutHost): void {
+  const fixed = lookout.fixed
+  if (!fixed) {
+    lookout.angle = normalize(lookout.angle + LOOKOUT_STEP)
+    vision.headTarget = lookout.angle
+    vision.range = vision.baseRange
+    return
+  }
+  const at = fixed.at
+  fixed.at = null
+  if (!at) {
+    lookout.fixed = null
+    host?.lost(fixed.id, fixed.last)
+    return
+  }
+  fixed.last = at
+  if (!host) return
+  let rel = normalize((Math.atan2(at[1] - host.y, at[0] - host.x) * 180) / Math.PI - host.angle)
+  if (rel >= 180) rel -= 360
+  lookout.angle = rel
+  vision.headTarget = normalize(rel)
   vision.range = vision.baseRange
+}
+
+/**
+ * MSGA_FIJAR_VISTA(name, point) to acLVigilar (FUN_0050eda0): it follows that element, from the
+ * point it is told.
+ */
+export function fixLookout(lookout: LookoutState, id: string, at: Point3): void {
+  lookout.fixed = { id, at: [at[0], at[1], at[2]], last: [at[0], at[1], at[2]] }
+}
+
+/**
+ * MSGA_VISTA_ELEMENTOVISIBLE to acLVigilar (FUN_0050e4c0), for an enemy (its side, FUN_0040893b,
+ * 2): after MSGA_ENEMIGO_VISTO to the boat's actions, the element it follows is seen where it is.
+ */
+export function lookoutSaw(lookout: LookoutState, id: string, at: Point3): void {
+  if (lookout.fixed?.id === id) lookout.fixed.at = [at[0], at[1], at[2]]
+}
+
+/** MSGA_VIGILAR_ON to acLVigilar: calm, the head going round again. */
+export function lookoutOn(lookout: LookoutState): void {
+  lookout.fixed = null
 }
 
 /**

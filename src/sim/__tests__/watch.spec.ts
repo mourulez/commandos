@@ -4,9 +4,12 @@ import { createVision, setHead, setHeadRange, zoomIn } from '../vision'
 import {
   createLookout,
   createWatch,
+  fixLookout,
   fixWatch,
   footprintNews,
   LOOKOUT_STEP,
+  lookoutOn,
+  lookoutSaw,
   stepLookout,
   stepWatch,
   sweepRange,
@@ -200,5 +203,54 @@ describe('stepLookout (acLVigilar, the patrol boat)', () => {
     expect(heads[23]).toBe(0)
     expect(heads[24]).toBe(15)
     expect(v.range).toBe(800)
+  })
+
+  /** The boat at the origin, facing south (90°), and what it is told. */
+  const boatHost = () => {
+    const lost: [string, number[]][] = []
+    return { x: 0, y: 0, angle: 90, lost: (id: string, last: number[]) => lost.push([id, last]), lost$: lost }
+  }
+
+  it('fixed on an element (MSGA_FIJAR_VISTA): the head turns to it while it is seen', () => {
+    const v = vision()
+    const lookout = createLookout()
+    const host = boatHost()
+    fixLookout(lookout, 'COMANDO', [100, 0, 40])
+    lookoutSaw(lookout, 'OTRO', [0, 100, 0])
+    lookoutSaw(lookout, 'COMANDO', [0, -100, 40])
+    v.range = 300
+    stepLookout(lookout, v, host)
+    // North, from a body facing south: −180, within [−180, 180).
+    expect(lookout.angle).toBe(-180)
+    expect(v.headTarget).toBe(180)
+    expect(v.range).toBe(800)
+    expect(lookout.fixed).toMatchObject({ id: 'COMANDO', at: null, last: [0, -100, 40] })
+    expect(host.lost$).toEqual([])
+  })
+
+  it('not seen in a tick: MSGA_ENEMIGO_PERDIDODEVISTA where it was last, and calm again', () => {
+    const v = vision()
+    const lookout = createLookout()
+    const host = boatHost()
+    fixLookout(lookout, 'COMANDO', [100, 0, 40])
+    lookoutSaw(lookout, 'COMANDO', [100, 100, 40])
+    stepLookout(lookout, v, host)
+    expect(lookout.angle).toBe(-45)
+    stepLookout(lookout, v, host)
+    expect(host.lost$).toEqual([['COMANDO', [100, 100, 40]]])
+    expect(lookout.fixed).toBeNull()
+    // From where the head was.
+    stepLookout(lookout, v, host)
+    expect(lookout.angle).toBe(-45 + LOOKOUT_STEP + 360)
+  })
+
+  it('MSGA_VIGILAR_ON: calm again, with no loss told', () => {
+    const lookout = createLookout()
+    const host = boatHost()
+    fixLookout(lookout, 'COMANDO', [100, 0, 40])
+    lookoutOn(lookout)
+    stepLookout(lookout, vision(), host)
+    expect(lookout.fixed).toBeNull()
+    expect(host.lost$).toEqual([])
   })
 })

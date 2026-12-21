@@ -181,6 +181,14 @@ describe('around the explosion (FUN_0043f300 → FUN_0043e170)', () => {
     expect(blastAround(blast(0, 0, 100), body(0, 0, 61))).toBe(true)
     expect(blastAround(blast(0, 0, 100), body(0, 0, 60))).toBe(false)
   })
+
+  it('with the body first (the dust, FUN_0043f4a0): touching its top is enough', () => {
+    expect(blastAround(blast(0, 0, 40), body(0, 0, 0))).toBe(false)
+    expect(blastAround(blast(0, 0, 40), body(0, 0, 0), true)).toBe(true)
+    expect(blastAround(blast(0, 0, 40.1), body(0, 0, 0), true)).toBe(false)
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 199.9), true)).toBe(true)
+    expect(blastAround(blast(0, 0, 100), body(0, 0, 200), true)).toBe(false)
+  })
 })
 
 describe('the explosion reaches', () => {

@@ -567,6 +567,82 @@ export function entityGunner(entity: MissionEntity): EntityGunner | null {
   }
 }
 
+/**
+ * What ClassAcTorreta reads (FUN_005343b0; the defaults, its constructor FUN_00534160): a vehicle's
+ * turret (the patrol boat's `acTorreta`). `.ALCANCE`, which the boat's gives, is not one of its
+ * keys.
+ */
+export interface EntityTurret {
+  /** `.TORRETA .ANIM`: its graphic. */
+  anim: string
+  /** `.POSICION [ x y z ]`: where it is drawn from the vehicle's point. */
+  position: [number, number, number]
+  /** `.LIMITEIZ` (360) and `.LIMITEDE` (0), degrees. */
+  left: number
+  right: number
+  /** `.TIPODISPARO CANON` (METRALLETA by default). */
+  cannon: boolean
+  /** `.RANGOSEGURIDAD`: 0. */
+  safety: number
+  /** `.ALCANCEMINIMO`: 100. */
+  minRange: number
+  /** `.ARCO`: 15. */
+  arc: number
+  /** `.RAFAGA`: 10. */
+  rounds: number
+  /** `.RECARGA`: 20. */
+  reload: number
+  /**
+   * `.SONIDOMETRALLETA` (FUN_005cf7d0 on its burst): LANCHA `METL`, TANQUE `METT`, NORMAL `MET0`,
+   * PESADA `MET1`; MET0 by default.
+   */
+  sound: string
+}
+
+const TURRET_SOUNDS: Readonly<Record<string, string>> = {
+  LANCHA: 'METL',
+  TANQUE: 'METT',
+  NORMAL: 'MET0',
+  PESADA: 'MET1',
+}
+
+/** The vehicle's `acTorreta`, or null without one (or without its graphic). */
+export function entityTurret(entity: MissionEntity): EntityTurret | null {
+  const action = findAction(entity, 'acTorreta')
+  if (!action) return null
+  const key = (name: string) => asDecimal(misGet(action.params, name) as MisItem | undefined)
+  const block = misGet(action.params, 'TORRETA')
+  const graph = Array.isArray(block) ? block : []
+  const anim = asString(misGet(graph, 'ANIM'))
+  if (!anim) return null
+  // The MIS writes it inside `.TORRETA` (`.TORRETA [ .ANIM TLANC .POSICION [ 0 0 12 ] ]`).
+  const [x = 0, y = 0, z = 0] = numberList(
+    misGet(graph, 'POSICION') ?? misGet(action.params, 'POSICION'),
+  )
+  const sound = asString(misGet(action.params, 'SONIDOMETRALLETA'))?.toUpperCase()
+  const kind = asString(misGet(action.params, 'TIPODISPARO'))?.toUpperCase()
+  return {
+    anim: anim.toUpperCase(),
+    position: [x, y, z],
+    left: key('LIMITEIZ') ?? 360,
+    right: key('LIMITEDE') ?? 0,
+    cannon: kind === 'CANON',
+    safety: key('RANGOSEGURIDAD') ?? 0,
+    minRange: key('ALCANCEMINIMO') ?? 100,
+    arc: key('ARCO') ?? 15,
+    rounds: Math.trunc(key('RAFAGA') ?? 10),
+    reload: Math.trunc(key('RECARGA') ?? 20),
+    sound: (sound && TURRET_SOUNDS[sound]) ?? 'MET0',
+  }
+}
+
+/** The patrol boat's reaction (`acclancha`, ClassAcCLancha): its `.CARISMA` (FUN_004f7830), or null. */
+export function entityBoatCrew(entity: MissionEntity): { charisma: number } | null {
+  const action = findAction(entity, 'acclancha')
+  if (!action) return null
+  return { charisma: asNumber(misGet(action.params, 'CARISMA')) ?? 0 }
+}
+
 /** A commando's way into vehicles: its `acUsaHab` and its `auUsarVehiculo`. */
 export interface EntityRider {
   /** `acUsaHab .HABILIDAD` (`+0x54`): the kinds of vehicle it drives (TIERRA 1, …, BALSA 8). */

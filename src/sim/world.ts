@@ -287,6 +287,25 @@ import {
   type NestHost,
   type NestState,
 } from './nest'
+import { armBurst, burstBullet } from './burst'
+import {
+  createCrew,
+  crewLost,
+  crewSees,
+  stepCrew,
+  type CrewHost,
+  type CrewState,
+} from './patrolBoat'
+import {
+  createTurret,
+  stepTurret,
+  TURRET_SEQ,
+  turretAim,
+  turretFacing,
+  type TurretHost,
+  type TurretParams,
+  type TurretState,
+} from './turret'
 import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import {
@@ -304,8 +323,11 @@ import {
 import {
   createLookout,
   createWatch,
+  fixLookout,
   fixWatch,
   footprintNews,
+  lookoutOn,
+  lookoutSaw,
   stepLookout,
   stepWatch,
   turnHead,
@@ -657,6 +679,10 @@ export interface UnitInit {
    * parent): it is put in at the start, as `board` does. Null: on foot.
    */
   inside?: string | null
+  /** Its acTorreta (turret.ts): a gun drawn over it that turns and fires bursts. None: none. */
+  turret?: TurretParams | null
+  /** Its acclancha (patrolBoat.ts, the patrol boat): it attacks what its acLVigilar sees. */
+  crew?: { charisma: number } | null
 }
 
 /**
@@ -929,6 +955,15 @@ export interface Unit {
    * does nothing but its patrol.
    */
   house: string | null
+  /** Its acTorreta, null without one. */
+  turret: TurretState | null
+  /** Its acclancha, null without one. */
+  crew: CrewState | null
+  /**
+   * The sound of its turret's burst (`.SONIDOMETRALLETA`, the boat's METL), at its place in a loop
+   * while the burst lasts; null: none. Apart from `sound`, which its motor keeps.
+   */
+  gunSound: AttachedSound | null
 }
 
 /** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
@@ -1100,6 +1135,10 @@ export interface Flash {
   readonly shooter?: string
   /** The shooter's sequence whose hot spot is the muzzle: DISPARAPISTOLA if not given. */
   readonly muzzle?: string
+  /** The ANM that sequence is in: the shooter's if not given (a turret's, its own graphic's). */
+  readonly muzzleAnim?: string
+  /** Which of its hot spots: the first if not given. */
+  readonly hotspot?: number
 }
 
 /** The last shot fired or refused, for the debug panel. */
@@ -1148,6 +1187,12 @@ const STALL_TICKS = 16
 const FREE_TICKS = 4
 /** The seed of the physics' generator at every step: "FISICA_SEED" (0x6ddecc, FUN_004367d0). */
 const PHYSICS_SEED = footprintSeed('FISICA_SEED')
+
+/** The turret's burst sound (FUN_005cf7d0(3, code, 0.75), from its reader FUN_005343b0). */
+const TURRET_VOLUME = 0.75
+
+/** A turret's muzzle flash (DISPARO.ANM): what its hot spots default to (FUN_005ec970). */
+export const TURRET_FLASH = 'DISPAROVEHICULOS'
 /**
  * The priority a route follower reads for a bicho without a simulator (FUN_0048f250): 5, above a
  * pedestrian's 1, so it goes round it.
@@ -1691,14 +1736,15 @@ export class World {
     for (const u of this.units) if (u.alert > 0) u.alert--
     // The dead do nothing of their own; a brain out of its calm has paused its patrol
     // (MSGA_PATRULLA_PAUSE).
+    // The boat's acclancha pauses its patrol while it attacks (MSGA_PATRULLA_PAUSE).
     for (const u of this.units)
-      if (!u.death && (!u.brain || isCalm(u.brain))) u.behaviour?.tick(u, this)
+      if (!u.death && (!u.brain || isCalm(u.brain)) && !u.crew?.paused) u.behaviour?.tick(u, this)
     // AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION:
     // the organs' tick comes after the actions').
     for (const u of this.units) {
       if (!u.vision) continue
       if (u.watch) stepWatch(u.watch, u.vision, u)
-      if (u.lookout) stepLookout(u.lookout, u.vision)
+      if (u.lookout) stepLookout(u.lookout, u.vision, this.lookoutHost(u))
       turnHead(u.vision)
     }
     // The physics moves each character without looking at the others (FUN_00440430 with every
@@ -1806,7 +1852,7 @@ export class World {
       })
       u.sight = { tick: this.tick, seen: seen.map((t) => t.id) }
       // AcVigilar's watcher (FUN_0053c350): where the element it is fixed on is.
-      for (const t of seen) watchSaw(u.watch!, t.id, [t.x, t.y, t.z])
+      if (u.watch) for (const t of seen) watchSaw(u.watch, t.id, [t.x, t.y, t.z])
       if (u.side === 1) for (const t of seen) if (t.flags & FL.ALLY) seenByGermans.add(t.id)
     }
     const host = this.brainHost()
@@ -1838,11 +1884,138 @@ export class World {
     }
     for (const u of this.units) if (u.gun && !u.death) stepGun(u.gun, this.gunHost(u))
     for (const o of this.objects) if (o.nest && !o.removed) this.stepNestOf(o, o.nest, turn)
+    for (const u of this.units) if (u.crew && u.lookout && !u.death) this.stepCrewOf(u, byId)
+    for (const u of this.units) if (u.turret && !u.death) this.stepTurretOf(u, u.turret)
     for (const [id, { angle }] of turns) {
       const o = this.object(id)
       if (o) o.angle = normalizeAngle(angle)
     }
     for (const u of this.units) if (u.side === 2) u.seen = seenByGermans.has(u.id)
+  }
+
+  /** What acLVigilar tells the boat's other actions: losing its target (`stepLookout`). */
+  private lookoutHost(u: Unit) {
+    return {
+      x: u.x,
+      y: u.y,
+      angle: u.angle,
+      lost: () => {
+        if (u.crew) crewLost(u.crew)
+      },
+    }
+  }
+
+  /**
+   * The patrol boat's acLVigilar and acclancha in this tick: what its vision saw
+   * (MSGA_VISTA_ELEMENTOVISIBLE, FUN_0050e4c0), in the order seen: an element of side 2 (the
+   * commandos, alive or dead, FUN_0040893b) is MSGA_ENEMIGO_VISTO to acclancha (`crewSees`), and
+   * then, if it is the one the vision follows, seen there (`lookoutSaw`). Then acclancha's tick
+   * (`stepCrew`): the turret's aim, and the motor stopped and the patrol paused, or unpaused.
+   */
+  private stepCrewOf(u: Unit, byId: ReadonlyMap<string, SightTarget>): void {
+    const crew = u.crew!
+    const lookout = u.lookout!
+    const host: CrewHost = {
+      x: u.x,
+      y: u.y,
+      fixVision: (id, at) => fixLookout(lookout, id, [at[0], at[1], at[2]]),
+      turretAim: (at) => {
+        if (u.turret) turretAim(u.turret, at)
+      },
+      moving: this.lastMoves.has(u.id),
+      stopMotor: () => this.apply({ type: 'stop', unit: u.id }),
+      watchOn: () => lookoutOn(lookout),
+    }
+    for (const id of u.sight?.seen ?? []) {
+      const t = byId.get(id)
+      if (!t || t.side !== 2) continue
+      const seen = this.unit(id)
+      crewSees(
+        crew,
+        {
+          id,
+          x: t.x,
+          y: t.y,
+          z: t.z,
+          height: t.height,
+          dead: (t.flags & FL.DEAD) !== 0,
+          aboard: seen?.aboard != null,
+        },
+        host,
+      )
+      lookoutSaw(lookout, id, [t.x, t.y, t.z])
+    }
+    stepCrew(crew, host)
+  }
+
+  /**
+   * ClassAcTorreta's tick (`stepTurret`): its burst (`armBurst` at the point, `.ARCO` and
+   * `.RAFAGA`; its sound, `.SONIDOMETRALLETA`, on the vehicle while it lasts) lets out a bullet a
+   * tick from the vehicle's point. A German vehicle's are a soldier's (type 0, FUN_005d2850 with a
+   * height of 0: `bulletShot`; the burst's constructor, FUN_005cfbe0, by the side of the shooter):
+   * their dust hits the commandos with 30. Its muzzle flashes (DISPAROVEHICULOS, the default of the
+   * turret's hot spots, FUN_005ec970) on the two hot spots of its graphic's METRALLETA (OURS: one
+   * for each bullet, as the nest's RAFAGANIDO).
+   */
+  private stepTurretOf(u: Unit, t: TurretState): void {
+    const host: TurretHost = {
+      x: u.x,
+      y: u.y,
+      z: u.z,
+      angle: u.angle,
+      fire: (point, arc, rounds) => {
+        t.burst = armBurst(u, point, arc, rounds, [0, 0], footprintSeed(`${u.id}:${this.tick}`))
+        u.gunSound = { effect: t.sound, volume: TURRET_VOLUME }
+      },
+      burstTick: () => {
+        const b = t.burst
+        if (!b) return false
+        const { end, more } = burstBullet(b, u)
+        const from = shotPoint(u)
+        resolveShot(
+          this.shotSink(),
+          bulletShot(
+            this.mesh,
+            this.obstacles,
+            { id: u.id, sector: u.sector },
+            from,
+            (Math.atan2(end[1] - from[1], end[0] - from[0]) * 180) / Math.PI,
+            Math.hypot(end[0] - from[0], end[1] - from[1]),
+            [0, 0],
+            end[2],
+          ),
+        )
+        this.turretFlashes(u, t)
+        if (!more) {
+          t.burst = null
+          u.gunSound = null
+        }
+        return more
+      },
+    }
+    stepTurret(t, host)
+  }
+
+  /** The turret's muzzle flashes, one on each hot spot of its METRALLETA. */
+  private turretFlashes(u: Unit, t: TurretState): void {
+    const [px, py, pz] = t.position
+    const a = (u.angle * Math.PI) / 180
+    for (const hotspot of [0, 1])
+      this.flashes.push({
+        id: `${u.id}:turret:${hotspot}:${this.tick}`,
+        anim: 'DISPARO',
+        sequence: TURRET_FLASH,
+        x: u.x + px * Math.cos(a) - py * Math.sin(a),
+        y: u.y + px * Math.sin(a) + py * Math.cos(a),
+        z: u.z + pz,
+        angle: turretFacing(t),
+        tick: this.tick,
+        ticks: 2,
+        shooter: u.id,
+        muzzleAnim: t.anim,
+        muzzle: TURRET_SEQ.fire,
+        hotspot,
+      })
   }
 
   /**
@@ -2014,7 +2187,9 @@ export class World {
 
   /** A live soldier with a vision and AcVigilar looks every tick. */
   private looks(u: Unit): boolean {
-    return !u.death && u.vision !== null && u.watch !== null && u.holder === null
+    return (
+      !u.death && u.vision !== null && (u.watch !== null || u.lookout !== null) && u.holder === null
+    )
   }
 
   /**
@@ -2317,6 +2492,9 @@ export class World {
       aboard: null,
       rider: init.rider ? { skills: init.rider.skills } : null,
       house: null,
+      turret: init.turret ? createTurret(init.turret, init.angle) : null,
+      crew: init.crew ? createCrew(init.crew.charisma) : null,
+      gunSound: null,
     }
   }
 
@@ -4134,58 +4312,25 @@ export class World {
   }
 
   /**
-   * The burst armed (FUN_005cfdf0, FUN_005d0250 at an element): `n & ~2 | 1` bullets (5), the
-   * vector from the shooter to the point in the plane turned by −spread/2 (−10°), turning
-   * spread/(n − 1) (5°) after each bullet, at the point's height, and the target's last move
-   * added to it every tick. Its random numbers are the shooter's (FUN_005c08f0, seeded with
+   * The burst armed (`armBurst`, FUN_005cfdf0; FUN_005d0250 at an element adds its last move):
+   * 5 bullets over 20°. Its random numbers are the shooter's (FUN_005c08f0, seeded with
    * `bicho+0x14`; OURS: seeded with its id and the tick).
    */
   private armBurst(u: Unit, aim: Vec3, moved: readonly [number, number]): Burst {
-    const rounds = (SMG.ROUNDS & ~2) | 1
-    const a = (-SMG.SPREAD / 2) * (Math.PI / 180)
-    const dx = aim[0] - u.x
-    const dy = aim[1] - u.y
-    return {
-      left: rounds,
-      rounds,
-      offset: [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)],
-      z: aim[2],
-      step: SMG.SPREAD / (rounds - 1),
-      velocity: [moved[0], moved[1]],
-      seed: footprintSeed(`${u.id}:${this.tick}`),
-    }
+    return armBurst(u, aim, SMG.SPREAD, SMG.ROUNDS, moved, footprintSeed(`${u.id}:${this.tick}`))
   }
 
   /**
-   * One tick of the burst (state 5, `0x427def` → FUN_005d4100): the vector follows the target's
-   * move; one bullet (`+0x24` = 0, every tick) to the shooter's place + the vector + a jitter of
-   * `(rand() & 7) − 4` in x and then in y (none for the middle one, when `(n + 1) >> 1` are left),
-   * at the point's height: the commando's bullet (`commandoBullet`, FUN_005d1a00); one less, and
-   * the vector turns. With none left, MET0 stops (FUN_005d9840(0)) and it is over: 10 ticks of
-   * cooling down, state 3; that last bullet spends nothing. Otherwise one round is spent
-   * (`spendRounds`), and below 1 the verb is no longer available.
+   * One tick of the burst (state 5, `0x427def` → FUN_005d4100, `burstBullet`): the commando's
+   * bullet (`commandoBullet`, FUN_005d1a00). With none left, MET0 stops (FUN_005d9840(0)) and it
+   * is over: 10 ticks of cooling down, state 3; that last bullet spends nothing. Otherwise one
+   * round is spent (`spendRounds`), and below 1 the verb is no longer available.
    */
   private stepBurst(u: Unit, action: VerbAction): void {
     const w = action.weapon!
-    const b = w.burst!
-    b.offset[0] += b.velocity[0]
-    b.offset[1] += b.velocity[1]
-    let jx = 0
-    let jy = 0
-    if (b.left !== (b.rounds + 1) >> 1) {
-      let r: number
-      ;[r, b.seed] = nextRandom(b.seed)
-      jx = (r & 7) - 4
-      ;[r, b.seed] = nextRandom(b.seed)
-      jy = (r & 7) - 4
-    }
-    const end: Vec3 = [u.x + b.offset[0] + jx, u.y + b.offset[1] + jy, b.z]
+    const { end, more } = burstBullet(w.burst!, u)
     resolveShot(this.shotSink(), commandoBullet(this.mesh, this.obstacles, u, shotPoint(u), end))
-    b.left--
-    const a = b.step * (Math.PI / 180)
-    const [ox, oy] = b.offset
-    b.offset = [ox * Math.cos(a) - oy * Math.sin(a), ox * Math.sin(a) + oy * Math.cos(a)]
-    if (b.left > 0) {
+    if (more) {
       if (u.kit) spendRounds(u.kit, 'METRALLETA', 1)
       return
     }
@@ -4280,7 +4425,8 @@ export class World {
    * The physics' contacts with the dust (FUN_004406a0's second pass; ClassAcPuff's message,
    * FUN_005cf960), after everyone has moved: the dust is a cylinder PUFF_RADIUS round and high
    * with its foot at its point, touched as an explosion's cylinder touches (FUN_0043e170,
-   * `blastAround`: heights overlapping, a circle or a hull in the plane). While it is there and has
+   * `blastAround` with the body first, as FUN_0043f4a0 takes them: the dust's foot no higher than
+   * the body's top, the body's foot below the dust's top; a circle or a hull in the plane). While it is there and has
    * power, the first one of the physics' list that touches it, of its side (any if it has none),
    * gets MSGA_IMPACTO (`dustHit`) and, hitting once, the dust has no power left: even if the
    * impact does nothing to it (a trap, a decoy, the boat). The ones of other sides do not spend
@@ -4306,7 +4452,7 @@ export class World {
         const side = 'kit' in target ? target.side : (target.craft?.side ?? target.side)
         if (puff.side !== null && side !== puff.side) continue
         const polygon = 'kit' in target ? null : this.hullOf(target)
-        if (!blastAround(volume, { ...target, polygon })) continue
+        if (!blastAround(volume, { ...target, polygon }, true)) continue
         this.dustHit(target, puff)
         if (puff.once) {
           d.puff = null

@@ -6,6 +6,7 @@ import type { AnmFile } from '@/formats/anm'
 import {
   carriesAcDejarRastro,
   carriesAcPisar,
+  entityBoatCrew,
   entityBrain,
   entityDeath,
   entityGun,
@@ -15,6 +16,7 @@ import {
   entityPilotage,
   entityRider,
   entitySide,
+  entityTurret,
   entityVision,
   entityWake,
   entityWatch,
@@ -565,6 +567,8 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         gunner: gunnerOf(character),
         leavesTrail: carriesAcDejarRastro(character),
         rider: entityRider(character),
+        turret: entityTurret(character),
+        crew: entityBoatCrew(character),
         // Its `.PILOTO`: it starts in the vehicle the MIS gives it as parent.
         inside: character.parent,
       }

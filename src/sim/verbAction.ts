@@ -4,6 +4,7 @@
 // other verb is a stub that ends at once.
 
 import { verbDef, type VerbId } from './verbs'
+import type { Burst } from './burst'
 
 /**
  * Where a verb is aimed: a point of the map, and the character or the object there if the tap
@@ -76,22 +77,8 @@ export interface WeaponHold {
   burst: Burst | null
 }
 
-/**
- * The submachine gun's burst (`ClassAUDisparar+0x108`, FUN_005cfdf0 and FUN_005d4100): how many
- * bullets are left (`+0x20`) of how many (`+0x1c`), the vector from the shooter to the next one's
- * end (`+0x08`, `+0x0c`) and its height (`+0x10`), what it turns between bullets (`+0x14`, `+0x18`:
- * its sine and cosine, as degrees here), what the target moved in the last tick (`+0x30`, `+0x34`)
- * and the jitter's random numbers (`+4`).
- */
-export interface Burst {
-  left: number
-  readonly rounds: number
-  offset: [number, number]
-  readonly z: number
-  readonly step: number
-  readonly velocity: readonly [number, number]
-  seed: number
-}
+/** The submachine gun's burst (`ClassAUDisparar+0x108`): burst.ts. */
+export type { Burst }
 
 /**
  * The verbs that do something: the posture, camouflage, the diving suit, the decoy, the raft, the
