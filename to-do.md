@@ -61,7 +61,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 ### Terminado significa
 
-- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 993 pasan y 2 se omiten; sin ella, 990 y 5.
+- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 994 pasan y 2 se omiten; sin ella, 991 y 5.
 - Tests de las reglas y al menos uno con datos reales de una misión convertida.
 - Las misiones 1 y 2 siguen funcionando igual, salvo lo que cambie la tarea.
 - Comprobado en el navegador (`pnpm dev`, `?nivel=<n>&debug=1`).
@@ -135,11 +135,13 @@ P0 · M · Depende de: BASE-01 · Modelo: Opus
 
 **Hecho cuando:** hay tests de emitir, consumir y vaciar en cada tick, en orden determinista. SOL-01, SOL-03 y FLU-01 se construyen encima.
 
-### [ ] BASE-03 · Atlas de mapa de más de 2048 px de alto
+### [x] BASE-03 · Atlas de mapa de más de 2048 px de alto
+
+Hecha en `37da08e`. Falta ver esos tres mapas pintados en el juego: va con sus tareas MAP.
 
 P0 para MAP-0004, MAP-0013 y MAP-0020 · S · Depende de: nada · Modelo: Sonnet
 
-**Falta:** `packAtlas` ([tools/atlas.ts](tools/atlas.ts)) limita el atlas del mapa a 2048. No caben `0004` (2100 px), `0013` (2056) ni `0020` (2256). El de los elementos ya admite 4096 (`ELEM_ATLAS_MAX_HEIGHT` en [tools/convert-mission.ts](tools/convert-mission.ts)).
+**Era:** `packAtlas` ([tools/atlas.ts](tools/atlas.ts)) limitaba el atlas del mapa a 2048 y no cabían `0004` (2100 px), `0013` (2056) ni `0020` (2256). Ahora el límite es 4096, el mismo que para los elementos (`ATLAS_MAX_HEIGHT`).
 
 **Hecho cuando:** las tres misiones se convierten y las 0000 y 0001 salen idénticas.
 
@@ -1190,7 +1192,7 @@ Tres tanques con tripulación y soldados con `COMPANERO`. Objetivos `POL`, `RADA
 
 P2 · XL · Comandos: boina verde, francotirador, zapador, conductor, piloto · 85 entidades, 6 patrullas · Modelo: Opus, tras investigar
 
-Avión `JUNKER`, cuatro tanques con tripulación y uno más, puerta de alambrada y piloto que hay que recoger. Objetivos `STUKA01`, `STUKA02` y `CASA01`. No cabe en el atlas actual. **Guion:** los eventos `EXPL`, `FUGA`, `PILO` y `TANQ`.
+Avión `JUNKER`, cuatro tanques con tripulación y uno más, puerta de alambrada y piloto que hay que recoger. Objetivos `STUKA01`, `STUKA02` y `CASA01`. Su textura de agua, `MARODST.BMP`, no está en su WAD: falta ver de dónde la saca el original, porque sin ella el mar no se anima. **Guion:** los eventos `EXPL`, `FUGA`, `PILO` y `TANQ`.
 
 #### [ ] MAP-0015 · Destrucción de un oleoducto
 
@@ -1202,7 +1204,7 @@ Válvula, mancha de gasolina, cuatro torres y un túnel que explotan. Objetivos 
 
 P2 · M · Comandos: boina verde, francotirador, espía, preso · 78 entidades, 4 patrullas · Modelo: Sonnet
 
-El preso se maneja y hay que sacarlo en el `KUBE`, que ya usa el motor del camión. `.TIPOJERINGA`. Sin CHOQ. No cabe en el atlas actual.
+El preso se maneja y hay que sacarlo en el `KUBE`, que ya usa el motor del camión. `.TIPOJERINGA`. Sin CHOQ.
 
 #### [ ] MAP-0005 · Voladura del Bismarck
 
@@ -1250,7 +1252,7 @@ Cuatro perros, vagoneta, tres misiles, tanque, dos búnkeres y barca. Objetivos 
 
 P2 · XL · Los seis comandos · 167 entidades, 11 patrullas · Modelo: Sonnet, tras investigar
 
-Verja con interruptor, cañón, tanque aliado y soldados que tiran al blanco. Objetivos `V2_A`, `V2_B` y `COMANDANCIA`; huida en `TANQUE_ALIADO`. No cabe en el atlas actual. Es la última misión: al ganarla se enseña el final de la campaña, sin vídeo.
+Verja con interruptor, cañón, tanque aliado y soldados que tiran al blanco. Objetivos `V2_A`, `V2_B` y `COMANDANCIA`; huida en `TANQUE_ALIADO`. `TPNZ3.ANM` declara 3 secuencias y trae 4: falta mirar la que sobra. Es la última misión: al ganarla se enseña el final de la campaña, sin vídeo.
 
 ---
 
