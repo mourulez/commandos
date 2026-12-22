@@ -25,7 +25,9 @@ import {
   RIFLE_SHOT,
   SOLDIER_PISTOL_SHOT,
 } from '../shot'
-import { KNIFE_IMPACT, World, type UnitInit, type WorldOptions } from '../world'
+import { type Behaviour, KNIFE_IMPACT, World, type UnitInit, type WorldOptions } from '../world'
+import { shotSink } from '../world/impacts/shots'
+import type { Sim } from '../world/internals'
 import { armed, barrel, BERET, beret, run, soldier, until } from './fixtures'
 
 const cells = Array.from({ length: 30 }, (_, i) => ({ c: i % 10, r: Math.floor(i / 10) }))
@@ -85,12 +87,43 @@ describe("the noises in the world's tick", () => {
         by: 'A',
         at: [a.x, a.y, a.z + a.height],
         sector: a.sector,
-        // The end of its own tick has gone by: who listens in the next one still hears it.
         age: 1,
       },
     ])
     w.step()
     expect(w.noises).toEqual([])
+  })
+
+  it('who listens in its turn hears it in the tick after, and no more', () => {
+    const heard: [number, string[]][] = []
+    // The behaviours go before the objects: it cannot hear the barrel in the tick it blows up in.
+    const listener: UnitInit & { behaviour: Behaviour } = {
+      ...soldier('E', 850),
+      behaviour: {
+        tick: (_, on) => {
+          if (on.noises.length > 0) heard.push([on.tick, heardNoises(on).map((n) => n.code)])
+        },
+      },
+    }
+    const w = world([listener], { objects: [barrel('BARRIL1', 250)] })
+    run(w, 3)
+    impactBarrel(w.object('BARRIL1')!, IMPACT.shot)
+    const made = w.tick
+    run(w, 5)
+    expect(heard).toEqual([[made + 1, ['XPLO']]])
+  })
+
+  it("the shot's sector is the shooter's, not the one under the muzzle", () => {
+    const w = shooting()
+    const a = w.unit('A')!
+    // On the edge of two sectors, the point of the shot can be over the other one.
+    a.sector = 1
+    shotSink(w as Sim).noise!({ kind: 3, code: 'PIPA', by: 'A', at: [250, 150, 40] }, 'muzzle')
+    shotSink(w as Sim).noise!({ kind: 3, code: 'PING', by: 'A', at: [250, 150, 0] }, 'end')
+    expect(w.noises.map((n) => [n.code, n.sector])).toEqual([
+      ['PIPA', 1],
+      ['PING', 12],
+    ])
   })
 
   it('one that hits nobody also makes PING where it ends, first', () => {

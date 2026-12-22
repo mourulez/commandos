@@ -172,6 +172,22 @@ describe('the truck blows up (acExplotaVeh)', () => {
     expect(w.canUse('S1', 'CAMION')).toBe(false)
   })
 
+  it('tells the mission it is dead as it starts to burn, and destroyed when the fire is over', () => {
+    const w = world([], [truck(), barrel('BARRIL1', 720)])
+    impactBarrel(w.object('BARRIL1')!, IMPACT.shot)
+    until(w, () => state(w) === RUIN.burning, 10)
+    expect(w.events).toEqual([])
+    w.step()
+    expect(w.events).toEqual([{ type: 'dead', who: 'CAMION' }])
+    w.step()
+    expect(w.events).toEqual([])
+    until(w, () => w.events.length > 0, 300)
+    expect(state(w)).toBe(RUIN.ruined)
+    expect(w.events).toEqual([{ type: 'destroyed', who: 'CAMION' }])
+    w.step()
+    expect(w.events).toEqual([])
+  })
+
   it('its pieces throw sparks while they fly, on the screen, and they end after they stop', () => {
     const project = (x: number, y: number, z: number) => [x, y * 0.64 - z * 0.77] as const
     const w = world([], [truck(), barrel('BARRIL1', 720)], () => 0, { project })
