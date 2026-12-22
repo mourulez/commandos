@@ -16,6 +16,18 @@ pnpm dev
 
 Abre la URL que muestra la terminal (`http://localhost:5173/`). Abrir `index.html` directamente (`file://`) no funciona, porque los módulos ES necesitan un servidor.
 
+## Comparar el audio con FFmpeg
+
+El juego reproduce la versión **Restaurada** de las voces, los efectos y la música. Los WAV de `assets/audio/` ya están listos para jugar, compilar y ejecutar las pruebas. Al añadir sonidos, [`pnpm convert:audio`](tools/README.md#pnpm-convertaudio) los restaura directamente desde los originales de `source-data/original/`.
+
+La conversión y la comparativa necesitan FFmpeg y los originales. Si estos se encuentran en otro directorio de trabajo, indica en `COMMANDOS_ORIGINAL` la ruta a la carpeta que contiene `DATOS`.
+
+Ejecuta `pnpm audio:preview` y abre `audio-preview.local/index.html` directamente en el navegador. Si ya tienes Vite en el puerto 5174, también puedes abrir [la prueba de sonido](http://localhost:5174/audio-preview.local/index.html). La página incluye diez muestras. Pulsa **Reproducir** y alterna entre **1** (original), **2** (restaurada con reducción de ruido), **3** (remasterizada con ecualización y compresión adicionales) y **4** (experimental con ajustes extremos). Las cuatro versiones de cada muestra tienen el mismo nivel medio.
+
+Con una versión procesada seleccionada, pulsa **D** o **Escuchar la diferencia**. Escucharás el original menos esa versión, incluidos los cambios de timbre y dinámica. El reproductor muestra el ajuste de volumen que aplica a la diferencia para facilitar la escucha (hasta +12 dB). Pulsa de nuevo para volver a la versión completa. Para valorar el ruido de fondo, escucha también las pausas de las voces y las colas de los disparos.
+
+Para regenerar la página necesitas FFmpeg con `afftdn` (opción `gs`), `equalizer`, `areverse` y `acompressor`. Ambos comandos usan `FFMPEG_PATH` si indica la ruta del ejecutable, después buscan `node_modules/.cache/audio-preview/ffmpeg.exe` y por último `ffmpeg` en el PATH. El filtro Restaurada se comparte en `tools/audio-processing.ts`. Los ajustes adicionales de la comparativa están en `tools/audio-preview.ts`. El comparador parte siempre de los originales y solo escribe el HTML local, que Git ignora.
+
 ## Probar desde el móvil
 
 El móvil y el ordenador tienen que estar en la misma red.
@@ -54,6 +66,8 @@ Cada push a `main` ejecuta [.github/workflows/deploy.yml](.github/workflows/depl
 | `pnpm format` | Prettier sobre `src/` |
 | `pnpm convert:mission 0000` | Regenera `assets/missions/0000/` desde `source-data/original` (ver [tools/README.md](tools/README.md)) |
 | `pnpm convert:ui` | Regenera `assets/ui/` (retratos, marcos, barra de energía e iconos de los verbos) desde `source-data/original` |
+| `pnpm convert:audio` | Restaura las voces, los efectos y la música en `assets/audio/` |
+| `pnpm audio:preview` | Genera la comparativa de audio en `audio-preview.local/` |
 
 ## Estructura
 

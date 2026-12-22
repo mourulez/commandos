@@ -91,6 +91,12 @@ Los tests van junto al código, en carpetas `__tests__/` (convención de `create
 - `RotateDeviceOverlay` tapa la app en `(orientation: portrait) and (pointer: coarse)`: es el respaldo para donde no funciona el bloqueo de orientación.
 - Sin PWA, sin manifest, sin service worker.
 
+## Al añadir o actualizar audio
+
+Claude Code debe seguir la [guía de audio compartida con Codex](tools/README.md#pnpm-convertaudio). Si una tarea añade o sustituye un WAV, registra su uso, ejecuta `pnpm convert:audio` en la rama de trabajo y verifica la duración y los canales con `COMMANDOS_ORIGINAL` definido. Aplica el mismo procedimiento si incorporas WAV sin procesar de otra rama.
+
+El juego usa el perfil **Restaurada** de `tools/audio-processing.ts`. Genera los WAV de `assets/audio/` desde los originales de `source-data/`. Evita copiar WAV a mano, volver a filtrar los ya restaurados o aplicar los perfiles alternativos del comparador.
+
 ## Comandos
 
 ```sh

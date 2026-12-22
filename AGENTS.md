@@ -45,9 +45,15 @@ Resolver en menús cualquier conflicto conservando tanto los avances del motor c
 - Mantener el antialiasing de las letras al rasterizar a resolución lógica del juego y el escalado compartido con la cámara. Ver `MenuText.vue`, `menuGrid.ts`, `sharp.ts` en `src/components/` y `src/bridge/pixelScale.ts`. Evitar un renderizador paralelo. Versión abajo a la derecha, `0.xxx` según el número de commits en `vite.config.ts`.
 - Inicio, en orden, Nueva partida (nivel 1), Cargar partida y Opciones. En misión solo el botón hamburguesa para abrir pausa. Pausa, en orden, Continuar, Guardar partida, Cargar partida, Opciones, Reiniciar nivel y Menú principal. Guardar y cargar siguen visibles donde corresponden, atenuados e inactivos. Implementar guardados queda fuera del alcance acordado.
 - Reiniciar y salir requieren confirmación con Cancelar preseleccionado. Continuar conserva la instancia de Pixi. Reiniciar conserva el nivel. Salir al inicio quita `nivel` de la URL para que Nueva partida inicie la primera misión.
-- Opciones solo contiene Música y Sonidos ON/OFF, y Volver. Voces y efectos comparten Sonidos por decisión expresa. Preferencias en localStorage. Música solo en inicio, pausa silenciosa. `src/audio/speech.ts` y `webVoicePlayer.ts` suspenden el audio de misión y su reloj mediante el bus.
+- Opciones solo contiene Música y Sonidos ON/OFF, y Volver. Voces y efectos comparten Sonidos por decisión expresa. Preferencias en localStorage. `src/components/music.ts` reproduce la música del menú en bucle y una pieza al iniciar cada misión. La pausa silencia la música y `src/audio/speech.ts` y `webVoicePlayer.ts` suspenden las voces, los efectos y su reloj mediante el bus.
 - Pantalla completa en inicio y pausa si el navegador lo permite. Por defecto se solicita al empezar en dispositivos con puntero grueso. En escritorio se respeta el estado inicial. Recordar la elección del jugador. Una petición denegada no bloquea la partida ni debe repetirse al continuar. Reiniciar no fuerza pantalla completa.
 - `src/App.vue` gestiona sesión, pantalla completa y pausa automática al ocultarse la página. Al regresar se requiere Continuar. `src/components/GameMenu.vue` gestiona submenús, confirmaciones, foco y navegación. P o Esc pausa cuando el navegador entrega la tecla. Flechas y Enter recorren y activan opciones habilitadas. Esc vuelve y se recupera el foco. En 800 × 360 las seis filas de pausa tienen 44 px CSS cada una.
+
+## Al añadir o actualizar audio
+
+Codex debe seguir la [guía de audio compartida con Claude Code](tools/README.md#pnpm-convertaudio). Si incorporas un WAV nuevo o modificado, registra su uso, ejecuta `pnpm convert:audio` desde este worktree y verifica el resultado frente al original con `COMMANDOS_ORIGINAL` definido. Esto también se aplica si llegan sonidos nuevos desde una rama que aún copiaba WAV sin procesar.
+
+Usa el perfil **Restaurada** del conversor. Conserva los originales en `source-data/` y los WAV de juego en `assets/audio/`. Para leer los originales del motor desde menús usa `$env:COMMANDOS_ORIGINAL = 'C:\dev\commandos\source-data\original'`. Mantén todas las escrituras en el worktree de menús.
 
 ## Cómo probar
 

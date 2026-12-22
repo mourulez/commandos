@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commandos · Prueba de sonido v2</title>
+  <style>
+    @font-face { font-family: Saira; src: url(data:font/ttf;base64,FONT_DATA) }
+    * { box-sizing: border-box }
+    :root {
+      color-scheme: dark;
+      --paper: #eeefdf;
+      --gold: #f3bb59;
+      --line: #444b41;
+      --muted: #b1b8aa;
+      --mono: 13px Consolas, monospace;
+    }
+    body { margin: 0; background: #141815; color: var(--paper); font: 16px system-ui, sans-serif }
+    main { max-width: 1150px; margin: auto; padding: 3vh 24px }
+    header, .row, button, .transport { display: flex; align-items: center; gap: 12px }
+    header, .row { justify-content: space-between }
+    header { border-bottom: 2px solid var(--gold); padding-bottom: 16px; margin-bottom: 24px }
+    h1, h2 { font: 36px/1.1 Saira, sans-serif; margin: 0; text-transform: uppercase }
+    h1 { font-size: 30px }
+    small, code, output, kbd, h3 { font: var(--mono); color: var(--muted) }
+    h3, header small { text-transform: uppercase; letter-spacing: 1.5px; color: var(--gold) }
+    h3 { margin: 18px 0 6px }
+    h3:first-child { margin-top: 0 }
+    .layout { display: grid; grid-template-columns: 26% 1fr; gap: 28px }
+    article { min-width: 0; padding: 26px; border: 1px solid var(--line); background: #1d231f }
+    button, select { font: inherit; background: transparent; color: inherit; border: 1px solid var(--line); padding: 10px 14px; cursor: pointer; min-height: 44px }
+    button:hover { background: #333c33 }
+    button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); background: #393527 }
+    :focus-visible { outline: 2px solid var(--paper); outline-offset: 3px }
+    nav button { width: 100%; justify-content: space-between; border-color: transparent; padding: 8px 10px }
+    select { display: none; width: 100%; background: #1d231f }
+    #file { display: block; margin-top: 8px }
+    .versions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 20px 0 10px }
+    .versions button { justify-content: center; font-weight: 600; padding: 8px 4px; gap: 7px; font-size: 15px }
+    .monitor { display: flex; align-items: center; gap: 14px; margin-top: 18px }
+    #difference { flex-shrink: 0; font-size: 14px; justify-content: center }
+    #difference:disabled { opacity: .58; cursor: default; background: transparent }
+    #difference[aria-pressed=true] { border-color: #9fdbcd; background: #203931; color: #b6ffe8 }
+    #hint { line-height: 1.4 }
+    kbd { border: 1px solid currentColor; padding: 2px 6px; border-radius: 3px; color: inherit }
+    .wave { position: relative; height: clamp(100px, 18vh, 175px); background: #101511; border: 1px solid var(--line); margin-top: 16px }
+    canvas, #seek { position: absolute; width: 100%; height: 100%; margin: 0; inset: 0 }
+    #seek { opacity: 0; cursor: crosshair }
+    .wave:focus-within { outline: 2px solid var(--paper) }
+    .times { margin: 6px 0 18px }
+    .transport { flex-wrap: wrap }
+    #play { color: #141815; background: var(--gold); font-weight: 700; justify-content: center; min-width: 142px }
+    #play:hover { background: #ffce7b }
+    label { margin-left: auto; display: flex; gap: 8px; font-size: 14px; align-items: center }
+    input { accent-color: var(--gold); cursor: pointer }
+    #volume { width: 100px }
+    p, details { color: var(--muted); line-height: 1.6; font-size: 14px }
+    p { margin: 15px 0 12px }
+    details { border-top: 1px solid var(--line); padding-top: 12px }
+    summary { cursor: pointer; color: var(--paper) }
+    code { display: block; overflow-wrap: anywhere; margin-top: 8px; line-height: 1.5 }
+    @media (max-width: 1040px) {
+      .versions { grid-template-columns: repeat(2, 1fr) }
+    }
+    @media (max-width: 850px) {
+      main { padding: 20px 14px }
+      .layout { display: block }
+      nav, kbd { display: none }
+      select { display: block; margin-bottom: 12px }
+      article { padding: 15px }
+      h1 { font-size: 23px }
+      h2 { font-size: 28px }
+      header { margin-bottom: 12px }
+      header small { letter-spacing: 0; text-align: right }
+      .versions button { font-size: 14px }
+      .monitor { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px }
+      #hint { font-size: 12px }
+      .transport { gap: 8px }
+      #play { min-width: 124px }
+      .wave { height: 110px }
+      label { margin: 4px 0 }
+      .versions { margin-top: 18px }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Commandos</h1><small>Prueba de sonido · V2</small></header>
+    <div class="layout">
+      <nav aria-label="Muestras"></nav>
+      <select aria-label="Muestra"></select>
+      <article>
+        <div class="row"><h2 id="title"></h2><small id="count"></small></div>
+        <small id="file"></small>
+        <div class="versions" role="group" aria-label="Versión">
+          <button><kbd>1</kbd>Original</button>
+          <button><kbd>2</kbd>Restaurada</button>
+          <button><kbd>3</kbd>Remasterizada</button>
+          <button><kbd>4</kbd>Experimental</button>
+        </div>
+        <small id="description" aria-live="polite"></small>
+        <div class="wave">
+          <canvas width="1400" height="340" aria-hidden="true"></canvas>
+          <input id="seek" type="range" min="0" step="0.001" value="0" aria-label="Posición en segundos">
+        </div>
+        <div class="row times"><output id="time"></output><small id="duration"></small></div>
+        <div class="transport">
+          <button id="play">▶ Reproducir</button>
+          <button id="restart" aria-label="Desde el principio" title="Desde el principio">↤</button>
+          <button id="loop" aria-pressed="true">Bucle</button>
+          <label>Volumen <input id="volume" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+        </div>
+        <div class="monitor">
+          <button id="difference" aria-pressed="false" aria-describedby="hint" aria-keyshortcuts="D">
+            <kbd>D</kbd> Escuchar la diferencia
+          </button>
+          <small id="hint" aria-live="polite"></small>
+        </div>
+        <p>Alterna con las teclas 1 a 4 sin perder la posición. Las cuatro versiones tienen el mismo nivel medio (RMS).</p>
+        <details><summary>Filtros de FFmpeg</summary><code id="filters"></code></details>
+      </article>
+    </div>
+  </main>
+  <script type="application/json" id="clips">/*CLIPS*/</script>
+  <script>
+    const $ = (selector) => document.querySelector(selector)
+    const clips = JSON.parse($('#clips').textContent)
+    const groups = { voices: 'Voces', effects: 'Efectos', music: 'Música' }
+    const versions = [...document.querySelectorAll('.versions button')]
+    const list = []
+    const canvas = $('canvas')
+    const pen = canvas.getContext('2d')
+    const seek = $('#seek')
+    const loop = $('#loop')
+    const play = $('#play')
+    const difference = $('#difference')
+    const descriptions = [
+      'Original sin filtros',
+      'Reducción de ruido espectral',
+      'Reducción de ruido, ecualización y compresión',
+      'Limpieza intensa, graves y agudos realzados, compresión fuerte',
+    ]
+    const seconds = (n) => n.toFixed(2).replace('.', ',') + ' s'
+    let clip, buffers, context, master, startTime, animation
+    let layers = []
+    let version = 0
+    let comparing = false
+    let offset = 0
+    let looping = true
+
+    for (const [index, item] of clips.entries()) {
+      if (item.group !== clips[index - 1]?.group) {
+        const heading = document.createElement('h3')
+        heading.textContent = groups[item.group]
+        $('nav').append(heading)
+      }
+      const button = document.createElement('button')
+      button.textContent = item.title
+      const length = document.createElement('small')
+      length.textContent = seconds(item.frames / item.rate)
+      button.append(length)
+      button.onclick = () => select(index)
+      $('nav').append(button)
+      list.push(button)
+      $('select').add(new Option(groups[item.group] + ' · ' + item.title, index))
+    }
+    $('select').onchange = (event) => select(Number(event.target.value))
+
+    function unpack(encoded) {
+      const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+      const samples = new Float32Array(bytes.buffer)
+      const buffer = new AudioBuffer({ numberOfChannels: clip.channels, length: clip.frames, sampleRate: clip.rate })
+      for (let channel = 0; channel < clip.channels; channel++) {
+        const data = buffer.getChannelData(channel)
+        for (let i = 0; i < data.length; i++) data[i] = samples[i * clip.channels + channel]
+      }
+      return buffer
+    }
+
+    function select(index) {
+      const playing = layers.length > 0
+      stop()
+      clip = clips[index]
+      buffers = clip.audio.map(unpack)
+      list.forEach((button, i) => button.setAttribute('aria-pressed', i === index))
+      $('select').selectedIndex = index
+      $('#title').textContent = clip.title
+      $('#count').textContent = (index + 1) + ' / ' + clips.length
+      $('#file').textContent = clip.file + '.wav · 11.025 Hz · ' + clip.bits + ' bits · ' + (clip.channels === 1 ? 'Mono' : 'Estéreo')
+      seek.max = buffers[0].duration
+      $('#duration').textContent = seconds(buffers[0].duration)
+      offset = 0
+      choose(version)
+      if (playing) start()
+    }
+
+    // In difference mode mix only the reference and the inverted, level-matched version.
+    // Both have exactly the same playback clock, even across loops and seeks.
+    function mix(i) {
+      if (!comparing) return i === version ? clip.gains[i] : 0
+      const sign = i === 0 ? 1 : i === version ? -1 : 0
+      return sign * clip.gains[i] * clip.monitor[version]
+    }
+
+    function choose(index) {
+      version = index
+      if (index === 0) comparing = false
+      difference.disabled = index === 0
+      difference.setAttribute('aria-pressed', comparing)
+      versions.forEach((button, i) => button.setAttribute('aria-pressed', i === index))
+      $('#description').textContent = descriptions[index]
+      $('#filters').textContent = index === 0 ? 'Sin procesamiento de la señal.' : clip.filters[index]
+      const db = 20 * Math.log10(clip.monitor[index])
+      const gainText = (db > 0 ? '+' : '') + db.toFixed(1).replace('.', ',') + ' dB'
+      $('#hint').textContent = comparing
+        ? 'Solo diferencia · Original menos versión elegida (' + gainText + '). Pulsa de nuevo para volver.'
+        : index === 0
+          ? 'Elige una versión procesada para comparar con el original.'
+          : 'Aísla todo lo que cambia, incluido el ruido, el timbre y la dinámica.'
+      const now = context?.currentTime
+      for (const [i, layer] of layers.entries()) {
+        const gain = layer.gain.gain
+        const previous = gain.value
+        gain.cancelScheduledValues(now)
+        gain.setValueAtTime(previous, now)
+        gain.linearRampToValueAtTime(mix(i), now + 0.012)
+      }
+      const reference = buffers[0].getChannelData(0)
+      const data = buffers[index].getChannelData(0)
+      const a = comparing ? mix(0) : 0
+      const b = mix(index)
+      peaks = []
+      for (let x = 0; x < canvas.width; x += 4) {
+        const first = Math.floor(x * data.length / canvas.width)
+        const end = Math.floor((x + 4) * data.length / canvas.width)
+        let peak = 0
+        for (let i = first; i < end; i++) peak = Math.max(peak, Math.abs(reference[i] * a + data[i] * b))
+        peaks.push(peak)
+      }
+      draw(position())
+    }
+
+    let peaks = []
+    function draw(time) {
+      const progress = time / buffers[0].duration * canvas.width
+      seek.value = time
+      $('#time').textContent = seconds(time)
+      pen.clearRect(0, 0, canvas.width, canvas.height)
+      pen.fillStyle = '#273127'
+      for (let i = 0; i < canvas.width; i += 70) pen.fillRect(i, 0, 1, canvas.height)
+      peaks.forEach((peak, i) => {
+        pen.fillStyle = comparing
+          ? (i * 4 < progress ? '#b6ffe8' : '#649e95')
+          : (i * 4 < progress ? '#f3bb59' : '#a9bd99')
+        const height = Math.max(2, peak * canvas.height)
+        pen.fillRect(i * 4, (canvas.height - height) / 2, 3, height)
+      })
+      pen.fillStyle = '#fff4d8'
+      pen.fillRect(progress, 0, 3, canvas.height)
+    }
+
+    function position() {
+      if (!layers.length) return offset
+      const elapsed = context.currentTime - startTime
+      return looping ? elapsed % buffers[0].duration : Math.min(elapsed, buffers[0].duration)
+    }
+
+    function tick() {
+      draw(position())
+      animation = requestAnimationFrame(tick)
+    }
+
+    function stop() {
+      offset = position()
+      cancelAnimationFrame(animation)
+      for (const {source} of layers) {
+        source.onended = null
+        source.stop()
+      }
+      layers = []
+      play.textContent = '▶ Reproducir'
+    }
+
+    function start() {
+      if (!context) {
+        context = new AudioContext()
+        master = context.createGain()
+        master.connect(context.destination)
+      }
+      context.resume()
+      master.gain.value = Number($('#volume').value)
+      if (offset >= buffers[0].duration) offset = 0
+      const now = context.currentTime
+      startTime = now - offset
+      // Identical start time, offset and length. Switch only gain, never restart on A/B.
+      layers = buffers.map((buffer, i) => {
+        const source = new AudioBufferSourceNode(context, { buffer, loop: looping })
+        const gain = new GainNode(context, { gain: mix(i) })
+        source.connect(gain).connect(master)
+        source.start(now, offset)
+        return {source, gain}
+      })
+      layers[0].source.onended = () => { stop(); offset = 0; draw(0) }
+      play.textContent = 'Ⅱ Pausar'
+      tick()
+    }
+
+    function jump(time) {
+      const playing = layers.length > 0
+      stop()
+      offset = time
+      draw(offset)
+      if (playing) start()
+    }
+
+    play.onclick = () => layers.length ? stop() : start()
+    $('#restart').onclick = () => jump(0)
+    seek.oninput = () => jump(Number(seek.value))
+    $('#volume').oninput = (event) => {
+      if (master) master.gain.value = Number(event.target.value)
+    }
+    loop.onclick = () => {
+      const time = position()
+      const playing = layers.length > 0
+      stop()
+      looping = !looping
+      loop.setAttribute('aria-pressed', looping)
+      offset = time
+      if (playing) start()
+    }
+    versions.forEach((button, i) => button.onclick = () => choose(i))
+    difference.onclick = () => {
+      comparing = !comparing
+      choose(version)
+    }
+    document.addEventListener('keydown', (event) => {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.matches('select')) return
+      if (['1', '2', '3', '4'].includes(event.key)) choose(Number(event.key) - 1)
+      if (event.key.toLowerCase() === 'd') difference.click()
+    })
+    select(0)
+  </script>
+</body>
+</html>

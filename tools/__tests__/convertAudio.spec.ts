@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { checkPcmWave, VOICE_FILE } from '../convert-audio.ts'
+import { checkPcmWave } from '../audio-processing.ts'
+import { VOICE_FILE } from '../convert-audio.ts'
 
 /** A RIFF WAVE header with this format tag. */
 function wave(format: number): Uint8Array {

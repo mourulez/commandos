@@ -45,11 +45,50 @@ Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas l
 
 ## `pnpm convert:audio`
 
-Regenera `assets/audio/voices/` con las voces de los comandos ([voces.md](../docs/motor/voces.md)): copia tal cual, como `<NOMBRE>.wav`, los WAV de `DATOS/RECURSOS/SONIDO/WAVE/ESA/` que están en la tabla de frases del juego (136, de la tabla de [src/audio/voices.ts](../src/audio/voices.ts)). Comprueba que son PCM sin comprimir y falla si falta alguno. Los que hay en la carpeta y no están en la tabla (`SNMV04`) se avisan y se dejan fuera.
+Codex y Claude Code siguen el mismo procedimiento. El agente que añade o sustituye un WAV se encarga de registrarlo, restaurarlo y probarlo en su rama. Los cambios de volumen o del momento de reproducción de un sonido ya incluido no requieren regenerar los WAV.
 
-Copia las cinco piezas de inicio de misión, `TENS01.WAV` a `TENS05.WAV`, desde esa misma carpeta `ESA/` a `assets/audio/music/`. Conserva `menu.wav`.
+### 1. Registrar el sonido
 
-También regenera `assets/audio/effects/` con los efectos que usa el port ([src/audio/effects.ts](../src/audio/effects.ts)): de momento `BUZO.wav`, el sonido del buzo, `SEGNUELO.wav`, el del señuelo encendido, y `CAMION.wav`, el del motor de los vehículos, copiados de `DATOS/RECURSOS/SONIDO/WAVE/`.
+Localiza el WAV original en `source-data/original/DATOS/`. El conversor admite PCM sin comprimir a 11.025 Hz, mono o estéreo. Registra el nombre sin extensión y conecta la reproducción a la acción correspondiente.
+
+| Tipo | Origen dentro de `DATOS/` | Dónde registrarlo |
+| --- | --- | --- |
+| Efecto | `RECURSOS/SONIDO/WAVE/` | Añade el código y el nombre del archivo a [EFFECTS](../src/audio/effects.ts). Por ejemplo, `PIPA` usa `file: 'PISTOLA'` para `PISTOLA.WAV`. |
+| Voz de comando | `RECURSOS/SONIDO/WAVE/ESA/` | Comprueba la tabla del juego y actualiza `TABLE` en [voices.ts](../src/audio/voices.ts), que genera `VOICES`. Las frases fuera de la tabla, como `SNMV04`, se omiten. |
+| Música | `MUSICA/menu.wav` para el menú y `RECURSOS/SONIDO/WAVE/ESA/TENS01.WAV` a `TENS05.WAV` para las misiones | Actualiza `audioNames.music` en [convert-audio.ts](convert-audio.ts) y la importación y reproducción en [music.ts](../src/components/music.ts). Si cambia la ubicación, adapta también `originalAudio` en [audio-processing.ts](audio-processing.ts). |
+
+Actualiza las pruebas que fijan el catálogo cuando cambie la tabla original. [effects.spec.ts](../src/audio/__tests__/effects.spec.ts) comprueba cada asociación entre código y archivo, [voices.spec.ts](../src/audio/__tests__/voices.spec.ts) comprueba las frases y su número, y [GameMenu.spec.ts](../src/components/__tests__/GameMenu.spec.ts) verifica la secuencia musical.
+
+### 2. Restaurar desde los originales
+
+Desde la raíz del worktree en el que haces el cambio, revisa `git status --short -- assets/audio`. El conversor regenera el catálogo completo y elimina los WAV que ya no están registrados. Conserva cualquier trabajo pendiente antes de ejecutarlo.
+
+Se necesita FFmpeg con `afftdn` y la opción `gs`. Las herramientas buscan el ejecutable en `FFMPEG_PATH`, después en `node_modules/.cache/audio-preview/ffmpeg.exe` y finalmente en el `PATH`. Define `COMMANDOS_ORIGINAL` en la misma sesión de PowerShell para que las pruebas también lean los originales. La ruta apunta a la carpeta que contiene `DATOS`.
+
+```powershell
+$env:COMMANDOS_ORIGINAL = 'C:\dev\commandos\source-data\original'
+pnpm convert:audio
+```
+
+El comando lee los originales, procesa todas las pistas en memoria y escribe los WAV directamente en `assets/audio/voices/`, `effects/` y `music/`. `pnpm audio:restore` es un alias. Si falta un original o FFmpeg, corrige la ruta y repite la conversión. Usar un WAV de `assets/audio/` como fuente acumularía filtros.
+
+El juego usa el perfil **Restaurada (2)**. El conversor aplica automáticamente los ajustes de [audio-processing.ts](audio-processing.ts). Mantén esos parámetros al incorporar sonidos. El perfil **Remasterizada (3)** del [comparador](../README.md#comparar-el-audio-con-ffmpeg) añade ecualización y compresión solo para la prueba de escucha.
+
+- Reducción de ruido con `afftdn`, `nr=21`, `gs=4` y `nf=-35` para voces y efectos o `nf=-43` para música.
+- Compensación del retardo medido en FFmpeg y conservación de las muestras por canal, los canales y los 11.025 Hz.
+- Ajuste al nivel RMS del original con un límite de pico de 0,95 y la misma ganancia en ambos canales. Salida WAV PCM de 16 bits.
+
+### 3. Verificar el resultado
+
+```powershell
+pnpm test:unit --run tools/__tests__/convertAudio.spec.ts tools/__tests__/restoredAudio.spec.ts tools/__tests__/audioPreview.spec.ts src/audio src/components/__tests__/GameMenu.spec.ts
+pnpm build
+git status --short -- assets/audio
+```
+
+Comprueba que se ejecutaron las tres comparaciones con los originales de `restoredAudio.spec.ts`. Sin `COMMANDOS_ORIGINAL` se omiten esas comparaciones y se siguen comprobando los nombres y el formato. Prueba la acción en el juego, su volumen, la pausa y la reanudación. Si necesitas escuchar las diferencias, `pnpm audio:preview` genera una selección fija de muestras. Para incluir un sonido nuevo en esa prueba, añádelo a `samples` en [audio-preview.ts](audio-preview.ts).
+
+Revisa los WAV nuevos, modificados y eliminados. Si cambian pistas ajenas a la tarea, comprueba los originales y la versión de FFmpeg. Al versionar el cambio, incluye el código y los WAV generados en `assets/audio/`. Los originales y `audio-preview.local/` quedan fuera de Git.
 
 ## Ficheros
 
