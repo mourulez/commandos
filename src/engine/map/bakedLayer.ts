@@ -71,11 +71,16 @@ export function bakeLayer(
     }
   }
   rebake()
+  // Pixi restores the atlas textures first, but GPU-only targets lose their pixels.
+  // Draw the current source, including any destruction, without resetting the mission.
+  const canvas = renderer.canvas
+  canvas.addEventListener('webglcontextrestored', rebake)
 
   return {
     view,
     rebake,
     destroy() {
+      canvas.removeEventListener('webglcontextrestored', rebake)
       view.destroy({ children: true })
       for (const { texture } of chunks) texture.destroy(true)
     },

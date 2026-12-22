@@ -1,6 +1,23 @@
-import { describe, it, expect } from 'vitest'
+import { Container, type Renderer } from 'pixi.js'
+import { describe, it, expect, vi } from 'vitest'
 
-import { chunkRects } from '../bakedLayer'
+import { bakeLayer, chunkRects } from '../bakedLayer'
+
+it('redraws each chunk from the current source on WebGL recovery until destroyed', () => {
+  const canvas = document.createElement('canvas')
+  const render = vi.fn<Renderer['render']>()
+  const source = new Container()
+  const layer = bakeLayer({ canvas, render } as unknown as Renderer, source, 1200, 500)
+  expect(render).toHaveBeenCalledTimes(2)
+  source.addChild(new Container())
+  canvas.dispatchEvent(new Event('webglcontextrestored'))
+  expect(render).toHaveBeenCalledTimes(4)
+  expect(render).toHaveBeenLastCalledWith(expect.objectContaining({ container: source }))
+  layer.destroy()
+  canvas.dispatchEvent(new Event('webglcontextrestored'))
+  expect(render).toHaveBeenCalledTimes(4)
+  source.destroy({ children: true })
+})
 
 describe('chunkRects', () => {
   it('covers the area exactly with chunks of at most the given size', () => {
