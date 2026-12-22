@@ -1,11 +1,49 @@
 // MSGA_IMPACTO on what is not a character: a nest and the raft pass it on to who is in them, a
 // vehicle counts it, and a house or a tree gives way.
 
-import { shareImpact } from '../../craft'
+import { parkCraft, shareImpact } from '../../craft'
+import { type Destructible, hitDestructible } from '../../destructible'
 import type { WorldObject } from '../../objects'
+import { hitWreck } from '../../wreck'
+import { houseFalls } from '../houses'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
 import { impact } from './impact'
+
+/**
+ * MSGA_IMPACTO on a house or a tree (`hitDestructible`); the other part of a house passes it on
+ * to the one it names (AcTransmiteImpacto `.CEREBRO`).
+ */
+export function hitRuin(w: Sim, d: Destructible, type: number, from: string | null): void {
+  const target = d.forwardTo ? w.destructibles.find((t) => t.id === d.forwardTo) : d
+  if (target && hitDestructible(target, type, from)) houseFalls(w, target.id)
+}
+
+/**
+ * MSGA_IMPACTO on a vehicle that blows up (`hitWreck`). When it gives way it is out of use
+ * (`wrecked`): its motor stops, and its sound. Like a house, it tells the houses that asked
+ * (`houseFalls`).
+ */
+export function hitVehicle(w: Sim, o: WorldObject, type: number, from: string | null): void {
+  if (!o.wreck || !hitWreck(o.wreck, type, from)) return
+  if (o.craft) parkCraft(o.craft)
+  o.sound = null
+  houseFalls(w, o.id)
+}
+
+/**
+ * MSGA_IMPACTO on a machine-gun nest: ClassAcNidoMetralleta passes it on whole to whoever sits
+ * at it (FUN_00514320), from the same shooter; empty, nothing happens.
+ */
+export function impactNest(
+  w: Sim,
+  o: WorldObject,
+  hit: { type: number; power: number; from: string | null },
+) {
+  const id = o.craft?.occupants[0]
+  const p = id ? w.unit(id) : undefined
+  if (p) impact(w, p, hit)
+}
 
 /**
  * MSGA_IMPACTO on the raft. Its acZodiac marks it (`+0x2c`, FUN_0053e110): with nobody on board,

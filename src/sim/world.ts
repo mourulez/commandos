@@ -38,37 +38,15 @@ import {
   UNIT_HEIGHT,
   UNIT_RADIUS,
 } from './constants'
-import { DIVE_OUT_USE, parkCraft } from './craft'
+import { DIVE_OUT_USE } from './craft'
+import type { Debris } from './debris'
 import {
-  createDebris,
-  type Debris,
-  type DebrisGround,
-  type DebrisLaunch,
-  HOUSE_DEBRIS,
-  houseDebris,
-  stepDebris,
-  vehicleDebris,
-} from './debris'
-import {
-  burnsOnContact,
-  BURST_VOLUME,
   createDestructible,
   type Destructible,
   type DestructibleInit,
-  FIRE_IMPACT_TYPE,
-  hitDestructible,
   RUIN,
-  stepDestructible,
   type TileSwap,
 } from './destructible'
-import {
-  type Blast,
-  blastAround,
-  blastReachesBody,
-  blastReachesVolume,
-  blastTouches,
-  bodyTouches,
-} from './explosion'
 import {
   createFootprintWalker,
   type FootprintGround,
@@ -87,9 +65,7 @@ import {
 } from './gunner'
 import { LADDER, ladderApproach, ladderStance, ladderTouch, ladderWall } from './ladder'
 import {
-  containsPoint,
   DEEP_WATER,
-  inwardNormal,
   locate,
   type NavMesh,
   nearestWalkablePoint,
@@ -113,14 +89,11 @@ import {
   askToPickUp,
   type Body,
   commandoMasks,
-  CRATER,
   createObject,
   DROP_ANGLES,
   dropPoint,
   enterContainer,
   handleBomb,
-  impactBarrel,
-  impactBomb,
   inReach,
   leaveContainer,
   lying,
@@ -140,25 +113,21 @@ import {
   type WorldObject,
 } from './objects'
 import { createCrew, type CrewHost, crewLost, crewSees, stepCrew } from './patrolBoat'
-import { BOMB_SHAKE, type Shake, startShake, stepShake } from './shake'
+import { type Shake, stepShake } from './shake'
 import {
   aimShot,
   bulletShot,
   commandoBullet,
   type LineBody,
-  MISS_DUST,
   nestBullet,
   PISTOL_FLASH,
   PISTOL_RANGE,
   PISTOL_SHOT,
-  type Puff,
-  PUFF_RADIUS,
   resolveShot,
   RIFLE_SHOT,
   shotBlocked,
   type ShotEffect,
   shotPoint,
-  type ShotSink,
   SMG,
   SMG_FLASH,
   SOLDIER_PISTOL_SHOT,
@@ -180,13 +149,11 @@ import {
   BARREL_LIFT_SOUND,
   BARREL_PUT_SOUND,
   DIVE_SOUND,
-  EXPLOSION_SOUND,
   NEST_SOUND,
   type PlayedSound,
   SMG_SOUND,
   TRAP_SOUND,
 } from './sound'
-import { createSparks, type Sparks, stepSparks } from './sparks'
 import { ageTrail, createTrailWalker, leaveTrail, TRAIL_SIZE, type TrailPrint } from './trail'
 import {
   createTurret,
@@ -260,17 +227,14 @@ import {
   updateSector,
   waterMesh,
 } from './world/ground'
-import {
-  canEnter,
-  houseFalls,
-  type HouseInit,
-  houseStands,
-  standingHouse,
-  stepHouse,
-} from './world/houses'
-import { type Dust, makeDust } from './world/impacts/dust'
-import { impact, type Impact, KNIFE_IMPACT } from './world/impacts/impact'
-import { impactRaft } from './world/impacts/objectImpacts'
+import { canEnter, type HouseInit, houseStands, standingHouse, stepHouse } from './world/houses'
+import { flyDebris } from './world/impacts/debris'
+import { type Dust, stepDusts, touchDusts } from './world/impacts/dust'
+import { blowUp, type Crater } from './world/impacts/explosions'
+import { expireFlashes, type Flash } from './world/impacts/flashes'
+import { type Impact, impact, KNIFE_IMPACT } from './world/impacts/impact'
+import { burnOnContact, stepRuin, stepWreckOf } from './world/impacts/ruins'
+import { type ShotReport, shotSink } from './world/impacts/shots'
 import type { Sim, WorldState } from './world/internals'
 import {
   idle,
@@ -296,7 +260,7 @@ import {
 } from './world/vehicles/boarding'
 import { drive, driveCrafts, driveOrder } from './world/vehicles/driving'
 import { exitPoint, isExitVerb, leaveCraft, startExit, stepExit } from './world/vehicles/exits'
-import { drivable, hullOf, placeHulls } from './world/vehicles/hulls'
+import { drivable, placeHulls } from './world/vehicles/hulls'
 import {
   arrivedAt,
   inside,
@@ -332,13 +296,15 @@ import {
   walkOrder,
   walkTo,
 } from './world/walking/route'
-import { DEBRIS, hitWreck, stepWreck } from './wreck'
 
 // What the engine and the rest of the simulation take from here, wherever it lives.
 export type { Said } from './world/actions'
 export { HOUSE_DOOR, HOUSE_SEATS, HOUSE_TYPE, type HouseInit } from './world/houses'
 export type { Dust } from './world/impacts/dust'
+export type { Crater } from './world/impacts/explosions'
+export type { Flash } from './world/impacts/flashes'
 export { type Impact, KNIFE_IMPACT } from './world/impacts/impact'
+export type { ShotReport } from './world/impacts/shots'
 export { SEQ } from './world/poses'
 export { type Behaviour, type Energy, seeThrough, type Unit, type UnitInit } from './world/unit'
 export type { Aboard } from './world/vehicles/boarding'
@@ -503,16 +469,6 @@ export interface TrapHandler {
   readonly token: string
 }
 
-/** A hole an explosion left in the ground (FUN_004e4c10): BOQUETET.ANM, one frame. */
-export interface Crater {
-  readonly id: string
-  readonly x: number
-  readonly y: number
-  readonly z: number
-  /** GRANDE, or NADA on water or when the bomb leaves none. */
-  readonly sequence: string
-}
-
 /**
  * ClassAUDisparar's states (`+0x28`): 0 without the weapon, 1 with it out, 2 aiming, 3 cooling
  * down, 5 the submachine gun's burst. (4, the delayed shot of the grenade, is not used yet.)
@@ -570,52 +526,6 @@ export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
     fire: SEQ.fireSmg,
     flash: SMG_FLASH,
   },
-}
-
-/**
- * An effect played once where a shot leaves or ends (OURS: a list of the world's, emptied as each
- * one's sequence ends): the muzzle flash, at the shooter's place with its facing (the engine puts
- * it on the hot spot of its DISPARAPISTOLA), and the dust where it misses.
- */
-export interface Flash {
-  readonly id: string
-  readonly anim: string
-  readonly sequence: string
-  readonly x: number
-  readonly y: number
-  readonly z: number
-  /** Degrees: its direction. */
-  readonly angle: number
-  /** The world's tick it appeared in: its sequence plays from there. */
-  readonly tick: number
-  /** Ticks it plays: then it goes. */
-  readonly ticks: number
-  /**
-   * An element of the world (a vehicle's flame, `<name>_LL`): drawn sorted with the map and the
-   * characters, as a point. The shots' effects are drawn over them.
-   */
-  readonly element?: boolean
-  /** Whose muzzle it comes out of; none for the dust. */
-  readonly shooter?: string
-  /** The shooter's sequence whose hot spot is the muzzle: DISPARAPISTOLA if not given. */
-  readonly muzzle?: string
-  /** The ANM that sequence is in: the shooter's if not given (a turret's, its own graphic's). */
-  readonly muzzleAnim?: string
-  /** Which of its hot spots: the first if not given. */
-  readonly hotspot?: number
-}
-
-/** The last shot fired or refused, for the debug panel. */
-export interface ShotReport {
-  tick: number
-  shooter: string
-  /** The element aimed at; null for a point. */
-  target: string | null
-  /**
-   * It reached the element, it missed, it started a burst (the submachine gun's bullets only
-   * raise dust), or it was not fired: out of range, or no free line.
-   */
-  outcome: 'hit' | 'miss' | 'burst' | 'range' | 'line'
 }
 
 /** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
@@ -1008,7 +918,7 @@ class WorldCore extends WorldDoors implements WorldState {
    */
   step(): void {
     this.startTick()
-    this.expireFlashes()
+    expireFlashes(this)
     const queue = this.queue
     this.queue = []
     for (const command of queue) this.apply(command)
@@ -1036,11 +946,11 @@ class WorldCore extends WorldDoors implements WorldState {
     placeHulls(this)
     for (const u of this.units) if (u.aboard) followCraft(this, u, u.aboard)
     this.touchOthers(walkers)
-    this.touchDusts()
+    touchDusts(this)
     this.closePhysics(walkers)
-    this.burnOnContact()
+    burnOnContact(this)
     this.stepObjects()
-    this.stepDusts()
+    stepDusts(this)
     this.leaveFootprints()
     // The shake counts its ticks (FUN_0059bad0 → FUN_0062e520).
     if (this.shake?.on) stepShake(this.shake)
@@ -1061,14 +971,6 @@ class WorldCore extends WorldDoors implements WorldState {
       b.prevX = b.x
       b.prevY = b.y
       b.prevZ = b.z
-    }
-  }
-
-  /** The shots' effects whose sequence is over go (OURS: as the game's one-shot elements end). */
-  private expireFlashes(): void {
-    for (let i = this.flashes.length - 1; i >= 0; i--) {
-      const f = this.flashes[i]!
-      if (this.tick - f.tick >= f.ticks) this.flashes.splice(i, 1)
     }
   }
 
@@ -1103,34 +1005,10 @@ class WorldCore extends WorldDoors implements WorldState {
     const flying = this.debris.length
     const burning = this.destructibles.filter((d) => d.state === RUIN.burning)
     const wrecking = this.objects.filter((o) => o.wreck?.state === RUIN.burning)
-    for (const o of exploded) this.blowUp(o)
-    for (const d of burning) this.stepRuin(d)
-    for (const o of wrecking) this.stepWreckOf(o)
-    this.flyDebris(flying)
-  }
-
-  /**
-   * The first `flying` pieces thrown (ClassAcBoundAround), with the other actions; the gone ones
-   * leave. Each one's sparks (ClassAcPSChispas) after it: on while it flies (MSGA_CHISPAS_OFF when
-   * it stops), gone with it.
-   */
-  private flyDebris(flying: number): void {
-    const ground = this.debrisGround()
-    for (let i = 0; i < flying; i++) {
-      const d = this.debris[i]!
-      stepDebris(d, ground)
-      const sparks = d.sparks
-      if (!sparks) continue
-      if (d.gone || !this.project) {
-        d.sparks = null
-        continue
-      }
-      sparks.on = sparks.on && d.moving
-      stepSparks(sparks, sparks.on ? this.project(d.x, d.y, d.z) : null)
-      if (sparks.done) d.sparks = null
-    }
-    for (let i = this.debris.length - 1; i >= 0; i--)
-      if (this.debris[i]!.gone) this.debris.splice(i, 1)
+    for (const o of exploded) blowUp(this, o)
+    for (const d of burning) stepRuin(this, d)
+    for (const o of wrecking) stepWreckOf(this, o)
+    flyDebris(this, flying)
   }
 
   /**
@@ -1326,7 +1204,7 @@ class WorldCore extends WorldDoors implements WorldState {
         const { end, more } = burstBullet(b, u)
         const from = shotPoint(u)
         resolveShot(
-          this.shotSink(),
+          shotSink(this),
           bulletShot(
             this.mesh,
             this.obstacles,
@@ -1516,7 +1394,7 @@ class WorldCore extends WorldDoors implements WorldState {
               [0, 0],
               to[2],
             )
-        resolveShot(this.shotSink(), record)
+        resolveShot(shotSink(this), record)
       },
     }
     stepNest(n, host)
@@ -1678,7 +1556,7 @@ class WorldCore extends WorldDoors implements WorldState {
           height,
         )
         this.muzzleFlash(u, SMG_FLASH)
-        resolveShot(this.shotSink(), record)
+        resolveShot(shotSink(this), record)
       },
       hold: (angle) => {
         endOrder(u)
@@ -1699,7 +1577,7 @@ class WorldCore extends WorldDoors implements WorldState {
     const sees = target !== null && (u.sight?.seen.includes(target) ?? false)
     const record = aimShot(this.mesh, this.obstacles, weapon, u, shotPoint(u), to, target, sees)
     this.muzzleFlash(u, PISTOL_FLASH)
-    resolveShot(this.shotSink(), record)
+    resolveShot(shotSink(this), record)
     this.lastShot = {
       tick: this.tick,
       shooter: u.id,
@@ -2853,238 +2731,9 @@ class WorldCore extends WorldDoors implements WorldState {
     action.state = 0
   }
 
-  /**
-   * MSGA_COLISION_DINAMICA on what is being destroyed (`burnsOnContact`), from the contacts' pass
-   * of the physics, like the trap's (`touchOthers`): every character in the physics' list that
-   * touches it (`bodyTouches`) gets its fire, every tick it touches it, the commandos too
-   * (FUN_005004c0 does not look at who it is). Only an element in that list can be touched: of the
-   * MIS, one with `CHOC` in its `.LISTAS` (missionRuins); the trees and houses of the VOL never
-   * are. No element of the game's data gives `.QUEMA`, so in the two missions it does nothing.
-   */
-  private burnOnContact(): void {
-    for (const d of this.destructibles) {
-      const power = burnsOnContact(d)
-      if (power === 0) continue
-      for (const u of this.units) {
-        if (!inPhysics(u)) continue
-        if (bodyTouches(u, d)) impact(this, u, { type: FIRE_IMPACT_TYPE, power, from: d.id })
-      }
-    }
-  }
-
-  /**
-   * A bomb (FUN_004e5480) or a barrel (FUN_004e42f0) has exploded: XPLO sounds at its place, it
-   * leaves a hole (GRANDE; NADA on water, types 1 and 3, a barrel also on no sector, a bomb with
-   * `.SINSOCAVON`), and its explosion goes off (`explode`); the bomb shakes the screen
-   * (FUN_0062e540(10, 1.0)). The volume it is drawn with is `explosionSort`'s.
-   */
-  private blowUp(o: WorldObject): void {
-    // Only the bomb shakes the screen (FUN_004e5480; the barrel's FUN_004e42f0 does not).
-    if (o.kind === 'bomb') this.shake = startShake(BOMB_SHAKE.ticks, BOMB_SHAKE.amplitude)
-    this.sounds.push({ ...EXPLOSION_SOUND, at: [o.x, o.y] })
-    const type = this.mesh.sectors[o.sector]?.typeId
-    const water = type === SHALLOW_WATER || type === DEEP_WATER
-    const none = o.kind === 'barrel' && o.sector < 0
-    this.craters.push({
-      id: `${o.id}:crater`,
-      x: o.x,
-      y: o.y,
-      z: o.z,
-      sequence: o.crater && !water && !none ? CRATER.big : CRATER.none,
-    })
-    this.explode({ x: o.x, y: o.y, z: o.z, sector: o.sector, ...o.blast, from: o.id })
-  }
-
-  /**
-   * An explosion (FUN_00575670 → FUN_005754e0), from a bomb, a barrel or a house or tree being
-   * destroyed:
-   * - with a radius, every element of the physics' grid around it but its maker that it reaches
-   *   (`blastReachesBody`, FUN_005750a0: its top less than 1 away, or the line) gets MSGA_IMPACTO
-   *   of its type and power: a character with acMuerte (`impact`: it dies or is hurt, commandos
-   *   too), a bomb (`impactBomb`: it explodes on its next tick), a barrel (`impactBarrel`, if the
-   *   type explodes it), a vehicle that blows up (`hitVehicle`), the raft (`impactRaft`, which
-   *   shares it out among those on board). Around it is `blastAround` (FUN_0043f300): by each
-   *   one's volume, a cylinder of its radius and height. The grid only holds the physics' list
-   *   (`inPhysics`): nobody in a vehicle, camouflaged, in a house, carried or a body.
-   * - every house and tree (the explosion detectors, FUN_00598140) whose volume it touches
-   *   (`blastTouches`) and reaches (`blastReachesVolume`) gets it too (`hitRuin`).
-   * The push after it (FUN_005752c0) and the noise (the world's `+0x147c`) are left out.
-   */
-  private explode(blast: Blast): void {
-    const around = (b: Body) => blastAround(blast, b)
-    const hit = { type: blast.type, power: blast.power, from: blast.from }
-    if (blast.radius > 0) {
-      for (const u of this.units) {
-        if (u.id === blast.from || !inPhysics(u) || !around(u)) continue
-        if (blastReachesBody(this.mesh, blast, u)) impact(this, u, hit)
-      }
-      for (const other of this.objects) {
-        if (other.id === blast.from || other.holder !== null || other.removed) continue
-        const raft = other.kind === 'raft'
-        const nest = other.kind === 'nest'
-        if (other.kind !== 'bomb' && other.kind !== 'barrel' && !other.wreck && !raft && !nest)
-          continue
-        if (raft && !lying(other)) continue
-        if (other.exploded || !blastAround(blast, { ...other, polygon: hullOf(other) })) continue
-        if (!blastReachesBody(this.mesh, blast, other)) continue
-        if (raft) impactRaft(this, other, hit)
-        else if (nest) this.impactNest(other, hit)
-        else if (other.wreck) this.hitVehicle(other, blast.type, blast.from)
-        else if (other.kind === 'bomb') impactBomb(other)
-        else impactBarrel(other, blast.type)
-      }
-    }
-    for (const d of this.destructibles)
-      if (blastTouches(blast, d) && blastReachesVolume(this.mesh, blast, d))
-        this.hitRuin(d, blast.type, blast.from)
-  }
-
-  /**
-   * MSGA_IMPACTO on a house or a tree (`hitDestructible`); the other part of a house passes it on
-   * to the one it names (AcTransmiteImpacto `.CEREBRO`).
-   */
-  private hitRuin(d: Destructible, type: number, from: string | null): void {
-    const target = d.forwardTo ? this.destructibles.find((t) => t.id === d.forwardTo) : d
-    if (target && hitDestructible(target, type, from)) houseFalls(this, target.id)
-  }
-
   /** Whether the house is standing: its acCasa is there. */
   houseStands(id: string): boolean {
     return houseStands(this, id)
-  }
-
-  /**
-   * A house or a tree being destroyed, its tick (`stepDestructible`): when it starts, its
-   * explosion goes off (ProductorDanoDef `m8`, FUN_00501ad0: with a radius and a type) and its
-   * `.SONFIS` sounds (0.75, where its tiles are); its tiles are swapped for its ruins once.
-   */
-  private stepRuin(d: Destructible): void {
-    const events = stepDestructible(d)
-    if (events.started) {
-      if (d.burst) this.sounds.push({ effect: d.burst, volume: BURST_VOLUME, at: d.soundAt })
-      if (d.blast && d.blast.radius > 0)
-        this.explode({ x: d.x, y: d.y, z: d.z, sector: d.sector, ...d.blast, from: d.id })
-      for (const { at, anim } of d.debris ?? []) {
-        const [pieces, seed] = houseDebris(
-          this.debrisSeed,
-          at,
-          anim,
-          this.debrisSequences[anim] ?? [],
-          HOUSE_DEBRIS.pieces,
-          HOUSE_DEBRIS.height,
-        )
-        this.debrisSeed = seed
-        this.throwDebris(d.id, pieces)
-      }
-    }
-    if (events.swapped) this.tileSwaps.push(...d.swaps)
-  }
-
-  /** The pieces thrown, each in the sector under it (FUN_00483060). */
-  private throwDebris(from: string, pieces: readonly DebrisLaunch[]): void {
-    for (const piece of pieces) {
-      const [x, y, z] = piece.at
-      const id = `${from}:debris:${this.debrisThrown++}`
-      let sparks: Sparks | null = null
-      if (piece.sparks && this.project) {
-        ;[sparks, this.sparksMade] = createSparks(piece.sparks, this.sparksMade)
-      }
-      this.debris.push(createDebris(id, piece, locate(this.mesh, x, y, z), sparks))
-    }
-  }
-
-  /** The SEC as the pieces see it: its sectors' outlines, planes, water and edges. */
-  private debrisGround(): DebrisGround {
-    const sectors = this.mesh.sectors
-    return {
-      inside: (s, x, y) => {
-        const sector = sectors[s]
-        if (!sector) return false
-        const b = sector.bounds
-        return (
-          x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && containsPoint(sector.points, x, y)
-        )
-      },
-      locate: (x, y, z) => locate(this.mesh, x, y, z),
-      floor: (s, x, y) => sectorZ(sectors[s]!, x, y),
-      water: (s) => sectors[s]?.water ?? false,
-      edges: (s) => {
-        const sector = sectors[s]
-        if (!sector) return []
-        return sector.points.map((from, i) => ({ from, normal: inwardNormal(sector, i) }))
-      },
-    }
-  }
-
-  /**
-   * MSGA_IMPACTO on a vehicle that blows up (`hitWreck`). When it gives way it is out of use
-   * (`wrecked`): its motor stops, and its sound. Like a house, it tells the houses that asked
-   * (`houseFalls`).
-   */
-  private hitVehicle(o: WorldObject, type: number, from: string | null): void {
-    if (!o.wreck || !hitWreck(o.wreck, type, from)) return
-    if (o.craft) parkCraft(o.craft)
-    o.sound = null
-    houseFalls(this, o.id)
-  }
-
-  /**
-   * A vehicle blowing up, its tick (`stepWreck`): when it starts, its `.SONFIS` sounds (0.75, at
-   * its place) and its explosion goes off; then it shows its wreck once, and its flames come out
-   * round its volume, each playing its sequence once (OURS: as an effect, like a muzzle flash; the
-   * game makes each one an element, `<name>_LL`, FUN_005020b0). Its fire's loop is its sound.
-   */
-  private stepWreckOf(o: WorldObject): void {
-    const wreck = o.wreck!
-    const events = stepWreck(wreck, {
-      x: o.x,
-      y: o.y,
-      z: o.z,
-      angle: o.angle,
-      height: o.height,
-      hull: o.craft?.vehicle.hull ?? [],
-      radius: o.radius,
-    })
-    if (events.started) {
-      if (wreck.burst)
-        this.sounds.push({ effect: wreck.burst, volume: BURST_VOLUME, at: [o.x, o.y] })
-      if (wreck.blast && wreck.blast.radius > 0)
-        this.explode({ x: o.x, y: o.y, z: o.z, sector: o.sector, ...wreck.blast, from: o.id })
-    }
-    if (events.wrecked) {
-      if (o.sequences[wreck.wreckSequence]) {
-        o.sequence = wreck.wreckSequence
-        o.frame = 0
-        o.timePos = 0
-        o.playback = 1
-      }
-      const [pieces, seed] = vehicleDebris(
-        this.debrisSeed,
-        [o.x, o.y, o.z],
-        o.anim,
-        (sequence) => sequence in o.sequences,
-        DEBRIS.pieces,
-        DEBRIS.height,
-      )
-      this.debrisSeed = seed
-      this.throwDebris(o.id, pieces)
-    }
-    const ticks = o.sequences[wreck.flameSequence]?.duration ?? 0
-    events.flames.forEach(([x, y, z], i) =>
-      this.flashes.push({
-        id: `${o.id}:LL:${this.tick}:${i}`,
-        anim: wreck.flameAnim,
-        sequence: wreck.flameSequence,
-        x,
-        y,
-        z,
-        angle: 0,
-        tick: this.tick,
-        ticks,
-        element: true,
-      }),
-    )
-    o.sound = wreck.sound
   }
 
   /** MSGA_IMPACTO on a character: it is hurt or dies (`impacts/impact.ts`). */
@@ -3565,7 +3214,7 @@ class WorldCore extends WorldDoors implements WorldState {
     }
     this.forgetAim(action)
     const record = aimShot(this.mesh, this.obstacles, PISTOL_SHOT, u, from, to, target)
-    resolveShot(this.shotSink(), record)
+    resolveShot(shotSink(this), record)
     this.lastShot = {
       tick: this.tick,
       shooter: u.id,
@@ -3594,7 +3243,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private stepBurst(u: Unit, action: VerbAction): void {
     const hold = action.weapon!
     const { end, more } = burstBullet(hold.burst!, u)
-    resolveShot(this.shotSink(), commandoBullet(this.mesh, this.obstacles, u, shotPoint(u), end))
+    resolveShot(shotSink(this), commandoBullet(this.mesh, this.obstacles, u, shotPoint(u), end))
     if (more) {
       if (u.kit) spendRounds(u.kit, 'METRALLETA', 1)
       return
@@ -3621,147 +3270,6 @@ class WorldCore extends WorldDoors implements WorldState {
     action.object = null
     action.weapon!.shot = null
     action.weapon!.point = null
-  }
-
-  /**
-   * What a shot does to the world (FUN_005d18b0): MSGA_IMPACTO to a character (`impact`: a body
-   * or one dying takes nothing, nor the boat, which has no acMuerte); to a barrel, which explodes
-   * (`impactBarrel`, a shot is type 0); to a vehicle that blows up, one of its shots
-   * (`hitVehicle`); to another object, nothing; the dust where it misses, as an element
-   * (`makeDust`), and its sound.
-   */
-  private shotSink(): ShotSink {
-    return {
-      impact: (target, hit) => {
-        const s = this.unit(target)
-        if (s) {
-          impact(this, s, hit)
-          return
-        }
-        const o = this.object(target)
-        if (o?.wreck) this.hitVehicle(o, hit.type, hit.from)
-        else if (o?.nest) this.impactNest(o, hit)
-        else if (o) impactBarrel(o, hit.type)
-      },
-      effect: (anim, sequence, at, puff) => {
-        this.flashes.push({
-          id: `${anim}:${this.tick}:${this.flashes.length}`,
-          anim,
-          sequence,
-          x: at[0],
-          y: at[1],
-          z: at[2],
-          angle: 0,
-          tick: this.tick,
-          ticks: anim === MISS_DUST.anim ? MISS_DUST.ticks : 0,
-        })
-        if (anim === MISS_DUST.anim) makeDust(this, at, puff)
-      },
-      sound: (sound) => this.sounds.push(sound),
-    }
-  }
-
-  /**
-   * The physics' contacts with the dust (FUN_004406a0's second pass; ClassAcPuff's message,
-   * FUN_005cf960), after everyone has moved: the dust is a cylinder PUFF_RADIUS round and high
-   * with its foot at its point, touched as an explosion's cylinder touches (FUN_0043e170,
-   * `blastAround` with the body first, as FUN_0043f4a0 takes them: the dust's foot no higher than
-   * the body's top, the body's foot below the dust's top; a circle or a hull in the plane). While it is there and has
-   * power, the first one of the physics' list that touches it, of its side (any if it has none),
-   * gets MSGA_IMPACTO (`dustHit`) and, hitting once, the dust has no power left: even if the
-   * impact does nothing to it (a trap, a decoy, the boat). The ones of other sides do not spend
-   * it. OURS, the order of the list: the characters (`inPhysics`: not the bodies, the camouflaged,
-   * those in a vehicle or a house, nor the carried), the barrels and the bombs, the truck, the
-   * raft and the traps and decoys, each in the world's order.
-   */
-  private touchDusts(): void {
-    for (const d of this.dusts) {
-      const puff = d.puff
-      if (!puff || !(d.born < this.tick && this.tick <= d.until)) continue
-      const volume: Blast = {
-        x: d.at[0],
-        y: d.at[1],
-        z: d.at[2],
-        sector: d.sector,
-        type: 0,
-        radius: PUFF_RADIUS,
-        power: 0,
-        from: null,
-      }
-      for (const target of this.dustCandidates()) {
-        const side = 'kit' in target ? target.side : (target.craft?.side ?? target.side)
-        if (puff.side !== null && side !== puff.side) continue
-        const polygon = 'kit' in target ? null : hullOf(target)
-        if (!blastAround(volume, { ...target, polygon }, true)) continue
-        this.dustHit(target, puff)
-        if (puff.once) {
-          d.puff = null
-          break
-        }
-      }
-    }
-  }
-
-  /** The elements of the physics' list the dust can touch, in the order `touchDusts` takes them. */
-  private dustCandidates(): (Unit | WorldObject)[] {
-    const out: (Unit | WorldObject)[] = this.units.filter((u) => inPhysics(u))
-    const onMap = this.objects.filter((o) => lying(o) && !o.removed)
-    out.push(...onMap.filter((o) => o.kind === 'barrel' || o.kind === 'bomb'))
-    out.push(...onMap.filter((o) => o.craft && o.kind !== 'raft' && !o.nest && drivable(o)))
-    out.push(...onMap.filter((o) => o.kind === 'nest'))
-    out.push(...onMap.filter((o) => o.kind === 'raft'))
-    out.push(...onMap.filter((o) => o.kind === 'trap' || o.kind === 'decoy'))
-    return out
-  }
-
-  /**
-   * MSGA_IMPACTO from the dust (`touchDusts`): to a character (`impact`, from the shooter); a
-   * barrel explodes (`impactBarrel`); a bomb explodes on its next tick (`impactBomb`); a vehicle
-   * that blows up counts a shot (`hitVehicle`); the raft (`impactRaft`). The trap and the decoy
-   * have nothing to do with it.
-   */
-  private dustHit(target: Unit | WorldObject, puff: Puff): void {
-    const hit = { type: puff.type, power: puff.power, from: puff.from }
-    if ('kit' in target) {
-      impact(this, target, hit)
-      return
-    }
-    if (target.kind === 'barrel') impactBarrel(target, hit.type)
-    else if (target.kind === 'bomb') impactBomb(target)
-    else if (target.kind === 'raft') impactRaft(this, target, hit)
-    else if (target.kind === 'nest') this.impactNest(target, hit)
-    else if (target.wreck) this.hitVehicle(target, hit.type, hit.from)
-  }
-
-  /**
-   * MSGA_IMPACTO on a machine-gun nest: ClassAcNidoMetralleta passes it on whole to whoever sits
-   * at it (FUN_00514320), from the same shooter; empty, nothing happens.
-   */
-  private impactNest(o: WorldObject, hit: { type: number; power: number; from: string | null }) {
-    const id = o.craft?.occupants[0]
-    const p = id ? this.unit(id) : undefined
-    if (p) impact(this, p, hit)
-  }
-
-  /**
-   * The dust's tick, after the other actions: ClassAcPuff counts DISPFALL's ANDAR down and sends
-   * MSGA_CHISPAS_ON to its sparks, which give birth at its point on the screen (`stepSparks`);
-   * at `until` it sends MSGA_CHISPAS_OFF and MSG_DESTRUIR: it goes, its sparks with it (INFERRED:
-   * the bicho's graph and systems go when it is destroyed). Not in the tick it was made in.
-   */
-  private stepDusts(): void {
-    for (let i = this.dusts.length - 1; i >= 0; i--) {
-      const d = this.dusts[i]!
-      if (d.born >= this.tick) continue
-      if (this.tick >= d.until) {
-        this.dusts.splice(i, 1)
-        continue
-      }
-      if (d.sparks && this.project) {
-        stepSparks(d.sparks, this.project(d.at[0], d.at[1], d.at[2]))
-        if (d.sparks.done) d.sparks = null
-      }
-    }
   }
 
   /**
