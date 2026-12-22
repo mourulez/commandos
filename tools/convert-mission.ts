@@ -20,6 +20,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { actionWarnings } from '../src/formats/actions.ts'
 import { missionPhase, type EntitiesFile } from '../src/formats/entities.ts'
 import { resolveInterface } from '../src/formats/interface.ts'
 import {
@@ -176,6 +177,7 @@ function main(id: string | undefined) {
   console.log(`   elem-atlas ${elemAtlas.width}×${elemAtlas.height}`)
   for (const what of elements.missing) console.log(`   MISSING: ${what}`)
   for (const warning of elements.warnings) console.log(`   warning: ${warning}`)
+  for (const line of actionWarnings(elements.entities)) console.log(line)
   for (const [what, names] of Object.entries(spriteIndex.missing)) {
     if (names.length > 0) console.log(`   not in the WAD (${what}, not drawn): ${names.join(', ')}`)
   }
