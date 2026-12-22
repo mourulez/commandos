@@ -10,7 +10,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| BASE-02 | implementador, Opus | `tarea/BASE-02` | `3f595b0` | 0 | Lanzado el 2026-12-22. Suyos: módulos nuevos de ruidos y eventos, `src/sim/world/impacts/`, `shot.ts`, `destructible.ts`, `missionRuins.ts` y sus campos en `internals.ts` y `world.ts`. Se integra antes que BASE-05 |
+| BASE-02 | revisor, Opus | `tarea/BASE-02` | `3f595b0` | 0 | Programada (`36f43b4`, copia `agent-ad5a63d0af029fbc9`). En revisión. Al integrar: rebasar; en `to-do.md`, lo que falta emitir en SOL-01, el reparto de códigos y los sensores en SOL-03, el `.EVENTO` de los puntos de ruta (tarea por asignar), `.EVENTOCTILES` en MEC-20 y la energía perdida en FLU-01; en `CLAUDE.md`, los dos canales; y 20 s para el test «walks every route…» de `missionWorld.spec.ts`. BASE-05 tiene que guardar `World.noises` y `World.lastingNoises` |
 | BASE-05 | implementador, Opus | `tarea/BASE-05` | `3f595b0` | 0 | Lanzado el 2026-12-22. Suyos: módulo nuevo del volcado, `patrol.ts`, `squad.ts`, `brain.ts` y su método en `world.ts`. Al integrar BASE-02, rebasarla y añadir los campos nuevos al volcado |
 | UI-08 | ninguno | `tarea/UI-08` | `2e3d869` | 0 | Terminada (`491c165`, copia `agent-a2584579736eb2a4f`) y revisada por el PM. Espera el visto bueno del usuario; si lo da, integrar |
 
