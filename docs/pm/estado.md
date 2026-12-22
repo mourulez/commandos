@@ -10,7 +10,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| BASE-01 | implementador, Opus | `tarea/BASE-01` | `d0e3fc1` | 0 | Lanzado el 2026-12-22. Si se corta: continuar la rama; la comparación de trazas antes/después está pedida en el encargo |
+| BASE-01 | revisor, Opus | `tarea/BASE-01` | `d0e3fc1` | 0 | Programada (`a08ae71`, copia `agent-a0af748bbb267ae97`): `world.ts` en 488 líneas y 52 módulos en `src/sim/world/`. En revisión. Al integrar: rebasar, actualizar `CLAUDE.md` (Estructura) y `to-do.md` (regla 4, tabla de choques), dar 20 s al test de `missionWorld.spec.ts:597` y corregir las menciones a `World.burnOnContact` (`missionRuins.ts:413`) y `startVerb` (`plan-verbos.md:38`) |
 
 «Desde» es el commit del que sale la rama.
 
