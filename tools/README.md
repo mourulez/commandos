@@ -27,6 +27,19 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 
 Falla antes de escribir nada si un tile visible usa un sprite que no está en el WAD. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
 
+Al final avisa de las acciones del MIS que el port no modela (`not modelled:`), cada una con cuántas entidades la llevan y la tarea de [to-do.md](../to-do.md) que la cubre, y aparte, destacadas (`UNKNOWN ACTIONS`), de las que no están en ninguna de las dos listas de [src/formats/actions.ts](../src/formats/actions.ts). Las que se modelan solo en parte no se avisan: lo que les falta está en `MODELLED_ACTIONS`.
+
+### Añadir un mapa
+
+1. Conviértelo: `pnpm convert:mission <id>`. No debe quedar ningún `MISSING:`.
+2. Ponlo en `LEVELS` ([src/engine/map/missionAssets.ts](../src/engine/map/missionAssets.ts)), con su número de nivel, y abre el juego con `?nivel=<n>`.
+3. Mira qué le falta:
+   - el aviso de acciones de la conversión, para las mecánicas que no hace;
+   - `pnpm test:unit --run allMissions`, que recorre las carpetas de `assets/missions/` y falla si a una le falta un fichero que el juego carga, si tiene una acción desconocida o si su mundo no se crea o no avanza 3000 ticks;
+   - `pnpm test:unit --run missionWorld`, que pide escribir en `EXPECTED` los comandos, objetos y decorado de cada nivel de `LEVELS`, y comprueba que no falte la energía, la voz, el retrato ni los iconos de sus comandos.
+
+Si sale una acción desconocida, averigua qué es y añádela a una de las dos listas. El resto de los pasos de un mapa (guion, briefing, objetivos) está en la sección «MAP» de to-do.md.
+
 Los parsers están en [src/formats/](../src/formats/), sin dependencias, para que el visor use los mismos tipos. Los formatos están documentados en [docs/formatos/](../docs/formatos/).
 
 ## `pnpm convert:ui`
