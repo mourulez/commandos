@@ -43,12 +43,14 @@ El motor llama a `advance(ticker.deltaMS)` en cada frame de Pixi ([gameSession.t
 | Andar: motor, ruta, física, contactos | `walking/` |
 | Órdenes | `orders.ts` |
 | Personajes: sus campos y su creación | `unit.ts`, `createUnit.ts` |
+| Guardar y restaurar ([guardado.md](guardado.md)) | `save/` |
 | Lo común | `actions.ts`, `angles.ts`, `bodies.ts`, `ground.ts`, `marks.ts`, `placing.ts`, `poses.ts` |
 
 - **Un verbo nuevo:** su fichero en `verbs/`, que exporta un `VerbMechanic` ([mechanic.ts](../../src/sim/world/verbs/mechanic.ts)), y su línea en `MECHANICS`. Si guarda algo entre órdenes, su campo en `Unit` y su `bind…` en `createUnit.ts`.
 - **Una orden nueva:** su tipo en `Command` y su rama en `apply` (`orders.ts`).
 - **Un paso nuevo del tick:** su función en el módulo de su asunto y su llamada en `World.step`.
-- **El estado interno** está en `WorldState` ([internals.ts](../../src/sim/world/internals.ts)). La clase lo tiene, pero el tipo `World` que ve el resto del código no lo incluye: solo lo usan los módulos de `src/sim/world/`, que reciben un `Sim`. Los módulos no guardan estado.
+- **El estado interno** está en `WorldState` ([internals.ts](../../src/sim/world/internals.ts)). La clase lo tiene, pero el tipo `World` que ve el resto del código no lo incluye: solo lo usan los módulos de `src/sim/world/`, que reciben un `Sim`. Los módulos no guardan estado, ni los comportamientos en sus clausuras: lo que recuerdan va en `Behaviour.memory`.
+- **Un campo nuevo**, en `World`, en `Unit` o en un objeto, no compila hasta que se dice en `save/` si se guarda ([guardado.md](guardado.md#al-añadir-estado)).
 
 ### Un tick
 
