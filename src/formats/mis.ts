@@ -205,6 +205,25 @@ export function resolveMissionFiles(tree: MisList, mapNumber: string): MissionFi
   }
 }
 
+/** `.BRIEFING [ .TEXTOS MBnn.STR ]`: the notebook's texts of the mission, or null. */
+export function resolveBriefingTexts(tree: MisList): string | null {
+  const value = misPath(phaseBlock(tree).value, ['BRIEFING', 'TEXTOS'])
+  return typeof value === 'string' ? value : null
+}
+
+/**
+ * The names of the mission's objectives, `.INTENDENCIAINFO [ .OBJETIVOS [ [ .OBJETIVO name ] … ] ]`,
+ * in order. Some missions have none.
+ */
+export function resolveObjectives(tree: MisList): string[] {
+  const list = misPath(phaseBlock(tree).value, ['INTENDENCIAINFO', 'OBJETIVOS'])
+  if (!Array.isArray(list)) return []
+  return list.flatMap((entry) => {
+    const name = Array.isArray(entry) ? misGet(entry, 'OBJETIVO') : undefined
+    return typeof name === 'string' || typeof name === 'number' ? [String(name)] : []
+  })
+}
+
 /**
  * `.WATER [ … ]`: the animated sea. Only these four keys matter in the game (FUN_005ff310); `.BMP`
  * and `.BMPSRC` are read by the editor alone and name no file in the data.
