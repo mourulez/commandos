@@ -41,3 +41,10 @@ __screenshots__/
 # Raw source data: never committed (only its README is)
 /source-data/*
 !/source-data/README.md
+
+# Claude Code: the agents' copies of the repository and the settings of each machine
+/.claude/worktrees/
+/.claude/settings.local.json
+
+# Python (tools/re)
+__pycache__/

@@ -13,6 +13,7 @@ Cómo contrastar lo que suponemos de los formatos con lo que hace `Commandos.exe
 
 - **REA** (servidor MCP) con **Ghidra 12.2** y JDK 25. REA necesita `GHIDRA_INSTALL_DIR` y `JAVA_HOME` como variables de entorno de usuario: en Windows no busca `java.exe` en el `PATH`. Tras definirlas hay que reiniciar VS Code del todo.
 - El primer análisis de Ghidra tarda unos 6 minutos y supera el límite por defecto de REA (330 s). Antes de la primera consulta: `update_analysis_settings` con `ghidra.startup_timeout_ms` = 1 500 000. El análisis y ese ajuste se pierden al reiniciar REA.
+- [tools/re/exe.py](../../tools/re/exe.py), en Python con `capstone` y `numpy`: funciones, referencias, clases y mensajes en segundos, sin Ghidra. Es por donde conviene empezar; `python tools/re/exe.py` explica su uso.
 - Python para lo que Ghidra no resuelve: leer bytes, seguir saltos y buscar patrones de instrucciones en `.text`.
 
 ## Método

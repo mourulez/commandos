@@ -38,7 +38,7 @@ import { encodePng } from './png.ts'
 import { buildSpriteIndex } from './spriteIndex.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const DATA = join(ROOT, 'source-data', 'original', 'DATOS')
+const DATA = join(process.env.COMMANDOS_ORIGINAL || join(ROOT, 'source-data', 'original'), 'DATOS')
 const MISSIONS_DIR = join(DATA, 'MISIONES')
 const WAD_DIR = join(DATA, 'RECURSOS', 'BMPS', 'MAP')
 const ELEM_DIR = join(DATA, 'RECURSOS', 'ELEM')

@@ -10,7 +10,7 @@ Se ejecutan con Node directamente (`node tools/x.ts`, *type stripping*). Por eso
 pnpm convert:mission 0000
 ```
 
-Lee `source-data/original/DATOS` y regenera `assets/missions/<id>/` entero:
+Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMANDOS_ORIGINAL`, igual que `convert:ui`) y regenera `assets/missions/<id>/` entero:
 
 | Fichero | Contenido |
 | --- | --- |

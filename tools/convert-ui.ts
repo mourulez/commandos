@@ -33,7 +33,11 @@ import { encodePng } from './png.ts'
 import { compose, iconLayers, type IconRecipe, type Img } from './verbIcons.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const RESOURCES = join(ROOT, 'source-data', 'original', 'DATOS', 'RECURSOS')
+const RESOURCES = join(
+  process.env.COMMANDOS_ORIGINAL || join(ROOT, 'source-data', 'original'),
+  'DATOS',
+  'RECURSOS',
+)
 const SYSTEM = join(RESOURCES, 'BMPS', 'SYSTEM')
 const RECIPES = join(ROOT, 'tools', 'verb-icons.json')
 const OUT = join(ROOT, 'assets', 'ui')

@@ -7,7 +7,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'jsdom',
-      exclude: [...configDefaults.exclude, 'e2e/**'],
+      // .claude/worktrees: the agents' copies of the repository, with their own tests.
+      exclude: [...configDefaults.exclude, 'e2e/**', '.claude/worktrees/**'],
       root: fileURLToPath(new URL('./', import.meta.url)),
     },
   }),

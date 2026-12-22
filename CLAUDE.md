@@ -124,6 +124,12 @@ pnpm format             # Prettier sobre src/
 
 Antes de dar algo por terminado: `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde.
 
+## Trabajo pendiente y agentes
+
+- [to-do.md](to-do.md) es la lista oficial de lo que falta. `/pm` abre el manual del project manager ([.claude/skills/pm/SKILL.md](.claude/skills/pm/SKILL.md)), que reparte esas tareas entre los agentes de `.claude/agents/` (`investigador`, `implementador`, `revisor`). Por dónde va, en [docs/pm/estado.md](docs/pm/estado.md).
+- Las copias de los agentes viven en `.claude/worktrees/` (fuera de git) y salen del último commit de la rama en la que está el PM (`worktree.baseRef` en `.claude/settings.json`).
+- `COMMANDOS_ORIGINAL` lleva la ruta de los datos originales. En cada máquina se define en `.claude/settings.local.json` (fuera de git).
+
 ## Git
 
 - `assets/` **sí** se versiona. Si empieza a pesar mucho, propón Git LFS antes de activarlo.
@@ -136,7 +142,7 @@ Antes de dar algo por terminado: `pnpm type-check`, `pnpm lint`, `pnpm test:unit
 Cuando el usuario diga **"consolida"**:
 
 1. Haz commit de todos los cambios pendientes de la sesión en la rama de trabajo. Si hay cambios de naturaleza distinta, sepáralos en commits pequeños con mensajes descriptivos.
-2. Borra el fichero `.md` de spec con el que se ha trabajado o que se ha generado en esa sesión (p. ej. `prompt-*.md` en la raíz). Nunca borres `CLAUDE.md`, `README.md` ni los README de las carpetas. Si no está claro cuál es la spec, pregunta antes de borrar.
+2. Borra el fichero `.md` de spec con el que se ha trabajado o que se ha generado en esa sesión (p. ej. `prompt-*.md` en la raíz). Nunca borres `CLAUDE.md`, `README.md`, `to-do.md`, `docs/pm/estado.md` ni los README de las carpetas. Si no está claro cuál es la spec, pregunta antes de borrar.
    - Si la spec estaba versionada, el borrado va en su propio commit.
    - Si no estaba versionada, el borrado es definitivo, porque no queda copia en git.
 3. Integra la rama de trabajo en `main`, con fast-forward si es posible (`git checkout main && git merge --ff-only <rama>`). Si `main` aún no tiene commits, créala en ese punto. Si hay conflictos, para y pregunta.

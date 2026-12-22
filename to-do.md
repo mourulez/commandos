@@ -2,6 +2,8 @@
 
 Lista oficial de trabajo pendiente del port. Sale de comparar el código del repositorio con `Commandos.exe` y con los MIS de las 20 misiones de campaña del original, el 22-12-2026 (commit `9bc14cf`). Sustituye a [plan-verbos.md](plan-verbos.md), que se quedó antiguo.
 
+El reparto, los agentes y qué hacer al quedarse sin tokens están en el manual del PM ([.claude/skills/pm/SKILL.md](.claude/skills/pm/SKILL.md), se abre con `/pm`), y por dónde va el trabajo, en [docs/pm/estado.md](docs/pm/estado.md).
+
 La lee un agente que reparte y revisa el trabajo (el **PM**) y los agentes que lo hacen. Cada tarea se puede entregar sola, con esta cabecera y lo que enlaza.
 
 **Fuera de alcance**, por decisión del usuario: las misiones de entrenamiento (mapas 0021 a 0026, con su modo tutorial), los vídeos y las imágenes fijas de antes de la misión, con su música y su narración (una de ellas se aprovecha en el carrusel, FLU-04). Tampoco el cuaderno del original: lo sustituye la pantalla «Mapa y objetivos» (UI-02). Ni el botón del ojo: el cono ya se ve tocando al soldado, y su otra función, dejar un ojo en el suelo (`TESTIGO` en los MIS), no se hace. El briefing animado sobre el mapa sí entra (FLU-08). El objetivo es la campaña entera.
@@ -32,7 +34,8 @@ La lee un agente que reparte y revisa el trabajo (el **PM**) y los agentes que l
 
 - **Prioridad.** P0: bloquea a otras. P1: hace falta para que las misiones 1 y 2 estén completas. P2: hace falta para el resto de la campaña. P3: detalle o fidelidad fina.
 - **Tamaño.** S: una regla o un fichero. M: una mecánica pequeña con tests. L: una mecánica con estados, animaciones y sonido. XL: hay que partirla antes de asignarla.
-- **Depende de.** Las tareas que tienen que estar integradas en `main` antes de empezar.
+- **Depende de.** Las tareas que tienen que estar integradas antes de empezar.
+- **Modelo.** El recomendado para programarla. «Tras investigar» quiere decir que antes un agente investigador lee el ejecutable y escribe lo que hace en `docs/`.
 
 Después van **Falta** (qué hay que hacer), **Original** (dónde mirarlo en el ejecutable o en los datos) y **Hecho cuando** (lo que comprueba el PM).
 
@@ -58,7 +61,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 ### Terminado significa
 
-- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: 990 pasan y 5 se omiten porque `COMMANDOS_ORIGINAL` no está definida.
+- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: 990 pasan y 5 se omiten sin `COMMANDOS_ORIGINAL`; con ella se ejecutan todos.
 - Tests de las reglas y al menos uno con datos reales de una misión convertida.
 - Las misiones 1 y 2 siguen funcionando igual, salvo lo que cambie la tarea.
 - Comprobado en el navegador (`pnpm dev`, `?nivel=<n>&debug=1`).
@@ -66,7 +69,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 ### Datos que hacen falta
 
-- Los originales están en `C:\dev\commandos\source-data\original`. En este worktree, `source-data/` solo tiene el README: antes de convertir hay que enlazar o copiar `original` (BASE-04). Nunca va a git.
+- Los originales están en `C:\dev\commandos\source-data\original`. La variable `COMMANDOS_ORIGINAL` lleva esa ruta, y la usan los conversores y los tests. No los enlaces ni los copies en un worktree: al borrarlo se podrían borrar los originales. Nunca van a git.
 - El ejecutable es `C:\Program Files (x86)\Games\Commandos\Commandos.exe`.
 
 ### Ficheros donde chocan los agentes
@@ -114,7 +117,7 @@ Dentro de una fase, reparte por fichero. Un reparto que no choca, con BASE-01 he
 
 ### [ ] BASE-01 · Partir `world.ts`
 
-P0 · L · Depende de: nada
+P0 · L · Depende de: nada · Modelo: Opus
 
 **Falta:** separar `src/sim/world.ts` en módulos por asunto sin cambiar el comportamiento. Zonas actuales: el tick (`step`, línea 1704), la vista (`see`, 1844), los verbos (`startVerb`, 2557), las explosiones (`explode`, 3535), los impactos (`impact`, 3750), las armas (4050-4570), los vehículos (5423-5644) y las casas (5778-5883).
 
@@ -122,7 +125,7 @@ P0 · L · Depende de: nada
 
 ### [ ] BASE-02 · Bus de ruidos y de eventos de misión
 
-P0 · M · Depende de: BASE-01
+P0 · M · Depende de: BASE-01 · Modelo: Opus
 
 **Falta:** dos canales dentro de la simulación.
 - **Ruidos:** los emitidos en el tick, con tipo, código, punto, sector y quién lo hace. `ShotRecord.noise` ya existe en [src/sim/shot.ts](src/sim/shot.ts), pero nadie lo consume.
@@ -134,7 +137,7 @@ P0 · M · Depende de: BASE-01
 
 ### [ ] BASE-03 · Atlas de mapa de más de 2048 px de alto
 
-P0 para MAP-0004, MAP-0013 y MAP-0020 · S · Depende de: nada
+P0 para MAP-0004, MAP-0013 y MAP-0020 · S · Depende de: nada · Modelo: Sonnet
 
 **Falta:** `packAtlas` ([tools/atlas.ts](tools/atlas.ts)) limita el atlas del mapa a 2048. No caben `0004` (2100 px), `0013` (2056) ni `0020` (2256). El de los elementos ya admite 4096 (`ELEM_ATLAS_MAX_HEIGHT` en [tools/convert-mission.ts](tools/convert-mission.ts)).
 
@@ -142,10 +145,9 @@ P0 para MAP-0004, MAP-0013 y MAP-0020 · S · Depende de: nada
 
 ### [ ] BASE-04 · Convertir y registrar misiones en serie
 
-P0 · M · Depende de: nada
+P0 · M · Depende de: nada · Modelo: Sonnet
 
 **Falta:**
-- documentar cómo enlazar `source-data/original` en cada worktree;
 - un test común que recorra todas las misiones de `assets/missions/` y compruebe que `createMissionWorld` funciona, que avanza 3000 ticks sin excepción y que ningún nombre de acción queda sin modelar en silencio;
 - una lista explícita de acciones del MIS no modeladas, que se avise al convertir;
 - decidir el peso en git: las dos misiones actuales suman 15 MB, así que las 20 rondarían los 150 MB (estimación por regla de tres). El usuario ha decidido no activar Git LFS por ahora; se revisa con los primeros mapas nuevos.
@@ -154,7 +156,7 @@ P0 · M · Depende de: nada
 
 ### [ ] BASE-05 · Estado del mundo serializable
 
-P1 · L · Depende de: BASE-01
+P1 · L · Depende de: BASE-01 · Modelo: Opus
 
 **Falta:** poder volcar y restaurar todo el estado de la simulación: unidades, objetos, casas, llamas, nieve, contadores y generador aleatorio. Es la base de guardar partida (FLU-06). Conviene fijarlo pronto, para que cada mecánica nueva guarde su estado.
 
@@ -197,7 +199,7 @@ P1 · L · Depende de: BASE-01
 
 ### [ ] VER-01 · Mirilla del francotirador
 
-P1 · L · Depende de: BASE-01 · Misiones 0001 0002 0004 0005 0007 0008 0009 0010 0013 0015 0016 0017 0019 0020
+P1 · L · Depende de: BASE-01 · Misiones 0001 0002 0004 0005 0007 0008 0009 0010 0013 0015 0016 0017 0019 0020 · Modelo: Opus, tras investigar
 
 **Falta:**
 - apuntar: al armar el verbo, el toque lleva la mira y no camina; se apunta así (**nuestro**, decidido por el usuario): con el verbo armado, mantener el dedo sobre el mapa abre un círculo ampliado encima del dedo; arrastrar apunta, soltar dispara y llevar el dedo al botón del verbo cancela;
@@ -211,7 +213,7 @@ P1 · L · Depende de: BASE-01 · Misiones 0001 0002 0004 0005 0007 0008 0009 00
 
 ### [ ] VER-02 · Arpón del marine
 
-P1 · M · Depende de: BASE-01 · Misiones 0000 0001 0002 0003 0005 0010 0011 0012 0016 0017 0018 0019 0020
+P1 · M · Depende de: BASE-01 · Misiones 0000 0001 0002 0003 0005 0010 0011 0012 0016 0017 0018 0019 0020 · Modelo: Sonnet, tras investigar
 
 **Falta:** el arma entera: desenfundar, disparar, proyectil o traza, animación, fogonazo si lo tiene y sonido.
 
@@ -221,7 +223,7 @@ P1 · M · Depende de: BASE-01 · Misiones 0000 0001 0002 0003 0005 0010 0011 00
 
 ### [ ] VER-03 · Botiquín
 
-P1 · M · Depende de: BASE-01 · Las 20 misiones
+P1 · M · Depende de: BASE-01 · Las 20 misiones · Modelo: Sonnet
 
 **Falta:** ir hasta el herido, curarlo y gastar un uso; curarse a uno mismo; negarse con quien está entero o muerto. `applyDose` ya existe en [src/sim/verbs.ts](src/sim/verbs.ts), sin usar.
 
@@ -231,7 +233,7 @@ P1 · M · Depende de: BASE-01 · Las 20 misiones
 
 ### [ ] VER-04 · Granada
 
-P2 · L · Depende de: BASE-01 · Misiones 0002 0004 0011 0015 0020; en 0018, tras recogerla
+P2 · L · Depende de: BASE-01 · Misiones 0002 0004 0011 0015 0020; en 0018, tras recogerla · Modelo: Opus, tras investigar
 
 **Falta:** el disparo retardado (estado 4 de la acción de disparar), el proyectil con su parábola y sus rebotes, la explosión con las reglas que ya existen, el cursor de alcance y la munición `.GRANADAS`.
 
@@ -241,7 +243,7 @@ P2 · L · Depende de: BASE-01 · Misiones 0002 0004 0011 0015 0020; en 0018, tr
 
 ### [ ] VER-05 · Cartucho y detonador
 
-P2 · L · Depende de: BASE-01 · Misiones 0005 0007 0009 0011 0015 0017 0019 0020
+P2 · L · Depende de: BASE-01 · Misiones 0005 0007 0009 0011 0015 0017 0019 0020 · Modelo: Sonnet, tras investigar
 
 **Falta:** dejar la carga delante, sin cuenta atrás; el detonador, que las hace explotar a distancia; recogerlas; los contadores de los dos verbos.
 
@@ -251,7 +253,7 @@ P2 · L · Depende de: BASE-01 · Misiones 0005 0007 0009 0011 0015 0017 0019 00
 
 ### [ ] VER-06 · Jeringuilla letal
 
-P2 · M · Depende de: BASE-01 · Misiones 0003 0006 0009 0010 0012 0013 0015 0016 0018 0020
+P2 · M · Depende de: BASE-01 · Misiones 0003 0006 0009 0010 0012 0013 0015 0016 0018 0020 · Modelo: Sonnet, tras investigar
 
 **Falta:** ir hasta el soldado e inyectarle, sin ruido, con dosis; cancelar si se aleja.
 
@@ -261,7 +263,7 @@ P2 · M · Depende de: BASE-01 · Misiones 0003 0006 0009 0010 0012 0013 0015 00
 
 ### [ ] VER-07 · Espía: uniforme e insignia
 
-P2 · XL · Depende de: BASE-01, SOL-02 · Misiones: las de VER-06
+P2 · XL · Depende de: BASE-01, SOL-02 · Misiones: las de VER-06 · Modelo: Opus, tras investigar
 
 Partir en tres entregas:
 
@@ -275,7 +277,7 @@ Partir en tres entregas:
 
 ### [ ] VER-08 · Alicate y piolet
 
-P2 · M · Depende de: BASE-01 · Alicate: 0003. Piolet: 0002 y 0004
+P2 · M · Depende de: BASE-01 · Alicate: 0003 · Modelo: Sonnet, tras investigar. Piolet: 0002 y 0004
 
 **Falta:**
 - **Alicate:** tocar la alambrada marcada, ir, cortarla y abrir ese paso en el SEC y en el dibujo. `ClassAUAlicate`, vt `0x6dc5bc`, lector `41ffb0`, msg `420670`, tick `420400`; `.TIPOPOLYSEL 1`; `MSGA_CORTA_ALAMBRE` y `MSGA_HACE_CORTABLE`. La zona sale del `.POL` de la misión, que aún no se convierte.
@@ -285,7 +287,7 @@ P2 · M · Depende de: BASE-01 · Alicate: 0003. Piolet: 0002 y 0004
 
 ### [ ] VER-09 · Señuelo que distrae
 
-P1 · M · Depende de: SOL-01, SOL-02
+P1 · M · Depende de: SOL-01, SOL-02 · Modelo: Sonnet
 
 **Falta:** el ruido `DCOY` (radio 300) cada `.INTERVALOSND` mientras está encendido, que los soldados vayan hacia él, y su reacción al verlo (`MSGA_SENUELO_VISTO`). Las patrullas tienen un estado propio para destruirlo (SOL-04).
 
@@ -293,7 +295,7 @@ P1 · M · Depende de: SOL-01, SOL-02
 
 ### [ ] VER-10 · Lo que le falta a la mano
 
-P1 · M · Depende de: BASE-01
+P1 · M · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:**
 - subir a la balsa y entrar en una casa con la mano, igual que con el toque;
@@ -305,31 +307,31 @@ P1 · M · Depende de: BASE-01
 
 ### [ ] VER-11 · Detalles del cuchillo
 
-P3 · S · Depende de: BASE-01
+P3 · S · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** andar con el cuchillo en la mano (estado 2) y a quién deja apuñalar el original, que no filtra el blanco. `CUCH` no está en la tabla de ruidos: los soldados no oyen la puñalada (obs.).
 
 ### [ ] VER-12 · Detalles de las armas de mano
 
-P3 · M · Depende de: BASE-01
+P3 · M · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** disparar desde un vehículo (`bicho+0x138`), la pose agachado con el arma, el fogonazo del fusil, la mecha y la munición `PETARDOS`, y la pistola con varios seleccionados. Preguntas sueltas en [disparo.md](docs/motor/disparo.md#3-abierto).
 
 ### [ ] VER-13 · Detalles de la bomba de tiempo
 
-P3 · S · Depende de: BASE-01
+P3 · S · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** el reloj sobre la bomba (`.RELOJ`, `FUN_00592930`) y el ruido `TKTK` (radio 300), que los soldados oyen.
 
 ### [ ] VER-14 · Detalles de la balsa
 
-P3 · M · Depende de: BASE-01
+P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Falta:** la mochila del vehículo, el rebote sin piloto, la física con la que se coloca (hoy supuesta) y el bit `0x1000000` del marine que la lleva.
 
 ### [ ] VER-15 · Detalles de movimiento, buceo y escalada
 
-P3 · M · Depende de: BASE-01
+P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Falta:** medir la velocidad de arrastrarse (hoy, inferida), la parte del cuerpo bajo el agua a media transparencia (`sector+0x24 >> 1`), la colisión del buzo (`FUN_00461440`, bits `0x20000` y `0x800000`), el choque de cuerpos en muros y escaleras, y la escalada anulada a media pared. La postura con varios seleccionados está por comprobar.
 
@@ -383,7 +385,7 @@ P3 · M · Depende de: BASE-01
 
 ### [ ] SOL-01 · Emisión de ruidos y oído
 
-P0 · M · Depende de: BASE-02
+P0 · M · Depende de: BASE-02 · Modelo: Sonnet
 
 **Falta:** emitir los ruidos que ya ocurren (disparos, explosiones, voces, tictac, señuelo, motores con bocina) y repartirlos a quien los oye.
 
@@ -414,7 +416,7 @@ P0 · M · Depende de: BASE-02
 
 ### [ ] SOL-02 · Reacción de los soldados a lo que oyen
 
-P0 · L · Depende de: SOL-01
+P0 · L · Depende de: SOL-01 · Modelo: Opus
 
 **Falta:** el evento 4 del cerebro.
 
@@ -429,7 +431,7 @@ P0 · L · Depende de: SOL-01
 
 ### [ ] SOL-03 · Alarma general
 
-P0 · L · Depende de: SOL-01
+P0 · L · Depende de: SOL-01 · Modelo: Opus
 
 **Falta:** los sensores, el reparto de su evento, la sirena, el indicador y la salida de las patrullas.
 
@@ -446,7 +448,7 @@ P0 · L · Depende de: SOL-01
 
 ### [ ] SOL-04 · Reacción de las patrullas
 
-P0 · XL · Depende de: BASE-02; las entregas 4 y 5, también de SOL-01
+P0 · XL · Depende de: BASE-02; las entregas 4 y 5, también de SOL-01 · Modelo: Opus, tras investigar
 
 **Falta:** la máquina de estados del sargento y de sus soldados. Hoy solo andan. Partir en estas entregas:
 
@@ -484,7 +486,7 @@ P0 · XL · Depende de: BASE-02; las entregas 4 y 5, también de SOL-01
 
 ### [ ] SOL-05 · Compañeros: ayudar y vigilarse
 
-P1 · M · Depende de: SOL-02
+P1 · M · Depende de: SOL-02 · Modelo: Opus, tras investigar
 
 **Falta:**
 - **Evento 5** (`FUN_004dae50`): al ver a un alemán que ataca, preguntarle por su objetivo y reaccionar.
@@ -495,7 +497,7 @@ P1 · M · Depende de: SOL-02
 
 ### [ ] SOL-06 · Casas con comandos dentro
 
-P1 · M · Depende de: SOL-01
+P1 · M · Depende de: SOL-01 · Modelo: Opus, tras investigar
 
 **Falta:** el evento 6 del cerebro (método 19) y los estados 13 y 14: andar hacia la casa donde vio entrar a un comando, entrar y resolverlo; y que la casa sea visible para la vista (inf.: `CASA_FORCE_OUT` y `ESCUPE_ALIADOS` echan a los de dentro). Detalle por leer.
 
@@ -503,7 +505,7 @@ P1 · M · Depende de: SOL-01
 
 ### [ ] SOL-07 · Arresto y cárcel
 
-P2 · L · Depende de: SOL-04 (entrega 1), SOL-08
+P2 · L · Depende de: SOL-04 (entrega 1), SOL-08 · Modelo: Opus, tras investigar
 
 **Falta:** que los soldados detengan a un comando en vez de matarlo, lo lleven a la cárcel, y que otro lo libere. Hoy `AcDetenido` solo aparece como nombre en [arbiter.ts](src/sim/arbiter.ts), aunque lo llevan los comandos de todas las misiones.
 
@@ -513,7 +515,7 @@ P2 · L · Depende de: SOL-04 (entrega 1), SOL-08
 
 ### [ ] SOL-08 · Guarnición: patrullas en casa y refuerzos
 
-P1 · L · Depende de: SOL-03, SOL-04 (entrega 1)
+P1 · L · Depende de: SOL-03, SOL-04 (entrega 1) · Modelo: Opus, tras investigar
 
 **Falta:** `STARTATHOME` (empezar dentro), salir con `EXITHOME_EVENTS`, volver a casa, y reponer soldados o patrullas enteras desde el barracón hasta gastar `NUMREGENSOLDIERS`. La casa que cae se lleva lo que quede dentro. Hoy las patrullas que empiezan en casa están fuera desde el principio.
 
@@ -523,25 +525,25 @@ P1 · L · Depende de: SOL-03, SOL-04 (entrega 1)
 
 ### [ ] SOL-09 · Lo que le falta al nido
 
-P2 · M · Depende de: SOL-01
+P2 · M · Depende de: SOL-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** oír (`Metrallero`, `510b50`), que otro alemán lo vuelva a ocupar, y las claves `AUTOMATICO`, `ARCO_RAFAGA` y `BUNKER` completas. El búnker es MEC-06.
 
 ### [ ] SOL-10 · Lo que le falta a la lancha
 
-P2 · M · Depende de: SOL-01
+P2 · M · Depende de: SOL-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** oír los tiros, el estado 1 de `acclancha` (por leer), el cañón (`FUN_00533f80`), el sprite partido (`.TILES 2`) y `.PUERTA` en su ruta.
 
 ### [ ] SOL-11 · Otros avisos de la vista
 
-P2 · M · Depende de: SOL-02
+P2 · M · Depende de: SOL-02 · Modelo: Opus, tras investigar
 
 **Falta:** ver morir a un alemán o a un comando (`ALEMANMUERTO`, `ALIADOMUERTO`), que los occlusores (`FL_OCLUSOR`) tapen, y las vistas `Vista02` (vt `0x6f5d04`) y `Vista03` (vt `0x6f5d5c`). `Vista02` la usan la barrera, las puertas y los vehículos para saber si hay algo delante.
 
 ### [ ] SOL-12 · Lecturas pendientes del cerebro
 
-P3 · M · Depende de: SOL-02
+P3 · M · Depende de: SOL-02 · Modelo: Opus, tras investigar
 
 **Falta:** los estados 11 y 20, `ZONAPERMITIDA` (`4da390`), dar la vuelta a la ruta (`MSGA_PATRULLA_INVERT_ROUTE`), el método 16, `FUN_004db360`, `FUN_004db4c0`, y que el comando se entere de que lo han visto (`MSGA_HAS_SIDO_DESCUBIERTO`, `MSGA_ALTO`).
 
@@ -551,7 +553,7 @@ P3 · M · Depende de: SOL-02
 
 ### [ ] NIV-01 · Barrera de la carretera (nivel 2)
 
-P1 · L · Depende de: BASE-02; la bocina, de SOL-01; la rotura, de VEH-01
+P1 · L · Depende de: BASE-02; la bocina, de SOL-01; la rotura, de VEH-01 · Modelo: Opus, tras investigar
 
 Hoy la barrera es un dibujo quieto y el camión la atraviesa.
 
@@ -568,7 +570,7 @@ Se reutiliza en `0002`, `0005`, `0010` y `0011`.
 
 ### [ ] NIV-02 · Patrullas y alarmas de los dos niveles
 
-P1 · S · Depende de: SOL-03, SOL-04, SOL-08
+P1 · S · Depende de: SOL-03, SOL-04, SOL-08 · Modelo: Sonnet
 
 **Falta:** comprobar con los datos reales:
 - **Nivel 1:** la zona `CAMP` con `REAC`, `PATR_NORTE` (con metralleta y `REGENERATE 1`, con `HOME CARCEL_EXT`, que no existe en este mapa) y la patrulla condicionada `pat_cond0`.
@@ -576,7 +578,7 @@ P1 · S · Depende de: SOL-03, SOL-04, SOL-08
 
 ### [ ] NIV-03 · Objetivos y huida de los dos niveles
 
-P1 · S · Depende de: FLU-01
+P1 · S · Depende de: FLU-01 · Modelo: Sonnet
 
 **Falta:** que se puedan ganar y perder.
 - **Nivel 1:** volar `RADIOEXP` y salir por los puntos de salida. Tiempo de referencia: 3100.
@@ -584,13 +586,13 @@ P1 · S · Depende de: FLU-01
 
 ### [ ] NIV-04 · Puertas giratorias (nivel 2)
 
-P2 · S · Depende de: SOL-08
+P2 · S · Depende de: SOL-08 · Modelo: Sonnet
 
 **Falta:** animar `PBUNK01`, `PCARC01` y la del barracón al entrar y salir (`ANGULOABIERTA` y `ANGULOCERRADA` de `acCasa`: abre, abierta, cierra, cerrada).
 
 ### [ ] NIV-05 · Otros elementos de los dos niveles
 
-P3 · S · Depende de: BASE-01
+P3 · S · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:**
 - `BANQUETA` (nivel 1): objeto sin función conocida (por leer).
@@ -603,7 +605,7 @@ P3 · S · Depende de: BASE-01
 
 ### [ ] VEH-01 · Atropellos y choques
 
-P1 · L · Depende de: BASE-01
+P1 · L · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Falta:** hoy los cascos no tocan a nadie. Matar o apartar a quien pillan, según `.FUERZA` (150 en el camión de la 2) y `.ATROPELLA` (0 en la balsa); chocar entre vehículos; romper lo rompible (`COLISION_DINAMICA`: barreras, minas, `acExplotaEstatico`).
 
@@ -613,37 +615,37 @@ P1 · L · Depende de: BASE-01
 
 ### [ ] VEH-02 · Casco poligonal contra los obstáculos
 
-P2 · M · Depende de: VEH-01
+P2 · M · Depende de: VEH-01 · Modelo: Opus, tras investigar
 
 **Falta:** sustituir nuestra aproximación del camión por la del original (`0043db30`, `0043ac60`, `0043e9d0`), que también falta en la lancha.
 
 ### [ ] VEH-03 · Rodadas en la nieve
 
-P2 · M · Depende de: BASE-01
+P2 · M · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** las huellas de neumático: `acPisar .VEHICLE`, el almacén B (`FUN_0057b790`, `578ac0`) y la paleta según `.SNOW`.
 
 ### [ ] VEH-04 · Vehículo destruido
 
-P2 · S · Depende de: VEH-01
+P2 · S · Depende de: VEH-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** confirmar si el camión quemado sigue siendo sólido y si su explosión alcanza a los de dentro (hoy siguen vivos).
 
 ### [ ] VEH-05 · Empujón de las explosiones
 
-P2 · M · Depende de: BASE-01
+P2 · M · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** `FUN_005752c0`: qué cuerpos empuja y cómo.
 
 ### [ ] VEH-06 · Muerte retardada e invencibilidad
 
-P2 · S · Depende de: BASE-01
+P2 · S · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** el impacto de tipo 8, `MSG_SET_INVENCIBLE`, `ENERGIA` y `ENERGIAMAX` del MIS y el grito `ARGH`.
 
 ### [ ] VEH-07 · Detalles de pintado
 
-P3 · M · Depende de: BASE-01
+P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Falta:** transparencia dentro del agua, sectores superpuestos, el orden de inserción de las entidades, el bit aditivo y `.QUEMA`. Preguntas en [orden-dibujado.md](docs/motor/orden-dibujado.md#abierto).
 
@@ -655,7 +657,7 @@ Los motores nuevos (tanque, raíl, moto, submarino) están en MEC.
 
 ### [ ] FLU-01 · Objetivos, victoria y derrota
 
-P0 · L · Depende de: BASE-02
+P0 · L · Depende de: BASE-02 · Modelo: Opus, tras investigar
 
 **Falta:** leer los objetivos, evaluarlos en cada tick y avisar al resto del juego.
 
@@ -669,13 +671,13 @@ P0 · L · Depende de: BASE-02
 
 ### [ ] FLU-02 · Pantallas de final y siguiente misión
 
-P1 · M · Depende de: FLU-01
+P1 · M · Depende de: FLU-01 · Modelo: Sonnet
 
 **Falta:** la pantalla de victoria con la puntuación (tiempo contra `PAR_TICKS`, bajas), la de derrota con «Reiniciar», y pasar a la siguiente según `NUMMISION`. Seguir las decisiones de menús de CLAUDE.md.
 
 ### [ ] FLU-03 · Textos y objetivos de cada misión
 
-P1 · M · Depende de: BASE-04
+P1 · M · Depende de: BASE-04 · Modelo: Sonnet
 
 **Falta:** convertir los textos de la misión y preparar su lista de objetivos en castellano. Los enseñan UI-02, FLU-02 y FLU-04.
 
@@ -690,7 +692,7 @@ P1 · M · Depende de: BASE-04
 
 ### [ ] FLU-04 · Jugar una misión suelta: carrusel de misiones
 
-P1 · M · Depende de: BASE-04, FLU-03 · **Nuestro**, decidido por el usuario
+P1 · M · Depende de: BASE-04, FLU-03 · **Nuestro**, decidido por el usuario · Modelo: Sonnet
 
 **Falta:** una opción «Jugar misión» en el menú de inicio, que abre un carrusel horizontal con la ilustración y el nombre de cada misión. Tocar una ilustración empieza esa misión, con su briefing.
 
@@ -709,13 +711,13 @@ P1 · M · Depende de: BASE-04, FLU-03 · **Nuestro**, decidido por el usuario
 
 ### [ ] FLU-05 · Guion propio de cada misión
 
-P2 · M · Depende de: FLU-01
+P2 · M · Depende de: FLU-01 · Modelo: Sonnet
 
 **Falta:** el sistema para los comportamientos de `ClassIntendenciaNN`: un módulo por misión (`src/sim/missions/<id>.ts`) con ganchos de tick, de evento y de evaluación (el método 10 del original puede vetar el final). El guion de cada mapa se hace en su tarea MAP. La 0000 usa el suyo para la marca de la radio (`RADI0000.RLE`).
 
 ### [ ] FLU-06 · Guardar y cargar partidas en el navegador
 
-P1 · L · Depende de: BASE-05, FLU-04
+P1 · L · Depende de: BASE-05, FLU-04 · Modelo: Opus
 
 **Falta:** activar «Guardar partida» y «Cargar partida», ya puestos en los menús y desactivados. Todo se queda en el navegador del jugador: sin servidor ni cuenta.
 
@@ -732,13 +734,13 @@ P1 · L · Depende de: BASE-05, FLU-04
 
 ### [ ] FLU-07 · Dificultad
 
-P3 · S · Depende de: SOL-02
+P3 · S · Depende de: SOL-02 · Modelo: Sonnet, tras investigar
 
 **Falta:** `SKILL` (`56c960`, por leer) y qué cambia en los soldados.
 
 ### [ ] FLU-08 · Briefing animado
 
-P1 · L · Depende de: BASE-04, UI-07
+P1 · L · Depende de: BASE-04, UI-07 · Modelo: Opus, tras investigar
 
 Antes de jugar, la cámara recorre el mapa siguiendo un guion, con la voz del oficial y sus subtítulos, las dos cosas en castellano.
 
@@ -796,13 +798,13 @@ Se pueden traducir por misiones, con cada mapa.
 
 ### [ ] UI-01 · Indicador de alarma
 
-P1 · S · Depende de: SOL-03
+P1 · S · Depende de: SOL-03 · Modelo: Sonnet
 
 **Falta:** convertir `ALARMA00` a `ALARMA03` y enseñarlas mientras dura la alarma (`FUN_005db9a0`, `5dba30`). Confirmar que es la «alarma naranja».
 
 ### [ ] UI-02 · Pantalla «Mapa y objetivos» en la pausa
 
-P1 · M · Depende de: FLU-01, FLU-03 · **Nuestro**, decidido por el usuario: el original lo enseña en un cuaderno durante la partida
+P1 · M · Depende de: FLU-01, FLU-03 · **Nuestro**, decidido por el usuario: el original lo enseña en un cuaderno durante la partida · Modelo: Sonnet
 
 **Falta:** una opción «Mapa y objetivos» en el menú de pausa, que abre una pantalla con tres cosas:
 
@@ -820,13 +822,13 @@ Con el juego parado, como el resto de la pausa. Se vuelve a la pausa con el bot�
 
 ### [ ] UI-03 · Rótulos
 
-P2 · S · Depende de: FLU-03
+P2 · S · Depende de: FLU-03 · Modelo: Sonnet
 
 **Falta:** convertir y enseñar el nombre de los elementos (`.TIP`, `TOLTIP_*`), adaptado al dedo.
 
 ### [ ] UI-04 · Sonidos que faltan
 
-P1 · M · Depende de: nada; cada sonido se conecta en su tarea
+P1 · M · Depende de: nada; cada sonido se conecta en su tarea · Modelo: Sonnet
 
 **Falta:** convertir estos efectos de la tabla `0x770c00`.
 
@@ -842,19 +844,19 @@ P1 · M · Depende de: nada; cada sonido se conecta en su tarea
 
 ### [ ] UI-05 · Sonido ambiente
 
-P3 · S · Depende de: UI-04
+P3 · S · Depende de: UI-04 · Modelo: Sonnet, tras investigar
 
 **Falta:** grillos, pájaros y viento, con la regla del original (por leer).
 
 ### [ ] UI-06 · Prueba en un móvil real
 
-P1 · S · Depende de: nada · La hace el usuario
+P1 · S · Depende de: nada · La hace el usuario · Modelo: ninguno, la hace el usuario
 
 **Falta:** cambiar de aplicación, bloquear el teléfono, rendimiento con el mapa más grande y tamaño de la pila con muchos verbos (el espía y el zapador son los que más llevan).
 
 ### [ ] UI-07 · Voces del briefing, restauradas
 
-P1 · M · Depende de: nada
+P1 · M · Depende de: nada · Modelo: Sonnet
 
 **Las voces no se copian tal cual: hay que restaurarlas**, como todo el audio del juego.
 
@@ -875,7 +877,7 @@ En todas, **hecho cuando**: hay reglas puras con tests, funciona en el primer ma
 
 ### [ ] MEC-01 · Cajas de armas, balas y bombas
 
-P2 · M · Depende de: VER-10 · Mapas 0002 0011 0018
+P2 · M · Depende de: VER-10 · Mapas 0002 0011 0018 · Modelo: Sonnet, tras investigar
 
 - `acRecarga` (vt `0x6eeb18`, lector `525e90`, msg `526340`): suma `.BALASRECARGA` al arma `.TOKENARMA`. La caja del francotirador de la 0002 da 3.
 - `acRecogeArma` (vt `0x6eeb74`, lector `526680`, msg `526c30`): da el arma con `.BALASINICIALES` (metralleta de la 0002: 50). `.FLAGSRECOGER` dice quién puede cogerla.
@@ -885,14 +887,14 @@ P2 · M · Depende de: VER-10 · Mapas 0002 0011 0018
 
 ### [ ] MEC-02 · Puertas de alambrada
 
-P2 · M · Depende de: BASE-02 · Mapas 0003 0004 0005 0012
+P2 · M · Depende de: BASE-02 · Mapas 0003 0004 0005 0012 · Modelo: Sonnet, tras investigar
 
 - `acPuertaCandado` (vt `0x6ee9a4`, lector `524390`, msg `524d80`, tick `525100`): Cerrada, Abriendo, Abierta y Cerrando; `RECORRIDO`, `LADOCERRADO`, `ACELERACION`, `CAMBIARSECTOR`, `XYSECTOR`, `ENVIAREVENTO` y `DESCUBREESPIA`. Sonido `ESCL`.
 - `acAnchoVariable` (vt `0x6ea78c`, lector `4d4d50`, msg `4d4be0`): el ancho del dibujo cambia al abrir.
 
 ### [ ] MEC-03 · Interruptores y verja
 
-P2 · M · Depende de: BASE-02 · Mapas 0003 0010 0012 0017 0020
+P2 · M · Depende de: BASE-02 · Mapas 0003 0010 0012 0017 0020 · Modelo: Sonnet, tras investigar
 
 - `acInterruptor` (vt `0x6eda3c`, lector `50b0a0`, msg `50ad40`, tick `50b6a0`): `ESTADOINICIAL`, `EVENTOACT` y `EVENTODES`. Sonido `SWCH`.
 - `acInterruptor12` (vt `0x6edad8`, lector `50b740`, msg `50bb10`): palanca con `OBJETO`.
@@ -900,37 +902,37 @@ P2 · M · Depende de: BASE-02 · Mapas 0003 0010 0012 0017 0020
 
 ### [ ] MEC-04 · Líneas de disparo de eventos (*triplines*)
 
-P2 · M · Depende de: BASE-02 · Mapas 0003 0008 0012 0017
+P2 · M · Depende de: BASE-02 · Mapas 0003 0008 0012 0017 · Modelo: Sonnet, tras investigar
 
 Líneas en el suelo que mandan un evento cuando las cruza uno de sus `BICHOS` (`*` es cualquiera). Se leen en `56c960`, `59a1d0` y `5ad030`. Mensaje `MSGA_TRIPLINE`. Claves `XY`, `MENS`, `ID`, `BICHOS`, `ONEWAY`, `ONESHOT` y `MSGABICHO`.
 
 ### [ ] MEC-05 · Alambrada electrificada
 
-P2 · M · Depende de: MEC-03, MEC-04 · Mapa 0003
+P2 · M · Depende de: MEC-03, MEC-04 · Mapa 0003 · Modelo: Sonnet, tras investigar
 
 `acSerElectrocutado` (vt `0x6eedd0`, lector `52abb0`, msg `52a4b0`, tick `52acb0`): muere quien cruza sus `IDTRIPLINES`, salvo con la corriente cortada (`EVENTO`). Sonidos `ELSH`, `ELEC` y `APEL`. Volúmenes `CHISPAS`.
 
 ### [ ] MEC-06 · Búnker y torre
 
-P2 · L · Depende de: SOL-09 · Mapas 0003 0010 0011 0012 0017
+P2 · L · Depende de: SOL-09 · Mapas 0003 0010 0011 0012 0017 · Modelo: Opus, tras investigar
 
 `acBunker` (vt `0x6eba78`, lector `4e6700`, msg `4e76e0`, tick `4e74e0`, oído `4e7170`): puesto cerrado que dispara desde dentro y al que hay que vaciar o volar.
 
 ### [ ] MEC-07 · Socavones: puentes, vías y presa
 
-P2 · M · Depende de: BASE-02 · Mapas 0002 0003 0011 0017
+P2 · M · Depende de: BASE-02 · Mapas 0002 0003 0011 0017 · Modelo: Sonnet, tras investigar
 
 `acSocavon` (vt `0x6eeff4`, lector `52d0a0`, msg `52d680`, tick `52da80`): un trozo del mapa que la explosión hunde, con `TILEANTIGUO`, `TILENUEVO`, `VOLUMEN` y `EVENTO`. La 0011 tiene 53 y la 0002, 52, casi todos traviesas de la vía.
 
 ### [ ] MEC-08 · Motor sobre raíl
 
-P2 · M · Depende de: BASE-01 · Mapas 0002 0006 0010 0011 0012 0016 0017
+P2 · M · Depende de: BASE-01 · Mapas 0002 0006 0010 0011 0012 0016 0017 · Modelo: Opus, tras investigar
 
 `MotorRail` (vt `0x6dec5c`): moverse por una lista de puntos `.RAIL`. Lo usan el tren, el tranvía, el teleférico, la vagoneta y el puente.
 
 ### [ ] MEC-09 · Tren y tranvía
 
-P2 · XL · Depende de: MEC-07, MEC-08, VEH-01 · Mapas 0002 0010 0011 0016
+P2 · XL · Depende de: MEC-07, MEC-08, VEH-01 · Mapas 0002 0010 0011 0016 · Modelo: Opus, tras investigar
 
 - `acTren` (vt `0x6efb04`, lector `535af0`, msg `536780`, tick `536750`): recorrido y bocina `CLTR`.
 - `acChocaTren` (vt `0x6ec718`, lector `4f5d50`, msg `4f5f80`, tick `4f61e0`) y `acEmbiste` (vt `0x6ed064`, lector `4fe6e0`, msg `4fe7e0`): choque y descarrilamiento.
@@ -941,13 +943,13 @@ P2 · XL · Depende de: MEC-07, MEC-08, VEH-01 · Mapas 0002 0010 0011 0016
 
 ### [ ] MEC-10 · Teleférico y vagoneta
 
-P2 · M · Depende de: MEC-08 · Mapas 0006 0017
+P2 · M · Depende de: MEC-08 · Mapas 0006 0017 · Modelo: Sonnet, tras investigar
 
 `acShuttle` (vt `0x6eefb8`, lector `52c080`, msg `52c7c0`, tick `52cdd0`): `RAIL` y `AUTOGO`; se sube, viaja y se baja. Mandos: `ClassAcControlShuttle` (vt `0x6ecc18`, lector `4faf20`).
 
 ### [ ] MEC-11 · Tanque: motor, torreta y cañón
 
-P2 · L · Depende de: VEH-01 · Mapas 0002 0004 0005 0009 0011 0017 0019 0020
+P2 · L · Depende de: VEH-01 · Mapas 0002 0004 0005 0009 0011 0017 0019 0020 · Modelo: Opus, tras investigar
 
 - `MotorTanque` (vt `0x6df3ec`): giro sobre sí mismo (inf.).
 - `acTorreta` (vt `0x6ef89c`, lector `5343b0`) manejada por el jugador: apuntar y disparar con el toque. Claves `RAFAGA`, `ALCANCE`, `RECARGA`, `IMPACTO`, `ARCO`, `ALCANCEMINIMO` y `TIPODISPARO CANON` (`FUN_00533f80`). El tanque aliado de la 0002 dispara ráfagas de 10 a 1000; los de la 0004, cañón cada 30 ticks y nunca a menos de 300.
@@ -956,69 +958,69 @@ P2 · L · Depende de: VEH-01 · Mapas 0002 0004 0005 0009 0011 0017 0019 0020
 
 ### [ ] MEC-12 · Tripulación alemana de tanque
 
-P2 · L · Depende de: MEC-11, SOL-02 · Mapas 0004 0005 0007 0009 0011 0015 0016 0017
+P2 · L · Depende de: MEC-11, SOL-02 · Mapas 0004 0005 0007 0009 0011 0015 0016 0017 · Modelo: Opus, tras investigar
 
 `acCTanque` (vt `0x6ecbd4`, lector `4fa2f0`, msg `4fab90`, tick `4faa20`): ver, perseguir, apuntar con la torreta y reaccionar a la alarma. `NOVERHASTA`. También `ClassAcTanque` (vt `0x6ef664`, lector `531960`, msg `5315d0`, tick `532360`).
 
 ### [ ] MEC-13 · Cañón fijo
 
-P2 · L · Depende de: MEC-11 (el proyectil) · Mapas 0005 0008 0018 0020
+P2 · L · Depende de: MEC-11 (el proyectil) · Mapas 0005 0008 0018 0020 · Modelo: Opus, tras investigar
 
 - `acCanon` (vt `0x6ebd18`, lector `4ea6e0`, msg `4eb150`, tick `4ebac0`): `GIRO 180`, `TORRE 50` y `ALCANCE_MINIMO 200` en la 0018. Lo puede usar un comando.
 - `acCanonero` (vt `0x6ebe70`, lector `4ebee0`, msg `4ed460`, tick `4ed1f0`): su artillero. Se parece al del nido.
 
 ### [ ] MEC-14 · Minas
 
-P2 · S · Depende de: VEH-01 · Mapa 0006 (28)
+P2 · S · Depende de: VEH-01 · Mapa 0006 (28) · Modelo: Sonnet, tras investigar
 
 `acMina` (vt `0x6eddd4`, lector `5121b0`, msg `511aa0`, tick `5123f0`): `RADIOACCIONMINA`, `POTENCIAMINA` y `PESOACT`. El zapador puede desactivarlas (`MSG_MANIPULA_BOMBA`).
 
 ### [ ] MEC-15 · Autogiro
 
-P2 · M · Depende de: FLU-01 · Mapa 0006
+P2 · M · Depende de: FLU-01 · Mapa 0006 · Modelo: Sonnet, tras investigar
 
 `acAutogiro06` (vt `0x6ea7d8`, lector `4d55d0`, msg `4d5700`, tick `4d5a90`): huida de la misión. Sonidos `AUGI` y `AUG2`.
 
 ### [ ] MEC-16 · Interfonos y petición de ayuda
 
-P2 · M · Depende de: SOL-03 · Mapas 0002 0006
+P2 · M · Depende de: SOL-03 · Mapas 0002 0006 · Modelo: Opus, tras investigar
 
 - `acInterfono` (vt `0x6ed91c`, lector `50aa00`, msg `50a620`, tick `50aba0`) y su vigilante, `acContInterfono` (vt `0x6ec890`, lector `4f6b90`, msg `4f6f30`, tick `4f7290`): el teléfono suena (`TELF`) y, si nadie contesta en `.ESPERA`, salta la alarma (inf.).
 - `acBuscaAyuda` (vt `0x6ebbf0`, lector `4e9170`, msg `4e92c0`): el motorista de la 0002 va a avisar y manda `RAYU`.
 
 ### [ ] MEC-17 · Moto
 
-P2 · S · Depende de: VEH-01 · Mapa 0002
+P2 · S · Depende de: VEH-01 · Mapa 0002 · Modelo: Sonnet, tras investigar
 
 `MotorCiclo` (vt `0x6defec`). Con MEC-16.
 
 ### [ ] MEC-18 · Barca de madera
 
-P2 · S · Depende de: BASE-01 · Mapas 0017 0018 0019
+P2 · S · Depende de: BASE-01 · Mapas 0017 0018 0019 · Modelo: Sonnet, tras investigar
 
 `acBarcaMadera`: barca que no se pliega, sobre las reglas de la balsa. En `src/sim/objects.ts` ya está su máscara.
 
 ### [ ] MEC-19 · Paisaje de África
 
-P2 · M · Depende de: BASE-04 · Mapas 0004 0008 0009 0015
+P2 · M · Depende de: BASE-04 · Mapas 0004 0008 0009 0015 · Modelo: Sonnet
 
 `TIPOTERRENO 1`: colores del cono de visión, chispas de arena, y los uniformes y animaciones de desierto. El port ya usa los colores de África, pero como color de alerta del cono en todos los mapas (**nuestro**, [visionLayer.ts](src/engine/game/visionLayer.ts)): allí se confundirían. La alerta pasa a ser **roja en todos los mapas** (decidido por el usuario), y el naranja queda para el cono normal de África. Faltan también las pisadas: hoy solo se dejan en el sector de tipo 2.
 
 ### [ ] MEC-20 · Variantes de `acExplotaEstatico`
 
-P2 · M · Depende de: BASE-02 · Mapas 0006 0015 0017
+P2 · M · Depende de: BASE-02 · Mapas 0006 0015 0017 · Modelo: Sonnet, tras investigar
 
 La radio y el depósito ya explotan. Faltan `TIEMPO`, `EVENTO`, `EVENTOCTILES`, `CAMBIATILES` por fases, `IMPACTOS`, `SONFIS`, `SECEXPLO`, `EXPLCASA` y las que no llevan `.VOLTOKENLLAMAS`. Clase `vt 0x6ed538`, lector `503f00`, msg `501b40`, tick `4ff6b0`.
 
 ### [ ] MEC-21 · Personajes que no combaten
 
-P2 · M · Depende de: SOL-07 · Mapas 0004 0012 0013
+P2 · M · Depende de: SOL-07 · Mapas 0004 0012 0013 · Modelo: Sonnet, tras investigar
 
 El piloto (0004) y el preso (0012 y 0013) llevan `auQuieto`: están quietos hasta que un comando llega a ellos (inf.) y después se manejan. Faltan sus retratos, su energía y sus voces, y que su muerte pierda la misión.
 
 ### [ ] MEC-22 · Grupo de prisioneros
 
-P2 · M · Depende de: MEC-21, MEC-02 · Mapa 0012
+P2 · M · Depende de: MEC-21, MEC-02 · Mapa 0012 · Modelo: Opus, tras investigar
 
 - `acLider` (vt `0x6edc48`, lector `50da00`, msg `50e010`): el preso guía a los demás, con `FORMACION`.
 - `acSeguir` (vt `0x6eed60`, lector `5299f0`, msg `529700`, tick `529e10`): los que lo siguen y suben con él al vehículo.
@@ -1026,7 +1028,7 @@ P2 · M · Depende de: MEC-21, MEC-02 · Mapa 0012
 
 ### [ ] MEC-23 · Gasolina y fuego en el suelo
 
-P2 · L · Depende de: MEC-04, MEC-20 · Mapas 0012 0015
+P2 · L · Depende de: MEC-04, MEC-20 · Mapas 0012 0015 · Modelo: Opus, tras investigar
 
 - `acGasolina12` (vt `0x6ed6ec`, lector `507160`, msg `506bc0`, tick `507fe0`): la mancha que arde.
 - `acGrifo12` y `acValvula15`: la abren. No tienen clase propia con ese nombre; se registran en `FUN_006cf7b0` (por leer cuál es la suya).
@@ -1034,19 +1036,19 @@ P2 · L · Depende de: MEC-04, MEC-20 · Mapas 0012 0015
 
 ### [ ] MEC-24 · Puente móvil
 
-P2 · S · Depende de: MEC-03, MEC-08 · Mapa 0012
+P2 · S · Depende de: MEC-03, MEC-08 · Mapa 0012 · Modelo: Sonnet, tras investigar
 
 `acPuente12` (vt `0x6ee8bc`, lector `522d40`, msg `522a30`, tick `523340`): `ORIGEN`, `DESTINO`, `XYSECTOR`, `VELOCIDAD` y `ABIERTO`.
 
 ### [ ] MEC-25 · Avión
 
-P2 · L · Depende de: MEC-21, FLU-01 · Mapa 0004
+P2 · L · Depende de: MEC-21, FLU-01 · Mapa 0004 · Modelo: Opus, tras investigar
 
 `acAvionA4`, clase `ClassAcAvion` (vt `0x6ea924`, lector `4d6f70`, msg `4d6a50`, tick `4d7bf0`): lo pilota el piloto y despega para huir.
 
 ### [ ] MEC-26 · Submarino, esclusas y hangar
 
-P2 · XL · Depende de: MEC-02, NIV-01 · Mapa 0005
+P2 · XL · Depende de: MEC-02, NIV-01 · Mapa 0005 · Modelo: Opus, tras investigar
 
 - `acSubmarino` (vt `0x6ef094`, lector `530040`, msg `52f7f0`, tick `5312e0`) y `MotorSub` (vt `0x6df314`).
 - `acControlCompuerta` (vt `0x6ecb24`, lector `4f9800`, msg `4f92a0`, tick `4f8e70`): mando de las esclusas.
@@ -1056,25 +1058,25 @@ P2 · XL · Depende de: MEC-02, NIV-01 · Mapa 0005
 
 ### [ ] MEC-27 · Ingenieros del puente
 
-P2 · M · Depende de: MEC-03, SOL-02 · Mapa 0010
+P2 · M · Depende de: MEC-03, SOL-02 · Mapa 0010 · Modelo: Opus, tras investigar
 
 `acIngeniero10` (vt `0x6ed874`, lector `508e20`, msg `5093b0`, tick `50a080`). Estados: esperando peligro, corriendo a poner la bomba, poniéndola, huyendo y misión cumplida. Claves `XYZPUNTOPONERBOMBA`, `EVENTOPELIGRO` y `EVENTOYANOHACEFALTA`. Son el objetivo de la misión.
 
 ### [ ] MEC-28 · Perros
 
-P2 · L · Depende de: SOL-02 · Mapa 0017 (4)
+P2 · L · Depende de: SOL-02 · Mapa 0017 (4) · Modelo: Opus, tras investigar
 
 `acPerro` (vt `0x6ee438`, lector `518ec0`, msg `51b340`, tick `51c7a0`) y `MotorPerro` (vt `0x6deb84`). Estados: junto al amo, volviendo, escaneando, entre el amo y la presa, vigilando, a por la presa, saltando para morder, reculando, buscando, patrullando y ladrando. Claves `AMO` y `LADRADOR`. El ladrido `LADR` se oye a 300.
 
 ### [ ] MEC-29 · Soldados que tiran al blanco
 
-P3 · S · Depende de: SOL-02 · Mapa 0020
+P3 · S · Depende de: SOL-02 · Mapa 0020 · Modelo: Sonnet, tras investigar
 
 `acTiroAlBlanco` (vt `0x6ef834`, lector `532ba0`, msg `533900`, tick `533bc0`): rutina de `BAPDIANA1` y `BAPDIANA_MIRA_SUR`, como la de fumar, con `POSBLANCO` y `POSMIRARIMPACTOS`.
 
 ### [ ] MEC-30 · Dibujos especiales del mapa
 
-P2 · M · Depende de: BASE-04 · Mapas 0003 0005 0006 0020
+P2 · M · Depende de: BASE-04 · Mapas 0003 0005 0006 0020 · Modelo: Opus, tras investigar
 
 `.EXTRASPRITES 1` (0003 y 0005; por leer qué activa), volúmenes `CHISPAS` (0003 y 0016) y `POLYZOOM` (0006 y 0020; `FUN_00618390`, por leer).
 
@@ -1088,7 +1090,7 @@ La campaña son los mapas 0000 a 0020. El `MAPA0014` no existe. El número de mi
 
 ### Pasos de una tarea MAP
 
-1. Comprueba que sus dependencias están en `main`.
+1. Comprueba que sus dependencias están integradas.
 2. Lee el MIS y la subclase `ClassIntendenciaNN` de la misión. Si aparece una mecánica que no está en MEC, añádela a esta lista antes de seguir.
 3. `pnpm convert:mission <id>`. No debe haber ningún `MISSING:`.
 4. Añádela a `LEVELS` en [src/engine/map/missionAssets.ts](src/engine/map/missionAssets.ts), y sus retratos, voces y sonidos si son nuevos.
@@ -1131,109 +1133,109 @@ Los números de entidades son los del MIS ya expandido.
 
 #### [ ] MAP-0003 · Destrucción de una central
 
-P2 · L · Comandos: boina verde, marine, zapador, espía · 85 entidades, 6 patrullas
+P2 · L · Comandos: boina verde, marine, zapador, espía · 85 entidades, 6 patrullas · Modelo: Opus, tras investigar
 
 Alambrada con puerta e interruptor, corriente que electrocuta, presa con cinco puntos de explosión y búnker. Huida en `CAMIONHUIDA`. **Guion:** las explosiones de la presa (`FUEGOPRESA`, `PUNTOEXPLOPRESA`; eventos `PRE1`, `PRE2`, `PRE4`, `APEL` y `ACAL`) y `ClassAcExplotaPresa` (vt `0x6ed5b4`, lector `504630`).
 
 #### [ ] MAP-0002 · Huida en lancha
 
-P2 · XL · Comandos: boina verde, francotirador, marine, zapador, conductor · 173 entidades, 10 patrullas
+P2 · XL · Comandos: boina verde, francotirador, marine, zapador, conductor · 173 entidades, 10 patrullas · Modelo: Opus, tras investigar
 
 Tren con vagones, 52 traviesas, tres barreras, motorista que avisa, tanque y lancha aliados, cajas de balas, bombas y metralleta. Objetivo `CUARTEL`; huida en `LANCHA`. **Guion:** apartarse del tren y las lonas `LONA1` a `LONA4`.
 
 #### [ ] MAP-0006 · Destrucción de un radar
 
-P2 · L · Comandos: boina verde, espía · 91 entidades, 6 patrullas
+P2 · L · Comandos: boina verde, espía · 91 entidades, 6 patrullas · Modelo: Sonnet, tras investigar
 
 28 minas, teleférico, dos teléfonos con vigilante y radar que explota por fases. Huida en `AUTOGIRO`. Sin agua. **Guion:** la animación del radar.
 
 #### [ ] MAP-0007 · Exterminio masivo
 
-P2 · M · Comandos: boina verde, francotirador, zapador · 85 entidades, 7 patrullas
+P2 · M · Comandos: boina verde, francotirador, zapador · 85 entidades, 7 patrullas · Modelo: Sonnet
 
 Blindado `SDK` con torreta y tripulación. Tres escaleras de mano. Objetivo `EXPL_LEOP1`; huida en `VOLQUETE`. Es el mapa de campaña con menos mecánicas nuevas junto con el 0008 y el 0013: buen primero.
 
 #### [ ] MAP-0018 · Puerto de Normandía
 
-P2 · L · Comandos: espía, boina verde, marine, conductor, zapador · 98 entidades, 10 patrullas
+P2 · L · Comandos: espía, boina verde, marine, conductor, zapador · 98 entidades, 10 patrullas · Modelo: Sonnet
 
 Dos cañones con artillero, barca de madera, caja de bombas y `SDK` vacío. El zapador consigue aquí las granadas y el conductor la metralleta: falta saber de dónde. Objetivos `EXPL_SUB1` y `EXPL_SUB2`; huida en `BALSA`.
 
 #### [ ] MAP-0008 · Secuestro de un general
 
-P2 · L · Comandos: boina verde, francotirador · 94 entidades, 5 patrullas
+P2 · L · Comandos: boina verde, francotirador · 94 entidades, 5 patrullas · Modelo: Sonnet
 
 Primer mapa de África. Cañón con artillero, *triplines* que avisan de que han llegado dos soldados (`LLGA`) y 9 objetivos. Huida en `CAMIALI`. Sin CHOQ.
 
 #### [ ] MAP-0009 · Destrucción de varios objetivos
 
-P2 · L · Comandos: boina verde, francotirador, zapador, conductor, espía · 62 entidades, 5 patrullas
+P2 · L · Comandos: boina verde, francotirador, zapador, conductor, espía · 62 entidades, 5 patrullas · Modelo: Sonnet
 
 Tres tanques con tripulación y soldados con `COMPANERO`. Objetivos `POL`, `RADAR`, `CASA04`, `ALMACEN` y `CAN`; huida en `CAMION_HUIDA`. Sin agua.
 
 #### [ ] MAP-0004 · Sabotaje a un aeropuerto
 
-P2 · XL · Comandos: boina verde, francotirador, zapador, conductor, piloto · 85 entidades, 6 patrullas
+P2 · XL · Comandos: boina verde, francotirador, zapador, conductor, piloto · 85 entidades, 6 patrullas · Modelo: Opus, tras investigar
 
 Avión `JUNKER`, cuatro tanques con tripulación y uno más, puerta de alambrada y piloto que hay que recoger. Objetivos `STUKA01`, `STUKA02` y `CASA01`. No cabe en el atlas actual. **Guion:** los eventos `EXPL`, `FUGA`, `PILO` y `TANQ`.
 
 #### [ ] MAP-0015 · Destrucción de un oleoducto
 
-P2 · L · Comandos: boina verde, francotirador, zapador, conductor, espía · 108 entidades, 8 patrullas
+P2 · L · Comandos: boina verde, francotirador, zapador, conductor, espía · 108 entidades, 8 patrullas · Modelo: Sonnet, tras investigar
 
 Válvula, mancha de gasolina, cuatro torres y un túnel que explotan. Objetivos `TORRE1` a `TORRE4`; huida en `TANQUETA`. Sin CHOQ. **Guion:** el túnel (`TUNE`).
 
 #### [ ] MAP-0013 · Tejados
 
-P2 · M · Comandos: boina verde, francotirador, espía, preso · 78 entidades, 4 patrullas
+P2 · M · Comandos: boina verde, francotirador, espía, preso · 78 entidades, 4 patrullas · Modelo: Sonnet
 
 El preso se maneja y hay que sacarlo en el `KUBE`, que ya usa el motor del camión. `.TIPOJERINGA`. Sin CHOQ. No cabe en el atlas actual.
 
 #### [ ] MAP-0005 · Voladura del Bismarck
 
-P2 · XL · Comandos: boina verde, francotirador, marine, zapador, conductor · 72 entidades, 2 patrullas
+P2 · XL · Comandos: boina verde, francotirador, marine, zapador, conductor · 72 entidades, 2 patrullas · Modelo: Opus, tras investigar
 
 Submarino, cuatro esclusas con dos mandos, hangar, cañón, tanque y otra lancha. Objetivos `AGUJEROPROA` y `DEPOSITOS`; huida en `BALSA`. Sin CHOQ. **Guion:** el barco civil (`BARCOCIVIL`, `CAPITAN`) y la lancha que reacciona (`LANCHAREAC2`).
 
 #### [ ] MAP-0019 · Playas
 
-P2 · M · Comandos: boina verde, marine, zapador, conductor, francotirador · 119 entidades, 10 patrullas
+P2 · M · Comandos: boina verde, marine, zapador, conductor, francotirador · 119 entidades, 10 patrullas · Modelo: Sonnet
 
 Barca de madera, tanque aliado que se puede usar y seis nidos. Objetivos con `.VOLUMEN`, `CANON01` a `CANON04`; huida en `BARCA`.
 
 #### [ ] MAP-0016 · Asesinato de un general
 
-P2 · L · Comandos: francotirador, marine, espía, conductor · 77 entidades, 7 patrullas
+P2 · L · Comandos: francotirador, marine, espía, conductor · 77 entidades, 7 patrullas · Modelo: Opus, tras investigar
 
 Tranvía, `SDK` con tripulación y dos coches. Objetivos `GENERAL` y `COMANDANCIA`; huida en `CAMION_HUIDA`. **Guion:** el más largo: los coches, el general y el tranvía van por una cadena de eventos (`HAC1`, `HGDE`, `HUGE`, `TTC1`, `VC1D`, `BCKH`, `ENGE`…).
 
 #### [ ] MAP-0010 · Toma de un puente
 
-P2 · XL · Comandos: francotirador, marine, espía · 103 entidades, 8 patrullas
+P2 · XL · Comandos: francotirador, marine, espía · 103 entidades, 8 patrullas · Modelo: Opus, tras investigar
 
 Cuatro ingenieros que intentan volar el puente, tren, dos barreras y dos búnkeres. Objetivos `INGENIERO1` a `INGENIERO4`; huida en `CAMION`. **Guion:** `EXP0`, `INT1`, `INT2` y `BOOM`.
 
 #### [ ] MAP-0012 · Rescate de prisioneros
 
-P2 · XL · Comandos: boina verde, espía, marine, preso · 96 entidades, 9 patrullas
+P2 · XL · Comandos: boina verde, espía, marine, preso · 96 entidades, 9 patrullas · Modelo: Opus, tras investigar
 
 Cinco presos en fila, puente móvil con palanca, grifo y gasolina que quema, y cinco búnkeres. Huida en `CAMIONALIADO`. **Guion:** `JAIL` y `BURN`.
 
 #### [ ] MAP-0011 · Destrucción de un puente
 
-P2 · XL · Comandos: marine, zapador, conductor, boina verde · 178 entidades, 12 patrullas
+P2 · XL · Comandos: marine, zapador, conductor, boina verde · 178 entidades, 12 patrullas · Modelo: Sonnet, tras investigar
 
 Reutiliza el mapa de la 0010. Tren, 53 socavones, dos `SDK` y un tanque. Objetivos `BOQUETE…_PUENTE`; huida en `CAMION`.
 
 #### [ ] MAP-0017 · Destrucción de un laboratorio de explosivos
 
-P2 · XL · Comandos: boina verde, francotirador, zapador, marine · 119 entidades, 8 patrullas
+P2 · XL · Comandos: boina verde, francotirador, zapador, marine · 119 entidades, 8 patrullas · Modelo: Opus, tras investigar
 
 Cuatro perros, vagoneta, tres misiles, tanque, dos búnkeres y barca. Objetivos `MISIL01` a `MISIL03`; huida en `BARCA`. **Guion:** `I1OF`, `PRT1`, `PRT2` y la sala de mandos.
 
 #### [ ] MAP-0020 · Castillo
 
-P2 · XL · Los seis comandos · 167 entidades, 11 patrullas
+P2 · XL · Los seis comandos · 167 entidades, 11 patrullas · Modelo: Sonnet, tras investigar
 
 Verja con interruptor, cañón, tanque aliado y soldados que tiran al blanco. Objetivos `V2_A`, `V2_B` y `COMANDANCIA`; huida en `TANQUE_ALIADO`. No cabe en el atlas actual. Es la última misión: al ganarla se enseña el final de la campaña, sin vídeo.
 
@@ -1243,19 +1245,19 @@ Verja con interruptor, cañón, tanque aliado y soldados que tiran al blanco. Ob
 
 ### [ ] DOC-01 · README al día
 
-P2 · S. [README.md](README.md) aún dice que no hay detección ni disparos.
+P2 · S · Modelo: Sonnet. [README.md](README.md) aún dice que no hay detección ni disparos.
 
 ### [ ] DOC-02 · Frases superadas en `docs/motor`
 
-P3 · S. Revisar `muerte.md`, `comandos.md` y `navegacion.md`, que describen como pendiente algo ya hecho.
+P3 · S · Modelo: Sonnet. Revisar `muerte.md`, `comandos.md` y `navegacion.md`, que describen como pendiente algo ya hecho.
 
 ### [ ] DOC-03 · Retirar `plan-verbos.md`
 
-P3 · S. Lo sustituye esta lista. Borrarlo requiere el visto bueno del usuario.
+P3 · S · Modelo: Sonnet. Lo sustituye esta lista. Borrarlo requiere el visto bueno del usuario.
 
 ### [ ] DOC-04 · Documentos nuevos
 
-P2 · Van con sus tareas: `oido.md` (SOL-01 y 02), `alarma.md` (SOL-03 y 08), `sargento.md` (SOL-04), `mision.md` (FLU-01) y `barrera.md` (NIV-01). La tabla de funciones conocidas, en [ejecutable-gameplay.md](docs/motor/ejecutable-gameplay.md).
+P2 · Van con sus tareas: `oido.md` (SOL-01 y 02), `alarma.md` (SOL-03 y 08), `sargento.md` (SOL-04), `mision.md` (FLU-01) y `barrera.md` (NIV-01) · Modelo: Sonnet. La tabla de funciones conocidas, en [ejecutable-gameplay.md](docs/motor/ejecutable-gameplay.md).
 
 ---
 
