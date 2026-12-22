@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest'
 
-import { ATLAS_PADDING, packAtlas, spritesheetJson, type AtlasInput } from '../atlas.ts'
+import {
+  ATLAS_MAX_HEIGHT,
+  ATLAS_PADDING,
+  ATLAS_WIDTH,
+  packAtlas,
+  spritesheetJson,
+  type AtlasInput,
+} from '../atlas.ts'
 
 function solid(
   name: string,
@@ -51,6 +58,20 @@ describe('packAtlas', () => {
       expect(at(atlas, f.x + 2, f.y)).toBe(edge === 'wrap' ? 10 : 20)
       expect(at(atlas, f.x, f.y - 1)).toBe(10)
     }
+  })
+
+  it('grows past 2048 px of height, up to the limit', () => {
+    // A full-width image per shelf: the page is as tall as their cells together.
+    const shelf = (name: string, cell: number) =>
+      solid(name, ATLAS_WIDTH - 2 * ATLAS_PADDING, cell - 2 * ATLAS_PADDING, 0, 'clamp')
+    const tall = packAtlas([shelf('A', 1128), shelf('B', 1128)])
+    expect(tall).toMatchObject({ width: ATLAS_WIDTH, height: 2256 })
+
+    const half = ATLAS_MAX_HEIGHT / 2
+    expect(packAtlas([shelf('A', half), shelf('B', half)]).height).toBe(4096)
+    expect(() => packAtlas([shelf('A', half), shelf('B', half + 1)])).toThrow(
+      /needs 4100 px of height, the limit is 4096/,
+    )
   })
 
   it('fails when the images do not fit', () => {

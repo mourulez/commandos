@@ -14,9 +14,10 @@ export interface Engine {
 const liveEngines = new Set<Engine>()
 
 // Pixi compiles fragment shaders as `mediump` by default. Desktop GPUs run that as 32-bit, but
-// mobile GPUs use 16-bit floats, so texture coordinates into our 2048 px atlas can be off by half
-// a texel at a frame edge and linear filtering picks up the neighbouring frame: thin lines along
-// tile borders, on mobile only. `highp` is mandatory in WebGL2 fragment shaders, and Pixi caps
+// mobile GPUs use 16-bit floats, so texture coordinates into our atlases (2048 px wide, up to
+// 4096 tall) can be off by half a texel or more at a frame edge and linear filtering picks up the
+// neighbouring frame: thin lines along tile borders, on mobile only. `highp` (32-bit) places them
+// within a small fraction of a texel. It is mandatory in WebGL2 fragment shaders, and Pixi caps
 // the request at what the device supports. Programs are cached when created, so set it before
 // any renderer exists.
 GlProgram.defaultOptions.preferredFragmentPrecision = 'highp'

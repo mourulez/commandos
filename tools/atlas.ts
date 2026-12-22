@@ -29,7 +29,20 @@ export interface Atlas {
 /** Border around every image, filled per `edge`, so linear filtering never bleeds between frames. */
 export const ATLAS_PADDING = 2
 
-export function packAtlas(inputs: readonly AtlasInput[], width = 2048, maxHeight = 2048): Atlas {
+/** Width of the page. */
+export const ATLAS_WIDTH = 2048
+
+/**
+ * Tallest page allowed. Some maps and their characters need more than 2048 px; 4096 is a side that
+ * the GPUs of today's devices take (WebGL2 only guarantees 2048).
+ */
+export const ATLAS_MAX_HEIGHT = 4096
+
+export function packAtlas(
+  inputs: readonly AtlasInput[],
+  width = ATLAS_WIDTH,
+  maxHeight = ATLAS_MAX_HEIGHT,
+): Atlas {
   const pad = ATLAS_PADDING
   // Tallest first, then by name, so the layout is deterministic.
   const order = [...inputs].sort((a, b) => b.height - a.height || (a.name < b.name ? -1 : 1))

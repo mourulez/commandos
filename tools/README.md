@@ -94,7 +94,7 @@ Revisa los WAV nuevos, modificados y eliminados. Si cambian pistas ajenas a la t
 
 - `convert-mission.ts`: el comando.
 - `png.ts`: codificador PNG RGBA mínimo.
-- `atlas.ts`: empaquetado en una página de 2048 px de ancho (y como mucho 2048 de alto; la de los elementos, 4096, porque los de `MAPA0001` con la explosión de la bomba no caben) con 2 px de borde por imagen. El borde repite la textura en las BMP, para que el suelo en mosaico no tenga costuras, y repite el píxel de borde en las RLE.
+- `atlas.ts`: empaquetado en una página de 2048 px de ancho y como mucho 4096 de alto, para el mapa y para los elementos (los elementos de `MAPA0001` con la explosión de la bomba y los mapas de `MAPA0004`, `MAPA0013` y `MAPA0020` no caben en 2048), con 2 px de borde por imagen. El borde repite la textura en las BMP, para que el suelo en mosaico no tenga costuras, y repite el píxel de borde en las RLE.
 - `spriteIndex.ts`: cruce de los nombres de los VOL con los del WAD.
 - `elements.ts`: entidades (MIS + MAC) y sus gráficos (ANM + WAD de `ELEM`).
 - `convert-ui.ts`: el comando `convert:ui`; `frame.ts`: la franja de arriba del marco y el marco de los verbos; `verbIcons.ts`: recorte, giro, supermuestreo y prolongaciones de los iconos, con sus recetas en `verb-icons.json`.
