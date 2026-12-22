@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import { useUiStore } from '@/stores/ui'
-import background from '@assets/menus/background-wide.png'
+import background from '@assets/menus/background-wide.webp'
 import FullscreenButton from './FullscreenButton.vue'
 import MenuText from './MenuText.vue'
 import { menuGrid } from './menuGrid'

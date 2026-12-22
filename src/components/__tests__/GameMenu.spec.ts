@@ -451,7 +451,7 @@ describe('Game menus', () => {
       'Menú principal',
     ])
     expect(wrapper.get('h1').text()).toBe('Pausa')
-    expect(wrapper.get('.backdrop').attributes('src')).toContain('background-wide.png')
+    expect(wrapper.get('.backdrop').attributes('src')).toContain('background-wide.webp')
     await click('Reiniciar nivel')
     await click('Cancelar')
     expect(resumed).not.toHaveBeenCalled()
