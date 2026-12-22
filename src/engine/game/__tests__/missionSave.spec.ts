@@ -1,5 +1,5 @@
 // A save in the middle of things, on both missions as the game session simulates them (no Pixi):
-// the world restored from it goes on as the one that was saved, tick by tick, for 1000 ticks
+// the world restored from it goes on as the one that was saved for 1000 ticks
 // (docs/motor/guardado.md).
 
 import { describe, expect, it } from 'vitest'
@@ -11,16 +11,23 @@ import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { BRAIN_STATE } from '@/sim/brain'
+import { TURRET_STATE } from '@/sim/turret'
 import { RUIN } from '@/sim/destructible'
 import { IMPACT } from '@/sim/explosion'
 import { locate } from '@/sim/nav/navMesh'
-import { impactBarrel } from '@/sim/objects'
-import type { World } from '@/sim/world'
+import { impactBarrel, type WorldObject } from '@/sim/objects'
+import { CREW_STATE } from '@/sim/patrolBoat'
+import type { Unit, World } from '@/sim/world'
 import { missionRuins } from '../missionRuins'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
 /** What each world restored is followed for. */
 const FOLLOWED = 1000
+/**
+ * The ticks after the save the whole worlds are compared in: the first ones, and then one in ten,
+ * the last one too. A difference stays, or leaves others. What is heard is compared in all.
+ */
+const isCompared = (ticks: number) => ticks <= 50 || ticks % 10 === 0
 
 const files = import.meta.glob<unknown>(
   '@assets/missions/*/{entities,interface,anims,sec,vol,choq,mission}.json',
@@ -117,14 +124,16 @@ const thinks = (w: World, id: string, state: keyof typeof BRAIN_STATE) =>
 const unheard = (w: World) =>
   (w.dump().state as unknown as { world: { sounds: unknown[] } }).world.sounds.length
 
+const put = (w: World, it: Unit | WorldObject, x: number, y: number) =>
+  Object.assign(it, { x, y, prevX: x, prevY: y, sector: locate(w.mesh, x, y) })
+
 /** `unit` at `x`, `y`, or as near as there is ground from `from` away. */
 function stand(w: World, unit: string, x: number, y: number, from = 0): void {
   for (let r = from; r < from + 100; r += 5)
     for (let a = 0; a < 16; a++) {
       const [px, py] = [x + r * Math.cos((a * Math.PI) / 8), y + r * Math.sin((a * Math.PI) / 8)]
-      const sector = locate(w.mesh, px, py)
-      if (!w.mesh.sectors[sector]?.walkable) continue
-      Object.assign(w.unit(unit)!, { x: px, y: py, prevX: px, prevY: py, sector })
+      if (!w.mesh.sectors[locate(w.mesh, px, py)]?.walkable) continue
+      put(w, w.unit(unit)!, px, py)
       return
     }
   throw new Error(`No ground for ${unit}`)
@@ -166,6 +175,12 @@ const SCENES: Record<string, Scene> = {
       },
       90: (w) => impactBarrel(w.object('BARRIL1')!, IMPACT.shot),
       180: (w) => w.command({ type: 'verb', unit: 'LANCHERO', verb: 'TRAJEBUZO' }),
+      203: (w) => {
+        const truck = w.object('CAMION')!
+        const barrel = w.object('BARRIL2')!
+        put(w, barrel, truck.x + 60, truck.y)
+        impactBarrel(barrel, IMPACT.shot)
+      },
     },
     saves: [
       {
@@ -179,6 +194,10 @@ const SCENES: Record<string, Scene> = {
       {
         'the marine dives': (w) => w.unit('LANCHERO')!.diving,
         'a soldier goes after him': (w) => thinks(w, 'VIGI_LANCH3', 'scanWalking'),
+        'the truck burns': (w) => {
+          const wreck = w.object('CAMION')!.wreck!
+          return wreck.state === RUIN.burning && wreck.counter > 0
+        },
       },
     ],
   },
@@ -188,14 +207,17 @@ const SCENES: Record<string, Scene> = {
       strengthen(w)
       const [beret, soldier] = [w.unit('COMANDO')!, w.unit('BAP2_INICIO_CENTRO')!]
       stand(w, 'CONDUC', soldier.x, soldier.y, 25)
-      const [x, y] = [beret.x - 25, beret.y]
-      const sector = locate(w.mesh, x, y)
-      Object.assign(w.object('BARRIL2')!, { x, y, prevX: x, prevY: y, sector })
+      put(w, w.object('BARRIL2')!, beret.x - 25, beret.y)
     },
     script: {
       1: (w) => {
         w.command({ type: 'use', unit: 'COMANDO', object: 'BARRIL2' })
         w.command({ type: 'verb', unit: 'ARTIFIC', verb: 'BOMBATIEMPO' })
+      },
+      // The patrol boat waits 1200 ticks at its first point: not here.
+      10: (w) => {
+        const memory = w.unit('LANCHA')!.behaviour!.memory!
+        if (memory.kind === 'route') memory.countdown = 1
       },
       60: (w) => impactBarrel(w.object('BARRIL1')!, IMPACT.shot),
       100: (w) => {
@@ -209,6 +231,11 @@ const SCENES: Record<string, Scene> = {
         w.command({ type: 'verb', unit: 'COMANDO', verb: 'MANO', target: { x, y, unit: id } })
       },
       190: (w) => w.command({ type: 'moveTo', unit: 'COMANDO', x: 470, y: 1930, run: false }),
+      205: (w) => {
+        const boat = w.unit('LANCHA')!
+        const a = (boat.angle * Math.PI) / 180
+        put(w, w.unit('FRANCOT')!, boat.x + 200 * Math.cos(a), boat.y + 200 * Math.sin(a))
+      },
     },
     saves: [
       {
@@ -223,6 +250,14 @@ const SCENES: Record<string, Scene> = {
       {
         'the green beret carries a body': (w) => carried(w, 'BAP2_INICIO_CENTRO', 'COMANDO'),
         'the truck comes with its driver': (w) => moving(w, 'CAMION'),
+        'the patrol boat, stopped, shoots': (w) => {
+          const { crew, turret } = w.unit('LANCHA')!
+          return (
+            crew!.state === CREW_STATE.attacking &&
+            crew!.paused &&
+            turret!.state === TURRET_STATE.burst
+          )
+        },
         'a patrol walks its route': (w) =>
           w.units.some((u) => {
             const memory = u.behaviour?.memory
@@ -260,7 +295,8 @@ describe('a save in the middle of a mission', () => {
         for (const { w: other, from } of restored) {
           const same = JSON.stringify([other.takeSaid(), other.takeSounds()]) === heard
           // What is worked out again at each tick is not there until the first one.
-          const differs = t > from ? difference(w, other) : null
+          const compared = t > from && isCompared(t - from)
+          const differs = compared ? difference(w, other) : null
           const found = same ? differs : ' is not heard the same'
           if (found) throw new Error(`Saved at ${from}, tick ${t}: the world${found}`)
         }

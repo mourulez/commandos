@@ -139,6 +139,7 @@ export const destructible: Codec<Destructible> = part<Destructible>({
   flamePoly: MISSION,
   flameCount: MISSION,
   blast: MISSION,
+  event: MISSION,
   burst: MISSION,
   loop: MISSION,
   soundAt: MISSION,

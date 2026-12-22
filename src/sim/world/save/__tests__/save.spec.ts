@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest'
 
 import type { EntityRoute } from '@/formats/entities'
 
-import { armed, BERET, beret, run, soldier, world } from '../../../__tests__/fixtures'
+import {
+  armed,
+  barrel,
+  BERET,
+  beret,
+  run,
+  soldier,
+  until,
+  world,
+} from '../../../__tests__/fixtures'
+import { IMPACT } from '../../../explosion'
+import { heardNoises, startNoise } from '../../../noise'
+import { impactBarrel } from '../../../objects'
 import { patrolRoute } from '../../../patrol'
 import { banpe2Calm, SoldierBrains } from '../../../soldiers'
 import { squadBehaviours } from '../../../squad'
@@ -123,6 +135,43 @@ describe('World.dump and World.restore (docs/motor/guardado.md)', () => {
   it('is only restored in a new world', () => {
     const w = busy()
     expect(() => w.restore(busy().dump())).toThrow(/new world/)
+  })
+
+  it.each(['a shot', 'a barrel'])('keeps the noise of %s for the ears of the next tick', (what) => {
+    /** What a soldier hears when its turn comes. */
+    let heard: string[] = []
+    const listener: Behaviour = {
+      memory: null,
+      tick: (_, it) => {
+        heard = heardNoises(it).map((n) => `${n.code} ${n.by}`)
+      },
+    }
+    const fresh = () =>
+      world(
+        [beret(150, 150, 'A', armed(BERET)), soldier('S', 850, 150, { behaviour: listener })],
+        [barrel('B', 450)],
+      )
+    const w = fresh()
+    startNoise(w.lastingNoises, { kind: 2, code: 'DCOY', by: 'D', at: [1, 2, 3], sector: 4 })
+    if (what === 'a barrel') impactBarrel(w.object('B')!, IMPACT.shot)
+    else {
+      w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA' })
+      run(w, 20)
+      const target = { x: 150, y: 250, unit: null, object: null }
+      w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA', target })
+    }
+    until(w, () => w.noises.length > 0, 20)
+    expect(w.noises.length).toBeGreaterThan(0)
+    const other = fresh()
+    other.restore(JSON.parse(JSON.stringify(w.dump())))
+    expect(other.noises).toEqual(w.noises)
+    expect(other.lastingNoises).toEqual(w.lastingNoises)
+    const made = w.noises.map((n) => `${n.code} ${n.by}`)
+    expect(made).toEqual(what === 'a barrel' ? ['XPLO B'] : ['PING A', 'PIPA A'])
+    other.step()
+    expect(heard).toEqual([...made, 'DCOY D'])
+    other.step()
+    expect(heard).toEqual(['DCOY D'])
   })
 
   it('keeps every number of the world and of what the behaviours remember', () => {

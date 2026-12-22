@@ -5,6 +5,7 @@ import type { Debris } from '../../debris'
 import type { TileSwap } from '../../destructible'
 import type { FootprintGround, FootprintPool } from '../../footprints'
 import type { NavMesh } from '../../nav/navMesh'
+import { NOISE, type Noise, type NoiseCode, type OneShotNoise } from '../../noise'
 import type { Shake } from '../../shake'
 import type { Puff } from '../../shot'
 import type { PlayedSound } from '../../sound'
@@ -203,6 +204,24 @@ const flash = record<Flash>({
   muzzleAnim: optional(text),
   hotspot: optional(num),
 })
+
+// The noises for the ears (docs/motor/ruidos-eventos.md).
+
+/** All of them: one that is missing does not compile. */
+const noiseCode: Codec<NoiseCode> = oneOf(
+  ...(['DIS1', 'ALTO', 'VMUE', 'DETE', 'ALRM', 'ATAK', 'ESPI'] as const),
+  ...(['QIEN', 'SOLD', 'LADR', 'SIRN', 'TELF', 'CLXN', 'DCOY'] as const),
+  ...(['TKTK', 'CLBA', 'FTRN', 'PING', 'PIPA', 'FUSL', 'MET0'] as const),
+  ...(['MET1', 'METL', 'METT', 'XGRA', 'TNKS', 'XPLO', 'MXPL'] as const),
+)
+const noise = {
+  kind: oneOf(NOISE.ambient, NOISE.attention, NOISE.danger),
+  code: noiseCode,
+  by: text,
+  at: triple,
+  sector: num,
+}
+
 const crater = record<Crater>({ id: text, x: num, y: num, z: num, sequence: text })
 const bloodPool = record<BloodPool>({ id: text, x: num, y: num, z: num, sequence: text, tick: num })
 const trailPrint = record<TrailPrint>({
@@ -307,6 +326,13 @@ const world = part<Sim>({
     }),
   ),
   trail: list(trailPrint),
+  // The last tick's can still be heard in the next one.
+  noises: list(record<OneShotNoise>({ ...noise, age: num })),
+  lastingNoises: list(record<Noise>(noise)),
+  // They have been handed out already: every tick starts with none (`World.step`).
+  events: REBUILT,
+  // Functions, that whoever makes the new world gives it again.
+  eventConsumers: MISSION,
   brains: part<SoldierBrains>({ waits: num, smoking: num }),
   houses: MISSION,
   fallenHouses: texts,
