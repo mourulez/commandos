@@ -24,7 +24,6 @@ import type { WakeParams, WakeState } from '../wake'
 import type { WalkerSim } from '../walker'
 import type { LookoutState, WatchParams, WatchState } from '../watch'
 import type {
-  Aboard,
   BarrelCarry,
   BombHandler,
   ClimbAction,
@@ -35,6 +34,7 @@ import type {
   TrapHandler,
   World,
 } from '../world'
+import type { Aboard } from './vehicles/boarding'
 import type { UseAction } from './verbs/use'
 import type { FollowerMemory } from './walking/motor'
 
