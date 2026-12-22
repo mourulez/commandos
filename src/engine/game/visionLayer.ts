@@ -66,6 +66,12 @@ export class VisionLayer {
     this.front.setMask({ mask: this.mask, channel: 'alpha' })
     this.view.addChild(this.cone, this.front, this.mask)
     this.view.visible = false
+    renderer.canvas.addEventListener('webglcontextrestored', this.onContextRestored)
+  }
+
+  /** The texture lives only in the GPU: the next update draws it again, even if nothing moved. */
+  private readonly onContextRestored = () => {
+    this.key = ''
   }
 
   /**
@@ -125,6 +131,7 @@ export class VisionLayer {
   }
 
   destroy(): void {
+    this.renderer.canvas.removeEventListener('webglcontextrestored', this.onContextRestored)
     this.invalidate()
     this.view.destroy({ children: true })
     this.shapes.destroy()
