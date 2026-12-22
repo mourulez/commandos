@@ -23,18 +23,12 @@ import type { VisionParams, VisionState } from '../vision'
 import type { WakeParams, WakeState } from '../wake'
 import type { WalkerSim } from '../walker'
 import type { LookoutState, WatchParams, WatchState } from '../watch'
-import type {
-  BarrelCarry,
-  BombHandler,
-  ClimbAction,
-  DeathState,
-  DecoyHandler,
-  GrappleCarry,
-  ItemHandler,
-  TrapHandler,
-  World,
-} from '../world'
+import type { BarrelCarry, ClimbAction, DeathState, GrappleCarry, World } from '../world'
 import type { Aboard } from './vehicles/boarding'
+import type { BombHandler } from './verbs/bomb'
+import type { DecoyHandler } from './verbs/decoy'
+import type { ItemHandler } from './verbs/item'
+import type { TrapHandler } from './verbs/trap'
 import type { UseAction } from './verbs/use'
 import type { FollowerMemory } from './walking/motor'
 

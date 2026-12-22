@@ -38,7 +38,6 @@ import {
   UNIT_HEIGHT,
   UNIT_RADIUS,
 } from './constants'
-import { DIVE_OUT_USE } from './craft'
 import type { Debris } from './debris'
 import {
   createDestructible,
@@ -63,16 +62,14 @@ import {
   type GunnerState,
   stepGunner,
 } from './gunner'
-import { LADDER, ladderApproach, ladderStance, ladderTouch, ladderWall } from './ladder'
+import { LADDER, ladderApproach, ladderStance, ladderTouch } from './ladder'
 import {
   DEEP_WATER,
   locate,
   type NavMesh,
   nearestWalkablePoint,
   type Point,
-  sectorsUnder,
   sectorZ,
-  wallContact,
 } from './nav/navMesh'
 import { type Obstacle, ObstacleField, orbit } from './nav/obstacles'
 import {
@@ -86,25 +83,17 @@ import {
   stepNest,
 } from './nest'
 import {
-  askToPickUp,
   type Body,
   commandoMasks,
   createObject,
-  DROP_ANGLES,
-  dropPoint,
   enterContainer,
-  handleBomb,
   inReach,
-  leaveContainer,
   lying,
   type Masks,
   namedLike,
   type ObjectInit,
-  onWater,
   PICK,
-  placeLadder,
   playObject,
-  solidWhenPut,
   springTrap,
   stepObject,
   unrollLadder,
@@ -117,18 +106,12 @@ import { type Shake, stepShake } from './shake'
 import {
   aimShot,
   bulletShot,
-  commandoBullet,
   type LineBody,
   nestBullet,
   PISTOL_FLASH,
-  PISTOL_RANGE,
-  PISTOL_SHOT,
   resolveShot,
   RIFLE_SHOT,
-  shotBlocked,
-  type ShotEffect,
   shotPoint,
-  SMG,
   SMG_FLASH,
   SOLDIER_PISTOL_SHOT,
   type Vec3,
@@ -148,7 +131,6 @@ import { SmokeClock, SoldierBrains } from './soldiers'
 import {
   BARREL_LIFT_SOUND,
   BARREL_PUT_SOUND,
-  DIVE_SOUND,
   NEST_SOUND,
   type PlayedSound,
   SMG_SOUND,
@@ -166,28 +148,14 @@ import {
 } from './turret'
 import { createVehicle } from './vehicle'
 import {
-  type Burst,
   endVerbAction,
   isDecoyVerb,
   startVerbAction,
   stepVerbAction,
   type VerbAction,
-  type VerbResult,
   type VerbTarget,
 } from './verbAction'
-import {
-  createKit,
-  isVerbId,
-  type Kit,
-  setAllowed,
-  setAvailable,
-  setPosture,
-  slotOf,
-  spendRounds,
-  verbDef,
-  type VerbId,
-  verbShown,
-} from './verbs'
+import { createKit, setPosture, verbDef, type VerbId, verbShown } from './verbs'
 import { createVision, setHead, visionCone } from './vision'
 import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
 import {
@@ -217,39 +185,30 @@ import {
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import { becomeAction, claimOf, gotoClaim, type Said, say, verbClaim } from './world/actions'
 import { angleTo, normalizeAngle, radians, wrap180 } from './world/angles'
-import { inContacts, inPhysics, isSolid, touching } from './world/bodies'
+import { inContacts, inPhysics, touching } from './world/bodies'
 import { WorldDoors } from './world/doors'
-import {
-  groundPoint,
-  meshOf,
-  SHALLOW_WATER,
-  SNOW_OR_SAND,
-  updateSector,
-  waterMesh,
-} from './world/ground'
+import { meshOf, SHALLOW_WATER, updateSector } from './world/ground'
 import { canEnter, type HouseInit, houseStands, standingHouse, stepHouse } from './world/houses'
 import { flyDebris } from './world/impacts/debris'
 import { type Dust, stepDusts, touchDusts } from './world/impacts/dust'
 import { blowUp, type Crater } from './world/impacts/explosions'
 import { expireFlashes, type Flash } from './world/impacts/flashes'
-import { type Impact, impact, KNIFE_IMPACT } from './world/impacts/impact'
+import { type Impact, impact } from './world/impacts/impact'
 import { burnOnContact, stepRuin, stepWreckOf } from './world/impacts/ruins'
 import { type ShotReport, shotSink } from './world/impacts/shots'
 import type { Sim, WorldState } from './world/internals'
+import { fitsAt, placeObject, putAt } from './world/placing'
 import {
   idle,
-  playOnce,
   playPose,
   requestPose,
   SEQ,
-  sequenceTicks,
   setCrouched,
   setSequence,
   updateTransition,
 } from './world/poses'
 import type { Unit, UnitInit } from './world/unit'
 import {
-  type Aboard,
   aboardOrder,
   board,
   boardingPoint,
@@ -269,7 +228,24 @@ import {
   linkLeave,
   linkStop,
 } from './world/vehicles/links'
+import { askBombs, bindBombs, startBomb, stepBomb, takeBomb } from './world/verbs/bomb'
+import { startCamouflage, stepCamouflage } from './world/verbs/camouflage'
+import { bindDecoys, DECOY_SUBCOMMAND, startDecoy, stepDecoy, takeDecoy } from './world/verbs/decoy'
+import { askDive, canDiveTo, startDive, startDiveTo, stepDive, surface } from './world/verbs/dive'
+import {
+  aimGun,
+  firing,
+  isGunVerb,
+  putGunAway,
+  startGun,
+  stepGun,
+  weaponBlocked,
+  weaponReady,
+} from './world/verbs/guns'
+import { bindItem, startItem, stepItem } from './world/verbs/item'
+import { endKnife, KNIFE, startKnife, stepKnife } from './world/verbs/knife'
 import type { Reach } from './world/verbs/reach'
+import { askTrap, bindTrap, resetTrap, startTrap, stepTrap, takeTrap } from './world/verbs/trap'
 import type { UseAction } from './world/verbs/use'
 import { gotoContact, gotoOrder, gotoStalled } from './world/walking/gotoMotor'
 import {
@@ -287,15 +263,7 @@ import {
   reseedPhysics,
   walkerPhysics,
 } from './world/walking/physics'
-import {
-  bumped,
-  chase,
-  destinationZ,
-  unreachable,
-  walk,
-  walkOrder,
-  walkTo,
-} from './world/walking/route'
+import { bumped, destinationZ, unreachable, walk, walkOrder, walkTo } from './world/walking/route'
 
 // What the engine and the rest of the simulation take from here, wherever it lives.
 export type { Said } from './world/actions'
@@ -310,6 +278,12 @@ export { type Behaviour, type Energy, seeThrough, type Unit, type UnitInit } fro
 export type { Aboard } from './world/vehicles/boarding'
 export { CRAFT_ARRIVAL } from './world/vehicles/driving'
 export { LINK_REACH } from './world/vehicles/links'
+export type { BombEntry, BombHandler } from './world/verbs/bomb'
+export type { DecoyHandler } from './world/verbs/decoy'
+export { GUN_STATE, type GunDef, GUNS, type GunVerb, isGunVerb, PISTOL } from './world/verbs/guns'
+export type { ItemHandler } from './world/verbs/item'
+export { KNIFE } from './world/verbs/knife'
+export type { TrapHandler } from './world/verbs/trap'
 export type { FollowerMemory, MoveMode } from './world/walking/motor'
 
 /**
@@ -373,12 +347,6 @@ export interface GrappleCarry {
 export const GRAPPLE = { idle: 0, take: 2, carrying: 3 } as const
 
 /**
- * ClassAUAcuchillar's states (`+0x160`): 1 idle, 3 going for the soldier, 5 stabbing. (2, walking
- * to a point with the knife out, is not used: OURS, a tap with the knife on no soldier is a walk.)
- */
-export const KNIFE = { idle: 1, chase: 3, stab: 5 } as const
-
-/**
  * ClassAcMuerte's state (`+0x28`, the names of its MSG_GETDEBUGINFO), once the character has been
  * hit to death: `dying` (3, EMPIEZOMURIENDO: hit, it falls on its next tick), `falling` (2,
  * MURIENDO: playing MUERTE<n>), `dead` (0, MUERTO) and `body` (1, PODRIDO: a body on the ground).
@@ -412,129 +380,6 @@ export const BLOOD = { anim: 'SANGRE', sequence: 'CHARCOSANGRE' } as const
 
 /** The trap's (FUN_004f35d0 → FUN_00587990(trap, other, 0xe, 1)): type `0xe`, power 1. */
 const TRAP_IMPACT = { type: 0xe, power: 1 } as const
-
-/** The tick of ClassAUAcuchillar's animation that strikes (FUN_0041f570: the counter at 6). */
-const KNIFE_STRIKE_TICK = 6
-
-/** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
-export interface ItemHandler {
-  /** `.OTOK` (`+0x28`): the start of its objects' names (BALSA). */
-  readonly object: string
-  /** `.ITTOK` (`+0x48`): its verb, which it shows and hides (IT_BALSA). */
-  readonly verb: VerbId
-  /** `.BICHOSOLTAR` (`+0x68`): the commando's animation to put it down (LANZABARCA). */
-  readonly release: string
-}
-
-/** What AuManejaSegnuelo keeps between its orders (ClassAUManejaSegnuelo). */
-export interface DecoyHandler {
-  /** Its `.OBJETOS`: the decoys it handles, by token (its entries, `+0x2c`). */
-  readonly tokens: readonly string[]
-  /**
-   * The switch's state (`+0x44`): ACTIVA and DESACTIVA flip it, dropping a decoy clears it. It
-   * says which of the two switch verbs to hide when the decoy is picked up again.
-   */
-  lit: boolean
-  /** How many times it has dropped one (`+0x34`): each dropped decoy takes the next number. */
-  drops: number
-}
-
-/** One entry of AuManejaBomba (`+0x28`, records of `0x40` bytes, read by FUN_0042f750). */
-export interface BombEntry {
-  /** The bomb's token (`+0`, the object bound to it). */
-  readonly token: string
-  /**
-   * `.ACTIVABLE SI` (`+0x30`): a charge, which waits for the detonator. Without it (`+0x34` = 1)
-   * the bomb is armed when it is put down: MSG_MANIPULA_BOMBA.
-   */
-  readonly activable: boolean
-  /**
-   * Carried (`+0x2c`): set when it goes into the container, cleared once it has been put down and
-   * shown, not when it leaves the container.
-   */
-  carried: boolean
-}
-
-/** What ClassAUManejaBomba keeps between its orders. */
-export interface BombHandler {
-  /** Its `.OBJETOS`, in order. Each bomb's drop number (`+0x3c`) is its `WorldObject.dropped`. */
-  readonly entries: BombEntry[]
-  /** How many it has dropped (`+0x34`): each dropped bomb takes the next number. */
-  drops: number
-}
-
-/** What ClassAUManejaCepo reads from the MIS. */
-export interface TrapHandler {
-  /** `.TOKENCEPO` (`+0x30`): the start of its trap's name (CEPO). */
-  readonly token: string
-}
-
-/**
- * ClassAUDisparar's states (`+0x28`): 0 without the weapon, 1 with it out, 2 aiming, 3 cooling
- * down, 5 the submachine gun's burst. (4, the delayed shot of the grenade, is not used yet.)
- */
-export const GUN_STATE = { none: 0, out: 1, aiming: 2, cooling: 3, burst: 5 } as const
-
-/**
- * The pistol of ClassAUDisparar (docs/motor/disparo.md): it reaches 300 (`0x6dceb4`); its impact
- * is of type 0 and 40 of power (FUN_005d2c70); 1 tick of cooling down (`+0x2c` of the table); it
- * shoots facing its aim within 5° (`0x6dcc38`), or after waiting 4 ticks for the turn.
- */
-export const PISTOL = {
-  RANGE: PISTOL_RANGE,
-  POWER: PISTOL_SHOT.impact.power,
-  IMPACT_TYPE: PISTOL_SHOT.impact.type,
-  COOLDOWN: 1,
-  AIM_TOLERANCE: 5,
-  AIM_WAIT: 4,
-} as const
-
-/** The commandos' weapons the port fires: their verbs. */
-export type GunVerb = 'PISTOLA' | 'METRALLETA'
-
-export const isGunVerb = (verb: VerbId): verb is GunVerb =>
-  verb === 'PISTOLA' || verb === 'METRALLETA'
-
-/**
- * What changes from one weapon to another in ClassAUDisparar (the table of weapons at
- * `0x7501e0`, `+0x30` its index): how far it reaches (the test of FUN_00426cf0), the ticks of
- * cooling down (`+0x2c`), its sequences to draw, aim and fire, and its muzzle flash.
- */
-export interface GunDef {
-  range: number
-  cooldown: number
-  draw: string
-  aim: string
-  fire: string
-  flash: ShotEffect
-}
-
-export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
-  PISTOLA: {
-    range: PISTOL.RANGE,
-    cooldown: PISTOL.COOLDOWN,
-    draw: SEQ.drawPistol,
-    aim: SEQ.aimPistol,
-    fire: SEQ.firePistol,
-    flash: PISTOL_FLASH,
-  },
-  METRALLETA: {
-    range: SMG.RANGE,
-    cooldown: SMG.COOLDOWN,
-    draw: SEQ.drawSmg,
-    aim: SEQ.aimSmg,
-    fire: SEQ.fireSmg,
-    flash: SMG_FLASH,
-  },
-}
-
-/** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
-const DECOY_SUBCOMMAND = {
-  SEGNUELO: 'SUELTA',
-  // The switch shows the decoy's state: OFF while it is off, and touching it switches it on.
-  ACTSENUELOOFF: 'ACTIVA',
-  ACTSENUELOON: 'DESACTIVA',
-} as const
 
 /** More stuck ticks than this make the motor give up on its point (FUN_00435d80). */
 const STALL_TICKS = 16
@@ -741,7 +586,7 @@ class WorldCore extends WorldDoors implements WorldState {
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => this.createUnit(init))
     this.objects = (options.objects ?? []).map(createObject)
-    for (const o of this.objects) this.placeObject(o)
+    for (const o of this.objects) placeObject(this, o)
     // `.AUTOMATICO`: nobody gets into it (FUN_005155d0 leaves its use mask without 0x10).
     for (const o of this.objects) if (o.nest && o.craft) o.craft.blocked = o.nest.automatic
     placeHulls(this)
@@ -800,7 +645,7 @@ class WorldCore extends WorldDoors implements WorldState {
     if (!u?.kit || u.death) return false
     if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') {
       const o = this.object(objectId)
-      return !!o && this.canDiveTo(u, o)
+      return !!o && canDiveTo(u, o)
     }
     const h = standingHouse(this, objectId)
     if (h) return canEnter(this, u, h)
@@ -863,21 +708,6 @@ class WorldCore extends WorldDoors implements WorldState {
       this.faces = project ? wallFaces(this.mesh, this.climbable, project) : []
     }
     return this.faces
-  }
-
-  /**
-   * Diving, a tap on an element is AuBucear's (FUN_005e0570 gives MSGA_ACTUASOBREELEMENTO to the
-   * running verb's action; its method 4, FUN_004222a0): on one with ACZODIAC's bit in its use mask
-   * (`elemento+0x23c & 0x2000`, the raft) it is not a point but the way into it (`startDiveTo`),
-   * and the cursor over it is the hand on the lever (IT_TRAJEBUZO's `+0x78`, CUR_USAR, by its
-   * method 14, FUN_00422010, on what method 15, FUN_00422030, saw under the mouse). OURS: only if
-   * the commando could get into it now (`canBoard`); the game goes to it anyway, and touching it
-   * comes out of the water whether it gets in or not.
-   */
-  private canDiveTo(u: Unit, o: WorldObject): boolean {
-    if (!u.diving || u.aboard || u.kit?.running !== 'TRAJEBUZO') return false
-    if (!o.craft || !lying(o) || (o.masks.use & DIVE_OUT_USE) === 0) return false
-    return canBoard(u, o, o.craft)
   }
 
   /**
@@ -1731,12 +1561,12 @@ class WorldCore extends WorldDoors implements WorldState {
   /** What the MIS gives each of the commando's actions to handle, once the objects are there. */
   private bindActions(u: Unit, init: UnitInit): void {
     if (!u.kit) return
-    this.bindDecoys(u, init)
-    this.bindItem(u, init)
+    bindDecoys(this, u, init)
+    bindItem(u, init)
     this.bindBarrel(u)
     this.bindGrapple(u)
-    this.bindBombs(u, init)
-    this.bindTrap(u, init)
+    bindBombs(this, u, init)
+    bindTrap(u, init)
     this.bindClimb(u, init)
   }
 
@@ -1780,7 +1610,7 @@ class WorldCore extends WorldDoors implements WorldState {
     if (kit.running !== null && u.verb && u.verb.phase !== 'end') {
       // The weapon out: a tap on the map is its target (its method 4 takes MSGA_ACTUASOBRE*).
       if (kit.running === verb && isGunVerb(verb) && target) {
-        this.aimGun(u, u.verb, target)
+        aimGun(this, u, u.verb, target)
         return
       }
       // The running verb touched again is undone; a verb with a target is aimed anew (OURS: on a
@@ -1802,18 +1632,18 @@ class WorldCore extends WorldDoors implements WorldState {
     const action = startVerbAction(verb, target, this.tick, !!body)
     u.verb = action
     if (verbDef(verb).slotGroup === 'posture') setCrouched(u, verb === 'AGACHARSE')
-    else if (verb === 'CAMUFLARSE') this.startCamouflage(u, action)
+    else if (verb === 'CAMUFLARSE') startCamouflage(this, u, action)
     else if (verb === 'TRAJEBUZO' && u.aboard) startExit(this, u, u.aboard)
-    else if (verb === 'TRAJEBUZO') this.startDive(u, action)
+    else if (verb === 'TRAJEBUZO') startDive(this, u, action)
     else if (isExitVerb(verb) && u.aboard) startExit(this, u, u.aboard)
     else if (verb === 'SEGNUELO' || verb === 'ACTSENUELOOFF' || verb === 'ACTSENUELOON')
-      this.startDecoy(u, action, DECOY_SUBCOMMAND[verb])
+      startDecoy(this, u, action, DECOY_SUBCOMMAND[verb])
     else if (verb === 'MANO' && !action.stub) this.startHand(u, action)
-    else if (verb === u.items?.verb) this.startItem(u, action)
-    else if (verb === 'BOMBATIEMPO') this.startBomb(u, action)
-    else if (verb === 'CEPO') this.startTrap(u, action)
-    else if (verb === 'CUCHILLO') this.startKnife(u, action)
-    else if (isGunVerb(verb)) this.startGun(u, action, target)
+    else if (verb === u.items?.verb) startItem(this, u, action)
+    else if (verb === 'BOMBATIEMPO') startBomb(this, u, action)
+    else if (verb === 'CEPO') startTrap(u, action)
+    else if (verb === 'CUCHILLO') startKnife(this, u, action)
+    else if (isGunVerb(verb)) startGun(this, u, action, target)
     if (action.phase === 'end') arbiter.release(claim)
     else kit.running = verb
     // The knife on no soldier: the tap is a point to walk to (OURS).
@@ -1842,17 +1672,17 @@ class WorldCore extends WorldDoors implements WorldState {
     const action = u.verb
     if (action && action.phase !== 'end') {
       let over = false
-      if (action.verb === 'CAMUFLARSE') over = this.stepCamouflage(u, action)
-      else if (isDecoyVerb(action.verb)) over = this.stepDecoy(u, action)
+      if (action.verb === 'CAMUFLARSE') over = stepCamouflage(this, u, action)
+      else if (isDecoyVerb(action.verb)) over = stepDecoy(this, u, action)
       else if (action.verb === 'MANO' && !action.stub) over = this.stepHand(u, action)
-      else if (action.verb === u.items?.verb) over = this.stepItem(u, action)
-      else if (action.verb === 'BOMBATIEMPO') over = this.stepBomb(u, action)
-      else if (action.verb === 'CEPO') over = this.stepTrap(u, action)
-      else if (action.verb === 'CUCHILLO') over = this.stepKnife(u, action)
-      else if (isGunVerb(action.verb)) over = this.stepGun(u, action)
+      else if (action.verb === u.items?.verb) over = stepItem(this, u, action)
+      else if (action.verb === 'BOMBATIEMPO') over = stepBomb(this, u, action)
+      else if (action.verb === 'CEPO') over = stepTrap(this, u, action)
+      else if (action.verb === 'CUCHILLO') over = stepKnife(this, u, action)
+      else if (isGunVerb(action.verb)) over = stepGun(this, u, action)
       else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard))
         over = stepExit(this, u, action)
-      else if (action.verb === 'TRAJEBUZO') over = this.stepDive(u, action)
+      else if (action.verb === 'TRAJEBUZO') over = stepDive(this, u, action)
       else over = stepVerbAction(action, u.transition !== null)
       if (over) u.arbiter.release(verbClaim(u, action.verb))
     }
@@ -1868,24 +1698,9 @@ class WorldCore extends WorldDoors implements WorldState {
    */
   private askActions(u: Unit): void {
     if (!u.kit) return
-    this.askDive(u, u.kit)
-    this.askBombs(u, u.kit)
-    this.askTrap(u, u.kit)
-  }
-
-  /** The diving suit's method 17 (FUN_00422880): whether it could dive here (`canDive`). */
-  private askDive(u: Unit, kit: Kit): void {
-    if (slotOf(kit, 'TRAJEBUZO'))
-      setAllowed(kit, 'TRAJEBUZO', u.aboard ? this.canDiveOut(u.aboard) : this.canDive(u))
-  }
-
-  /**
-   * FUN_004226f0: every sector the body stands on (MSGO_MOTOR_GETSECTORESPISADOS) is shallow
-   * water. It is the condition to dive and, while diving, to come out.
-   */
-  private canDive(u: Unit): boolean {
-    const under = sectorsUnder(this.mesh, u.x, u.y, u.radius)
-    return under.length > 0 && under.every((i) => this.mesh.sectors[i]!.typeId === SHALLOW_WATER)
+    askDive(this, u, u.kit)
+    askBombs(this, u, u.kit)
+    askTrap(this, u, u.kit)
   }
 
   /**
@@ -1910,14 +1725,14 @@ class WorldCore extends WorldDoors implements WorldState {
       action.state = 0
     } else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard)) {
       // Getting out, given up: it stays in (the vehicle stays stopped).
-    } else if (action.verb === 'TRAJEBUZO') this.surface(u)
+    } else if (action.verb === 'TRAJEBUZO') surface(this, u)
     else if (isDecoyVerb(action.verb)) action.state = 0
     else if (action.verb === 'MANO' && !action.stub) endOrder(u)
-    else if (action.verb === 'CEPO') this.resetTrap(u, action)
+    else if (action.verb === 'CEPO') resetTrap(u, action)
     else if (action.verb === 'CUCHILLO') {
       endOrder(u)
-      this.endKnife(u, action)
-    } else if (isGunVerb(action.verb)) this.putGunAway(u, action)
+      endKnife(u, action)
+    } else if (isGunVerb(action.verb)) putGunAway(this, u, action)
     else return true
     endVerbAction(action)
     u.arbiter?.release(verbClaim(u, action.verb))
@@ -1933,802 +1748,6 @@ class WorldCore extends WorldDoors implements WorldState {
   private cancellable(u: Unit, action: VerbAction): boolean {
     if (action.verb === u.items?.verb || action.verb === 'BOMBATIEMPO') return false
     return !(action.verb === 'CEPO' && action.state === 5)
-  }
-
-  /**
-   * ClassAUCamuflarse's start (method 12, FUN_004231d0): only on snow or sand (the sector under
-   * it, `bicho+0xe4`, of type 2) and while nobody sees it (`seen`); otherwise it says IM and does
-   * nothing. It says NM and goes to state 1. The walk it was on stops (the new action of the game
-   * cancels the walking one).
-   */
-  private startCamouflage(u: Unit, action: VerbAction): void {
-    const sector = this.mesh.sectors[u.sector]
-    if (sector?.typeId !== SNOW_OR_SAND || u.seen) {
-      say(this, u, 'IM')
-      endVerbAction(action, 'IM')
-      return
-    }
-    say(this, u, 'NM')
-    endOrder(u)
-    u.arbiter?.release(gotoClaim(u))
-    action.state = 1
-  }
-
-  /**
-   * One tick of ClassAUCamuflarse (method 3, FUN_004234c0), by its state:
-   * - 1: asks for the CAMUFLARSE animation at speed 1 (FUN_0055fde0), which lasts
-   *   `trunc(b / speed)` ticks, 60 in COMANDO.ANM (FUN_0055a700); then 7.
-   * - 7: one tick more; once they are as many as the animation's, 4. Seen meanwhile, it says IM
-   *   and gives up (states 6 and 0; here in the same tick).
-   * - 4: hidden: the animation stops on its frame (speed 0, `+0x3dc`), the bicho leaves two of
-   *   the world's lists (FUN_006199d0, FUN_00619940) and `bicho+0x21c` = 1; then 5.
-   * - 5: it stays so until another action cancels it (`cancelVerb`).
-   *
-   * Returns whether it gave up.
-   */
-  private stepCamouflage(u: Unit, action: VerbAction): boolean {
-    const seq = u.sequences[SEQ.camouflage]
-    switch (action.state) {
-      case 1:
-        u.pose = seq ? { name: SEQ.camouflage, speed: 1 } : null
-        action.ticks = 0
-        action.state = 7
-        break
-      case 7:
-        if (u.seen) {
-          say(this, u, 'IM')
-          u.pose = null
-          action.state = 0
-          endVerbAction(action, 'IM')
-          return true
-        }
-        action.ticks++
-        if (action.ticks >= Math.trunc(Math.abs(seq?.duration ?? 0))) action.state = 4
-        break
-      case 4:
-        if (u.pose) u.pose.speed = 0
-        u.camouflaged = true
-        u.unlisted = true
-        action.state = 5
-        action.phase = 'hold'
-        break
-    }
-    return false
-  }
-
-  /**
-   * ClassAuBucear's start (method 12, FUN_00422b10): only where every sector the body stands on is
-   * shallow water (FUN_004226f0, MSGO_MOTOR_GETSECTORESPISADOS); otherwise nothing happens, and it
-   * says nothing. Then MSGO_MOTOR_SETBUCEAR: the motor and its simulator dive (`motor+0x98`,
-   * `sim+0xd8`). It asks for BUCEAR (looping, speed 1), says NM and stays diving. It is an "ir a"
-   * action of its own: the taps on the map while it dives walk with it (its method 4 takes
-   * MSGA_ACTUASOBREPUNTO), so they do not end it.
-   */
-  private startDive(u: Unit, action: VerbAction): void {
-    if (!this.canDive(u)) {
-      endVerbAction(action, 'IM')
-      return
-    }
-    endOrder(u)
-    u.arbiter?.release(gotoClaim(u))
-    u.diving = true
-    u.running = false
-    this.stepDive(u, action)
-    u.pose = u.sequences[SEQ.dive] ? { name: SEQ.dive, speed: 1 } : null
-    // Its sound at +0x17c starts on the diver (FUN_005d7300, FUN_005d8570(1)).
-    u.sound = DIVE_SOUND
-    say(this, u, 'NM')
-    action.phase = 'hold'
-  }
-
-  /**
-   * ClassAuBucear, on starting (FUN_00422b10) and in every tick while it dives (method 3,
-   * FUN_00422e30 → FUN_00422840, while it has not done it yet, `+0x168`): if nobody saw the
-   * commando in the last tick (`bicho+0x230`, `seen`) and it is in the world's list, it leaves it
-   * (`unlisted`): no soldier sees it any more, however near, until it comes out of the water.
-   */
-  private stepDive(u: Unit, action: VerbAction): boolean {
-    if (u.diving && !u.seen && !u.unlisted) u.unlisted = true
-    return action.object !== null && this.diveContact(u, action, action.object)
-  }
-
-  /**
-   * AuBucear's MSGA_ACTUASOBREELEMENTO (FUN_004222a0) on an element with ACZODIAC's bit: it keeps
-   * it (`+0x19c`, with `+0x16c` = 1; `action.object`) and goes to where it is, diving (method 23,
-   * FUN_0041e960, which says MV, not on a double tap; a tap is never one here). A tap on the map
-   * forgets it (`apply`).
-   */
-  private startDiveTo(u: Unit, action: VerbAction, o: WorldObject): void {
-    action.object = o.id
-    say(this, u, 'MV')
-    walkTo(this, u, o.x, o.y, false)
-  }
-
-  /**
-   * The diver going to its raft (`+0x16c`), each tick (method 3, FUN_00422e30): once it touches
-   * one with ACZODIAC's bit (MSGA_COLISION_DINAMICA sets `+0x170` bit 1), it forgets it, comes out
-   * of the water by force (FUN_004221a0(1): MSGO_MOTOR_SETBUCEAR with 0x80), cancels itself
-   * (method 13: NM) and sends MSG_ACTUASOBRE to it: acZodiac only marks it (`+0x38`), acPilotaje
-   * answers MSG_SOY_UN_VEHICULO, which the commando (FUN_00560bf0) turns into
-   * MSGA_ENTRAR_HABITACULO, and its acUsaHab (FUN_0053a4c0) gets it into a seat at once
-   * (FUN_005393c0, FUN_00538530: `board`), from where it is, not from the shore. OURS: the
-   * contact is the cylinders' (`touching`, the raft's body that of its SimBalsa, `+0xc0`); and, if
-   * the raft cannot be got into any more (full, punctured), it stays diving where it is instead of
-   * coming out (on deep water too) with nowhere to go. Returns whether the dive is over.
-   */
-  private diveContact(u: Unit, action: VerbAction, id: string): boolean {
-    const o = this.object(id)
-    if (!o?.craft || !lying(o) || (o.masks.use & DIVE_OUT_USE) === 0) {
-      action.object = null
-      return false
-    }
-    const c = o.craft
-    if (!touching(u, { x: o.x, y: o.y, z: o.z, radius: c.vehicle.radius, height: o.height }))
-      return false
-    action.object = null
-    if (!canBoard(u, o, c)) {
-      endOrder(u)
-      return false
-    }
-    this.surface(u)
-    endVerbAction(action)
-    board(this, u, o, c)
-    return true
-  }
-
-  /**
-   * Out of the water (ClassAuBucear method 10, MSGO_MOTOR_SETBUCEAR 0, and method 13,
-   * FUN_00422d50, which puts it back in the world's list if it is not in it): the walk under way
-   * stops, the animation and the sound go and it says NM. Only
-   * reached where the suit shows, in shallow water (`canDive`). The game's simulator would refuse
-   * while the body overlaps an obstacle (FUN_00461440): not modelled.
-   */
-  private surface(u: Unit): void {
-    endOrder(u)
-    u.diving = false
-    u.unlisted = false
-    u.pose = null
-    u.sound = null
-    say(this, u, 'NM')
-  }
-
-  /** AuManejaSegnuelo's entries: the decoys of its `.OBJETOS` (FUN_00431630 binds them). */
-  private bindDecoys(u: Unit, init: UnitInit): void {
-    if (u.kit?.charisma.AUMANEJASEGNUELO === undefined) return
-    const tokens = (init.kit?.handles ?? []).filter((t) => this.object(t)?.kind === 'decoy')
-    if (tokens.length > 0) u.decoys = { tokens, lit: false, drops: 0 }
-  }
-
-  /** The decoys of its AuManejaSegnuelo, in the order of its `.OBJETOS`. */
-  private decoysOf(u: Unit): WorldObject[] {
-    return (u.decoys?.tokens ?? []).flatMap((t) => this.object(t) ?? [])
-  }
-
-  /**
-   * AuManejaSegnuelo's start (method 12, FUN_00431c40) with the verb's subcommand:
-   * - ACTIVA or DESACTIVA: the switch (FUN_00430ff0), and the action is over;
-   * - otherwise it picks up one of its decoys within reach of the hand (FUN_00431270) or, with
-   *   none, drops one it carries (FUN_00431bb0). With nothing to do it is over, and says nothing.
-   */
-  private startDecoy(
-    u: Unit,
-    action: VerbAction,
-    subcommand: (typeof DECOY_SUBCOMMAND)[keyof typeof DECOY_SUBCOMMAND],
-  ): void {
-    if (subcommand === 'ACTIVA' || subcommand === 'DESACTIVA') {
-      this.switchDecoy(u, subcommand === 'ACTIVA')
-      endVerbAction(action)
-      return
-    }
-    if (this.takeDecoy(u, action) || this.dropDecoy(u, action)) return
-    endVerbAction(action)
-  }
-
-  /**
-   * FUN_00430ff0: the decoy dropped first of the ones on the map (the lowest `dropped` above 0).
-   * The switch flips (`+0x44`), the decoy gets MSG_SEGNUELO_ONOFF (FUN_005289d0: on, into the
-   * world's list and its sound on; or off), the slot shows the other verb (ACTIVA: ON shown, OFF
-   * hidden; DESACTIVA: the opposite) and the commando says NM. Without one, nothing.
-   */
-  private switchDecoy(u: Unit, on: boolean): void {
-    const handler = u.decoys
-    if (!handler || !u.kit) return
-    let first: WorldObject | null = null
-    for (const o of this.decoysOf(u))
-      if (o.dropped > 0 && (!first || o.dropped < first.dropped)) first = o
-    if (!first) return
-    handler.lit = !handler.lit
-    first.on = !first.on
-    setAvailable(u.kit, 'ACTSENUELOON', on)
-    setAvailable(u.kit, 'ACTSENUELOOFF', !on)
-    say(this, u, 'NM')
-  }
-
-  /**
-   * FUN_00431270 (also its answer to MSG_SOY_UN_SEGNUELO, from the hand): the first of its decoys
-   * on the map within reach (FUN_0055aca0). The commando turns to it (MSGO_MOTOR_SETANG), says NM
-   * and goes to state 2, which takes it next tick. Returns whether there was one.
-   */
-  private takeDecoy(u: Unit, action: VerbAction): boolean {
-    const o = this.decoysOf(u).find((d) => d.holder === null && inReach(u, d))
-    if (!o) return false
-    endOrder(u)
-    action.object = o.id
-    u.turnTo = angleTo(u, o.x, o.y)
-    say(this, u, 'NM')
-    action.state = 2
-    return true
-  }
-
-  /**
-   * FUN_00431bb0: the first decoy it carries that can be put down (FUN_00431430: from straight
-   * ahead, every 22.5° clockwise, the first place where it fits). The commando turns to it
-   * (MSGO_MOTOR_SETANG; the angle kept in `+0x48`) and its walk stops; the decoy takes the next
-   * drop number (`+0x34`); the commando says NM and the action waits in state 4 to face it.
-   * Returns whether it dropped one.
-   */
-  private dropDecoy(u: Unit, action: VerbAction): boolean {
-    const handler = u.decoys
-    if (!handler) return false
-    for (const o of this.decoysOf(u)) {
-      if (o.holder !== u.id) continue
-      for (const turn of DROP_ANGLES) {
-        const angle = this.placeAhead(u, o, turn)
-        if (angle === null) continue
-        endOrder(u)
-        u.turnTo = angle
-        action.angle = angle
-        handler.drops++
-        o.dropped = handler.drops
-        action.object = o.id
-        say(this, u, 'NM')
-        action.state = 4
-        return true
-      }
-    }
-    return false
-  }
-
-  /**
-   * FUN_00559ed0: the object, in `u`'s container, put down `turn` degrees from its facing, if it
-   * fits there (`fitsAt`). It leaves the container (MSGA_SALIDADECONTENEDOR, `leaveContainer`)
-   * hidden (FUN_00559340(0)): the action that put it down shows it when it is done. Returns the
-   * angle it went to, or null.
-   */
-  private placeAhead(u: Unit, o: WorldObject, turn: number): number | null {
-    const angle = (((u.angle + turn) % 360) + 360) % 360
-    const place = this.fitsAt(u, o, angle, solidWhenPut(o), onWater(o))
-    if (!place) return null
-    this.putAt(o, place)
-    o.shown = false
-    return angle
-  }
-
-  /** The object out of its container, standing at `place` (MSGA_SALIDADECONTENEDOR). */
-  private putAt(o: WorldObject, place: { point: [number, number, number]; sector: number }): void {
-    const [x, y, z] = place.point
-    o.x = o.prevX = x
-    o.y = o.prevY = y
-    o.z = o.prevZ = z
-    o.sector = place.sector
-    leaveContainer(o)
-  }
-
-  /**
-   * FUN_00559ed0's check: where the object would stand, put down by `u` at `angle` (`dropPoint`),
-   * if it fits there: a sector it can be on, less than 20 above or below the commando. The decoy
-   * needs ground a walker can stand on and its body clear of the walls; the raft (`onWater`) water
-   * under its centre, and its body clear of the CHOQ obstacles and the characters
-   * (`solidWhenPut`), but not of the shore: thrown from the bank it overlaps it, as MAPA0000 puts
-   * it, 41 from where the marine stands. `solid` is FUN_00559ed0's last argument: the raft's
-   * action passes 1, the decoy's 0, and the barrel's tries 1 and then 0; AuGarfio's, 0, for a
-   * body. `water`: it goes on water (`onWater`). INFERRED: the game asks its physics
-   * (FUN_00440d90) and the sector (FUN_006122c0) in ways not read in full.
-   */
-  private fitsAt(
-    u: Unit,
-    o: Body,
-    angle: number,
-    solid: boolean,
-    water: boolean,
-  ): { point: [number, number, number]; sector: number } | null {
-    const [x, y] = dropPoint(u, o, angle)
-    const mesh = water ? waterMesh(this) : this.mesh
-    const sector = locate(mesh, x, y, u.z)
-    const s = mesh.sectors[sector]
-    if (!s?.walkable || (water && !s.water)) return null
-    const z = sectorZ(s, x, y)
-    if (Math.abs(z - u.z) >= 20) return null
-    if (!water && wallContact(mesh, x, y, z, o.radius, sector, sector)) return null
-    if (solid) {
-      if (this.obstacles?.contact(x, y, z, o)) return null
-      for (const other of this.units) {
-        if (!isSolid(other)) continue
-        const reach = other.radius + o.radius
-        if ((other.x - x) ** 2 + (other.y - y) ** 2 >= reach * reach) continue
-        if (other.z <= z + o.height && z < other.z + other.height) return null
-      }
-    }
-    return { point: [x, y, z], sector }
-  }
-
-  /**
-   * One tick of AuManejaSegnuelo (method 3, FUN_00430e00), by its state:
-   * - 2: the decoy goes into the commando's container (FUN_00559d60): carried, not drawn, its
-   *   sound off (MSGA_ENTRADAENCONTENEDOR); then 3.
-   * - 3: SEGNUELO shows again and the switch's verb hides (OFF, or ON if it was lit); over.
-   * - 4: once the commando faces the decoy (within 5° of `+0x48`), 5.
-   * - 5: the decoy is drawn (FUN_00559340(1)) and on the map; SEGNUELO hides, ACTSENUELOOFF shows
-   *   and the switch is off (`+0x44` = 0); over.
-   *
-   * Returns whether it is over.
-   */
-  private stepDecoy(u: Unit, action: VerbAction): boolean {
-    const kit = u.kit!
-    const handler = u.decoys
-    const o = action.object ? this.object(action.object) : undefined
-    switch (action.state) {
-      case 2:
-        if (!o || o.holder !== null) break
-        enterContainer(o, u.id)
-        o.dropped = 0
-        kit.carried.push({ token: o.id, macro: o.macro })
-        action.object = null
-        action.state = 3
-        return false
-      case 3:
-        setAvailable(kit, 'SEGNUELO', true)
-        setAvailable(kit, handler?.lit ? 'ACTSENUELOON' : 'ACTSENUELOOFF', false)
-        break
-      case 4:
-        // The game compares the angles as they are, without wrapping them.
-        if (Math.abs(u.angle - action.angle) < 5) action.state = 5
-        return false
-      case 5:
-        if (o) {
-          o.shown = true
-          kit.carried = kit.carried.filter((c) => c.token !== o.id)
-        }
-        action.object = null
-        setAvailable(kit, 'SEGNUELO', false)
-        setAvailable(kit, 'ACTSENUELOOFF', true)
-        if (handler) handler.lit = false
-        break
-    }
-    action.state = 0
-    endVerbAction(action)
-    return true
-  }
-
-  /** ClassAUManejaItem: the object of its `.OTOK`, the verb of its `.ITTOK`. */
-  private bindItem(u: Unit, init: UnitInit): void {
-    const item = init.kit?.item
-    const verb = item?.verb.toUpperCase().replace(/^IT_/, '')
-    if (u.kit && item && verb && isVerbId(verb) && slotOf(u.kit, verb))
-      u.items = { object: item.object, verb, release: item.release }
-  }
-
-  /** The objects of its ClassAUManejaItem: the ones whose name starts with its `.OTOK`. */
-  private itemsOf(u: Unit): WorldObject[] {
-    const handler = u.items
-    return handler ? this.objects.filter((o) => namedLike(o, handler.object)) : []
-  }
-
-  /** How long its BICHOSOLTAR lasts (`bicho+0x3d0`, the length of the animation it asked for). */
-  private releaseTicks(u: Unit): number {
-    return Math.trunc(Math.abs(u.sequences[u.items?.release ?? '']?.duration ?? 0))
-  }
-
-  /**
-   * ClassAUManejaItem's start (method 12, FUN_0042e5c0), the raft's verb: only while it is idle
-   * and not aboard anything (FUN_0042dc20; nobody boards yet). Then:
-   * - one of its objects on the map within reach of the hand, with nobody on board (FUN_0042e380):
-   *   it turns to it (MSGO_MOTOR_SETANG) and goes to state 4, to pick it up;
-   * - otherwise one it carries (FUN_00557c40): state 6, with a first try straight ahead
-   *   (FUN_0042dc90). Carrying none, it is over.
-   */
-  private startItem(u: Unit, action: VerbAction): void {
-    const near = this.itemsOf(u).find((o) => o.holder === null && inReach(u, o))
-    if (near) {
-      endOrder(u)
-      action.object = near.id
-      u.turnTo = angleTo(u, near.x, near.y)
-      action.state = 4
-      return
-    }
-    if (!this.itemsOf(u).some((o) => o.holder === u.id)) {
-      endVerbAction(action)
-      return
-    }
-    action.state = 6
-    action.ticks = 0
-    action.angle = 0
-    this.releaseItem(u, action)
-  }
-
-  /**
-   * FUN_0042dc90: the object it carries, put down `action.angle` degrees from its facing
-   * (FUN_00559ed0 with its last argument 1: obstacles and characters count). The commando says
-   * NM, plays its BICHOSOLTAR (LANZABARCA) forwards and goes to state 7, to turn to it; the angle
-   * becomes the turn left (above 180, less 360). Its walk stops. Returns whether it fitted.
-   */
-  private releaseItem(u: Unit, action: VerbAction): boolean {
-    const o = this.itemsOf(u).find((d) => d.holder === u.id)
-    if (!o || this.placeAhead(u, o, action.angle) === null) return false
-    const kit = u.kit!
-    kit.carried = kit.carried.filter((c) => c.token !== o.id)
-    endOrder(u)
-    say(this, u, 'NM')
-    requestPose(u, u.items!.release, 1)
-    action.state = 7
-    action.ticks = 0
-    action.object = o.id
-    if (action.angle > 180) action.angle -= 360
-    return true
-  }
-
-  /**
-   * One tick of ClassAUManejaItem (method 3, FUN_0042e120), by its state (`+0x24`):
-   * - 6: it looks for another place (`+0x94` counts the tries): `+0x98` = facing + 11.25° · k,
-   *   then facing − 11.25° · k, for k = 1… (the code adds the facing, and FUN_00559ed0 adds it
-   *   again: the angles tried are not the ones around the commando). After 16 tries it says IM
-   *   and is over.
-   * - 7: the commando turns by what is left of `+0x98`, 45° a tick at most (FUN_00616ef0, the
-   *   facing itself), until less than 1° is left; then 3.
-   * - 3: once its BICHOSOLTAR has played (`+0x94` up to `bicho+0x3d0`), the object shows
-   *   (FUN_00559340(1)) and the verb hides (FUN_0055ef40); over (FUN_0042d880).
-   * - 4: it asks the object to be picked up (MSGA_OBJETO_RECOGER) and stops (MSGO_MOTOR_PARAR),
-   *   every tick until it says yes: the raft folds first. Then BICHOSOLTAR backwards, the object
-   *   into its container (FUN_00559d60), and 5 (FUN_0042dd90).
-   * - 5: once BICHOSOLTAR has played, the verb shows (FUN_0055ef20) and it says NM; over
-   *   (FUN_0042d900).
-   *
-   * Over, it is idle again (state 1, method 11) and lets the animation go. Returns whether it is
-   * over.
-   */
-  private stepItem(u: Unit, action: VerbAction): boolean {
-    const kit = u.kit!
-    const verb = u.items!.verb
-    const o = action.object ? this.object(action.object) : undefined
-    switch (action.state) {
-      case 6: {
-        let plus = u.angle
-        let minus = u.angle
-        for (;;) {
-          if (action.ticks++ === 16) {
-            say(this, u, 'IM')
-            return this.endItem(u, action)
-          }
-          plus += 11.25
-          minus -= 11.25
-          action.angle = plus
-          if (this.releaseItem(u, action)) return false
-          action.angle = minus
-          if (this.releaseItem(u, action)) return false
-        }
-      }
-      case 7: {
-        if (Math.abs(action.angle) < 1) {
-          action.state = 3
-          return false
-        }
-        const step = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, action.angle))
-        u.angle = (((u.angle + step) % 360) + 360) % 360
-        u.heading = u.angle
-        action.angle -= step
-        return false
-      }
-      case 3:
-        if (++action.ticks < this.releaseTicks(u)) return false
-        if (o) o.shown = true
-        setAvailable(kit, verb, false)
-        return this.endItem(u, action)
-      case 4:
-        if (!o || o.holder !== null) return this.endItem(u, action)
-        endOrder(u)
-        if (!askToPickUp(o)) return false
-        requestPose(u, u.items!.release, -1)
-        enterContainer(o, u.id)
-        kit.carried.push({ token: o.id, macro: o.macro })
-        action.object = null
-        action.state = 5
-        action.ticks = 0
-        return false
-      case 5:
-        if (++action.ticks < this.releaseTicks(u)) return false
-        setAvailable(kit, verb, true)
-        say(this, u, 'NM')
-        return this.endItem(u, action)
-    }
-    return this.endItem(u, action)
-  }
-
-  /** ClassAUManejaItem back to idle (state 1): its animation request goes. Over. */
-  private endItem(u: Unit, action: VerbAction): boolean {
-    u.pose = null
-    action.state = 1
-    endVerbAction(action)
-    return true
-  }
-
-  /** How long PONEBOMBA lasts (`bicho+0x3d0`): 14 ticks in ARTIFIC.ANM, 0 without it. */
-  private placeTicks(u: Unit): number {
-    return Math.trunc(Math.abs(u.sequences[SEQ.placeBomb]?.duration ?? 0))
-  }
-
-  /**
-   * FUN_0042e820 and FUN_004303b0: `o`, in the commando's container, put down in the first of the
-   * 16 directions of the decoy where it fits (FUN_00559ed0 with its last argument 0: only the
-   * ground and the walls), hidden. The commando turns to it (MSGO_MOTOR_SETANG) and its walk
-   * stops; the object's motor gets MSGO_MOTOR_BORRAFISICA, which has nothing to clear here.
-   * Returns the angle it went to, or null.
-   */
-  private putAhead(u: Unit, o: WorldObject): number | null {
-    for (const turn of DROP_ANGLES) {
-      const angle = this.placeAhead(u, o, turn)
-      if (angle === null) continue
-      endOrder(u)
-      u.turnTo = angle
-      return angle
-    }
-    return null
-  }
-
-  /**
-   * AuManejaBomba's entries: the bombs of its `.OBJETOS`, carried if they start in its container.
-   */
-  private bindBombs(u: Unit, init: UnitInit): void {
-    if (u.kit?.charisma.AUMANEJABOMBA === undefined) return
-    const entries = (init.kit?.handles ?? []).flatMap((token) => {
-      const o = this.object(token)
-      if (o?.kind !== 'bomb') return []
-      const activable = init.kit?.activable?.includes(token) ?? false
-      return [{ token, activable, carried: o.holder === u.id }]
-    })
-    if (entries.length > 0) u.bombs = { entries, drops: 0 }
-  }
-
-  /** The bombs of its AuManejaBomba, with their entries, in the order of its `.OBJETOS`. */
-  private bombsOf(u: Unit): { entry: BombEntry; o: WorldObject }[] {
-    return (u.bombs?.entries ?? []).flatMap((entry) => {
-      const o = this.object(entry.token)
-      return o ? [{ entry, o }] : []
-    })
-  }
-
-  /**
-   * AuManejaBomba's method 17 (FUN_0042f4b0): BOMBATIEMPO and CARTUCHO while one of its entries is
-   * carried, ACTIVADOR while one has a drop number and has not exploded.
-   */
-  private askBombs(u: Unit, kit: Kit): void {
-    if (!u.bombs) return
-    const entries = u.bombs.entries
-    const carried = entries.some((e) => e.carried)
-    setAllowed(kit, 'BOMBATIEMPO', carried)
-    setAllowed(kit, 'CARTUCHO', carried)
-    const armed = entries.some((e) => {
-      const o = this.object(e.token)
-      return o !== undefined && o.dropped !== 0 && !o.exploded
-    })
-    setAllowed(kit, 'ACTIVADOR', armed)
-  }
-
-  /**
-   * AuManejaBomba's start (method 12, FUN_0042fed0) with BOMBATIEMPO's subcommand, SUELTA
-   * (FUN_0042f030): the first bomb it carries that fits ahead (`putAhead`). It says NM, the bomb
-   * takes the next drop number (`+0x34`) and the action waits in state 4 to face it. With none
-   * that fits, it is over and says nothing.
-   */
-  private startBomb(u: Unit, action: VerbAction): void {
-    const handler = u.bombs
-    for (const { entry, o } of this.bombsOf(u)) {
-      if (!handler || !entry.carried || o.holder !== u.id) continue
-      const angle = this.putAhead(u, o)
-      if (angle === null) continue
-      action.angle = angle
-      action.object = o.id
-      handler.drops++
-      o.dropped = handler.drops
-      say(this, u, 'NM')
-      action.state = 4
-      return
-    }
-    endVerbAction(action)
-  }
-
-  /**
-   * FUN_0042ee40 (also AuManejaBomba's answer to MSG_SOY_UNA_BOMBA, from the hand): the first of
-   * its bombs not carried that lies within reach of the hand (FUN_0055aca0). It says NM, turns to
-   * it (MSGO_MOTOR_SETANG), plays PONEBOMBA backwards (priority 10, once), counter 0, state 2.
-   * Returns whether there was one.
-   */
-  private takeBomb(u: Unit, action: VerbAction): boolean {
-    const found = this.bombsOf(u).find(
-      ({ entry, o }) => !entry.carried && lying(o) && inReach(u, o),
-    )
-    if (!found) return false
-    const { o } = found
-    endOrder(u)
-    say(this, u, 'NM')
-    u.turnTo = angleTo(u, o.x, o.y)
-    requestPose(u, SEQ.placeBomb, -1)
-    action.object = o.id
-    action.ticks = 0
-    action.state = 2
-    return true
-  }
-
-  /**
-   * One tick of AuManejaBomba (method 3, FUN_0042ebe0), by its state (`+0x38`):
-   * - 2: the bomb goes into its container (FUN_00559d60: a counting bomb stops); carried, drop
-   *   number 0; then 3.
-   * - 3: once PONEBOMBA has played (the counter up to `bicho+0x3d0`), over.
-   * - 4: once the commando faces the bomb (within 5° of `+0x44`, with no limit of ticks),
-   *   PONEBOMBA forwards (priority 6, once), counter 0; then 5.
-   * - 5: once PONEBOMBA has played, the bomb shows (FUN_00559340(1)), it is no longer carried and,
-   *   a time bomb (`+0x34`), it gets MSG_MANIPULA_BOMBA: it starts counting. Over.
-   *
-   * Over, it lets the animation go and is in state 0 (method 11). Returns whether it is over.
-   */
-  private stepBomb(u: Unit, action: VerbAction): boolean {
-    const kit = u.kit!
-    const found = this.bombsOf(u).find(({ o }) => o.id === action.object)
-    switch (action.state) {
-      case 2:
-        if (found && found.o.holder === null) {
-          enterContainer(found.o, u.id)
-          found.entry.carried = true
-          found.o.dropped = 0
-          kit.carried.push({ token: found.o.id, macro: found.o.macro })
-        }
-        action.state = 3
-        return false
-      case 3:
-        if (++action.ticks < this.placeTicks(u)) return false
-        break
-      case 4:
-        // The game compares the angles as they are, without wrapping them.
-        if (Math.abs(u.angle - action.angle) < 5) {
-          requestPose(u, SEQ.placeBomb, 1)
-          action.ticks = 0
-          action.state = 5
-        }
-        return false
-      case 5:
-        if (++action.ticks < this.placeTicks(u)) return false
-        if (found) {
-          found.o.shown = true
-          found.entry.carried = false
-          kit.carried = kit.carried.filter((c) => c.token !== found.o.id)
-          if (!found.entry.activable) handleBomb(found.o)
-        }
-        break
-    }
-    u.pose = null
-    action.object = null
-    action.state = 0
-    endVerbAction(action)
-    return true
-  }
-
-  /** Its AuManejaCepo, with the start of its trap's name. */
-  private bindTrap(u: Unit, init: UnitInit): void {
-    const trap = init.kit?.trap
-    if (u.kit?.charisma.AUMANEJACEPO !== undefined && trap) u.trap = { token: trap }
-  }
-
-  /** The objects named like its AuManejaCepo's `.TOKENCEPO`. */
-  private trapsOf(u: Unit): WorldObject[] {
-    const trap = u.trap
-    return trap ? this.objects.filter((o) => namedLike(o, trap.token)) : []
-  }
-
-  /**
-   * AuManejaCepo's method 17 (FUN_004305e0): CEPO while its container holds an object named like
-   * its `.TOKENCEPO`.
-   */
-  private askTrap(u: Unit, kit: Kit): void {
-    if (u.trap)
-      setAllowed(
-        kit,
-        'CEPO',
-        this.trapsOf(u).some((o) => o.holder === u.id),
-      )
-  }
-
-  /** AuManejaCepo's start (method 12, FUN_0042ff50) with CEPO's subcommand, SUELTA: state 2. */
-  private startTrap(u: Unit, action: VerbAction): void {
-    if (!u.trap) {
-      endVerbAction(action)
-      return
-    }
-    action.state = 2
-  }
-
-  /**
-   * MSG_SOY_UN_CEPO reaches the commando (the trap's answer to the hand): AuManejaCepo's method 4
-   * (FUN_004306e0) says NM and picks it up (FUN_00430200), as the commando's action. With a trap
-   * already under way (`+0x54`) or out of reach (FUN_0055aca0), nothing (state 0). Otherwise it
-   * turns to it (MSGO_MOTOR_SETANG), plays PONEBOMBA backwards (priority 10), counter 0, state 3.
-   */
-  private takeTrap(u: Unit, o: WorldObject): void {
-    if (!u.trap) return
-    say(this, u, 'NM')
-    const busy = u.verb?.verb === 'CEPO' && u.verb.phase !== 'end' && u.verb.object !== null
-    if (busy || !lying(o) || !inReach(u, o)) return
-    const action = startVerbAction('CEPO', null, this.tick)
-    endOrder(u)
-    u.turnTo = angleTo(u, o.x, o.y)
-    requestPose(u, SEQ.placeBomb, -1)
-    action.object = o.id
-    action.ticks = 0
-    action.state = 3
-    becomeAction(u, action)
-  }
-
-  /**
-   * One tick of AuManejaCepo (method 3, FUN_00430830), by its state (`+0x28`):
-   * - 2: the trap in its container (FUN_00557c40, by the start of its name), put down ahead
-   *   (`putAhead`): it says NM; 5, counter 4. With none, or nowhere to put it, it cancels itself
-   *   (method 13) and says nothing.
-   * - 5: once the commando faces it (within 5° of `+0x50`), or once the counter is down to 0 (4
-   *   ticks at most), PONEBOMBA forwards (priority 6), counter 0; then 6.
-   * - 6: once PONEBOMBA has played, the trap shows (FUN_00559340(1)). Over.
-   * - 3: the trap goes into its container (FUN_00559d60); then 4.
-   * - 4: once PONEBOMBA has played, over.
-   *
-   * Returns whether it is over.
-   */
-  private stepTrap(u: Unit, action: VerbAction): boolean {
-    const kit = u.kit!
-    const o = action.object ? this.object(action.object) : undefined
-    switch (action.state) {
-      case 2: {
-        const carried = this.trapsOf(u).find((t) => t.holder === u.id)
-        const angle = carried ? this.putAhead(u, carried) : null
-        if (!carried || angle === null) break
-        say(this, u, 'NM')
-        action.object = carried.id
-        action.angle = angle
-        action.ticks = 4
-        action.state = 5
-        return false
-      }
-      case 5:
-        if (Math.abs(u.angle - action.angle) < 5 || --action.ticks <= 0) {
-          requestPose(u, SEQ.placeBomb, 1)
-          action.ticks = 0
-          action.state = 6
-        }
-        return false
-      case 6:
-        if (++action.ticks < this.placeTicks(u)) return false
-        if (o) {
-          o.shown = true
-          kit.carried = kit.carried.filter((c) => c.token !== o.id)
-        }
-        break
-      case 3:
-        if (o && o.holder === null) {
-          enterContainer(o, u.id)
-          kit.carried.push({ token: o.id, macro: o.macro })
-        }
-        action.state = 4
-        return false
-      case 4:
-        if (++action.ticks < this.placeTicks(u)) return false
-        break
-    }
-    this.resetTrap(u, action)
-    endVerbAction(action)
-    return true
-  }
-
-  /** AuManejaCepo's method 13 (FUN_0042ff80): the animation goes, no trap under way, state 0. */
-  private resetTrap(u: Unit, action: VerbAction): void {
-    u.pose = null
-    action.object = null
-    action.state = 0
   }
 
   /** Whether the house is standing: its acCasa is there. */
@@ -2830,7 +1849,7 @@ class WorldCore extends WorldDoors implements WorldState {
       const o = carry.object ? this.object(carry.object) : undefined
       if (carry.state === BARREL.carrying && o && o.holder === u.id) {
         if (!this.placeBarrel(u, o, true) && !this.placeBarrel(u, o, false)) {
-          this.putAt(o, here)
+          putAt(o, here)
           o.shown = true
         }
       }
@@ -2873,417 +1892,21 @@ class WorldCore extends WorldDoors implements WorldState {
   }
 
   /**
-   * A soldier the knife can go for (OURS): alive, on foot and on the map, and not a commando nor
-   * a vehicle. The game does not look at who it is.
-   */
-  private knifeTarget(id: string | null | undefined, u: Unit): Unit | null {
-    const s = id ? this.unit(id) : undefined
-    if (!s || s === u || s.kit || s.vehicle || s.deathCharisma === null) return null
-    return s.death || s.holder !== null ? null : s
-  }
-
-  /**
-   * ClassAUAcuchillar's start on a soldier (its method 4 with MSGA_ACTUASOBREELEMENTO,
-   * FUN_0041f180): the knife out (MSGA_ARMA_DESENFUNDADA), it goes for him (method 25,
-   * FUN_0041eab0), saying MV as it does not run (OURS: the double tap does not reach an armed
-   * verb), and state 3. On no soldier, it is over: the world walks it to the point (`startVerb`).
-   */
-  private startKnife(u: Unit, action: VerbAction): void {
-    const s = this.knifeTarget(action.target?.unit, u)
-    if (!s) {
-      endVerbAction(action)
-      return
-    }
-    action.unit = s.id
-    action.state = KNIFE.chase
-    say(this, u, 'MV')
-    if (!inReach(u, s)) chase(this, u, s)
-  }
-
-  /**
-   * One tick of ClassAUAcuchillar (method 3, FUN_0041f570), by its state:
-   * - 3, going for him: dying or dead (`bicho+0x228 & 0x1000`), or gone, it is over. Within reach
-   *   of the hand (FUN_0055aca0), it turns to him at once (FUN_00616ef0), stops, plays
-   *   SACACUCHILLO forwards (priority 6, once), counter 0, state 5. Otherwise it goes on after him
-   *   (`chase`); the walk over without getting there, it says NM and is over (INFERRED: the bit
-   *   `0x20` of FUN_0041e4e0).
-   * - 5, stabbing: the counter goes up; at 6 it stabs (FUN_0041edc0: MSGA_IMPACTO of type 7 and
-   *   power 120, KNIFE_IMPACT); once it has counted as many as SACACUCHILLO lasts (`bicho+0x3d0`, 13
-   *   ticks: 14 in all), it stabs if it had not, and is over.
-   *
-   * Over (FUN_0041ed10), it is idle and lets the animation go. Returns whether it is over.
-   */
-  private stepKnife(u: Unit, action: VerbAction): boolean {
-    const s = action.unit ? this.unit(action.unit) : undefined
-    if (action.state === KNIFE.chase) {
-      if (!s || s.death || s.holder !== null) return this.overKnife(u, action)
-      if (inReach(u, s)) {
-        const angle = angleTo(u, s.x, s.y)
-        u.angle = u.heading = angle
-        u.turnTo = angle
-        endOrder(u)
-        requestPose(u, SEQ.knife, 1)
-        action.ticks = 0
-        action.state = KNIFE.stab
-        return false
-      }
-      if (u.path.length === 0) {
-        say(this, u, 'NM')
-        return this.overKnife(u, action, 'NM')
-      }
-      chase(this, u, s)
-      return false
-    }
-    if (action.state !== KNIFE.stab) return this.overKnife(u, action)
-    const counted = action.ticks++
-    const duration = Math.trunc(Math.abs(u.sequences[SEQ.knife]?.duration ?? 0))
-    if (counted < duration) {
-      if (action.ticks === KNIFE_STRIKE_TICK) this.stab(u, action)
-      return false
-    }
-    this.stab(u, action)
-    return this.overKnife(u, action)
-  }
-
-  /** FUN_0041edc0: the knife's impact on its soldier, and no soldier any more. */
-  private stab(u: Unit, action: VerbAction): void {
-    const s = action.unit ? this.unit(action.unit) : undefined
-    action.unit = null
-    if (s) impact(this, s, { ...KNIFE_IMPACT, from: u.id })
-  }
-
-  /**
-   * ClassAUAcuchillar is over (FUN_0041ed10): FUN_00403ea4 on the motor (INFERRED: it stops and
-   * stands), `endKnife`, and the verb ends.
-   */
-  private overKnife(u: Unit, action: VerbAction, result: VerbResult = 'done'): boolean {
-    endOrder(u)
-    this.endKnife(u, action)
-    endVerbAction(action, result)
-    return true
-  }
-
-  /** ClassAUAcuchillar idle (state 1): no soldier, its animation let go. */
-  private endKnife(u: Unit, action: VerbAction): void {
-    u.pose = null
-    action.unit = null
-    action.ticks = 0
-    action.state = KNIFE.idle
-  }
-
-  /**
-   * ClassAUDisparar's start (method 12, FUN_00426040), when its verb is touched: the walk stops
-   * (INFERRED: the action takes the motor with its `.CARISMA`), it asks for the weapon's
-   * DESENFUNDA… (speed 1, once) and counts as many ticks as it lasts (`+0x104`), says NM and has
-   * the weapon out (state 1). The action lasts until something cancels it (`hold`). A target
-   * given with it (OURS: the engine only sends one with the weapon out) is aimed at at once.
-   */
-  private startGun(u: Unit, action: VerbAction, target: VerbTarget | null): void {
-    const gun = GUNS[action.verb as GunVerb]
-    endOrder(u)
-    u.turnTo = null
-    action.phase = 'hold'
-    action.state = GUN_STATE.out
-    action.weapon = {
-      drawing: sequenceTicks(u, gun.draw),
-      cooldown: 0,
-      shot: null,
-      point: null,
-      burst: null,
-    }
-    playOnce(u, gun.draw)
-    say(this, u, 'NM')
-    if (target) this.aimGun(u, action, target)
-  }
-
-  /**
-   * A tap on the map with the weapon out (its method 4, FUN_00427800): on a character (alive or
-   * not, a commando too: the game does not look) or an object, it aims at that element
-   * (FUN_00427200: the pistol's type 1, the submachine gun's 9); anywhere else, at the point on
-   * the ground (FUN_004272f0: 2, 10). OURS: its own body is a point. Aiming (FUN_004262f0): the
-   * angle to it (`+0xe8`), the turn asked for (MSGO_MOTOR_SETANG, at most 45° a tick), 4 ticks of
-   * waiting for it (`+0xec`) and, unless it is cooling down, the shot pending and state 2. Cooling
-   * down, the tap only turns it: that shot is lost. During the burst (state 5) the method is not
-   * called: the tap does nothing.
-   */
-  private aimGun(u: Unit, action: VerbAction, target: VerbTarget): void {
-    const hold = action.weapon
-    if (!hold || action.state === GUN_STATE.burst) return
-    const { object, unit, point } = this.gunAim(u, target)
-    const element: Body | null = object ?? unit
-    const [x, y] = element ? [element.x, element.y] : [target.x, target.y]
-    action.angle = angleTo(u, x, y)
-    u.turnTo = action.angle
-    action.ticks = PISTOL.AIM_WAIT
-    if (action.state === GUN_STATE.cooling) return
-    action.object = object?.id ?? null
-    action.unit = unit?.id ?? null
-    hold.shot = element ? 'element' : 'point'
-    hold.point = point
-    action.state = GUN_STATE.aiming
-  }
-
-  /**
-   * What a tap with the weapon out aims at (`aimGun`): the object there, lying on the map; or
-   * else the character there, not itself nor one carried; or else the point on the ground.
-   */
-  private gunAim(
-    u: Unit,
-    target: VerbTarget,
-  ): { object: WorldObject | null; unit: Unit | null; point: [number, number, number] | null } {
-    const o = target.object ? this.object(target.object) : undefined
-    const object = o && lying(o) ? o : null
-    const s = !object && target.unit ? this.unit(target.unit) : undefined
-    const unit = s && s !== u && s.holder === null ? s : null
-    const point = object || unit ? null : groundPoint(this, target.x, target.y, u.z)
-    return { object, unit, point }
-  }
-
-  /** The commando's weapon out, its verb: PISTOLA or METRALLETA; null without one. */
-  private gunOut(u: Unit | undefined): { action: VerbAction; gun: GunDef } | null {
-    const action = u?.verb
-    if (!action || !action.weapon || action.phase === 'end' || !isGunVerb(action.verb)) return null
-    return { action, gun: GUNS[action.verb] }
-  }
-
-  /**
-   * Whether the commando `id` could not shoot its weapon at `target` from where it is, and why:
-   * the test of its shot (`fireGun`: FUN_00426cf0, the range and the line) at what the tap aims
-   * at. The game asks it of the point under the mouse for its cursor (ClassAUDisparar's method
-   * 14, FUN_004276f0), which is the weapon's cursor of "no" (CUR_NPISTOLA, CUR_NPTOMIRA) when the
-   * answer is no; with a finger, the engine asks it of the tap (OURS). Null for one that can, or
-   * that has no weapon out.
+   * Whether the commando `id` could not shoot its weapon at `target` from where it is, and why;
+   * null if it can, or has no weapon out (`verbs/guns.ts`).
    */
   weaponBlocked(id: string, target: VerbTarget): 'range' | 'line' | null {
-    const u = this.unit(id)
-    const out = this.gunOut(u)
-    if (!u || !out) return null
-    const { object, unit, point } = this.gunAim(u, target)
-    const element = object ?? unit
-    const to = element ? shotPoint(element) : point!
-    return shotBlocked(this.mesh, this.obstacles, shotPoint(u), to, u.sector, out.gun.range)
+    return weaponBlocked(this, id, target)
   }
 
-  /**
-   * Whether a tap of the commando `id` on the map now would be a shot: its weapon out, neither
-   * cooling down (the tap only turns it) nor in a burst (the tap does nothing). Drawing it or
-   * aiming, the tap aims anew.
-   */
+  /** Whether a tap of the commando `id` on the map now would be a shot. */
   weaponReady(id: string): boolean {
-    const out = this.gunOut(this.unit(id))
-    return (
-      out !== null && (out.action.state === GUN_STATE.out || out.action.state === GUN_STATE.aiming)
-    )
+    return weaponReady(this, id)
   }
 
-  /**
-   * Whether the commando `id` is still on the shot it aimed: aiming (turning, or waiting to be
-   * drawn), in the burst, or with its weapon's DISPARA… not over yet. A shot refused (IM) is
-   * over.
-   */
+  /** Whether the commando `id` is still on the shot it aimed. */
   firing(id: string): boolean {
-    const u = this.unit(id)
-    const out = this.gunOut(u)
-    if (!u || !out) return false
-    const { action, gun } = out
-    if (action.state === GUN_STATE.aiming || action.state === GUN_STATE.burst) return true
-    if (u.pose?.name !== gun.fire) return false
-    return !(u.sequence === gun.fire && u.timePos >= sequenceTicks(u, gun.fire))
-  }
-
-  /**
-   * One tick of ClassAUDisparar (method 3, FUN_00427bd0):
-   * - drawing (`+0x104` > 0): it only counts down; a tap meanwhile leaves the shot pending, which
-   *   goes off once it is drawn.
-   * - 1, the weapon out: without ammunition (the submachine gun's, spent), it stops (method 13,
-   *   IM). The pistol never runs out, so it stays out.
-   * - 2, aiming: facing its angle within 5°, or once its counter of 4 has run out, it shoots
-   *   (`fireGun`).
-   * - 3, cooling down: once its ticks (`+0xfc`) are counted, back to 1.
-   * - 5, the burst (`stepBurst`).
-   * The pose (OURS: the port does not follow the ANMs' chains): once the weapon's DESENFUNDA… or
-   * DISPARA… is over, or once it is no longer hurt, its APUNTA…, while the weapon is out. Returns
-   * whether the action is over.
-   */
-  private stepGun(u: Unit, action: VerbAction): boolean {
-    const hold = action.weapon!
-    const gun = GUNS[action.verb as GunVerb]
-    if (hold.drawing > 0) {
-      hold.drawing--
-      return false
-    }
-    this.holdAim(u, gun)
-    switch (action.state) {
-      case GUN_STATE.cooling:
-        if (--hold.cooldown <= 0) action.state = GUN_STATE.out
-        return false
-      case GUN_STATE.burst:
-        this.stepBurst(u, action)
-        return false
-      case GUN_STATE.out:
-        if (this.ammoOf(u, action.verb as GunVerb) > 0) return false
-        this.putGunAway(u, action)
-        endVerbAction(action)
-        return true
-      case GUN_STATE.aiming:
-        if (
-          Math.abs(wrap180(u.angle - action.angle)) >= PISTOL.AIM_TOLERANCE &&
-          action.ticks-- >= 1
-        )
-          return false
-        this.fireGun(u, action)
-        return false
-    }
-    return false
-  }
-
-  /** The ammunition left for the weapon (`+0x48[i]`): the pistol's never runs out. */
-  private ammoOf(u: Unit, verb: GunVerb): number {
-    return u.kit?.ammo[verb] ?? 1
-  }
-
-  /** The weapon's APUNTA… while it is out, once the other animations are over (`stepGun`). */
-  private holdAim(u: Unit, gun: GunDef): void {
-    if (u.hurt > 0) return
-    const pose = u.pose?.name
-    if (pose === gun.aim) return
-    const over =
-      !pose ||
-      ((pose === gun.draw || pose === gun.fire) &&
-        u.sequence === pose &&
-        u.timePos >= sequenceTicks(u, pose))
-    if (over) requestPose(u, gun.aim, 1)
-  }
-
-  /**
-   * The shot of state 2 (FUN_00427bd0): first the test (FUN_00426cf0: in range, the weapon's
-   * + 0.1 in 3D between the two shot points, or to the point aimed at, and a free line,
-   * `shotBlocked`); failing it, nothing aimed at (FUN_00426470), it says IM and has the weapon
-   * out (state 1). Then the muzzle flash (DISPAROPISTOLA, DISPAROMETRALLETA) on the hot spot of
-   * its DISPARA… (speed 1, once), and FUN_004273e0:
-   * - the pistol's shot goes off in this same tick (FUN_005d2c70 at the element, FUN_005d2e80 at a
-   *   point): its record, resolved (`resolveShot`). Then nothing aimed at and 1 tick of cooling
-   *   down (state 3). The pistol spends nothing.
-   * - the submachine gun's burst is armed (types 9 and 10, `armBurst`): MET0 starts on the
-   *   shooter, state 5; nothing spent, no cooling down yet.
-   * An element no longer there to shoot at (carried, picked up) is not shot at (OURS: IM).
-   */
-  private fireGun(u: Unit, action: VerbAction): void {
-    const hold = action.weapon!
-    const verb = action.verb as GunVerb
-    const gun = GUNS[verb]
-    const element = this.shotElement(action)
-    const from = shotPoint(u)
-    const to: Vec3 | null = hold.shot === 'element' ? element && shotPoint(element) : hold.point
-    const target = hold.shot === 'element' ? (action.unit ?? action.object) : null
-    const blocked = to
-      ? shotBlocked(this.mesh, this.obstacles, from, to, u.sector, gun.range)
-      : 'line'
-    if (!to || blocked) {
-      this.forgetAim(action)
-      this.lastShot = { tick: this.tick, shooter: u.id, target, outcome: blocked ?? 'line' }
-      action.state = GUN_STATE.out
-      say(this, u, 'IM')
-      return
-    }
-    this.flashes.push({
-      id: `${u.id}:${gun.flash.sequence}:${this.tick}`,
-      anim: gun.flash.anim,
-      sequence: gun.flash.sequence,
-      x: u.x,
-      y: u.y,
-      z: u.z,
-      angle: u.angle,
-      tick: this.tick,
-      ticks: gun.flash.ticks,
-      shooter: u.id,
-      muzzle: gun.fire,
-    })
-    playOnce(u, gun.fire)
-    action.ticks = sequenceTicks(u, gun.fire)
-    if (verb === 'METRALLETA') {
-      // At an element, its feet (`+8..+0x10`) and how it moved; at a point, the point aimed at.
-      const aim: Vec3 = element ? [element.x, element.y, element.z] : hold.point!
-      const moved = (element && this.moves.get(element.id)) ?? ([0, 0] as const)
-      this.forgetAim(action)
-      hold.burst = this.armSmgBurst(u, aim, moved)
-      u.sound = SMG_SOUND
-      action.state = GUN_STATE.burst
-      this.lastShot = { tick: this.tick, shooter: u.id, target, outcome: 'burst' }
-      return
-    }
-    this.forgetAim(action)
-    const record = aimShot(this.mesh, this.obstacles, PISTOL_SHOT, u, from, to, target)
-    resolveShot(shotSink(this), record)
-    this.lastShot = {
-      tick: this.tick,
-      shooter: u.id,
-      target,
-      outcome: record.hit === null ? 'miss' : 'hit',
-    }
-    hold.cooldown = gun.cooldown
-    action.state = GUN_STATE.cooling
-  }
-
-  /**
-   * The burst armed (`armBurst`, FUN_005cfdf0; FUN_005d0250 at an element adds its last move):
-   * 5 bullets over 20°. Its random numbers are the shooter's (FUN_005c08f0, seeded with
-   * `bicho+0x14`; OURS: seeded with its id and the tick).
-   */
-  private armSmgBurst(u: Unit, aim: Vec3, moved: readonly [number, number]): Burst {
-    return armBurst(u, aim, SMG.SPREAD, SMG.ROUNDS, moved, footprintSeed(`${u.id}:${this.tick}`))
-  }
-
-  /**
-   * One tick of the burst (state 5, `0x427def` → FUN_005d4100, `burstBullet`): the commando's
-   * bullet (`commandoBullet`, FUN_005d1a00). With none left, MET0 stops (FUN_005d9840(0)) and it
-   * is over: 10 ticks of cooling down, state 3; that last bullet spends nothing. Otherwise one
-   * round is spent (`spendRounds`), and below 1 the verb is no longer available.
-   */
-  private stepBurst(u: Unit, action: VerbAction): void {
-    const hold = action.weapon!
-    const { end, more } = burstBullet(hold.burst!, u)
-    resolveShot(shotSink(this), commandoBullet(this.mesh, this.obstacles, u, shotPoint(u), end))
-    if (more) {
-      if (u.kit) spendRounds(u.kit, 'METRALLETA', 1)
-      return
-    }
-    u.sound = null
-    hold.burst = null
-    hold.cooldown = SMG.COOLDOWN
-    action.state = GUN_STATE.cooling
-  }
-
-  /** The element the weapon aims at, if it is still there to be shot at: on the map, not carried. */
-  private shotElement(action: VerbAction): (Body & { id: string }) | null {
-    if (action.object) {
-      const o = this.object(action.object)
-      return o && lying(o) ? o : null
-    }
-    const s = action.unit ? this.unit(action.unit) : undefined
-    return s && s.holder === null ? s : null
-  }
-
-  /** FUN_00426470: nothing aimed at, no shot pending. */
-  private forgetAim(action: VerbAction): void {
-    action.unit = null
-    action.object = null
-    action.weapon!.shot = null
-    action.weapon!.point = null
-  }
-
-  /**
-   * ClassAUDisparar's stop (method 13, FUN_004261e0), when its verb is touched again, another
-   * action takes its place or it has no ammunition left: it lets the animation go
-   * (MSGA_ARMA_ENFUNDADA), says NM if it has ammunition left and IM if not, the burst's MET0 stops
-   * if it was sounding, and it has no weapon (state 0). Dying, `die` lets it go with nothing said.
-   */
-  private putGunAway(u: Unit, action: VerbAction): void {
-    u.pose = null
-    say(this, u, this.ammoOf(u, action.verb as GunVerb) > 0 ? 'NM' : 'IM')
-    if (action.weapon?.burst) u.sound = null
-    action.state = GUN_STATE.none
-    action.weapon = null
+    return firing(this, id)
   }
 
   /** Its AuGarfio, if the MIS gives it one. */
@@ -3377,7 +2000,7 @@ class WorldCore extends WorldDoors implements WorldState {
    */
   private placeBody(u: Unit, body: Unit): boolean {
     for (let k = 0; k < 8; k++) {
-      const place = this.fitsAt(u, body, k * 45, false, false)
+      const place = fitsAt(this, u, body, k * 45, false, false)
       if (!place) continue
       this.putBodyAt(body, place)
       return true
@@ -3507,14 +2130,14 @@ class WorldCore extends WorldDoors implements WorldState {
     let action: VerbAction | null = null
     if (bits === PICK.decoy && u.decoys?.tokens.includes(o.id)) {
       action = startVerbAction('SEGNUELO', null, this.tick)
-      if (!this.takeDecoy(u, action)) return
+      if (!takeDecoy(this, u, action)) return
     } else if (bits === PICK.raft && u.items && namedLike(o, u.items.object)) {
       action = startVerbAction(u.items.verb, null, this.tick)
-      this.startItem(u, action)
+      startItem(this, u, action)
       if (action.phase === 'end') return
     } else if (bits === PICK.bomb && u.bombs) {
       action = startVerbAction('BOMBATIEMPO', null, this.tick)
-      if (!this.takeBomb(u, action)) return
+      if (!takeBomb(this, u, action)) return
     }
     if (action) becomeAction(u, action)
   }
@@ -3538,7 +2161,7 @@ class WorldCore extends WorldDoors implements WorldState {
    */
   private actOn(u: Unit, o: WorldObject): void {
     if (o.kind === 'barrel') this.startBarrel(u, o)
-    else if (o.kind === 'trap') this.takeTrap(u, o)
+    else if (o.kind === 'trap') takeTrap(this, u, o)
     else if (o.ladder) {
       const touch = ladderTouch(o.state, o.ladder.wall, o.ladder.params, u.z)
       if (touch === 'unroll') unrollLadder(o)
@@ -3754,8 +2377,8 @@ class WorldCore extends WorldDoors implements WorldState {
     const h = standingHouse(this, objectId)
     const o = h ? null : this.object(objectId)
     if (!h && !o) return
-    if (o && u.verb && this.canDiveTo(u, o)) {
-      this.startDiveTo(u, u.verb, o)
+    if (o && u.verb && canDiveTo(u, o)) {
+      startDiveTo(this, u, u.verb, o)
       return
     }
     if (!this.giveWay(u)) return
@@ -3972,9 +2595,9 @@ class WorldCore extends WorldDoors implements WorldState {
     for (let k = 0; k < 32; k++) {
       for (const turn of [k * 11.25, -k * 11.25]) {
         const angle = (((u.angle + turn) % 360) + 360) % 360
-        const place = this.fitsAt(u, o, angle, solid, false)
+        const place = fitsAt(this, u, o, angle, solid, false)
         if (!place) continue
-        this.putAt(o, place)
+        putAt(o, place)
         o.shown = true
         u.angle = u.heading = angle
         u.turnTo = null
@@ -3983,26 +2606,6 @@ class WorldCore extends WorldDoors implements WorldState {
       }
     }
     return false
-  }
-
-  /** Puts an object on the map at the start: on its sector, at its height. */
-  private placeObject(o: WorldObject): void {
-    if (o.holder !== null) {
-      stepObject(o, this.unit(o.holder) ?? null)
-      return
-    }
-    if (o.ladder) {
-      const { high, low } = o.ladder.params
-      const wall = ladderWall(this.mesh, high, low)
-      if (wall) {
-        placeLadder(o, wall, locate(this.mesh, wall.x, wall.y, wall.z))
-        return
-      }
-      placeLadder(o, null, -1)
-    }
-    o.sector = locate(this.mesh, o.x, o.y)
-    const s = this.mesh.sectors[o.sector]
-    o.z = o.prevZ = s ? sectorZ(s, o.x, o.y) : 0
   }
 
   private apply(command: Command): void {
@@ -4107,12 +2710,6 @@ class WorldCore extends WorldDoors implements WorldState {
     const aboard = u?.aboard
     if (!u?.kit || u.death || !aboard?.pilot) return false
     return this.object(aboard.craft)?.nest != null
-  }
-
-  /** Whether the diving suit can take the passenger out (auUsarVehiculo method 17, FUN_00434c70). */
-  private canDiveOut(aboard: Aboard): boolean {
-    const o = this.object(aboard.craft)
-    return o !== undefined && (o.masks.use & DIVE_OUT_USE) !== 0
   }
 
   /**
