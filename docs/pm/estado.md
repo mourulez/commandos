@@ -11,8 +11,8 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | BASE-01 | implementador, Opus | `tarea/BASE-01` | `d0e3fc1` | 0 | Lanzado el 2026-12-22. Si se corta: continuar la rama; la comparación de trazas antes/después está pedida en el encargo |
-| BASE-03 | implementador, Sonnet | `tarea/BASE-03` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22. De `tools/convert-mission.ts`, solo el límite del atlas. Las misiones nuevas no van a git |
-| BASE-04 | implementador, Sonnet | `tarea/BASE-04` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22. De `tools/convert-mission.ts`, solo el aviso de acciones; no toca `src/sim` (lo tiene BASE-01) |
+| BASE-03 | revisor, Opus | `tarea/BASE-03` | `100673b` | 0 | Programada (`03fbd3c`, copia `agent-a0c33e4b495b4835e`). En revisión desde el 2026-12-22; si da INTEGRAR, integrarla |
+| BASE-04 | implementador, Sonnet | `tarea/BASE-04` | `100673b` | 0 | Lanzado el 2026-12-22. De `tools/convert-mission.ts`, solo el aviso de acciones; no toca `src/sim` (lo tiene BASE-01) |
 
 «Desde» es el commit del que sale la rama.
 
