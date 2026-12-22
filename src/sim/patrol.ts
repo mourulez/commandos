@@ -4,6 +4,24 @@
 import type { EntityRoute } from '@/formats/entities'
 import type { Behaviour, Unit, World } from './world'
 
+/** What acPatrulla keeps between ticks. */
+export interface RouteMemory {
+  kind: 'route'
+  /** `+0x40`: 5 walking, 4 arrived, 1 or 10 done, 11 stuck; `start` before the first leg. */
+  state: 'start' | 'walking' | 'arrived' | 'done' | 'stuck'
+  /** `+0x48`. */
+  sub: number
+  index: number
+  previous: number
+  step: number
+  countdown: number
+  /** The leg's speed (`+0x78`). */
+  speed: number
+  /** Where a link gets it in (`+0x6c`), and whether into a house (`+0x58`). */
+  entry: [number, number]
+  house: boolean
+}
+
 /**
  * Walks `route` as acPatrulla does. Its state (`+0x40`) is 5 while walking to a point and 4 once
  * there; on arriving, the sub-state (`+0x48`) runs FUN_005177e0:
@@ -38,72 +56,72 @@ export function patrolRoute(
   route: EntityRoute,
   /** MSGA_ROUTE_CHANGED to the owner's other actions, with the leg's speed. */
   onLeg?: (speed: number) => void,
-): Behaviour {
+): Behaviour & { memory: RouteMemory } {
   const points = route.points
-  let state: 'start' | 'walking' | 'arrived' | 'done' | 'stuck' =
-    points.length > 0 ? 'start' : 'done'
-  let sub = 9
-  let index = 0
-  let previous = 0
-  let step = 1
-  let countdown = 0
-  /** The leg's speed (`+0x78`). */
-  let speed = 0
-  /** Where a link gets it in (`+0x6c`), and whether into a house (`+0x58`). */
-  let entry: [number, number] = [0, 0]
-  let house = false
+  const m: RouteMemory = {
+    kind: 'route',
+    state: points.length > 0 ? 'start' : 'done',
+    sub: 9,
+    index: 0,
+    previous: 0,
+    step: 1,
+    countdown: 0,
+    speed: 0,
+    entry: [0, 0],
+    house: false,
+  }
 
   /**
    * FUN_005163f0: MSGO_MOTOR_GOTO and MSGO_MOTOR_SETVEL to the motor, at the leg's speed or, while
    * its brain has given MSGA_PATRULLA_SETVEL, at that one (`Unit.patrolSpeed`).
    */
   const goTo = (u: Unit, world: World) => {
-    const [x, y] = points[index]!.position
-    const v = u.patrolSpeed ?? speed
+    const [x, y] = points[m.index]!.position
+    const v = u.patrolSpeed ?? m.speed
     world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed: v, direct: true })
   }
 
   /** FUN_00515a90 and FUN_005165c0: the leg to `index`, then on to walking it. */
   const send = (u: Unit, world: World) => {
-    const leg = route.type === 'PINGPONG' && step < 0 ? previous : index
-    speed = points[leg]!.speed
-    onLeg?.(speed)
-    state = 'walking'
+    const leg = route.type === 'PINGPONG' && m.step < 0 ? m.previous : m.index
+    m.speed = points[leg]!.speed
+    onLeg?.(m.speed)
+    m.state = 'walking'
     goTo(u, world)
   }
 
   /** MSGA_MOTOR_PUNTOALCANZADO for the leg's point: the motor stopped within its reach of it. */
   const reached = (u: Unit, world: World) => {
-    const [x, y] = points[index]!.position
+    const [x, y] = points[m.index]!.position
     return world.arrivedAt(u, x, y)
   }
 
   /** FUN_00517560. */
   const advance = (u: Unit, world: World) => {
-    previous = index
-    index += step
-    if (index < 0 || index >= points.length) {
+    m.previous = m.index
+    m.index += m.step
+    if (m.index < 0 || m.index >= points.length) {
       switch (route.type) {
         case 'LOOP':
-          index = 0
-          step = 1
+          m.index = 0
+          m.step = 1
           break
         case 'PINGPONG':
-          index -= 2 * step
-          step = -step
+          m.index -= 2 * m.step
+          m.step = -m.step
           break
         case 'JUMP': {
           // Straight to the first point, without walking (MSGO_MOTOR_BORRAFISICA).
           const [x, y, z] = points[0]!.position
           Object.assign(u, { x, y, z, prevX: x, prevY: y, prevZ: z })
-          index = Math.min(1, points.length - 1)
-          step = 1
+          m.index = Math.min(1, points.length - 1)
+          m.step = 1
           break
         }
         case 'EXIT':
         case 'STOPPED':
-          index = previous
-          state = 'done'
+          m.index = m.previous
+          m.state = 'done'
           return
       }
     }
@@ -112,11 +130,11 @@ export function patrolRoute(
 
   /** FUN_005177e0, once the soldier is on its point. */
   const atPoint = (u: Unit, world: World) => {
-    const point = points[index]!
+    const point = points[m.index]!
     for (;;) {
-      switch (sub) {
+      switch (m.sub) {
         case 2:
-          sub = 4
+          m.sub = 4
           if (point.angle !== 0) {
             // MSGO_MOTOR_PARAR + MSGO_MOTOR_SETANG: the motor turns it, 45° a tick at most.
             world.order({ type: 'face', unit: u.id, angle: point.angle })
@@ -124,79 +142,87 @@ export function patrolRoute(
           }
           break
         case 4:
-          sub = 0
+          m.sub = 0
           if (point.link) {
             if (!world.inside(u)) {
               // FUN_00516230.
               const link = world.linkEntry(u, point.link)
-              if (!link) state = 'stuck'
+              if (!link) m.state = 'stuck'
               else {
-                entry = link.point
-                house = link.house
-                sub = 5
+                m.entry = link.point
+                m.house = link.house
+                m.sub = 5
               }
               return
             }
             // FUN_00516070.
             world.linkStop(u, point.house !== undefined)
-            countdown = LEAVE_TRIES
-            sub = 6
+            m.countdown = LEAVE_TRIES
+            m.sub = 6
             return
           }
           break
         case 5:
-          if (!world.linkEnter(u, point.link!, entry)) {
-            const [x, y] = entry
-            world.order({ type: 'moveTo', unit: u.id, x, y, run: false, speed, direct: true })
+          if (!world.linkEnter(u, point.link!, m.entry)) {
+            const [x, y] = m.entry
+            world.order({
+              type: 'moveTo',
+              unit: u.id,
+              x,
+              y,
+              run: false,
+              speed: m.speed,
+              direct: true,
+            })
             return
           }
-          if (!house) {
-            sub = 0
+          if (!m.house) {
+            m.sub = 0
             return
           }
-          countdown = point.wait
-          sub = countdown !== 0 ? 7 : 3
+          m.countdown = point.wait
+          m.sub = m.countdown !== 0 ? 7 : 3
           return
         case 6:
-          if (countdown === 0) {
-            state = 'stuck'
+          if (m.countdown === 0) {
+            m.state = 'stuck'
             return
           }
-          countdown--
+          m.countdown--
           if (!world.linkLeave(u)) return
-          countdown = 0
-          sub = house ? 3 : 0
+          m.countdown = 0
+          m.sub = m.house ? 3 : 0
           return
         case 7:
-          if (countdown !== 0) {
-            countdown--
+          if (m.countdown !== 0) {
+            m.countdown--
             return
           }
           world.linkStop(u, true)
-          countdown = LEAVE_TRIES
-          sub = 6
+          m.countdown = LEAVE_TRIES
+          m.sub = 6
           return
         case 0:
-          countdown = point.wait
-          if (countdown !== 0) {
-            sub = 1
+          m.countdown = point.wait
+          if (m.countdown !== 0) {
+            m.sub = 1
             return
           }
-          sub = 3
+          m.sub = 3
           break
         case 1:
-          if (countdown !== 0) {
-            countdown--
+          if (m.countdown !== 0) {
+            m.countdown--
             return
           }
-          sub = 3
+          m.sub = 3
           break
         case 3:
-          sub = 8
+          m.sub = 8
           break
         default:
           // 8: back to walking (state 5, sub-state 9), and on to the next point.
-          sub = 9
+          m.sub = 9
           advance(u, world)
           return
       }
@@ -204,25 +230,26 @@ export function patrolRoute(
   }
 
   return {
+    memory: m,
     nextPoint() {
-      const [x, y, z] = points[index]?.position ?? [0, 0, 0]
+      const [x, y, z] = points[m.index]?.position ?? [0, 0, 0]
       return [x, y, z]
     },
     tick(u, world) {
-      if (state === 'start') {
+      if (m.state === 'start') {
         send(u, world)
         return
       }
-      if (state === 'walking') {
+      if (m.state === 'walking') {
         if (!reached(u, world)) {
           goTo(u, world)
           return
         }
         // MSGA_MOTOR_PUNTOALCANZADO (FUN_00517cd0): state 4, and from sub-state 9 to 2.
-        state = 'arrived'
-        if (sub === 9) sub = 2
+        m.state = 'arrived'
+        if (m.sub === 9) m.sub = 2
       }
-      if (state === 'arrived') atPoint(u, world)
+      if (m.state === 'arrived') atPoint(u, world)
     },
   }
 }

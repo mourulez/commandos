@@ -79,7 +79,14 @@ export type { ShotReport } from './world/impacts/shots'
 export type { Command } from './world/orders'
 export { SEQ } from './world/poses'
 export { TURRET_FLASH } from './world/soldiers/patrolBoat'
-export { type Behaviour, type Energy, seeThrough, type Unit, type UnitInit } from './world/unit'
+export {
+  type Behaviour,
+  type BehaviourMemory,
+  type Energy,
+  seeThrough,
+  type Unit,
+  type UnitInit,
+} from './world/unit'
 export type { Aboard } from './world/vehicles/boarding'
 export { CRAFT_ARRIVAL } from './world/vehicles/driving'
 export { LINK_REACH } from './world/vehicles/links'

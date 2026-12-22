@@ -92,6 +92,15 @@ export class SmokeClock {
   }
 }
 
+/** What `banpe2Calm` keeps between ticks. */
+export interface SmokerMemory {
+  kind: 'smoker'
+  settled: boolean
+  /** `+0x6c`. */
+  home: number
+  clock: SmokeClock
+}
+
 /**
  * The calm state of AcBanpe2 (FUN_004dea90) on its own, without the rest of its brain: state 3
  * sets the first wait (FUN_004da900, since the constructor FUN_004d9760 turns smoking on,
@@ -100,18 +109,22 @@ export class SmokeClock {
  * tick, in the order of the units, and `+0x6c` is the angle the unit has then.
  */
 export function banpe2Calm(brains: SoldierBrains): Behaviour {
-  let settled = false
-  let home = 0
-  const clock = new SmokeClock(brains)
+  const memory: SmokerMemory = {
+    kind: 'smoker',
+    settled: false,
+    home: 0,
+    clock: new SmokeClock(brains),
+  }
   return {
+    memory,
     tick(u: Unit) {
-      if (!settled) {
-        settled = true
-        home = u.angle
-        clock.start()
+      if (!memory.settled) {
+        memory.settled = true
+        memory.home = u.angle
+        memory.clock.start()
         return
       }
-      clock.tick(u, home)
+      memory.clock.tick(u, memory.home)
     },
   }
 }

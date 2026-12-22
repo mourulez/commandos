@@ -3,7 +3,7 @@
 // docs/motor/patrullas.md.
 
 import type { EntityRoute } from '@/formats/entities'
-import { patrolRoute } from './patrol'
+import { patrolRoute, type RouteMemory } from './patrol'
 import type { Behaviour, Unit, World } from './world'
 
 export interface Formation {
@@ -40,7 +40,7 @@ const wrap180 = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
 const wrap360 = (deg: number) => ((deg % 360) + 360) % 360
 
 /** One soldier's place: who it is measured from, and how far to the right and behind. */
-interface Place {
+export interface Place {
   ref: string
   across: number
   along: number
@@ -50,7 +50,7 @@ interface Place {
  * MSGA_ORDEN_MUEVETE as the soldier keeps it: AcpPatrullero (FUN_00543dc0) passes it on to AcpAndar
  * with MSGA_ANDAR_FOLLOW (FUN_0053fa50) and MSGA_ANDAR_SETVEL.
  */
-interface Follow extends Place {
+export interface Follow extends Place {
   /**
    * AcpAndar `+0x6c`: the facing the place is measured with. It starts as the reference's facing
    * when the order comes and then follows it, FOLLOW_TURN degrees a tick at most.
@@ -60,6 +60,39 @@ interface Follow extends Place {
   speed: number
   /** AcpAndar `+0x70`: in file behind another soldier (no offset across, not the corporal's). */
   file: boolean
+}
+
+/** What AcpSargento keeps between ticks. */
+export interface CorporalMemory {
+  kind: 'corporal'
+  marching: boolean
+  /** `+0x18`. */
+  ticks: number
+  /** `+0x80`, and the turn round under way (`+0x84`, `+0x7c`). */
+  facing: number
+  turning: boolean
+  turnFrom: number
+  /** `+0x30` = 0: the tick of a change of state, when the order flags stay up. */
+  changed: boolean
+  /** `+0x64`: the speed of the corporal's leg. */
+  speed: number
+  /** The soldiers in formation order: FUN_00549430 swaps them within each row. */
+  order: string[]
+  /** Its acPatrulla's; null without a route. */
+  route: RouteMemory | null
+}
+
+/** What a soldier of a patrol keeps between ticks: AcpPatrullero's and AcpAndar's. */
+export interface PlaceMemory {
+  kind: 'place'
+  /** The corporal has a new order for it (bit 0 of `+0x13c`). */
+  flagged: boolean
+  /** The last order it got; null before the first. */
+  follow: Follow | null
+  /** AcpAndar `+0x30`: ticks at its place. */
+  inPlace: number
+  /** AcpAndar `+0x18`: ticks a soldier in file still stands. */
+  wait: number
 }
 
 /**
@@ -169,80 +202,84 @@ export function squadBehaviours(
   route: EntityRoute | undefined,
   formation: Formation,
 ): Behaviour[] {
-  const state = {
-    marching: false,
-    ticks: 0,
-    facing: 0,
-    turning: false,
-    turnFrom: 0,
-    /** `+0x30` = 0: the tick of a change of state, when the order flags stay up. */
-    changed: true,
-    /** `+0x64`: the speed of the corporal's leg. */
-    speed: route?.points[0]?.speed ?? CORPORAL_SPEED,
-  }
+  const soldiers = members.slice(1)
   const walk = route
     ? patrolRoute(route, (speed) => {
         state.speed = speed
       })
     : null
-  const soldiers = members.slice(1)
-  /** The soldiers in formation order: FUN_00549430 swaps them within each row. */
-  const order = [...soldiers]
-  /** The soldiers whose order flag is up (FUN_005495f0 raises it when they register). */
-  const flagged = new Set(soldiers)
-  /** The last order each soldier got. */
-  const follows = new Map<string, Follow>()
+  const state: CorporalMemory = {
+    kind: 'corporal',
+    marching: false,
+    ticks: 0,
+    facing: 0,
+    turning: false,
+    turnFrom: 0,
+    changed: true,
+    speed: route?.points[0]?.speed ?? CORPORAL_SPEED,
+    order: [...soldiers],
+    route: walk?.memory ?? null,
+  }
+  /** The soldiers' own, by id. FUN_005495f0 raises each one's order flag when it registers. */
+  const memories = new Map<string, PlaceMemory>(
+    soldiers.map((id) => [id, { kind: 'place', flagged: true, follow: null, inPlace: 0, wait: 0 }]),
+  )
+  const flag = (ids: readonly string[]) => {
+    for (const id of ids) memories.get(id)!.flagged = true
+  }
 
   const placeOf = (world: World, i: number, initial: boolean) => {
-    const place = formationPlace(i, [members[0]!, ...order], formation, initial)
+    const place = formationPlace(i, [members[0]!, ...state.order], formation, initial)
     const ref = world.unit(place.ref)
     return ref ? { ref, point: placePoint(ref, place) } : null
   }
 
   /** The MSGA_ORDEN_MUEVETE loop of FUN_00550f60 and FUN_0054cd70. */
   const sendOrders = (world: World, initial: boolean) => {
-    order.forEach((id, i) => {
-      if (!flagged.has(id)) return
-      const place = formationPlace(i, [members[0]!, ...order], formation, initial)
+    state.order.forEach((id, i) => {
+      const memory = memories.get(id)!
+      if (!memory.flagged) return
+      const place = formationPlace(i, [members[0]!, ...state.order], formation, initial)
       const ref = world.unit(place.ref)
       if (!ref) return
-      follows.set(id, {
+      memory.follow = {
         ...place,
         angle: ref.angle,
         speed: FOLLOW_SPEED_BONUS + state.speed,
         file: place.across === 0 && place.ref !== members[0],
-      })
+      }
     })
   }
 
   /** FUN_00547c10: every soldier gets a new order. */
   const changeState = () => {
-    for (const id of soldiers) flagged.add(id)
+    flag(soldiers)
     state.ticks = 0
     state.changed = true
   }
 
   /** The end of FUN_00552740. */
   const endTick = () => {
-    if (!state.changed) flagged.clear()
+    if (!state.changed) for (const m of memories.values()) m.flagged = false
     state.changed = false
   }
 
   /** The dead leave the formation, and the rest get their new places. */
   const closeUp = (world: World) => {
-    const alive = order.filter((id) => !world.unit(id)?.death)
-    if (alive.length === order.length) return
-    order.splice(0, order.length, ...alive)
-    for (const id of order) flagged.add(id)
+    const alive = state.order.filter((id) => !world.unit(id)?.death)
+    if (alive.length === state.order.length) return
+    state.order.splice(0, state.order.length, ...alive)
+    flag(state.order)
   }
 
   const corporal: Behaviour = {
+    memory: state,
     tick(u, world) {
       closeUp(world)
       state.ticks++
       if (!state.marching) {
         u.held = true
-        const gathered = order.every((id, i) => {
+        const gathered = state.order.every((id, i) => {
           const s = world.unit(id)
           const p = placeOf(world, i, true)
           return !s || !p || Math.hypot(s.x - p.point[0], s.y - p.point[1]) < GATHERED
@@ -265,15 +302,15 @@ export function squadBehaviours(
         }
       } else if (same) {
         if (Math.abs(wrap180(u.angle - state.turnFrom)) > TURN_ROUND) {
-          swapRows(order, formation.columns)
-          for (const id of soldiers) flagged.add(id)
+          swapRows(state.order, formation.columns)
+          flag(soldiers)
         }
         state.turning = false
       }
       state.facing = u.angle
       sendOrders(world, false)
-      const front = Math.max(1, Math.min(formation.columns, order.length))
-      const lagging = order.slice(0, front).some((id, i) => {
+      const front = Math.max(1, Math.min(formation.columns, state.order.length))
+      const lagging = state.order.slice(0, front).some((id, i) => {
         const s = world.unit(id)
         const p = placeOf(world, i, false)
         if (!s || !p) return false
@@ -288,21 +325,19 @@ export function squadBehaviours(
   }
 
   const soldier = (id: string): Behaviour => {
-    /** AcpAndar `+0x30`: ticks at its place. */
-    let inPlace = 0
-    /** AcpAndar `+0x18`: ticks a soldier in file still stands. */
-    let wait = 0
+    const memory = memories.get(id)!
     const stop = (u: Unit, world: World) => {
       if (u.path.length > 0) world.order({ type: 'stop', unit: u.id })
     }
     return {
+      memory,
       tick(u, world) {
         // Without the corporal, it stays where it is.
         if (world.unit(members[0]!)?.death) {
           stop(u, world)
           return
         }
-        const f = follows.get(id)
+        const f = memory.follow
         const ref = f && world.unit(f.ref)
         if (!f || !ref) return
         // FUN_0053efe0: the copy of the reference's facing, and the place measured with it.
@@ -314,8 +349,8 @@ export function squadBehaviours(
           const off = wrap180(toPlace - ref.angle)
           const dr = Math.hypot(ref.x - u.x, ref.y - u.y)
           const ahead = off > 90 || off < -90 || (dr < d && dr < f.along)
-          if (ahead || wait !== 0) {
-            wait = ahead ? FILE_WAIT : wait - 1
+          if (ahead || memory.wait !== 0) {
+            memory.wait = ahead ? FILE_WAIT : memory.wait - 1
             stop(u, world)
             return
           }
@@ -326,11 +361,11 @@ export function squadBehaviours(
           v = Math.min(v, 2 * f.speed)
           const run = v > (d >= 10 ? 2.8 : 14)
           world.order({ type: 'moveTo', unit: u.id, x: px, y: py, run, speed: v, direct: true })
-          inPlace = 0
+          memory.inPlace = 0
           return
         }
-        if (inPlace <= 5) {
-          inPlace++
+        if (memory.inPlace <= 5) {
+          memory.inPlace++
           return
         }
         stop(u, world)

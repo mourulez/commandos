@@ -10,10 +10,13 @@ import type { GunnerState } from '../gunner'
 import type { Point } from '../nav/navMesh'
 import type { Route } from '../nav/path'
 import type { Masks } from '../objects'
+import type { RouteMemory } from '../patrol'
 import type { CrewState } from '../patrolBoat'
 import type { Side, Sight } from '../sight'
 import type { GunParams, GunState } from '../soldierGun'
+import type { SmokerMemory } from '../soldiers'
 import type { AttachedSound } from '../sound'
+import type { CorporalMemory, PlaceMemory } from '../squad'
 import type { TrailWalker } from '../trail'
 import type { TurretParams, TurretState } from '../turret'
 import type { VehicleParams, VehicleState } from '../vehicle'
@@ -120,6 +123,8 @@ export interface UnitInit {
   crew?: { charisma: number } | null
 }
 
+export type BehaviourMemory = RouteMemory | CorporalMemory | PlaceMemory | SmokerMemory
+
 /**
  * The actions that drive a character on their own (patrols, watching…). Called once per tick,
  * after the queued orders and before anyone moves; it gives its orders with `World.order`, which
@@ -127,6 +132,12 @@ export interface UnitInit {
  */
 export interface Behaviour {
   tick(unit: Unit, world: World): void
+  /**
+   * What it keeps between ticks: always the same object, plain data that a save takes and puts
+   * back (docs/motor/guardado.md). Null: it keeps nothing. One that keeps something in a closure
+   * would lose it, so one that does not say cannot be saved.
+   */
+  readonly memory?: BehaviourMemory | null
   /**
    * MSGA_PATRULLA_GETNEXTPOINT: the point it walks to (acPatrulla's `+0x6c`, FUN_00517cd0); left
    * out by the ones that do not answer it.
