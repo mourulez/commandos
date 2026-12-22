@@ -22,9 +22,9 @@ import {
   type VehicleState,
   vehicleStop,
 } from '../../vehicle'
-import type { Command } from '../../world'
 import { updateSector } from '../ground'
 import type { Sim } from '../internals'
+import type { Command } from '../orders'
 import type { Unit } from '../unit'
 import { type BodyPhysics, move } from '../walking/physics'
 import { drivable } from './hulls'

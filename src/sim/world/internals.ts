@@ -4,9 +4,10 @@ import type { WallFace } from '../climb'
 import type { NavMesh } from '../nav/navMesh'
 import { type Obstacle, ObstacleField } from '../nav/obstacles'
 import type { PlayedSound } from '../sound'
-import type { Command, World, WorldOptions } from '../world'
+import type { World, WorldOptions } from '../world'
 import type { Said } from './actions'
 import type { HouseInit } from './houses'
+import type { Command } from './orders'
 import type { Unit } from './unit'
 
 /**
