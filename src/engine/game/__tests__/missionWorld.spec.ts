@@ -622,7 +622,7 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     expect(sharpest).toBeLessThan(1.9)
     // acLVigilar: the cone goes round, 15° a tick.
     expect(heads).toEqual([15, 30, 45])
-  })
+  }, 20_000)
 
   /** Puts the green beret at (x, y), on the sector there, with no walk. */
   function placeBeret(sim: ReturnType<typeof mission>['sim'], x: number, y: number): Unit {

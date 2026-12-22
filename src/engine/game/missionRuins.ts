@@ -410,7 +410,7 @@ function elements(
         loop: casa ? FIRE_LOOP : null,
         soundAt: soundPoint(polys, swaps, x, y),
         debris: debrisOf(polys, swaps),
-        // Only what is in the physics' list is touched (World.burnOnContact).
+        // Only what is in the physics' list is touched (burnOnContact).
         burns: inPhysicsList(e) ? (num(params, 'QUEMA') ?? 0) : 0,
       },
     ]

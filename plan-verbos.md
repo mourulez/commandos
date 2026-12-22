@@ -35,7 +35,7 @@ Para retomarlo en otra sesión. Lo que ya está hecho y lo observado en el origi
 
 1. Mirar en `Commandos.exe` cómo lo hace el original (REA + Ghidra; método en [docs/formatos/ejecutable.md](docs/formatos/ejecutable.md)), separando lo observado de lo deducido.
 2. Escribirlo en una spec (`prompt-*.md`) y revisarla antes de programar.
-3. Implementar sustituyendo el *stub* de ese verbo en `startVerb` / `VerbAction` ([src/sim/world.ts](src/sim/world.ts), [src/sim/verbAction.ts](src/sim/verbAction.ts)), con tests de simulación deterministas.
+3. Implementar sustituyendo el *stub* de ese verbo en la tabla `MECHANICS` / `VerbAction` ([src/sim/world/verbs/running.ts](src/sim/world/verbs/running.ts), [src/sim/verbAction.ts](src/sim/verbAction.ts)), con tests de simulación deterministas.
 4. Documentar en [docs/motor/verbos.md](docs/motor/verbos.md) y las direcciones en `ejecutable.md`.
 
 ## Pendientes pequeños
