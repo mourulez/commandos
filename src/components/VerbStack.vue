@@ -1,22 +1,23 @@
 <script setup lang="ts">
 import { useVerbsStore } from '@/stores/verbs'
-import { useStackScale } from './stackLayout'
+import { useMissionPreload } from './missionPreload'
+import { useStackLayout } from './stackLayout'
+import { prepareVerbImages } from './verbImages'
 import VerbCard from './VerbCard.vue'
 
 const verbs = useVerbsStore()
-
-/** CSS px per pixel of the frames: the portraits' too, with room for the most verbs. */
-const scale = useStackScale()
+const layout = useStackLayout()
+useMissionPreload(prepareVerbImages)
 </script>
 
 <template>
   <!-- The entries come from the bottom up: the column is reversed. -->
-  <div v-if="verbs.entries.length > 0" class="verbs">
+  <div v-if="verbs.entries.length > 0" class="verbs" :style="{ gap: layout.gap }">
     <VerbCard
       v-for="verb in verbs.entries"
       :key="verb.id"
       :verb="verb"
-      :scale="scale"
+      :scale="layout.scale"
       @press="verbs.press(verb.id)"
     />
   </div>

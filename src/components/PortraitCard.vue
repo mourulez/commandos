@@ -1,45 +1,38 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 
-import { LONG_PRESS_MS, type SquadMember } from '@/bridge/bus'
+import { bus, LONG_PRESS_MS, type SquadMember } from '@/bridge/bus'
 import ui from '@assets/ui/ui.json'
-import frameUrl from '@assets/ui/marco.png'
 import barUrl from '@assets/ui/sangre.png'
+import { barHeight, barScale, portraitScale, portraitUrl } from './portraitImages'
 import { useSharpImage } from './sharp'
-import { activationMs, COMMANDO_LABELS, energyBarRows, portraitFrame } from './squad'
+import {
+  activationMs,
+  CARD_GAP,
+  CARD_SIZE,
+  COMMANDO_LABELS,
+  energyBarRows,
+  portraitFrame,
+} from './squad'
+import './stackCard.css'
 
 const props = defineProps<{
   member: SquadMember
-  /** CSS pixels per pixel of the portrait and the frame (the game drew both at 1:1). */
+  /** CSS pixels per logical pixel of the card. */
   scale: number
 }>()
 const emit = defineEmits<{ select: [add: boolean] }>()
 
-const portraitUrls = import.meta.glob<string>('@assets/ui/portraits/*.png', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-})
-const portraitUrl = computed(() => {
-  const file = (ui.portraits.files as Record<string, string>)[props.member.name]
-  if (!file) return null
-  return Object.entries(portraitUrls).find(([path]) => path.endsWith(`/${file}`))?.[1] ?? null
-})
-
 const label = computed(() => COMMANDO_LABELS[props.member.name] ?? props.member.name)
 
-// The pixel art at any scale, fractional too: sharp bilinear (sharp.ts).
-const { src: frameSrc, sharp: frameSharp } = useSharpImage(
-  () => frameUrl,
-  () => props.scale,
-)
+// Sharp bilinear uses the enlarged artwork's scale, independently of the card's scale.
 const { src: portraitSrc, sharp: portraitSharp } = useSharpImage(
-  () => portraitUrl.value,
-  () => props.scale,
+  () => portraitUrl(props.member.name),
+  () => portraitScale(props.scale),
 )
 const { src: barSrc, sharp: barSharp } = useSharpImage(
   () => barUrl,
-  () => props.scale,
+  () => barScale(props.scale),
 )
 const dead = computed(() => props.member.maxEnergy > 0 && props.member.energy <= 0)
 
@@ -75,36 +68,29 @@ const frame = computed(() =>
 
 // Geometry, in CSS pixels.
 const px = (pixels: number) => `${pixels * props.scale}px`
-const size = ui.portraits.size
-const cardStyle = computed(() => ({ width: px(ui.frame.width), height: px(ui.frame.height) }))
-const portraitStyle = computed(() => {
-  // The portrait fills the frame's window exactly: 38×38.
-  const { window } = ui.frame
-  return {
-    left: px(window.x),
-    top: px(window.y),
-    width: px(window.width),
-    height: px(window.height),
-    backgroundImage: portraitSrc.value ? `url(${portraitSrc.value})` : 'none',
-    backgroundSize: `${px(ui.portraits.frames * size)} ${px(size)}`,
-    backgroundPosition: `${px(-frame.value * size)} 0`,
-  }
-})
+const cardStyle = computed(() => ({
+  width: px(ui.frame.width),
+  height: px(CARD_SIZE),
+  gap: px(CARD_GAP),
+}))
+const portraitStyle = computed(() => ({
+  width: px(CARD_SIZE),
+  backgroundImage: portraitSrc.value ? `url(${portraitSrc.value})` : 'none',
+  backgroundSize: `${ui.portraits.frames * 100}% 100%`,
+  backgroundPosition: `${(frame.value * 100) / (ui.portraits.frames - 1)}% 0`,
+}))
+const trackStyle = computed(() => ({
+  height: px(barHeight),
+  borderRadius: px(4),
+}))
 const barRows = computed(() =>
   energyBarRows(props.member.energy, props.member.maxEnergy, ui.bar.height),
 )
-const barStyle = computed(() => {
-  const slot = ui.frame.bar
-  return {
-    left: px(slot.x),
-    top: px(slot.y + slot.height * (1 - barRows.value / ui.bar.height)),
-    width: px(slot.width),
-    height: px((slot.height * barRows.value) / ui.bar.height),
-    backgroundImage: `url(${barSrc.value ?? barUrl})`,
-    // The bitmap fills the slot; only its bottom rows show (FUN_0060c670).
-    backgroundSize: `100% ${px(slot.height)}`,
-  }
-})
+const barStyle = computed(() => ({
+  backgroundImage: `url(${barSrc.value ?? barUrl})`,
+  // Reveal the original bitmap from the bottom without stretching the remaining rows.
+  clipPath: `inset(${100 * (1 - barRows.value / ui.bar.height)}% 0 0)`,
+}))
 
 // A short press selects only this one; one held LONG_PRESS_MS adds it, at once, while still held.
 const SLOP = 12
@@ -136,13 +122,17 @@ function onPointerUp(e: PointerEvent) {
   stopPress()
   emit('select', false)
 }
-onUnmounted(stopPress)
+bus.on('ui:pause-menu', stopPress)
+onUnmounted(() => {
+  bus.off('ui:pause-menu', stopPress)
+  stopPress()
+})
 </script>
 
 <template>
   <button
     type="button"
-    class="portrait-card"
+    class="stack-card portrait-card"
     :class="{ selected: member.selected, dead }"
     :style="cardStyle"
     :aria-pressed="member.selected"
@@ -156,44 +146,18 @@ onUnmounted(stopPress)
     @keydown.enter.prevent="emit('select', $event.shiftKey)"
     @keydown.space.prevent="emit('select', $event.shiftKey)"
   >
-    <span class="portrait" :class="{ sharp: portraitSharp }" :style="portraitStyle" />
-    <img
-      class="frame"
-      :class="{ sharp: frameSharp }"
-      :src="frameSrc ?? frameUrl"
-      alt=""
-      draggable="false"
-    />
-    <span v-if="barRows > 0" class="bar" :class="{ sharp: barSharp }" :style="barStyle" />
+    <span class="stack-frame portrait" :class="{ sharp: portraitSharp }" :style="portraitStyle" />
+    <span class="stack-frame energy" :style="trackStyle">
+      <span v-if="barRows > 0" class="bar" :class="{ sharp: barSharp }" :style="barStyle" />
+    </span>
   </button>
 </template>
 
 <style scoped>
 .portrait-card {
-  pointer-events: auto;
-  position: relative;
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
+  display: flex;
+  align-items: center;
   touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.portrait-card:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
-.portrait,
-.bar,
-.frame {
-  position: absolute;
-  display: block;
 }
 
 .portrait {
@@ -201,23 +165,20 @@ onUnmounted(stopPress)
   image-rendering: pixelated;
 }
 
-.frame {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  image-rendering: pixelated;
+.energy {
+  flex: 1;
 }
 
 .bar {
-  background-repeat: no-repeat;
-  background-position: bottom;
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
   image-rendering: pixelated;
+  filter: brightness(1.6);
 }
 
 /* A sharp copy (sharp.ts): the browser shrinks it the rest of the way, smoothed. */
 .portrait.sharp,
-.frame.sharp,
 .bar.sharp {
   image-rendering: auto;
 }

@@ -3,9 +3,11 @@ import { computed } from 'vue'
 
 import type { VerbEntry } from '@/bridge/bus'
 import ui from '@assets/ui/ui.json'
-import frameUrl from '@assets/ui/marco-verbo.png'
-import { useSharpImage } from './sharp'
+import { CARD_SIZE } from './squad'
+import { frameInterior } from './stackLayout'
+import { iconUrl } from './verbImages'
 import { iconSrcset, VERB_LABELS } from './verbs'
+import './stackCard.css'
 
 const props = defineProps<{
   verb: VerbEntry
@@ -14,127 +16,59 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ press: [] }>()
 
-const iconUrls = import.meta.glob<string>('@assets/ui/verbs/*.png', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-})
-const urlOf = (file: string) =>
-  Object.entries(iconUrls).find(([path]) => path.endsWith(`/${file}`))?.[1]
-
-const frame = ui.verbs.frame
 const files = computed(
   () =>
     (ui.verbs.icons as Record<string, { width: number; file: string }[]>)[props.verb.icon] ?? [],
 )
-const srcset = computed(() => iconSrcset(files.value, urlOf))
+const srcset = computed(() => iconSrcset(files.value, iconUrl))
 const label = computed(() => VERB_LABELS[props.verb.id] ?? props.verb.id)
-// The frame at any scale, fractional too: sharp bilinear (sharp.ts).
-const { src: frameSrc, sharp: frameSharp } = useSharpImage(
-  () => frameUrl,
-  () => props.scale,
-)
 
 // Geometry, in CSS pixels.
-const px = (pixels: number) => `${pixels * props.scale}px`
-const cardStyle = computed(() => ({ width: px(frame.width), height: px(frame.height) }))
-const windowStyle = computed(() => ({
-  left: px(frame.window.x),
-  top: px(frame.window.y),
-  width: px(frame.window.width),
-  height: px(frame.window.height),
-}))
-/** The browser picks the icon's file for this many CSS px: the window's width. */
-const sizes = computed(() => px(frame.window.width))
+const side = computed(() => `${CARD_SIZE * props.scale}px`)
+const sizes = computed(() => `${frameInterior(CARD_SIZE, props.scale)}px`)
 </script>
 
 <template>
   <button
     type="button"
-    class="verb-card"
+    class="stack-card verb-card"
     :class="{ armed: verb.armed }"
-    :style="cardStyle"
+    :style="{ width: side, height: side }"
     :aria-pressed="verb.kind === 'immediate' ? undefined : verb.armed"
     :aria-label="verb.count === null ? label : `${label}, ${verb.count}`"
     :title="label"
     @click="emit('press')"
     @contextmenu.prevent
   >
-    <span class="window" :style="windowStyle">
+    <span class="stack-frame window">
       <img v-if="srcset" class="icon" :srcset="srcset" :sizes="sizes" alt="" draggable="false" />
       <span v-if="verb.count !== null" class="count">{{ verb.count }}</span>
     </span>
-    <img
-      class="frame"
-      :class="{ sharp: frameSharp }"
-      :src="frameSrc ?? frameUrl"
-      alt=""
-      draggable="false"
-    />
   </button>
 </template>
 
 <style scoped>
 .verb-card {
-  pointer-events: auto;
-  position: relative;
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
   touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
 }
 
-.verb-card:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
-.window,
-.frame {
-  position: absolute;
-  display: block;
-}
-
-.window {
-  overflow: hidden;
-  background: #000;
-}
-
-/* The icon is a photo-like reduction of the original: smoothed. The frame is pixel art. */
+/* Keep the original icon's proportions and smoothing. */
 .icon {
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: auto;
-}
-
-.frame {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  image-rendering: pixelated;
-}
-
-/* A sharp copy (sharp.ts): the browser shrinks it the rest of the way, smoothed. */
-.frame.sharp {
+  object-fit: contain;
   image-rendering: auto;
 }
 
 /* The counter, in the top-right corner of the window. */
 .count {
   position: absolute;
-  top: 1px;
-  right: 3px;
+  top: 6%;
+  right: 10%;
   color: #fff;
   font:
-    700 12px/1 system-ui,
+    normal 13px/1 'Saira Stencil One',
     sans-serif;
   font-variant-numeric: tabular-nums;
   text-shadow:
@@ -147,6 +81,7 @@ const sizes = computed(() => px(frame.window.width))
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   box-shadow: inset 0 0 0 2px #f2c14e;
   pointer-events: none;
 }

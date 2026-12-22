@@ -1,11 +1,16 @@
 // The size of the two stacks, portraits and verbs: one scale for both, from the viewport and its
 // safe area. Each component that uses it listens to resizes on its own; both get the same value.
 
-import { computed, onMounted, onUnmounted, ref, type ComputedRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
-import ui from '@assets/ui/ui.json'
 import { useSquadStore } from '@/stores/squad'
-import { MOST_VERBS, stackScale, type ViewportInfo } from './squad'
+import { useVerbsStore } from '@/stores/verbs'
+import { CARD_GAP, MOST_VERBS, stackScale, type ViewportInfo } from './squad'
+
+/** CSS px available for the artwork, after both fixed 1px edges of .stack-frame. */
+export function frameInterior(size: number, scale: number): number {
+  return size * scale - 2
+}
 
 /** The stacks' margin from the screen's edges, CSS px, or the safe area's where it is larger. */
 export const STACK_EDGE = 12
@@ -50,8 +55,9 @@ function readScreen(): Screen {
  * CSS px per pixel of the cards (`stackScale`): the verbs' column has room for MOST_VERBS between
  * its margins; the portraits', for the mission's commandos under the toolbar.
  */
-export function useStackScale(): ComputedRef<number> {
+export function useStackLayout() {
   const squad = useSquadStore()
+  const verbs = useVerbsStore()
   const screen = ref(readScreen())
   const onResize = () => (screen.value = readScreen())
   onMounted(() => window.addEventListener('resize', onResize))
@@ -59,13 +65,10 @@ export function useStackScale(): ComputedRef<number> {
   return computed(() => {
     const s = screen.value
     const height = s.height - Math.max(STACK_EDGE, s.insetTop) - Math.max(STACK_EDGE, s.insetBottom)
-    return stackScale(s, [
-      { count: MOST_VERBS, cardHeight: ui.verbs.frame.height, available: height },
-      {
-        count: squad.members.length,
-        cardHeight: ui.frame.height,
-        available: height - TOOLBAR_ROOM,
-      },
+    const scale = stackScale(s, [
+      { count: Math.max(MOST_VERBS, verbs.entries.length), available: height },
+      { count: squad.members.length, available: height - TOOLBAR_ROOM },
     ])
+    return { scale, gap: `${CARD_GAP * scale}px` }
   })
 }

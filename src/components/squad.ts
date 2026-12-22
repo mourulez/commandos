@@ -64,13 +64,15 @@ export interface ViewportInfo {
 export const TOUCH_PIXEL = 4 / 3
 /** Largest pixel of the portraits and the verbs on a desktop, CSS px. */
 export const DESKTOP_PIXEL = 2
-/** The verbs the stack has room for: the most a commando has (the green beret of mission 4, the spy). */
+/** Square frames and the space between them, in logical pixels. */
+export const CARD_SIZE = 48
+export const CARD_GAP = 3
+/** Reserve this many verbs even for a shorter selection, so the controls stay put. */
 export const MOST_VERBS = 7
 
-/** A stack that must fit: `count` cards of `cardHeight` pixels in `available` CSS px of height. */
+/** A column of `count` cards in `available` CSS px of height. */
 export interface StackRoom {
   count: number
-  cardHeight: number
   available: number
 }
 
@@ -79,12 +81,16 @@ export interface StackRoom {
  * At most TOUCH_PIXEL on a touch screen (the portraits' size on an iPad) and DESKTOP_PIXEL on a
  * desktop, rounded to a whole number of device pixels. If a stack does not fit (on a phone, the
  * room for MOST_VERBS), exactly the scale that fills its room, however fractional: the components
- * draw the pixel art with sharp bilinear (`sharp.ts`), so it stays sharp. Never under one device
- * pixel. It does not depend on how many verbs the selection has.
+ * draw the pixel art with sharp bilinear (`sharp.ts`). Even a low-DPI window must fit both stacks.
  */
 export function stackScale(viewport: ViewportInfo, stacks: readonly StackRoom[]): number {
   const { pixelRatio, coarse } = viewport
   const most = Math.max(1, Math.round((coarse ? TOUCH_PIXEL : DESKTOP_PIXEL) * pixelRatio))
-  const fit = Math.min(...stacks.map((s) => s.available / (s.count * s.cardHeight)))
-  return Math.max(1, Math.min(most, fit * pixelRatio)) / pixelRatio
+  let scale = most / pixelRatio
+  for (const { count, available } of stacks) {
+    if (!count) continue
+    const height = count * CARD_SIZE + (count - 1) * CARD_GAP
+    scale = Math.min(scale, Math.max(1, available) / height)
+  }
+  return scale
 }

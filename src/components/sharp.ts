@@ -1,4 +1,4 @@
-// Sharp bilinear for the interface's pixel art (frames, portraits, energy bar), as the map does it:
+// Sharp bilinear for the interface's pixel art (portraits, energy bar, menu), as the map does it:
 // the image is blown up by a whole factor with nearest neighbour, the next one above the size it
 // is shown at, and the browser shrinks it the rest of the way with linear filtering. Every pixel
 // is an even, sharp block at any scale, fractional too, its edge smoothed by one device pixel at

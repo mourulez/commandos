@@ -63,11 +63,6 @@ watchEffect(async (onCleanup) => {
 </template>
 
 <style scoped>
-@font-face {
-  font-family: 'Saira Stencil One';
-  src: url('@assets/menus/SairaStencilOne-Regular.ttf') format('truetype');
-}
-
 .label {
   position: relative;
   display: inline-block;

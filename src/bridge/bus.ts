@@ -205,6 +205,8 @@ export interface WatchedReport {
 export type BridgeEvents = {
   'ui:pause': void
   'ui:resume': void
+  /** Freeze the camera only behind the menu. Debug pause still allows inspecting the map. */
+  'ui:pause-menu': boolean
   /** Master switch for voices and effects, including loops already playing. */
   'ui:sounds': boolean
   'ui:debug-layer': { layer: DebugLayer; visible: boolean }
@@ -225,6 +227,8 @@ export type BridgeEvents = {
   /** Debug: run exactly one tick (meant for while paused). */
   'ui:sim-step': void
   'engine:ready': void
+  /** Register UI assets synchronously after the initial squad and verbs, before the first tick. */
+  'engine:prepare': (waitFor: Promise<void>) => void
   'engine:map-loaded': { mission: string; tiles: number; entities: number }
   'engine:map-error': { message: string }
   /** `null` when the tap hit no tile or the picker was switched off. */
