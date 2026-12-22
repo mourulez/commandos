@@ -30,13 +30,13 @@ import type {
   ClimbAction,
   DeathState,
   DecoyHandler,
-  FollowerMemory,
   GrappleCarry,
   ItemHandler,
   TrapHandler,
   World,
 } from '../world'
 import type { UseAction } from './verbs/use'
+import type { FollowerMemory } from './walking/motor'
 
 /**
  * Whether the character is drawn half see-through: the parameter FUN_0055c370 gives its graphic

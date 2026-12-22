@@ -31,17 +31,13 @@ import {
   wallFaces,
 } from './climb'
 import {
-  ARRIVAL_TICKS,
   ARRIVED_DISTANCE,
   COMMANDOS,
-  CRAWL_SPEED,
   DEFAULT_RUN_SPEED,
   GOTO_REACH,
   MAX_TURN_PER_TICK,
   UNIT_HEIGHT,
   UNIT_RADIUS,
-  WALK_SPEED,
-  WATER_SPEED_FACTOR,
 } from './constants'
 import {
   BOARD_USE,
@@ -94,9 +90,8 @@ import {
   type FootprintGround,
   footprintSeed,
   leaveFootprint,
-  nextRandom,
 } from './footprints'
-import { driveRound, freshGotoMotor, planCircle, planEdge } from './goRound'
+import { freshGotoMotor } from './goRound'
 import {
   createGunner,
   gunnerDies,
@@ -108,8 +103,6 @@ import {
   stepGunner,
 } from './gunner'
 import { LADDER, ladderApproach, ladderStance, ladderTouch, ladderWall } from './ladder'
-import { backToPathSectors, seekBackToPath, seekToPoint } from './nav/gridSeek'
-import { type BodyStep, hullWallStep } from './nav/hull'
 import {
   type BodyShape,
   bodyWallContact,
@@ -124,14 +117,10 @@ import {
   sectorsUnder,
   sectorZ,
   traceCentre,
-  traceSegment,
-  walkerWall,
   wallContact,
-  type WallHit,
   type WallTouch,
 } from './nav/navMesh'
-import { type Contact, deflect, type Obstacle, ObstacleField, orbit, slide } from './nav/obstacles'
-import { findPath } from './nav/path'
+import { type Obstacle, ObstacleField, orbit } from './nav/obstacles'
 import {
   NEST_FLASH,
   NEST_SEQ,
@@ -295,14 +284,13 @@ import {
 } from './watch'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import { becomeAction, claimOf, gotoClaim, type Said, say, verbClaim } from './world/actions'
-import { angleTo, degrees, normalizeAngle, radians, wrap180 } from './world/angles'
+import { angleTo, normalizeAngle, radians, wrap180 } from './world/angles'
 import { inContacts, inPhysics, isSolid, touching, unitAt } from './world/bodies'
 import { WorldDoors } from './world/doors'
 import {
   groundPoint,
   meshOf,
   SHALLOW_WATER,
-  slowedByWater,
   SNOW_OR_SAND,
   standsAt,
   updateSector,
@@ -326,7 +314,32 @@ import {
 import type { Unit, UnitInit } from './world/unit'
 import type { Reach } from './world/verbs/reach'
 import type { UseAction } from './world/verbs/use'
-import type { MotorStep } from './world/walking/motor'
+import { gotoContact, gotoOrder, gotoStalled } from './world/walking/gotoMotor'
+import {
+  baseSpeed,
+  endOrder,
+  freshFollower,
+  type MotorStep,
+  type MoveMode,
+  moveMode,
+} from './world/walking/motor'
+import {
+  type BodyPhysics,
+  move,
+  PHYSICS_SEED,
+  physicsRandom,
+  reseedPhysics,
+  walkerPhysics,
+} from './world/walking/physics'
+import {
+  bumped,
+  chase,
+  destinationZ,
+  unreachable,
+  walk,
+  walkOrder,
+  walkTo,
+} from './world/walking/route'
 import { DEBRIS, hitWreck, stepWreck } from './wreck'
 
 // What the engine and the rest of the simulation take from here, wherever it lives.
@@ -335,19 +348,7 @@ export type { Dust } from './world/impacts/dust'
 export { type Impact, KNIFE_IMPACT } from './world/impacts/impact'
 export { SEQ } from './world/poses'
 export { type Behaviour, type Energy, seeThrough, type Unit, type UnitInit } from './world/unit'
-
-export type MoveMode = 'walk' | 'run' | 'crawl'
-
-/** How the unit moves now. */
-function moveMode(u: Unit): MoveMode {
-  return u.crouched ? 'crawl' : u.running ? 'run' : 'walk'
-}
-
-/** World units per tick for the unit's posture and order, before the water factor. */
-function baseSpeed(u: Unit): number {
-  if (u.crouched) return CRAWL_SPEED
-  return u.orderSpeed ?? (u.running ? u.runSpeed : WALK_SPEED)
-}
+export type { FollowerMemory, MoveMode } from './world/walking/motor'
 
 /**
  * The bits of an object's use mask a plain tap acts on (`World.canUse`): the barrel's. Vehicles
@@ -709,27 +710,10 @@ const DECOY_SUBCOMMAND = {
   ACTSENUELOON: 'DESACTIVA',
 } as const
 
-/**
- * What the game's route follower keeps to avoid repeating a failed local search: a count of the
- * messages it has received, when and where it last failed, and against which obstacle.
- */
-export interface FollowerMemory {
-  messages: number
-  failAt: number
-  /** `Obstacle.id` of the last failed search, null for none. */
-  failObstacle: string | null
-  failX: number
-  failY: number
-  /** Ticks the unit has stood on the point it was given (follower `[5]`, FUN_0048e790). */
-  onTarget: number
-}
-
 /** More stuck ticks than this make the motor give up on its point (FUN_00435d80). */
 const STALL_TICKS = 16
 /** More free ticks than this reset the stuck count (FUN_00435d80). */
 const FREE_TICKS = 4
-/** The seed of the physics' generator at every step: "FISICA_SEED" (0x6ddecc, FUN_004367d0). */
-const PHYSICS_SEED = footprintSeed('FISICA_SEED')
 
 /** The turret's burst sound (FUN_005cf7d0(3, code, 0.75), from its reader FUN_005343b0). */
 const TURRET_VOLUME = 0.75
@@ -761,15 +745,6 @@ const idleClimb = (walls: boolean): ClimbAction => ({
  * against the wall before it reaches the point. Farther, the walk failed (bit 2).
  */
 const CLIMB_REACHED = UNIT_RADIUS + 6
-
-const freshFollower = (): FollowerMemory => ({
-  messages: 0,
-  failAt: -100,
-  failObstacle: null,
-  failX: 0,
-  failY: 0,
-  onTarget: 0,
-})
 
 export type Command =
   | {
@@ -843,28 +818,6 @@ export interface WorldOptions {
    * `.GESTORMAPDRAW`: neither MAPA0000 nor MAPA0001 gives one.
    */
   snow?: boolean
-}
-
-/**
- * What a body brings to the physics' phases (FUN_00440270): its shape, its simulator's answers
- * (the longest step, method 16; crossing sectors, method 17) and its bumper's (at the walls,
- * method 3), and whether the CHOQ elements are run for it.
- */
-interface BodyPhysics {
-  shape: BodyShape
-  /** The longest step; null, none. */
-  maxStep: number | null
-  /** Phase 1: where the centre's step from `a` to `b` runs into a wall, if it does. */
-  cross(a: Point, b: Point): WallHit | null | undefined
-  /** Phase 4: the first wall the body touches and stops at, at (x, y) turned by `angle`. */
-  wall(x: number, y: number, angle: number): WallTouch | null
-  /** Phase 8. */
-  obstacles: boolean
-  /**
-   * A hull's phase 8 (OURS, `ObstacleField.hullOverlaps`): whether the body at (x, y) turned by
-   * `angle` runs into a CHOQ volume. A step that does is not taken.
-   */
-  hullBlocked?(x: number, y: number, angle: number): boolean
 }
 
 /**
@@ -1146,16 +1099,9 @@ class WorldCore extends WorldDoors implements WorldState {
     return meshOf(this, u)
   }
 
-  /**
-   * The height of the unit's destination, to draw it where it is: on its route's last sector, or
-   * on its own without a route (the order is then in its sector); its own height without either.
-   */
+  /** The height of the unit's destination, to draw it where it is. */
   destinationZ(u: Unit): number {
-    const end = u.destination
-    if (!end) return u.z
-    const sector = u.route ? u.route.sectors[u.route.sectors.length - 1]! : u.sector
-    const s = sector >= 0 ? meshOf(this, u).sectors[sector] : undefined
-    return s ? sectorZ(s, end[0], end[1]) : u.z
+    return destinationZ(this, u)
   }
 
   /** Queues an order for the next tick. */
@@ -1190,7 +1136,7 @@ class WorldCore extends WorldDoors implements WorldState {
     this.turnHeads()
     // The physics moves each character without looking at the others (FUN_00440430 with every
     // phase but 0x10), then checks the characters against each other where they ended up.
-    this.reseedPhysics()
+    reseedPhysics(this)
     const walkers: Unit[] = []
     for (const u of this.units) {
       if (this.update(u)) walkers.push(u)
@@ -1804,7 +1750,7 @@ class WorldCore extends WorldDoors implements WorldState {
       walkTo: (u, x, y) => {
         if (Math.hypot(x - u.x, y - u.y) < ARRIVED_DISTANCE) return 'there'
         u.turnTo = null
-        this.walkTo(u, x, y, false)
+        walkTo(this, u, x, y, false)
         return u.path.length > 0 ? 'walking' : 'none'
       },
       goTo: (u, x, y) => this.order({ type: 'moveTo', unit: u.id, x, y, run: false, direct: true }),
@@ -1853,7 +1799,7 @@ class WorldCore extends WorldDoors implements WorldState {
         resolveShot(this.shotSink(), record)
       },
       hold: (angle) => {
-        this.endOrder(u)
+        endOrder(u)
         u.held = true
         u.turnTo = ((angle % 360) + 360) % 360
       },
@@ -2112,7 +2058,7 @@ class WorldCore extends WorldDoors implements WorldState {
     else kit.running = verb
     // The knife on no soldier: the tap is a point to walk to (OURS).
     if (verb === 'CUCHILLO' && action.phase === 'end' && target)
-      this.walkOrder(u, target.x, target.y)
+      walkOrder(this, u, target.x, target.y)
   }
 
   /**
@@ -2206,10 +2152,10 @@ class WorldCore extends WorldDoors implements WorldState {
       // Getting out, given up: it stays in (the vehicle stays stopped).
     } else if (action.verb === 'TRAJEBUZO') this.surface(u)
     else if (isDecoyVerb(action.verb)) action.state = 0
-    else if (action.verb === 'MANO' && !action.stub) this.endOrder(u)
+    else if (action.verb === 'MANO' && !action.stub) endOrder(u)
     else if (action.verb === 'CEPO') this.resetTrap(u, action)
     else if (action.verb === 'CUCHILLO') {
-      this.endOrder(u)
+      endOrder(u)
       this.endKnife(u, action)
     } else if (isGunVerb(action.verb)) this.putGunAway(u, action)
     else return true
@@ -2243,7 +2189,7 @@ class WorldCore extends WorldDoors implements WorldState {
       return
     }
     say(this, u, 'NM')
-    this.endOrder(u)
+    endOrder(u)
     u.arbiter?.release(gotoClaim(u))
     action.state = 1
   }
@@ -2303,7 +2249,7 @@ class WorldCore extends WorldDoors implements WorldState {
       endVerbAction(action, 'IM')
       return
     }
-    this.endOrder(u)
+    endOrder(u)
     u.arbiter?.release(gotoClaim(u))
     u.diving = true
     u.running = false
@@ -2335,7 +2281,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private startDiveTo(u: Unit, action: VerbAction, o: WorldObject): void {
     action.object = o.id
     say(this, u, 'MV')
-    this.walkTo(u, o.x, o.y, false)
+    walkTo(this, u, o.x, o.y, false)
   }
 
   /**
@@ -2361,7 +2307,7 @@ class WorldCore extends WorldDoors implements WorldState {
       return false
     action.object = null
     if (!this.canBoard(u, o, c)) {
-      this.endOrder(u)
+      endOrder(u)
       return false
     }
     this.surface(u)
@@ -2378,7 +2324,7 @@ class WorldCore extends WorldDoors implements WorldState {
    * while the body overlaps an obstacle (FUN_00461440): not modelled.
    */
   private surface(u: Unit): void {
-    this.endOrder(u)
+    endOrder(u)
     u.diving = false
     u.unlisted = false
     u.pose = null
@@ -2446,7 +2392,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private takeDecoy(u: Unit, action: VerbAction): boolean {
     const o = this.decoysOf(u).find((d) => d.holder === null && inReach(u, d))
     if (!o) return false
-    this.endOrder(u)
+    endOrder(u)
     action.object = o.id
     u.turnTo = angleTo(u, o.x, o.y)
     say(this, u, 'NM')
@@ -2469,7 +2415,7 @@ class WorldCore extends WorldDoors implements WorldState {
       for (const turn of DROP_ANGLES) {
         const angle = this.placeAhead(u, o, turn)
         if (angle === null) continue
-        this.endOrder(u)
+        endOrder(u)
         u.turnTo = angle
         action.angle = angle
         handler.drops++
@@ -2624,7 +2570,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private startItem(u: Unit, action: VerbAction): void {
     const near = this.itemsOf(u).find((o) => o.holder === null && inReach(u, o))
     if (near) {
-      this.endOrder(u)
+      endOrder(u)
       action.object = near.id
       u.turnTo = angleTo(u, near.x, near.y)
       action.state = 4
@@ -2651,7 +2597,7 @@ class WorldCore extends WorldDoors implements WorldState {
     if (!o || this.placeAhead(u, o, action.angle) === null) return false
     const kit = u.kit!
     kit.carried = kit.carried.filter((c) => c.token !== o.id)
-    this.endOrder(u)
+    endOrder(u)
     say(this, u, 'NM')
     requestPose(u, u.items!.release, 1)
     action.state = 7
@@ -2719,7 +2665,7 @@ class WorldCore extends WorldDoors implements WorldState {
         return this.endItem(u, action)
       case 4:
         if (!o || o.holder !== null) return this.endItem(u, action)
-        this.endOrder(u)
+        endOrder(u)
         if (!askToPickUp(o)) return false
         requestPose(u, u.items!.release, -1)
         enterContainer(o, u.id)
@@ -2761,7 +2707,7 @@ class WorldCore extends WorldDoors implements WorldState {
     for (const turn of DROP_ANGLES) {
       const angle = this.placeAhead(u, o, turn)
       if (angle === null) continue
-      this.endOrder(u)
+      endOrder(u)
       u.turnTo = angle
       return angle
     }
@@ -2842,7 +2788,7 @@ class WorldCore extends WorldDoors implements WorldState {
     )
     if (!found) return false
     const { o } = found
-    this.endOrder(u)
+    endOrder(u)
     say(this, u, 'NM')
     u.turnTo = angleTo(u, o.x, o.y)
     requestPose(u, SEQ.placeBomb, -1)
@@ -2951,7 +2897,7 @@ class WorldCore extends WorldDoors implements WorldState {
     const busy = u.verb?.verb === 'CEPO' && u.verb.phase !== 'end' && u.verb.object !== null
     if (busy || !lying(o) || !inReach(u, o)) return
     const action = startVerbAction('CEPO', null, this.tick)
-    this.endOrder(u)
+    endOrder(u)
     u.turnTo = angleTo(u, o.x, o.y)
     requestPose(u, SEQ.placeBomb, -1)
     action.object = o.id
@@ -3334,7 +3280,7 @@ class WorldCore extends WorldDoors implements WorldState {
     // Climbing, it lets go of the wall (OURS: it drops onto the ground under it).
     if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, null)
     if (u.arbiter) this.dropAll(u, u.arbiter)
-    this.endOrder(u)
+    endOrder(u)
     u.turnTo = null
     u.transition = null
     u.held = false
@@ -3445,37 +3391,7 @@ class WorldCore extends WorldDoors implements WorldState {
     action.unit = s.id
     action.state = KNIFE.chase
     say(this, u, 'MV')
-    if (!inReach(u, s)) this.chase(u, s)
-  }
-
-  /**
-   * The "ir a un elemento" of the walking actions, every tick (FUN_0041e4e0 → FUN_0041e240): the
-   * destination is where the element is now. In its sector, straight to it (`+0x40` = 0); with a
-   * route to its sector, the route's end moves with it; once it has changed sector (`+0xa0`, its
-   * sector when the route was asked for), a new route to it, to that sector of its own and not to
-   * the one its point is found in (FUN_0048d910): on the edge between two sectors they can differ.
-   */
-  private chase(u: Unit, s: Unit): void {
-    const goal: Point = [s.x, s.y]
-    if (u.sector >= 0 && u.sector === s.sector) {
-      this.dropGoto(u)
-      u.route = null
-      u.path = [goal]
-      u.destination = goal
-      u.leg = -1
-      u.grid = null
-      u.running = false
-      u.orderSpeed = null
-      return
-    }
-    const route = u.route
-    if (!route || u.path.length === 0 || route.sectors[route.sectors.length - 1] !== s.sector) {
-      this.walkTo(u, s.x, s.y, false, undefined, s.sector >= 0 ? s.sector : undefined)
-      return
-    }
-    u.route = { ...route, points: [...route.points.slice(0, -1), goal], goal }
-    u.destination = goal
-    if (!u.grid && u.routeIndex >= route.sectors.length - 1) u.path = [goal]
+    if (!inReach(u, s)) chase(this, u, s)
   }
 
   /**
@@ -3499,7 +3415,7 @@ class WorldCore extends WorldDoors implements WorldState {
         const angle = angleTo(u, s.x, s.y)
         u.angle = u.heading = angle
         u.turnTo = angle
-        this.endOrder(u)
+        endOrder(u)
         requestPose(u, SEQ.knife, 1)
         action.ticks = 0
         action.state = KNIFE.stab
@@ -3509,7 +3425,7 @@ class WorldCore extends WorldDoors implements WorldState {
         say(this, u, 'NM')
         return this.overKnife(u, action, 'NM')
       }
-      this.chase(u, s)
+      chase(this, u, s)
       return false
     }
     if (action.state !== KNIFE.stab) return this.overKnife(u, action)
@@ -3535,7 +3451,7 @@ class WorldCore extends WorldDoors implements WorldState {
    * stands), `endKnife`, and the verb ends.
    */
   private overKnife(u: Unit, action: VerbAction, result: VerbResult = 'done'): boolean {
-    this.endOrder(u)
+    endOrder(u)
     this.endKnife(u, action)
     endVerbAction(action, result)
     return true
@@ -3558,7 +3474,7 @@ class WorldCore extends WorldDoors implements WorldState {
    */
   private startGun(u: Unit, action: VerbAction, target: VerbTarget | null): void {
     const gun = GUNS[action.verb as GunVerb]
-    this.endOrder(u)
+    endOrder(u)
     u.turnTo = null
     action.phase = 'hold'
     action.state = GUN_STATE.out
@@ -4074,7 +3990,7 @@ class WorldCore extends WorldDoors implements WorldState {
       say(this, u, 'IM')
       return false
     }
-    this.endOrder(u)
+    endOrder(u)
     say(this, u, 'NM')
     this.endGrapple(u, carry)
     return true
@@ -4132,7 +4048,7 @@ class WorldCore extends WorldDoors implements WorldState {
     action.state = 2
     if (inReach(u, there)) return
     say(this, u, 'MV')
-    this.walkTo(u, there.x, there.y, false)
+    walkTo(this, u, there.x, there.y, false)
   }
 
   /**
@@ -4184,11 +4100,11 @@ class WorldCore extends WorldDoors implements WorldState {
     const o: Body | null = object ? (lying(object) ? object : null) : this.lyingBody(reach.unit, u)
     if (reach.state === 2) {
       if (!o) {
-        this.endOrder(u)
+        endOrder(u)
         return 'lost'
       }
       if (inReach(u, o)) {
-        this.endOrder(u)
+        endOrder(u)
         reach.angle = angleTo(u, o.x, o.y)
         u.turnTo = reach.angle
         reach.ticks = 3
@@ -4295,7 +4211,7 @@ class WorldCore extends WorldDoors implements WorldState {
     if (u.climb && u.climb.state === 4) return false
     if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, null)
     if (u.use) {
-      this.endOrder(u)
+      endOrder(u)
       u.use = null
       u.arbiter?.release(this.useClaim(u))
     }
@@ -4340,7 +4256,7 @@ class WorldCore extends WorldDoors implements WorldState {
     Object.assign(climb, idleClimb(climb.walls), { state: 2, edge: foot.edge, foot: foot.point })
     if (u.kit) u.kit.climbing = true
     say(this, u, 'MV')
-    this.walkTo(u, foot.point[0], foot.point[1], false, undefined, foot.sector)
+    walkTo(this, u, foot.point[0], foot.point[1], false, undefined, foot.sector)
   }
 
   /**
@@ -4349,7 +4265,7 @@ class WorldCore extends WorldDoors implements WorldState {
    * It says `line`, if any.
    */
   private endClimb(u: Unit, climb: ClimbAction, line: 'NM' | 'IM' | null): void {
-    if (climb.state === 2) this.endOrder(u)
+    if (climb.state === 2) endOrder(u)
     if (climb.state === 3) u.turnTo = null
     if (climb.state >= 3) u.pose = null
     if (climb.motor) updateSector(this, u)
@@ -4490,7 +4406,7 @@ class WorldCore extends WorldDoors implements WorldState {
       u.use = { state: 2, object: h.id, unit: null, ticks: 0, angle: 0, board, house: true }
       say(this, u, 'MV')
       const sector = locate(this.mesh, x, y, z)
-      this.walkTo(u, x, y, false, undefined, sector >= 0 ? sector : undefined)
+      walkTo(this, u, x, y, false, undefined, sector >= 0 ? sector : undefined)
       return
     }
     if (!o) return
@@ -4500,7 +4416,7 @@ class WorldCore extends WorldDoors implements WorldState {
       const board: [number, number] = [at.point[0], at.point[1]]
       u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board, ladder: true }
       say(this, u, 'MV')
-      this.walkTo(u, board[0], board[1], false, undefined, at.sector)
+      walkTo(this, u, board[0], board[1], false, undefined, at.sector)
       return
     }
     if (o.craft) {
@@ -4512,13 +4428,13 @@ class WorldCore extends WorldDoors implements WorldState {
       }
       u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board }
       say(this, u, 'MV')
-      this.walkTo(u, board[0], board[1], false)
+      walkTo(this, u, board[0], board[1], false)
       return
     }
     u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board: null }
     if (inReach(u, o)) return
     say(this, u, 'MV')
-    this.walkTo(u, o.x, o.y, false)
+    walkTo(this, u, o.x, o.y, false)
   }
 
   /** One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is over. */
@@ -4546,13 +4462,13 @@ class WorldCore extends WorldDoors implements WorldState {
   private stepLadderUse(u: Unit, use: UseAction): boolean {
     const o = this.object(use.object)
     if (!o?.ladder?.wall || !lying(o)) {
-      this.endOrder(u)
+      endOrder(u)
       return true
     }
     if (use.state === 2) {
       if (u.path.length > 0) return false
       if (!inReach(u, o)) return true
-      this.endOrder(u)
+      endOrder(u)
       use.angle = angleTo(u, o.x, o.y)
       u.turnTo = use.angle
       use.ticks = 3
@@ -4586,7 +4502,7 @@ class WorldCore extends WorldDoors implements WorldState {
       return
     }
     const { edge, point } = ladderStance(wall, u.radius, u.z)
-    this.endOrder(u)
+    endOrder(u)
     u.turnTo = null
     u.x = point[0]
     u.y = point[1]
@@ -4658,7 +4574,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private putDownBarrel(u: Unit): boolean {
     const carry = u.barrel
     if (!carry || carry.state === BARREL.idle) return true
-    this.endOrder(u)
+    endOrder(u)
     const o = carry.object ? this.object(carry.object) : undefined
     if (carry.state === BARREL.carrying && o && o.holder === u.id) {
       if (!this.placeBarrel(u, o, true) && !this.placeBarrel(u, o, false)) {
@@ -4758,14 +4674,14 @@ class WorldCore extends WorldDoors implements WorldState {
       return
     }
     if (command.type === 'stop') {
-      this.endOrder(u)
+      endOrder(u)
     } else if (command.type === 'face') {
-      this.endOrder(u)
+      endOrder(u)
       u.turnTo = ((command.angle % 360) + 360) % 360
     } else if (command.type === 'crouch') {
       setCrouched(u, command.crouched)
     } else if (command.direct) {
-      this.gotoOrder(u, command.x, command.y, command.run, command.speed, turnTo)
+      gotoOrder(u, command.x, command.y, command.run, command.speed, turnTo)
     } else {
       if (u.sector < 0) return
       // Climbing, a tap is AuEscalar's (`climbTurn`): it does not walk.
@@ -4783,7 +4699,7 @@ class WorldCore extends WorldDoors implements WorldState {
         (u.grapple && u.grapple.state !== GRAPPLE.idle)
       ) {
         say(this, u, 'MV')
-        this.walkTo(u, command.x, command.y, false, undefined, command.sector)
+        walkTo(this, u, command.x, command.y, false, undefined, command.sector)
         return
       }
       // auUsar on its way: the tap stops it and the commando walks (INFERRED: the interface
@@ -4813,21 +4729,8 @@ class WorldCore extends WorldDoors implements WorldState {
       }
       // FUN_0041e7d0 (method 24 of the walking actions, the dive's too) says MV, not when running.
       if (u.kit && !command.run) say(this, u, 'MV')
-      this.walkTo(u, command.x, command.y, command.run, command.speed, command.sector)
+      walkTo(this, u, command.x, command.y, command.run, command.speed, command.sector)
     }
-  }
-
-  /**
-   * A commando walks to the point with its auGoto, saying MV, as a tap on the map sends it
-   * (`apply`). Nothing if a higher action has the motor.
-   */
-  private walkOrder(u: Unit, x: number, y: number): void {
-    if (u.arbiter && !u.arbiter.claim(gotoClaim(u))) {
-      u.arbiter.release(gotoClaim(u))
-      return
-    }
-    say(this, u, 'MV')
-    this.walkTo(u, x, y, false)
   }
 
   /**
@@ -4857,7 +4760,7 @@ class WorldCore extends WorldDoors implements WorldState {
     u.sound = vehicleSound(v)
     const x0 = u.x
     const y0 = u.y
-    const moved = this.move(u, step, this.vehiclePhysics(u, v))
+    const moved = move(this, u, step, this.vehiclePhysics(u, v))
     u.heading = u.angle
     u.stepDistance = Math.hypot(u.x - x0, u.y - y0)
     if (v.drive === 0) u.destination = null
@@ -4929,22 +4832,6 @@ class WorldCore extends WorldDoors implements WorldState {
               return this.obstacles?.hullOverlaps(hull, u.z, u.height) ?? false
             }
           : undefined,
-    }
-  }
-
-  /**
-   * How a walker goes through the physics' phases: a round body of its radius, a step no longer
-   * than that (SimPeaton method 16), its centre crossing only where it can step
-   * (`traceSegment`), the walker's bumper at the walls (`walkerWall`) and the CHOQ elements.
-   */
-  private walkerPhysics(u: Unit): BodyPhysics {
-    const mesh = meshOf(this, u)
-    return {
-      shape: { kind: 'circle', radius: u.radius },
-      maxStep: u.radius,
-      cross: (a, b) => traceSegment(mesh, a, b, u.z),
-      wall: (x, y) => walkerWall(mesh, x, y, u.z, u.radius, locate(mesh, x, y, u.z), u.sector),
-      obstacles: true,
     }
   }
 
@@ -5039,7 +4926,7 @@ class WorldCore extends WorldDoors implements WorldState {
       angle: o.angle,
       blocked: false,
     }
-    const moved = this.move(body, step, this.vehiclePhysics(o, v))
+    const moved = move(this, body, step, this.vehiclePhysics(o, v))
     o.x = body.x
     o.y = body.y
     o.angle = body.angle
@@ -5168,7 +5055,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private stepBoard(u: Unit, use: UseAction, point: [number, number]): boolean {
     const o = this.object(use.object)
     if (!o?.craft || !lying(o) || !this.canBoard(u, o, o.craft)) {
-      this.endOrder(u)
+      endOrder(u)
       return true
     }
     if (u.path.length > 0) return false
@@ -5188,7 +5075,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private stepHouse(u: Unit, use: UseAction): boolean {
     const h = this.standingHouse(use.object)
     if (!h || !this.canEnter(u, h)) {
-      this.endOrder(u)
+      endOrder(u)
       return true
     }
     if (use.state === 2) {
@@ -5216,7 +5103,7 @@ class WorldCore extends WorldDoors implements WorldState {
    * takes it out (CASA, ours), standing.
    */
   private enterHouse(u: Unit, h: HouseInit): void {
-    this.endOrder(u)
+    endOrder(u)
     u.arbiter?.release(gotoClaim(u))
     u.house = h.id
     u.unlisted = true
@@ -5293,7 +5180,7 @@ class WorldCore extends WorldDoors implements WorldState {
   private board(u: Unit, o: WorldObject, c: CraftState): void {
     const choice = chooseSeat(c, u.rider?.skills ?? 0)
     if (!choice) return
-    this.endOrder(u)
+    endOrder(u)
     u.arbiter?.release(gotoClaim(u))
     if (choice.swap) {
       const other = this.unit(choice.swap)
@@ -5626,39 +5513,6 @@ class WorldCore extends WorldDoors implements WorldState {
   }
 
   /**
-   * A route to the point for the unit, as a walking order gives it. Without a route, or with the
-   * goal already under its feet, the order ends. The goal's sector is the one the point lies in,
-   * unless `sector` gives it (FUN_0048d910 takes it as an argument).
-   */
-  private walkTo(
-    u: Unit,
-    x: number,
-    y: number,
-    run: boolean,
-    speed?: number,
-    sector?: number,
-  ): void {
-    this.dropGoto(u)
-    const route = findPath(meshOf(this, u), [u.x, u.y], u.sector, [x, y], sector)
-    // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
-    // order is gone too.
-    if (!route || Math.hypot(route.goal[0] - u.x, route.goal[1] - u.y) < ARRIVED_DISTANCE) {
-      this.endOrder(u)
-      return
-    }
-    u.route = route
-    u.destination = [route.goal[0], route.goal[1]]
-    u.path = route.points.map((p) => [p[0], p[1]] as Point)
-    u.routeIndex = 0
-    u.leg = -1
-    u.grid = null
-    u.follower = freshFollower()
-    // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
-    u.running = run && !u.crouched
-    u.orderSpeed = speed ?? null
-  }
-
-  /**
    * The unit's tick: its motor says what it wants (the order's step, the turn it was told, or
    * nothing), then its pedestrian simulator goes through the first pass of the physics
    * (`walkerStep`). Returns whether it did: those are the ones the contacts' pass corrects and the
@@ -5690,7 +5544,7 @@ class WorldCore extends WorldDoors implements WorldState {
     } else if (u.transition) updateTransition(u)
     else if (u.path.length > 0) {
       walking = true
-      this.walk(u, motor)
+      walk(this, u, motor)
     } else idle(u, motor)
     // The end of MotorAndante's method 16 (FUN_00449ed0), whatever its state: more than 11 ticks
     // after it last drove round something, it no longer remembers it.
@@ -5721,8 +5575,8 @@ class WorldCore extends WorldDoors implements WorldState {
       u.stall = { stuck: 0, free: 0 }
       u.sim.vx = 0
       u.sim.vy = 0
-      if (u.goto.pending) this.gotoStalled(u)
-      else this.unreachable(u)
+      if (u.goto.pending) gotoStalled(u)
+      else unreachable(this, u)
     }
     if (u.stall.free > FREE_TICKS) u.stall = { stuck: 0, free: 0 }
   }
@@ -5734,360 +5588,6 @@ class WorldCore extends WorldDoors implements WorldState {
    */
   private closePhysics(walkers: readonly Unit[]): void {
     for (const u of walkers) this.countStall(u, closeWalkerTick(u.sim, u.blocked))
-  }
-
-  /**
-   * The route follower on MSGA_MOTOR_DESTINOINALCANZABLE (FUN_0048e890): along the route, a local
-   * search with no obstacle, ending the order if it fails; on the cells of a local search, the
-   * order ends (FUN_0048d750).
-   */
-  private unreachable(u: Unit): void {
-    if (u.path.length === 0) return
-    // The motor is stopped: the follower has to give it the point again.
-    u.leg = -1
-    u.follower.messages++
-    if (u.grid || !u.route || !this.localSearch(u, null)) this.endOrder(u)
-  }
-
-  /**
-   * One tick of an order: the route follower gives the motor its point (FUN_0048e790), and the
-   * motor drives to it. A point of the route between two sectors is driven to in sub-state 3
-   * (`seekSector`): it counts as reached as soon as the unit is in the next sector. The
-   * destination and the cells of a local search are driven to in sub-state 2 (`seekPoint`): the
-   * unit has to come within 1 of them. What the motor asks goes in `motor`; the simulator moves
-   * the unit (`walkerStep`).
-   */
-  private walk(u: Unit, motor: MotorStep): void {
-    if (u.goto.pending) {
-      this.seekGoto(u, motor)
-      return
-    }
-    if (!u.grid && u.route && !this.follow(u)) return
-    if (u.path.length === 0) return
-    const [px, py] = u.path[0]!
-    // The follower ends an order once the unit has been on the point it was given for more than
-    // 8 ticks, counted over the whole route or local search (`[5]`, reset only by a new route or
-    // search).
-    if ((px - u.x) ** 2 + (py - u.y) ** 2 < 0.0001 && ++u.follower.onTarget > 8) {
-      this.endOrder(u)
-      return
-    }
-    const crossing = !u.grid && u.route !== null && u.routeIndex < u.route.sectors.length - 1
-    if (crossing) this.seekSector(u, motor)
-    else this.seekPoint(u, motor)
-  }
-
-  /**
-   * The route follower's point for this tick (FUN_0048daa0). From the last sector, the
-   * destination (motor method 21). Otherwise the crossing into the next sector of the route
-   * (motor method 22, FUN_00443d70): the motor takes it only if the unit's sector has an edge into
-   * that next sector, and it then heads for the point as seen from where the unit is. If not,
-   * the follower looks for the unit's sector further on in the route and takes the crossing out
-   * of it; failing that, on the first leg it searches a new route from where the unit is
-   * (FUN_0048d1c0), and otherwise the order ends (FUN_0048d750).
-   */
-  private follow(u: Unit, recover = true): boolean {
-    const route = u.route!
-    const n = route.sectors.length
-    const r = u.routeIndex
-    if (r >= n - 1) {
-      u.path = [route.goal]
-      return true
-    }
-    // The motor already has this point: method 22 leaves it as it is.
-    if (u.leg === r) return true
-    const next = route.sectors[r + 1]!
-    if (u.sector >= 0 && meshOf(this, u).sectors[u.sector]!.neighbours.includes(next)) {
-      const [px, py] = route.points[r]!
-      u.leg = r
-      u.path = route.points.slice(r)
-      u.heading = degrees(Math.atan2(py - u.y, px - u.x))
-      return true
-    }
-    if (recover) {
-      for (let i = r + 1; i < n; i++) {
-        if (route.sectors[i] !== u.sector) continue
-        u.routeIndex = i
-        if (this.follow(u, false)) return true
-        break
-      }
-      if (u.routeIndex === 0 && u.sector >= 0) {
-        const again = findPath(meshOf(this, u), [u.x, u.y], u.sector, route.goal)
-        if (again) {
-          u.route = again
-          u.routeIndex = 0
-          u.leg = -1
-          u.follower.onTarget = 0
-          if (this.follow(u, false)) return true
-        }
-      }
-    }
-    this.endOrder(u)
-    return false
-  }
-
-  /**
-   * The motor walking to a point it has to reach (FUN_00442a60, sub-state 2): the destination or
-   * a cell. A point less than 1 away is reached: the motor reports it and asks for nothing this
-   * tick (the simulator still carries the unit on, `walkerStep`); the next point comes on the next
-   * tick. Reached, the motor turns phase 4 on again (FUN_00460980(0xff, 0)) and stops (state 0).
-   * Without a route (a walking action going straight to an element in its sector, `chase`), the
-   * point is reached nearer than GOTO_REACH. The soldiers' direct orders are their own motor's
-   * (`seekGoto`). Within four steps of the point
-   * it asks for equal steps that end on it; in water (sector types 1 and 3) at half that. The
-   * simulator speeds up to them, so the unit does not land on the point.
-   *
-   * The step always goes straight to the point. The facing is apart: the motor asks for the whole
-   * turn to `heading` (half of it in water) and the simulator clamps it to 45° a tick
-   * (`walkerStep`, SimPeaton method 16). The follower gives the point again every
-   * tick (method 21 → method 20, FUN_00443b30), which sets `heading` to the direction to it; the
-   * motor's own rule (keep `heading` once within √1.5 radii, FUN_00442a60) changes nothing then.
-   */
-  private seekPoint(u: Unit, motor: MotorStep): void {
-    const [px, py] = u.path[0]!
-    const d2 = (px - u.x) ** 2 + (py - u.y) ** 2
-    if (d2 < (u.route ? 1 : GOTO_REACH * GOTO_REACH)) {
-      this.pointReached(u)
-      if (u.path.length === 0) u.running = false
-      return
-    }
-    motor.route = u.route !== null || u.grid !== null
-    const d = Math.sqrt(d2)
-    u.heading = degrees(Math.atan2(py - u.y, px - u.x))
-    let turn = wrap180(u.heading - u.angle)
-    let v = baseSpeed(u)
-    if (d2 < ARRIVAL_TICKS * ARRIVAL_TICKS * v * v) v = d / Math.ceil(d / v)
-    if (slowedByWater(this, u)) {
-      v *= WATER_SPEED_FACTOR
-      turn *= WATER_SPEED_FACTOR
-    }
-    const k = Math.min(v, d) / d
-    motor.dx = (px - u.x) * k
-    motor.dy = (py - u.y) * k
-    motor.turn = turn
-  }
-
-  /**
-   * MSGO_MOTOR_GOTO to the soldiers' motor (MotorAndante method 20, FUN_00448710), with
-   * MSGO_MOTOR_SETVEL when the order gives a speed: the motor's speed is its own again
-   * (`+0x58 = +0x8c`) unless one is given. The same point again while it is walking to it or
-   * going round on the way (`+0x78`, not along a route: `going`) changes nothing else, so the
-   * go-round goes on. Otherwise a point nearer than GOTO_REACH (`+0x88` = 4, squared) is reported
-   * reached at once (MSGA_MOTOR_PUNTOALCANZADO) and the motor goes on as it was, a turn in place
-   * included. A farther one is the new objective and target (`+0xa0`, `+0x60`, not intermediate),
-   * the motor faces it (`+0x5c`) and walks (state 3, sub-state 1); a point other than the last
-   * objective forgets the go-round it remembers (`+0xb4`).
-   */
-  private gotoOrder(
-    u: Unit,
-    x: number,
-    y: number,
-    run: boolean,
-    speed: number | undefined,
-    turnTo: number | null,
-  ): void {
-    const m = u.goto
-    u.running = run && !u.crouched
-    u.orderSpeed = speed ?? null
-    const same = m.objective[0] === x && m.objective[1] === y
-    if (same && this.going(u)) return
-    if ((x - u.x) ** 2 + (y - u.y) ** 2 < GOTO_REACH * GOTO_REACH) {
-      m.reached = [x, y]
-      u.turnTo = turnTo
-      return
-    }
-    m.objective = [x, y]
-    m.target = [x, y]
-    m.intermediate = false
-    m.pending = true
-    m.reached = null
-    if (!same) m.round.mode = 0
-    m.round.active = false
-    u.heading = degrees(Math.atan2(y - u.y, x - u.x))
-    u.route = null
-    u.destination = [x, y]
-    u.path = [[x, y]]
-    u.leg = -1
-    u.grid = null
-    u.follower = freshFollower()
-  }
-
-  /** A GOTO is under way: walking to its point or going round on the way (`+0x9c`). */
-  private going(u: Unit): boolean {
-    return u.goto.pending && u.path.length > 0
-  }
-
-  /** Another kind of order replaces the GOTO (the motor leaves state 3, sub-state 1). */
-  private dropGoto(u: Unit): void {
-    u.goto.pending = false
-    u.goto.round.active = false
-  }
-
-  /**
-   * The soldiers' motor on a GOTO, each tick (MotorAndante method 16, FUN_00449ed0, state 3):
-   * - nearer than GOTO_REACH to the objective, it reports it reached and stops (`gotoReached`);
-   * - going round (sub-state 4), it drives round (`driveRound`, FUN_00448210) and notes the tick
-   *   (`+0xf8`);
-   * - otherwise (sub-state 1, FUN_00447cf0 with `+0x88` = 4) it walks straight to its target at
-   *   its speed: within four steps of it, in equal steps that end on it; in water (sector types 1
-   *   and 3) at half that, and half the turn. It turns to the heading, the direction to the target
-   *   taken while it is farther than √1.5 of its radius. The simulator speeds up to the step, so
-   *   the unit does not land on the point. Nearer than GOTO_REACH to the target: the objective is
-   *   reached; an intermediate target (`+0x94`), the order fails. Then the motor faces the
-   *   objective, its back, or stays as it is (`+0x98`); a turn of 4° or more is made in place
-   *   (state 2) and the order ends with no message; a smaller one (or a negative one: the game
-   *   compares the turn, not its size) is not made, and the order ends with
-   *   MSGA_MOTOR_DESTINOINALCANZABLE. OURS: both end the order alike (no listener tells them
-   *   apart); only the point reached is kept (`GotoMotor.reached`).
-   */
-  private seekGoto(u: Unit, motor: MotorStep): void {
-    const m = u.goto
-    const [ox, oy] = m.objective
-    const reach2 = GOTO_REACH * GOTO_REACH
-    if ((ox - u.x) ** 2 + (oy - u.y) ** 2 < reach2) {
-      this.gotoReached(u)
-      return
-    }
-    let v = baseSpeed(u)
-    const water = slowedByWater(this, u)
-    const g = m.round
-    if (g.active) {
-      g.tick = this.tick
-      const step = driveRound(g, u, water ? v * WATER_SPEED_FACTOR : v)
-      if (step) {
-        motor.dx = step.dx
-        motor.dy = step.dy
-        motor.turn = step.turn
-      }
-      return
-    }
-    const [tx, ty] = m.target
-    const d2 = (tx - u.x) ** 2 + (ty - u.y) ** 2
-    if (d2 >= reach2) {
-      if (d2 > 1.5 * u.radius * u.radius) u.heading = degrees(Math.atan2(ty - u.y, tx - u.x))
-      let turn = wrap180(u.heading - u.angle)
-      const d = Math.sqrt(d2)
-      if (d2 < ARRIVAL_TICKS * ARRIVAL_TICKS * v * v && v > 0.001) v = d / Math.ceil(d / v)
-      if (water) {
-        v *= WATER_SPEED_FACTOR
-        turn *= WATER_SPEED_FACTOR
-      }
-      const a = Math.atan2(ty - u.y, tx - u.x)
-      motor.dx = Math.cos(a) * v
-      motor.dy = Math.sin(a) * v
-      motor.turn = turn
-      return
-    }
-    if (!m.intermediate) {
-      this.gotoReached(u)
-      return
-    }
-    const toObjective = degrees(Math.atan2(oy - u.y, ox - u.x))
-    const heading = m.facing === 1 ? toObjective : m.facing === 2 ? toObjective + 180 : u.angle
-    u.heading = heading
-    const turn = wrap180(heading - u.angle) >= 4
-    this.endOrder(u)
-    if (turn) u.turnTo = ((heading % 360) + 360) % 360
-  }
-
-  /** MSGA_MOTOR_PUNTOALCANZADO: the objective is reached; the motor stops (state 0). */
-  private gotoReached(u: Unit): void {
-    u.goto.reached = [u.goto.objective[0], u.goto.objective[1]]
-    this.endOrder(u)
-  }
-
-  /**
-   * The motor told the body is stuck (method 30, FUN_00448cf0): going round, it gives the
-   * go-round up and walks to its target again (state 3, sub-state 1); otherwise its target counts
-   * as intermediate and it stops, MSGA_MOTOR_DESTINOINALCANZABLE.
-   */
-  private gotoStalled(u: Unit): void {
-    if (u.goto.round.active) {
-      u.goto.round.active = false
-      return
-    }
-    u.goto.intermediate = true
-    this.endOrder(u)
-  }
-
-  /**
-   * The motor told of a contact: method 33 (FUN_0044a2c0) from the CHOQ phase of the step
-   * (ParachoquesPeaton method 5 → SimPeaton method 20 → FUN_004351e0), method 34 (FUN_0044a370)
-   * from the contacts' pass (SimPeaton method 21 → FUN_00435af0), for what is not under way. With
-   * a GOTO under way (`+0x9c`, never along a route: `+0x74`), whatever it is doing, it plans the
-   * go-round: round a circle or a vertex (`planCircle`), along an edge (`planEdge`, which may stop
-   * the GOTO: state 0 and MSGA_MOTOR_CRISIS, which nobody here listens to).
-   */
-  private gotoContact(
-    u: Unit,
-    c: Contact | { kind: 'circle'; x: number; y: number; radius: number },
-  ): void {
-    const m = u.goto
-    if (!this.going(u)) return
-    if (c.kind === 'edge') {
-      if (planEdge(m, u, c.ax, c.ay, c.bx, c.by, c.nx, c.ny) === 'stop') this.endOrder(u)
-      return
-    }
-    const r = c.kind === 'circle' ? c.radius : 0
-    planCircle(m, u, c.x, c.y, r, (x, y) => this.roundFits(u, x, y))
-  }
-
-  /**
-   * Whether the body could stand at (x, y), for the way round a circle (FUN_00440270 with the
-   * point, no step and all the simulator's phases, `0xff`). INFERRED (the phases with no step are
-   * not read): its centre on a sector a walker can be on, no wall stopping it (phase 4), no CHOQ
-   * volume (phase 8) and no barrel or trap lying there (phase 0x10: the pedestrians, which the
-   * bumper does not answer while the motor asks to move, are left out).
-   */
-  private roundFits(u: Unit, x: number, y: number): boolean {
-    const mesh = meshOf(this, u)
-    const sector = locate(mesh, x, y, u.z)
-    if (!mesh.sectors[sector]?.walkable) return false
-    if (walkerWall(mesh, x, y, u.z, u.radius, sector, u.sector)) return false
-    if (this.obstacles?.contact(x, y, u.z, u)) return false
-    for (const o of this.objects) {
-      if (!inContacts(o)) continue
-      const reach = u.radius + o.radius
-      if ((o.x - x) ** 2 + (o.y - y) ** 2 >= reach * reach) continue
-      if (o.z <= u.z + u.height && u.z < o.z + o.height) return false
-    }
-    return true
-  }
-
-  /**
-   * The motor crossing into the next sector of the route (FUN_00442780, sub-state 3). Once the
-   * unit is in that sector it reports it (MSGA_MOTOR_BUSCADORSECTORALCANZADO) and asks for
-   * nothing this tick. Until then it walks straight to the point at its full speed (half in
-   * water), with no equal steps at the end, and the facing turns to the heading taken with the
-   * point.
-   */
-  private seekSector(u: Unit, motor: MotorStep): void {
-    const route = u.route!
-    const target = route.sectors[u.routeIndex + 1]!
-    // Reaching the sector does not change the motor's state (FUN_00442780).
-    motor.route = true
-    // On the edge it shares with the sector it heads for, the unit is in that one. The motor tells
-    // the simulator that sector every tick (`sim+0xe8`, FUN_004609f0); how the simulator's crossing
-    // test treats a point exactly on the edge is not read (ours). Without this, a unit standing on
-    // the edge, with the funnel's corner on that same edge (navegacion.md), walks along it forever.
-    if (u.sector !== target && containsPoint(meshOf(this, u).sectors[target]!.points, u.x, u.y)) {
-      u.sector = target
-    }
-    if (u.sector === target) {
-      this.sectorReached(u)
-      return
-    }
-    const [px, py] = u.path[0]!
-    let turn = wrap180(u.heading - u.angle)
-    let v = baseSpeed(u)
-    if (slowedByWater(this, u)) {
-      v *= WATER_SPEED_FACTOR
-      turn *= WATER_SPEED_FACTOR
-    }
-    const a = Math.atan2(py - u.y, px - u.x)
-    motor.dx = Math.cos(a) * v
-    motor.dy = Math.sin(a) * v
-    motor.turn = turn
   }
 
   /**
@@ -6114,7 +5614,7 @@ class WorldCore extends WorldDoors implements WorldState {
     if (Math.abs(turn) < 0.001) turn = 0
     sim.turn = turn
     setPhaseMask(sim, motor.route)
-    const physics = this.walkerPhysics(u)
+    const physics = walkerPhysics(this, u)
     const answers = answersWalls(sim)
     const wall = physics.wall
     // Method 3 marks a wall that would stop the body (`parachoques+0x28 |= 4`) before it looks
@@ -6127,7 +5627,7 @@ class WorldCore extends WorldDoors implements WorldState {
     const x0 = u.x
     const y0 = u.y
     const angle0 = u.angle
-    const step = this.move(u, { dx: sim.vx, dy: sim.vy, turn }, physics)
+    const step = move(this, u, { dx: sim.vx, dy: sim.vy, turn }, physics)
     sim.vx = step.step.dx
     sim.vy = step.step.dy
     const dx = u.x - x0
@@ -6137,8 +5637,8 @@ class WorldCore extends WorldDoors implements WorldState {
     // contact in the game is a bicho's, method 34, with its simulator's priority, not read) and
     // to the route follower.
     for (const contact of step.contacts) {
-      if (!this.obstacles?.obstacles[contact.obstacle]?.dynamic) this.gotoContact(u, contact)
-      this.bumped(u, `choq:${contact.obstacle}`)
+      if (!this.obstacles?.obstacles[contact.obstacle]?.dynamic) gotoContact(this, u, contact)
+      bumped(this, u, `choq:${contact.obstacle}`)
     }
     u.stepDistance = Math.hypot(dx, dy)
     // Turned in place to the angle it was told (`face`, MotorAndante state 2).
@@ -6157,206 +5657,6 @@ class WorldCore extends WorldDoors implements WorldState {
       u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
     }
     if (u.path.length === 0) u.running = false
-  }
-
-  /** Draws the physics' next number (FUN_005c0930: 0…32767). */
-  private physicsRandom(): number {
-    const [value, seed] = nextRandom(this.physicsSeed)
-    this.physicsSeed = seed
-    return value
-  }
-
-  /** The physics' generator starts again from its seed every step (FUN_004367d0). */
-  private reseedPhysics(): void {
-    this.physicsSeed = PHYSICS_SEED
-  }
-
-  /**
-   * One step of a body's physics (FUN_00440430 with FUN_00440270): the step and the turn, tried
-   * up to three times, each attempt checked in the game's order and corrected by the phase that
-   * rejects it. The step is at most `maxStep` long (the simulator's method 16). A step whose
-   * centre crosses a wall is cut where it meets it, plus 0.01 back in (phase 1, FUN_00439030). One
-   * that ends with the body against a wall that stops it is bent (phase 4, FUN_0043d3d0): a round
-   * body slides along it at the radius + 0.1 or goes round its corner at the radius + 0.01
-   * (FUN_0043c720 / FUN_0043d110); a hull, as `hullWallStep` says. One that ends touching an
-   * obstacle is bent round it (phase 8, FUN_0043ec10 → FUN_0043e9d0). The first valid attempt is
-   * taken, its turn too; with none, the body stays where it is this tick (the simulator's method
-   * 12). Only the obstacles are reported: the route follower never hears of walls
-   * (MSGA_COLISION_MURO is dropped by the go-to order). Returns them, and the step the simulator
-   * is left with: the corrected one that moved it, or the one asked if none did.
-   */
-  private move(
-    u: Body & { angle: number; blocked: boolean },
-    step: BodyStep,
-    physics: BodyPhysics,
-  ): { contacts: Contact[]; step: BodyStep } {
-    const random = () => this.physicsRandom()
-    const contacts: Contact[] = []
-    let { dx: vx, dy: vy, turn } = step
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const len = Math.hypot(vx, vy)
-      if (physics.maxStep !== null && len > physics.maxStep) {
-        vx *= physics.maxStep / len
-        vy *= physics.maxStep / len
-      }
-      const cx = u.x + vx
-      const cy = u.y + vy
-      const angle = u.angle + turn
-      const wall = physics.cross([u.x, u.y], [cx, cy])
-      if (wall) {
-        vx = vx * wall.t + wall.nx * 0.01
-        vy = vy * wall.t + wall.ny * 0.01
-        continue
-      }
-      const touched = physics.wall(cx, cy, angle)
-      if (touched) {
-        const { contact } = touched
-        if (contact.kind === 'edge' || contact.kind === 'vertex') {
-          const radius = physics.shape.radius
-          const bent =
-            contact.kind === 'edge'
-              ? slide([u.x, u.y], vx, vy, contact, radius)
-              : orbit([u.x, u.y], vx, vy, contact.x, contact.y, radius + 0.01, random)
-          vx = bent[0]
-          vy = bent[1]
-        } else {
-          const bent = hullWallStep(contact, [cx, cy], { dx: vx, dy: vy, turn }, touched.p, [
-            touched.nx,
-            touched.ny,
-          ])
-          vx = bent.dx
-          vy = bent.dy
-          turn = bent.turn
-        }
-        continue
-      }
-      if (physics.hullBlocked?.(cx, cy, angle)) break
-      const contact = physics.obstacles ? this.obstacles?.contact(cx, cy, u.z, u) : null
-      if (contact) {
-        contacts.push(contact)
-        const bent = deflect(contact, [u.x, u.y], vx, vy, u, random)
-        vx = bent[0]
-        vy = bent[1]
-        continue
-      }
-      u.x = cx
-      u.y = cy
-      u.angle = ((angle % 360) + 360) % 360
-      u.blocked = false
-      return { contacts, step: { dx: vx, dy: vy, turn } }
-    }
-    u.blocked = true
-    return { contacts, step }
-  }
-
-  /**
-   * MSGA_MOTOR_PUNTOALCANZADO (FUN_0048dfb0): the destination is reached, or the next cell of a
-   * local search, or back to the route after the last one.
-   */
-  private pointReached(u: Unit): void {
-    u.follower.messages++
-    u.path.shift()
-    if (u.grid && u.path.length === 0) this.backToRoute(u)
-    else if (u.path.length === 0) u.destination = null
-  }
-
-  /**
-   * MSGA_MOTOR_BUSCADORSECTORALCANZADO (FUN_0048df40): the next leg of the route; past the last
-   * one the order ends.
-   */
-  private sectorReached(u: Unit): void {
-    const route = u.route!
-    u.follower.messages++
-    u.routeIndex++
-    if (u.routeIndex >= route.sectors.length) {
-      this.endOrder(u)
-      return
-    }
-    u.path = route.points.slice(u.routeIndex)
-  }
-
-  /**
-   * The end of a local search's cells (FUN_0048dfb0): the route goes on, with the points it
-   * already had, from the first sector of the route the unit is in; if it is in none, the order
-   * ends (FUN_0048d750).
-   */
-  private backToRoute(u: Unit): void {
-    u.grid = null
-    const route = u.route
-    const index = route ? route.sectors.indexOf(u.sector) : -1
-    if (!route || index < 0) {
-      this.endOrder(u)
-      return
-    }
-    u.routeIndex = index
-    u.leg = -1
-    u.follower.onTarget = 0
-    u.path = route.points.slice(index)
-  }
-
-  /**
-   * The route follower told that the unit bumped into an obstacle (MSGA_COLISION_DINAMICA_COSA,
-   * FUN_0048e940). An obstacle on the point it is walking to: the order ends if that is the
-   * destination, the point is skipped if it is a cell of a local search. Otherwise, on the
-   * route, a local search; if that fails on the last stretch, the order ends.
-   */
-  private bumped(u: Unit, obstacle: string): void {
-    const route = u.route
-    if (!route || u.path.length === 0) return
-    const field = this.searchField(u)
-    const index = field.indexOf(obstacle)
-    if (index < 0) return
-    u.follower.messages++
-    const last = u.routeIndex >= route.sectors.length - 1
-    const target = u.grid
-      ? u.path[0]!
-      : route.points[Math.min(u.routeIndex, route.points.length - 1)]!
-    if (field.overlapsCircle(index, target[0], target[1], u.radius)) {
-      if (u.grid) {
-        this.pointReached(u)
-        return
-      }
-      if (last) {
-        this.endOrder(u)
-        return
-      }
-    }
-    if (u.grid) return
-    if (!this.localSearch(u, obstacle) && last) this.endOrder(u)
-  }
-
-  /**
-   * What a local search around `u` sees: the bichos of the zone first, then the CHOQ volumes
-   * (FUN_0043f410 takes the physics' grid's bichos, FUN_0043f300, before the quadtree's elements).
-   * Its filter (FUN_0048a390) leaves out the FL_NOSOLIDO ones and those whose simulator has a
-   * priority of 1 or less (its method 6, `+4`): every pedestrian, so the other characters are not
-   * obstacles to it. What has no simulator stays: the barrels and the traps (`inContacts`), as
-   * cylinders of their volume where they are.
-   */
-  private searchField(u: Unit): ObstacleField {
-    const others: Obstacle[] = []
-    for (const o of this.units) {
-      if (o === u || !inPhysics(o) || o.priority <= 1) continue
-      others.push(this.dynamicObstacle(`unit:${o.id}`, o))
-    }
-    for (const o of this.objects) {
-      if (inContacts(o)) others.push(this.dynamicObstacle(`obj:${o.id}`, o))
-    }
-    if (others.length === 0) return this.obstacles ?? this.noObstacles
-    return new ObstacleField([...others, ...(this.obstacles?.obstacles ?? [])])
-  }
-
-  private dynamicObstacle(id: string, b: Body): Obstacle {
-    return {
-      id,
-      dynamic: true,
-      x: b.x,
-      y: b.y,
-      z: b.z,
-      height: b.height,
-      polygon: null,
-      radius: b.radius,
-    }
   }
 
   /**
@@ -6429,7 +5729,7 @@ class WorldCore extends WorldDoors implements WorldState {
           // Method 21 → FUN_00435af0 → the motor's method 34: the other's priority (5, it has no
           // simulator) is above 1, and it is not under way (MSGO_MOTOR_GETENMARCHA, asked of it,
           // has nobody to answer it): its contact is its cylinder's, a circle (type 5).
-          this.gotoContact(u, { kind: 'circle', x: o.x, y: o.y, radius: o.radius })
+          gotoContact(this, u, { kind: 'circle', x: o.x, y: o.y, radius: o.radius })
           break
         }
       }
@@ -6464,7 +5764,7 @@ class WorldCore extends WorldDoors implements WorldState {
     const dx = px - u.x
     const dy = py - u.y
     const dot = (dx * nx + dy * ny) / Math.sqrt(dist2)
-    if (dot < 0 && 0.75 * (dx * dx + dy * dy) < dot * dot) this.bumped(u, id)
+    if (dot < 0 && 0.75 * (dx * dx + dy * dy) < dot * dot) bumped(this, u, id)
   }
 
   /**
@@ -6481,83 +5781,10 @@ class WorldCore extends WorldDoors implements WorldState {
       o.x,
       o.y,
       u.radius + o.radius + 0.01,
-      () => this.physicsRandom(),
+      () => physicsRandom(this),
     )
     sim.vx = vx
     sim.vy = vy
-  }
-
-  /**
-   * FUN_0048e1b0: cells to get round the obstacle (-1 for none: the motor gave up). Not again
-   * within 20 messages of a failure, nor against the same obstacle less than 8 from where it
-   * failed. In the destination's sector, straight to the destination; otherwise back to the
-   * route further on (SeekBackToPath, which does nothing without an obstacle, FUN_00488870), or
-   * to one of the next route points (the first one brought within 125 if it is 250 or more away;
-   * the others only within 250), or halfway to it.
-   */
-  private localSearch(u: Unit, obstacleId: string | null): boolean {
-    const field = this.searchField(u)
-    const obstacle = field.indexOf(obstacleId)
-    const route = u.route!
-    const mesh = meshOf(this, u)
-    const memory = u.follower
-    const here: Point = [u.x, u.y]
-    const near = Math.hypot(u.x - memory.failX, u.y - memory.failY) < 8
-    if (obstacle >= 0 && obstacleId === memory.failObstacle && near) return false
-    if (memory.messages < memory.failAt + 20) return false
-    memory.onTarget = 0
-
-    const n = route.sectors.length
-    let cells: Point[] | null = null
-    if (u.sector === route.sectors[n - 1]) {
-      cells = seekToPoint(mesh, field, here, route.goal, true)
-    } else {
-      // The route point being walked to: point k, the crossing between sectors k − 1 and k.
-      const k = u.routeIndex + 1
-      if (obstacle >= 0) {
-        const aims = backToPathSectors(mesh, route.sectors, k + 1, field.obstacles[obstacle]!)
-        cells = seekBackToPath(mesh, field, here, obstacle, aims)
-      }
-      for (let idx = k + 1; !cells && idx <= n; idx++) {
-        let aim: Point = route.points[idx - 1]!
-        let d2 = (aim[0] - u.x) ** 2 + (aim[1] - u.y) ** 2
-        if (idx === k + 1 && d2 >= 62500) {
-          const d = Math.sqrt(d2)
-          aim = [u.x + ((aim[0] - u.x) * 125) / d, u.y + ((aim[1] - u.y) * 125) / d]
-          d2 = 15625
-        }
-        if (d2 >= 62500) continue
-        cells = seekToPoint(mesh, field, here, aim, idx === n)
-        if (!cells) {
-          cells = seekToPoint(mesh, field, here, [(aim[0] + u.x) / 2, (aim[1] + u.y) / 2])
-        }
-      }
-    }
-    if (cells) {
-      u.path = cells.map(([x, y]) => [x, y] as Point)
-      u.grid = { obstacle: obstacleId }
-      u.leg = -1
-      u.follower = { ...memory, failAt: -100, failObstacle: null }
-      return true
-    }
-    u.follower = {
-      ...memory,
-      failAt: memory.messages,
-      failObstacle: obstacleId,
-      failX: u.x,
-      failY: u.y,
-    }
-    return false
-  }
-
-  /** The order is over: done, given up or stopped (FUN_0048d750, FUN_0048d060). */
-  private endOrder(u: Unit): void {
-    this.dropGoto(u)
-    u.destination = null
-    u.path = []
-    u.leg = -1
-    u.grid = null
-    u.running = false
   }
 }
 
