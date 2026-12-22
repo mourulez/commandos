@@ -101,7 +101,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 | Fase | Tareas | Resultado |
 | --- | --- | --- |
 | A. Base | BASE-01 a 05 | se puede trabajar en paralelo |
-| B. Cerrar los niveles 1 y 2 | VER-01, 02, 03 · SOL · NIV · VEH-01 · FLU-01, 02, 03, 04, 06, 08 · UI-01, 02, 04, 07 | dos misiones que se ganan y se pierden, con sus menús y sus partidas guardadas |
+| B. Cerrar los niveles 1 y 2 | VER-01, 02, 03 · SOL · NIV · VEH-01 · FLU-01, 02, 03, 04, 06, 08 · UI-01, 02, 04, 07, 08 | dos misiones que se ganan y se pierden, con sus menús y sus partidas guardadas |
 | C. Verbos restantes | VER-04 a 08 · MEC-01 (recogibles) | todos los comandos completos |
 | D. Primeros mapas nuevos | FLU-05, MEC-11, MEC-12 · MAP-0007; después, MEC-21 · MAP-0013 | dos mapas con pocas mecánicas nuevas prueban el proceso de importar |
 | E. Resto de mecánicas y mapas | cada MEC y, detrás, sus MAP | la campaña entera |
@@ -867,6 +867,19 @@ P1 · M · Depende de: nada · Modelo: Sonnet
 
 **Hecho cuando:** las voces de las misiones 1 y 2 están en `assets/audio/`, los tests de duración y canales pasan con `COMMANDOS_ORIGINAL` definida y el usuario ha dado el visto bueno a las muestras.
 
+### [ ] UI-08 · Comprimir el fondo del menú
+
+P1 · S · Depende de: nada · Modelo: Sonnet
+
+**Falta:** el fondo del menú, `assets/menus/background-wide.png` (2560 × 1024), pesa 5,2 MB y es de lo primero que se descarga. Hay que:
+
+- pasarlo a WebP, o a otro formato que abran todos los navegadores del juego, sin cambiar las medidas. Tope propuesto: 1 MB;
+- probar varias calidades y comparar cada una con el PNG, ampliadas: el fondo es oscuro y con grano, y ahí se notan antes los bloques y las bandas;
+- cambiar el fichero que carga [GameMenu.vue](src/components/GameMenu.vue) y el test que comprueba su nombre ([GameMenu.spec.ts](src/components/__tests__/GameMenu.spec.ts));
+- sacar el PNG de `assets/` y guardarlo en `source-data/menus/` de la carpeta principal, no en la copia del agente: es el de partida si hay que volver a comprimirlo.
+
+**Hecho cuando:** el menú de inicio y el de pausa se ven igual que antes a 800 × 360 y en escritorio, el fondo pesa menos del tope y el usuario ha dado el visto bueno a la comparación.
+
 ---
 
 ## 10. MEC: mecánicas nuevas de los demás mapas
@@ -1287,4 +1300,5 @@ Las listas de «Abierto» de cada documento de [docs/motor](docs/motor/) y [docs
 ### Decisiones que son del usuario
 
 - El visto bueno a las voces restauradas del briefing (UI-07) y a sus subtítulos traducidos (FLU-08).
+- El visto bueno al fondo del menú comprimido (UI-08).
 - Git LFS para los assets (BASE-04). Por ahora no se activa; se revisa cuando entren los primeros mapas nuevos.
