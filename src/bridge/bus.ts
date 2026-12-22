@@ -12,6 +12,7 @@ export const DEBUG_LAYERS = [
   'navRoute',
   'footprints',
   'water',
+  'noises',
 ] as const
 export type DebugLayer = (typeof DEBUG_LAYERS)[number]
 
@@ -27,6 +28,7 @@ export const DEBUG_LAYER_DEFAULTS: Readonly<Record<DebugLayer, boolean>> = {
   navRoute: false,
   footprints: true,
   water: true,
+  noises: false,
 }
 
 /** The tile under a tap, as the engine reports it to the UI. Plain data, nothing from Pixi. */

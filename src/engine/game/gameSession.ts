@@ -48,6 +48,7 @@ import { groundPick } from './groundPick'
 import { LiveEffects } from './liveEffects'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
+import { NoiseOverlay } from './noiseOverlay'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection } from './selection'
 import { TapMarkLayer } from './tapMarkLayer'
@@ -181,6 +182,8 @@ export interface GameSession {
   /** The baked map changed: the occluders must be cloned again. */
   invalidateOccluders(): void
   setRouteVisible(visible: boolean): void
+  /** Shows or hides the noises of the last ticks and who hears them (the "noises" layer). */
+  setNoisesVisible(visible: boolean): void
   setFootprintsVisible(visible: boolean): void
   /** Shows or hides the characters other than the commandos (the "Entities" layer). */
   setOthersVisible(visible: boolean): void
@@ -201,6 +204,7 @@ export function createGameSession(
     paused: false,
     speed: 1,
     routeVisible: false,
+    noisesVisible: false,
     footprintsVisible: true,
     othersVisible: true,
   }
@@ -222,6 +226,7 @@ export function createGameSession(
     /** The characters' views, in draw order. */
     live: Container
     route: RouteOverlay
+    noises: NoiseOverlay
     footprints: FootprintLayer
     /** The holes the explosions leave. */
     craters: GroundMarkLayer
@@ -454,6 +459,7 @@ export function createGameSession(
     }
     const unit = primary()
     if (unit) state.route.update(unit)
+    state.noises.update(sim)
     state.footprints.update(state.sim.footprints?.pools ?? [])
     state.wakes.layer.update(state.wakes.systems)
     // The cone in the alert colours while its soldier sees a commando (OURS).
@@ -758,7 +764,12 @@ export function createGameSession(
         water: context.water?.params,
       })
       const selected = [context.initial.token]
-      const loop = new FixedStepLoop(() => sim.step())
+      const noises = new NoiseOverlay()
+      noises.setVisible(settings.noisesVisible)
+      const loop = new FixedStepLoop(() => {
+        sim.step()
+        noises.record(sim)
+      })
       loop.paused = settings.paused
       loop.speed = settings.speed
       const views = characters.map((character, i) => {
@@ -860,6 +871,7 @@ export function createGameSession(
       const tapMark = new TapMarkLayer()
       context.addToMap(tapMark.view)
       context.addToMap(route.view)
+      context.addToMap(noises.view)
       // Over the characters, unsorted with them (OURS).
       const flashes = new FlashLayer(anims, context.elemSheet)
       context.addToMap(flashes.view)
@@ -888,6 +900,7 @@ export function createGameSession(
         scenery,
         live,
         route,
+        noises,
         footprints,
         craters,
         blood,
@@ -1160,6 +1173,11 @@ export function createGameSession(
       state?.route.setVisible(visible)
     },
 
+    setNoisesVisible(visible) {
+      settings.noisesVisible = visible
+      state?.noises.setVisible(visible)
+    },
+
     setFootprintsVisible(visible) {
       settings.footprintsVisible = visible
       state?.footprints.setVisible(visible)
@@ -1182,6 +1200,7 @@ export function createGameSession(
         view.destroy()
       state.live.destroy()
       state.route.view.destroy()
+      state.noises.destroy()
       state.footprints.destroy()
       state.craters.destroy()
       state.blood.destroy()

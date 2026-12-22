@@ -29,6 +29,7 @@ const LABELS: Record<DebugLayer, string> = {
   navRoute: 'Ruta y sectores del comando',
   footprints: 'Pisadas en la nieve',
   water: 'Agua animada',
+  noises: 'Ruidos y quién los oye',
 }
 const layers = Object.keys(LABELS) as DebugLayer[]
 

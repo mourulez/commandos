@@ -586,6 +586,8 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         if (!visible) clearPick()
       } else if (layer === 'navRoute') {
         game.setRouteVisible(visible)
+      } else if (layer === 'noises') {
+        game.setNoisesVisible(visible)
       } else if (layer === 'footprints') {
         game.setFootprintsVisible(visible)
       } else if (layer === 'water') {
