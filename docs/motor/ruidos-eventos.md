@@ -71,14 +71,17 @@ El `PING` lo hacen la pistola de los comandos y la bala del nido con un comando 
 
 | Tipo | Qué es | Qué hace |
 | --- | --- | --- |
-| 0 | un código del MIS | lo reparte (`FUN_004650b0`) |
+| 0 | un código del MIS | lo reparte (`FUN_004650b0`), sin sirena |
 | 1 | ha muerto un comando | lo marca en su lista (`+4`) |
-| 2, 5, 6 | un sensor de alarma: de un sonido, de una zona de explosiones, de una zona de sonidos | `FUN_00465470`: la sirena (`SIRN`) una vez y su indicador; después reparte el código |
-| 3 | ha muerto cualquier otro, o algo que destruye una explosión empieza a arder | `FUN_00466650`: lo cuenta por bandos y lo marca en sus listas |
+| 5, 6 | un sensor de zona: de explosiones (`0x60fb72`) o de sonidos (`0x60fb22`) | `FUN_00465470`: la sirena (`SIRN`) una vez y su indicador; después reparte el código |
+| 2 | nadie lo manda: no lo hace ninguna de las 33 llamadas directas a `FUN_00465300` | lo mismo que 5 y 6 |
+| 3 | ha muerto cualquier otro, algo que destruye una explosión empieza a arder, o cae una casa del MIS | `FUN_00466650`: lo cuenta por bandos y lo marca en sus listas |
 | 4 | se ha acabado el fuego y quedan las ruinas | `FUN_00465570`: lo marca en sus listas |
 | 7 | alguien cruza un cable (`FUN_005f00c0`) | reparte el código, sin alarma |
-| 8 | — | la base no hace nada |
+| 8 | el alicate va a cortar (`ClassAUAlicate`, `0x4208fb`); al cortar manda el código `SNAP` (`0x420432`) | la base no hace nada |
 | 9 | energía perdida (`FUN_005135c0`) | la suma en `+0xbb8` |
+
+Los sensores sueltos no tocan la sirena: `acSensorSonido` (`0x52a0b5`, al oír un `MSGA_SONIDO_PELIGRO` o `_PANICO`) y `acBuscaAyuda` (`0x4e93b2`) mandan el tipo 0.
 
 **El reparto de un código** (`FUN_004650b0`): el guion de la misión (`vtbl+0x44`, vacío en la base); cada patrulla, en orden (`MSGA_ORDEN_PATROL_EXIT` si está en sus `EXITHOME_EVENTS` y `MSGA_TRIGGER_REACT` si está en sus `REACT_EVENTS`); y los elementos con `.REACTIVIDADES`.
 
@@ -86,6 +89,7 @@ El `PING` lo hacen la pistola de los comandos y la bala del nido con un comando 
 
 - **La muerte:** en el primer tick de `acMuerte` (tipo 1 o 3), antes de que haya cuerpo.
 - **Lo que cae** (`FUN_004ff6b0`): al empezar a arder, primero el `.EVENTO` de su explosión (tipo 0, aunque el radio sea 0; `FUN_00501ad0`), luego la explosión y luego el tipo 3 (`FUN_00501680`). Al apagarse el fuego, el tipo 4 (`FUN_005018f0`). Los vehículos, igual, sin `.EVENTO` en ninguna misión.
+- **La casa del MIS que cae** (`acCasaLogica`, `FUN_004f0ce0`, [explosiones.md §1.15](explosiones.md#115-los-casos-sueltos-obs)): el tipo 3 con su propia casa (`0x4f0dab`), después de mandar el impacto a los de dentro. Sale antes que lo de la casa del mapa: el aviso `MSGA_EXPLOTA_AHORAEXPLOTO` se encola al ceder y se entrega al final de ese tick (`FUN_006164c0`, desde `0x59bc82`), y la del mapa empieza a arder en el siguiente. Los de dentro son los últimos: su aviso espera a que acaben de caer.
 
 Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, como el `$Evento` sin rellenar de una macro, es 0, sin evento.
 
@@ -105,15 +109,15 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 
 ### 2.2 Los eventos ([missionEvents.ts](../../src/sim/missionEvents.ts), [world/events.ts](../../src/sim/world/events.ts))
 
-`MissionEvent` tiene tres formas: `code` (tipos 0, 2, 5, 6 y 7; `alarm` dice si viene de un sensor de alarma), `dead` (1 y 3) y `destroyed` (4).
+`MissionEvent` tiene tres formas: `code` (tipos 0, 5, 6 y 7; `alarm` solo es cierto si viene de un sensor de zona, 5 o 6, que es lo que toca la sirena), `dead` (1 y 3) y `destroyed` (4).
 
 - **Emitir:** `emitEvent(w, evento)` dentro de la simulación y `world.emitEvent(evento)` desde fuera de sus módulos.
 - **Consumir:** `WorldOptions.eventConsumers`, funciones `(evento, mundo) => void` que se llaman en el momento y en su orden, como en el original. Son configuración, no estado: se vuelven a dar al rehacer el mundo. Lo que cuenten va en el estado del mundo.
 - `World.events` tiene los del último tick, para mirarlos desde fuera; se vacía al empezar el siguiente.
 
-**Emiten ya:** la muerte de un personaje, y las casas, los árboles, los elementos y los vehículos que caen (`.EVENTO`, `dead` y `destroyed`). El `.EVENTO` lo lee `missionRuins.ts` con `misCode`: `EXP0`, `EXP1` y `EXP2` de los puentes de `MAPA0010` y `MAPA0011`. En `MAPA0000` y `MAPA0001` ninguno lo tiene.
+**Emiten ya:** la muerte de un personaje; las casas del MIS que caen (`houseFalls`: `ALBERGUE01` con `CASA01A`), y las casas, los árboles, los elementos y los vehículos que caen (`.EVENTO`, `dead` y `destroyed`). El `.EVENTO` lo lee `missionRuins.ts` con `misCode`: `EXP0`, `EXP1` y `EXP2` de los puentes de `MAPA0010` y `MAPA0011`. En `MAPA0000` y `MAPA0001` ninguno lo tiene.
 
-**Faltan:** el `.EVENTO` de los puntos de ruta (`FUN_005177e0`, va en `patrol.ts`); los cables y los sensores, con la sirena (`SOL-03`), y el reparto a las patrullas y a los elementos, que va en `emitEvent` después de los consumidores; `.EVENTOCTILES` (solo en `MAPA0006`, `MEC-20`); la energía perdida (9).
+**Faltan:** el `.EVENTO` de los puntos de ruta (`FUN_005177e0`, va en `patrol.ts`); los cables y los sensores, con la sirena (`SOL-03`), y el reparto a las patrullas y a los elementos, que va en `emitEvent` después de los consumidores; `.EVENTOCTILES` (solo en `MAPA0006`, `MEC-20`); la energía perdida (9) y el alicate (8, `VER-08`).
 
 ### 2.3 Qué hay que guardar
 
@@ -129,11 +133,12 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 - El punto A del ruido no se guarda: no se ha visto quién lo lea.
 - Un ruido que dura se reconoce por quién lo hace y su código; el original, por su registro.
 - El evento de código lleva quién lo manda (`from`); el original solo lo da en los cables.
+- El `dead` de la casa del MIS sale en el momento en que cede la del mapa, no al final del tick.
 - Los tipos 1 y 3 son el mismo `dead`: quien lo recibe sabe de qué bando es `who`.
 
 ## 3. Abierto
 
 - Si alguien lee el punto A del ruido: no se han mirado todos los lectores.
 - El tercer argumento de `FUN_00465300` y el bit `0x400` en la muerte de un comando.
-- Quién emite el tipo 8 y para qué clase derivada es.
+- Qué clase derivada atiende el tipo 8, y qué le contesta al alicate.
 - `.UMBRAL` de los sensores (`SOL-03`).

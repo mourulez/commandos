@@ -4,21 +4,28 @@
 
 import type { World } from './world'
 
-/** Plain data. `type` stands for the number FUN_00465300 takes; the ones not here have no sender. */
+/**
+ * Plain data. `type` stands for the number FUN_00465300 takes. Not here yet: 8, the wire cutters
+ * about to cut (FUN_00420670), and 9, the energy lost (FUN_005135c0).
+ */
 export type MissionEvent =
   | {
-      /** A code of the MIS (type 0; 2, 5 and 6 from an alarm's sensor; 7 from a tripline). */
+      /** A code of the MIS (type 0; 5 and 6 from a zone's sensor; 7 from a tripline). */
       type: 'code'
       /** EXP0, REXT, REAC… (`misCode`). */
       code: string
-      /** It comes from an alarm's sensor: before the code, the siren and its indicator (SOL-03). */
+      /**
+       * It comes from a zone's sensor, of explosions (5) or of noises (6): before the code, the
+       * siren and its indicator (FUN_00465470, SOL-03). The loose sensors (acSensorSonido,
+       * acBuscaAyuda) send type 0: false. The game treats 2 the same, but nothing sends it.
+       */
       alarm: boolean
       /** Who sends it, or who crosses the tripline (OURS: the game only gives it in the latter). */
       from: string | null
     }
   /**
-   * `who` has died: a commando (type 1), any other character, or what an explosion destroys, a
-   * house or a vehicle, as it starts to burn (type 3).
+   * `who` has died: a commando (type 1), any other character, what an explosion destroys (a house,
+   * a tree, a vehicle) as it starts to burn, or the house of the MIS that falls with it (type 3).
    */
   | { type: 'dead'; who: string }
   /** The fire of a house, a tree or a vehicle is over: only its ruins are left (type 4). */

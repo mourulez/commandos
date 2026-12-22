@@ -30,11 +30,11 @@ export interface Crater {
 }
 
 /**
- * A bomb (FUN_004e5480) or a barrel (FUN_004e42f0) has exploded: XPLO sounds at its place, and
- * whoever is in reach hears it as a danger (FUN_005da680: the only explosions the ears hear; the
- * houses and the vehicles only sound); it leaves a hole (GRANDE; NADA on water, types 1 and 3, a barrel also on no sector, a bomb with
- * `.SINSOCAVON`), and its explosion goes off (`explode`); the bomb shakes the screen
- * (FUN_0062e540(10, 1.0)). The volume it is drawn with is `explosionSort`'s.
+ * A bomb (FUN_004e5480) or a barrel (FUN_004e42f0) has exploded: XPLO, a sound and a noise of
+ * danger (FUN_005da680; the houses and the vehicles make no noise); a hole (GRANDE; NADA on
+ * water, types 1 and 3, a barrel also on no sector, a bomb with `.SINSOCAVON`); its explosion
+ * (`explode`); and the bomb shakes the screen (FUN_0062e540(10, 1.0)). The volume it is drawn
+ * with is `explosionSort`'s.
  */
 export function blowUp(w: Sim, o: WorldObject): void {
   // Only the bomb shakes the screen (FUN_004e5480; the barrel's FUN_004e42f0 does not).
