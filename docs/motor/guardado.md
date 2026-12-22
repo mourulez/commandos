@@ -36,7 +36,7 @@ Cada campo del mundo, de los personajes y de los objetos está en una de tres cl
 
 Lo que en el mundo es el mismo objeto visto desde dos sitios se restaura como dos objetos iguales, menos las peticiones de motor del árbitro, que se vuelven a unir por su nombre. Los demás no se modifican nunca donde están, así que da igual.
 
-Una partida ocupa de 90 a 190 KB de texto, según la misión y lo que haya pasado. Guardar y restaurar tardan menos de 15 ms cada uno en el ordenador de desarrollo.
+Al empezar, una partida ocupa 87 KB de texto en la misión 1 y 137 KB en la 2; con la partida avanzada, unos 110 y 155 KB, y no se han visto más de 219. Guardar y restaurar tardan entre 5 y 20 ms cada uno en el ordenador de desarrollo.
 
 ## Al añadir estado
 
