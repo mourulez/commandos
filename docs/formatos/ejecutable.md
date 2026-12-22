@@ -271,6 +271,20 @@ Detalle en [obstaculos-choq.md](../motor/obstaculos-choq.md).
 | ¿Línea recta de A a B? | `FUN_005b2f30` | SEC + CHOQ; la usan `SeekToPoint` (`FUN_004880d0`), `SeekBackToPath` y el seguidor de ruta `FUN_0048daa0` |
 | Forma del bicho | `CILINDRO` → tipo 2 (`0x56c0ea`) | el comando: `.R 10 .H 40` |
 
+### La misión: objetivos, final y puntuación
+
+En detalle, en [mision.md](../motor/mision.md); los eventos, en [ruidos-eventos.md](../motor/ruidos-eventos.md).
+
+| Qué | Dónde | Notas |
+| --- | --- | --- |
+| `ClassIntendencia` | `mundo+0x1454`, vtable `0x6e0644`; subclases de `0x6e09ac` a `0x6e1f64` | método 4 evento 3, 10 veto, 13 empezar, 14 lector, 21 tick |
+| Lector de `.INTENDENCIAINFO` | `FUN_004696e0` | listas: comandos `+4`, objetivos `+0x10`, vehículos `+0x1c`; nombre → bicho `FUN_005ca5e0` |
+| Tick / máquina / evaluación | `FUN_004683f0` / `FUN_004671c0` / `FUN_004656a0` | va antes que las acciones de todos; espera de 100 en `+0x2f84` |
+| Código → texto y final | `FUN_00466870` (tabla `0x466cdc`) | derrota `FUN_00465e40`, aviso `FUN_00465d70`; modo de pantalla en `mundo+0x104` |
+| Misión 1 | veto `FUN_0046b640`, tick `FUN_0046b710` | retiene el final hasta que se apaga la radio |
+| Puntos de salida de las patrullas | `FUN_00466540`, desde `FUN_00549f40` | `EXITPOINTS` |
+| Puntuación | daños `FUN_005c05b0`, tiempo `FUN_005c0650`, méritos `FUN_005c07c0`, rango `FUN_005c0880`; pantalla `FUN_005741d0` | |
+
 ### Comandos: retratos, energía y selección
 
 Detalle en [comandos.md](../motor/comandos.md).

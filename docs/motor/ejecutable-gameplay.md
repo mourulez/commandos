@@ -42,7 +42,7 @@ Cómo se usa en el port: [simulacion.md](simulacion.md) y [navegacion.md](navega
 
 - **No hay paso fijo con acumulador:** un frame = un tick de simulación + un render, y el frame dura como mínimo 50 ms. A 20 fps el juego va a su velocidad nominal; si un frame tarda más, el juego entero se ralentiza.
 - **20 ticks/s es un máximo.** Sin `timeBeginPeriod`, `Sleep` puede redondear hacia arriba a la resolución del temporizador del sistema (15,6 ms por defecto), lo que alargaría algunos frames. Por eso la medición de la fase 2 mide también los ticks reales por segundo.
-- `PAR_TICKS 3100` del MIS (0x6e0860, leído en `FUN_004696e0`) usaría la misma unidad: 3100 ticks = 155 s. No se ha seguido hasta la comparación con `global+0x118`.
+- `PAR_TICKS 3100` del MIS (0x6e0860, leído en `FUN_004696e0`) está en la misma unidad: 3100 ticks = 155 s. Obs.: se compara con los ticks jugados de la misión, `ClassIntendencia+0x968` ([mision.md §6](mision.md#6-la-puntuación-obs)).
 
 ## 2. Clases de comportamiento (vtables)
 

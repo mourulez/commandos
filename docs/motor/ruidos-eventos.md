@@ -75,7 +75,7 @@ El `PING` lo hacen la pistola de los comandos y la bala del nido con un comando 
 | 1 | ha muerto un comando | lo marca en su lista (`+4`) |
 | 5, 6 | un sensor de zona: de explosiones (`0x60fb72`) o de sonidos (`0x60fb22`) | `FUN_00465470`: la sirena (`SIRN`) una vez y su indicador; después reparte el código |
 | 2 | nadie lo manda: no lo hace ninguna de las 33 llamadas directas a `FUN_00465300` | lo mismo que 5 y 6 |
-| 3 | ha muerto cualquier otro, algo que destruye una explosión empieza a arder, o cae una casa del MIS | `FUN_00466650`: lo cuenta por bandos y lo marca en sus listas |
+| 3 | ha muerto cualquier otro, algo que destruye una explosión empieza a arder, o cae una casa del MIS | `FUN_00466650`: lo cuenta por clase (edificio, vehículo o soldado alemán) y lo marca en sus listas ([mision.md](mision.md)) |
 | 4 | se ha acabado el fuego y quedan las ruinas | `FUN_00465570`: lo marca en sus listas |
 | 7 | alguien cruza un cable (`FUN_005f00c0`) | reparte el código, sin alarma |
 | 8 | el alicate va a cortar (`ClassAUAlicate`, `0x4208fb`); al cortar manda el código `SNAP` (`0x420432`) | la base no hace nada |
