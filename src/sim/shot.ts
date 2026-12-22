@@ -5,6 +5,7 @@
 // Pure. See docs/motor/disparo.md.
 
 import { containsPoint, exitEdge, locate, sectorZ, type NavMesh } from './nav/navMesh'
+import { NOISE, type Noise, type NoiseMade } from './noise'
 import type { ObstacleField } from './nav/obstacles'
 import { PISTOL_SOUND, RIFLE_SOUND, type AttachedSound, type PlayedSound } from './sound'
 import { sectorVisionFlags } from './visionCone'
@@ -39,8 +40,10 @@ export interface ShotRecord {
   hit: string | null
   /** `+0x24`, `+0x28`: MSGA_IMPACTO's type and power. */
   impact: { type: number; power: number }
-  /** `+0x34`, `+0x3c`, `+0x40`: the noise of the shot for the ears (nobody hears it yet). */
-  noise: { kind: number; code: string } | null
+  /** `+0x30`: reaching nobody, it makes the noise PING where it ends (`PING`). */
+  ping: boolean
+  /** `+0x34`, `+0x3c`, `+0x40`: the noise of the shot for the ears. */
+  noise: NoiseMade | null
   /** `+0x38`: its sound, played once at `from`. */
   sound: AttachedSound | null
   /** `+0x44`, `+0x4c`, `+0x50`: missed, the effect left at `to`. */
@@ -72,7 +75,8 @@ export interface WeaponShot {
   /** How far it reaches: past it, the shot is cut and reaches nobody. Null: no limit. */
   range: number | null
   impact: { type: number; power: number }
-  noise: { kind: number; code: string } | null
+  ping: boolean
+  noise: NoiseMade | null
   sound: AttachedSound | null
   missEffect: { anim: string; sequence: string } | null
 }
@@ -103,10 +107,14 @@ export const SMG_FLASH: ShotEffect = { anim: 'DISPARO', sequence: 'DISPAROMETRAL
  */
 export const PISTOL_RANGE = 300
 
+/** The noise of a shot that hits nobody, where it ends (FUN_005cff80). */
+export const PING: NoiseMade = { kind: NOISE.danger, code: 'PING' }
+
 export const PISTOL_SHOT: WeaponShot = {
   range: PISTOL_RANGE,
   impact: { type: 0, power: 40 },
-  noise: { kind: 3, code: 'PIPA' },
+  ping: true,
+  noise: { kind: NOISE.danger, code: 'PIPA' },
   sound: PISTOL_SOUND,
   missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
 }
@@ -119,7 +127,8 @@ export const PISTOL_SHOT: WeaponShot = {
 export const RIFLE_SHOT: WeaponShot = {
   range: null,
   impact: { type: 0, power: 30 },
-  noise: { kind: 3, code: 'FUSL' },
+  ping: false,
+  noise: { kind: NOISE.danger, code: 'FUSL' },
   sound: RIFLE_SOUND,
   missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
 }
@@ -127,7 +136,7 @@ export const RIFLE_SHOT: WeaponShot = {
 /** A soldier's pistol (FUN_005d2110): the rifle's shot with PIPA. */
 export const SOLDIER_PISTOL_SHOT: WeaponShot = {
   ...RIFLE_SHOT,
-  noise: { kind: 3, code: 'PIPA' },
+  noise: { kind: NOISE.danger, code: 'PIPA' },
   sound: PISTOL_SOUND,
 }
 
@@ -284,6 +293,7 @@ export function aimShot(
     to: end,
     hit,
     impact: { ...weapon.impact },
+    ping: weapon.ping,
     noise: weapon.noise && { ...weapon.noise },
     sound: weapon.sound,
     missEffect: hit === null ? weapon.missEffect : null,
@@ -322,6 +332,7 @@ export function bulletShot(
     to: end,
     hit: null,
     impact: { type: 0, power: 0 },
+    ping: false,
     noise: null,
     sound: null,
     missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
@@ -349,7 +360,8 @@ export function commandoBullet(
     to: line.clear ? to : along(from, to, line.t),
     hit: null,
     impact: { type: 0, power: 0 },
-    noise: { kind: 3, code: 'MET1' },
+    ping: false,
+    noise: { kind: NOISE.danger, code: 'MET1' },
     sound: null,
     missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
     puff: { power: COMMANDO_BULLET_POWER, type: 0, side: null, once: true, from: shooter.id },
@@ -411,7 +423,8 @@ export function firstAlong(
  * from the nest's shot point to `to`, no farther than NEST_BULLET_RANGE, stopped by the SEC, the
  * CHOQ and the first element of `bodies` along the line (the world leaves out the commandos and
  * the nest). The element it reaches gets NEST_BULLET_POWER; missed, the dust of DISPFALL hits the
- * first German that touches it with as much, once. No noise nor sound (the nest's MET1 loops).
+ * first German that touches it with as much, once, and it makes the noise PING (`+0x30` = 1). No
+ * noise of the shot nor sound (the nest's MET1 loops).
  */
 export function nestBullet(
   mesh: NavMesh,
@@ -435,6 +448,7 @@ export function nestBullet(
     to: end,
     hit,
     impact: { type: 0, power: hit === null ? 0 : NEST_BULLET_POWER },
+    ping: true,
     noise: null,
     sound: null,
     missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
@@ -450,21 +464,29 @@ export interface ShotSink {
   effect(anim: string, sequence: string, at: Vec3, puff: Puff | null): void
   /** A sound played once (FUN_005d8520). */
   sound(sound: PlayedSound): void
+  /**
+   * A noise for the ears (FUN_005da150): the shot's, in the shooter's sector (`muzzle`), or its
+   * PING, in the sector where it ends (`end`).
+   */
+  noise?(noise: Omit<Noise, 'sector'>, where: 'muzzle' | 'end'): void
 }
 
 /**
  * FUN_005d18b0, the steps the port carries out:
- * 1. with an element and a power, MSGA_IMPACTO to it (without one, the noise PING at the end: for
- *    the ears, which nobody has yet);
+ * 1. with an element and a power, MSGA_IMPACTO to it; without one, if it makes it, the noise PING
+ *    at the end;
  * 2. missed, the effect at the end (the dust of DISPFALL and its sparks), which hits the first
  *    one that touches it with the record's `+0x2c` (a submachine gun's bullet);
+ * 3. the noise of the shot at the origin (FUN_005da150);
  * 4. its sound at the origin.
- * Step 3, the noise of the shot (FUN_005da150), stays in the record: nobody hears it yet.
  */
 export function resolveShot(sink: ShotSink, record: ShotRecord): void {
   if (record.hit !== null && record.impact.power !== 0)
     sink.impact(record.hit, { ...record.impact, from: record.shooter })
+  else if (record.ping) sink.noise?.({ ...PING, by: record.shooter, at: record.to }, 'end')
   if (record.hit === null && record.missEffect)
     sink.effect(record.missEffect.anim, record.missEffect.sequence, record.to, record.puff)
+  if (record.noise)
+    sink.noise?.({ ...record.noise, by: record.shooter, at: record.from }, 'muzzle')
   if (record.sound) sink.sound({ ...record.sound, at: [record.from[0], record.from[1]] })
 }

@@ -1,6 +1,7 @@
 // The door between the World and the modules of this folder. Only types.
 
 import type { WallFace } from '../climb'
+import type { EventConsumer } from '../missionEvents'
 import type { NavMesh } from '../nav/navMesh'
 import { type Obstacle, ObstacleField } from '../nav/obstacles'
 import type { PlayedSound } from '../sound'
@@ -72,6 +73,8 @@ export interface WorldState {
   sparksMade: number
   /** Particles made so far: the game's counter that seeds their colour (`0x77c8e4`). */
   particlesMade: number
+  /** Who takes the mission's events (`WorldOptions.eventConsumers`): configuration, not state. */
+  readonly eventConsumers: readonly EventConsumer[]
 
   /**
    * The commando's current action gives way to a new one (FUN_00560100, FUN_005de4d0: its methods

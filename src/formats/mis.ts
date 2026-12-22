@@ -120,6 +120,17 @@ export function misGet(list: MisList, key: string): MisValue | null | undefined 
   return undefined
 }
 
+/**
+ * A code of four letters (`.EVENTO REXT`): an event of the mission, a sound. The game packs it in a
+ * number, and with any other length it is 0, none (FUN_00577520): so is a macro's `$Evento` with no
+ * value.
+ */
+export function misCode(list: MisList, key: string): string | null {
+  const v = misGet(list, key)
+  const text = typeof v === 'string' || typeof v === 'number' ? String(v) : ''
+  return text.length === 4 ? text : null
+}
+
 /** Every value for `key` (any case) in a list, in order. */
 export function misGetAll(list: MisList, key: string): (MisValue | null)[] {
   return list

@@ -3,7 +3,7 @@
 // and the elements of the MIS with acExplotaCasa or acExplotaEstatico. No Pixi: the tests run it on
 // the converted missions. docs/motor/explosiones.md.
 
-import { isMisEntry, misGet, type MisList, type MissionHouseExplosions } from '@/formats/mis'
+import { isMisEntry, misCode, misGet, type MisList, type MissionHouseExplosions } from '@/formats/mis'
 import type { MissionEntity } from '@/formats/entities'
 import type { VolPoly } from '@/formats/vol'
 import {
@@ -356,7 +356,7 @@ function entityVolume(e: MissionEntity): Volume {
  * the list FUN_00619880 fills) with acExplotaCasa (RADIOEXP in MAPA0000) or acExplotaEstatico (with
  * `.CAMBIATILES` or `.VOLTOKENLLAMAS`: the other kind of animation is not modelled). Its reader's
  * keys: `.TIEMPO`, `.CAMBIATILES`, `.VOLTOKENLLAMAS`, `.IMPACTOS`, `.SONFIS`, and ProductorDanoDef's
- * `.RADIO`, `.DANO`, `.QUEMA` and `.TIPOIMPACTO` (`.VOLESTATICO`, RADIOEXP's, is read by nobody: the game has
+ * `.RADIO`, `.DANO`, `.QUEMA`, `.EVENTO` and `.TIPOIMPACTO` (`.VOLESTATICO`, RADIOEXP's, is read by nobody: the game has
  * no such string). `.QUEMA` counts only for one in the physics' list (`inPhysicsList`): nobody
  * touches any other. AcTransmiteImpacto with a `.CEREBRO` passes its impacts on; without one
  * (DEPO_SUB in MAPA0001) it finds no receiver on its first impact (FUN_00535760: a debug message)
@@ -406,6 +406,7 @@ function elements(
           radius > 0
             ? { type: blastType, radius, power: num(params, 'DANO') ?? DEFAULT_DAMAGE.power }
             : null,
+        event: misCode(params, 'EVENTO'),
         burst: sound ?? (casa ? houseSound(volume.kind === 'cylinder' ? volume.radius : 0) : null),
         loop: casa ? FIRE_LOOP : null,
         soundAt: soundPoint(polys, swaps, x, y),

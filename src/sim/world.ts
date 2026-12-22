@@ -12,9 +12,11 @@ import {
   RUIN,
   type TileSwap,
 } from './destructible'
+import type { EventConsumer, MissionEvent } from './missionEvents'
 import { type FootprintGround, footprintSeed } from './footprints'
 import { DEEP_WATER, locate, type NavMesh } from './nav/navMesh'
 import { type Obstacle, ObstacleField } from './nav/obstacles'
+import { ageNoises, type Noise, type OneShotNoise } from './noise'
 import { createObject, type ObjectInit, stepObject, type WorldObject } from './objects'
 import { type Shake, stepShake } from './shake'
 import type { SightResult, SightTarget } from './sight'
@@ -26,6 +28,7 @@ import { createWater, stepWater, type WaterParams, type WaterState } from './wat
 import type { Said } from './world/actions'
 import { bindActions, createUnit } from './world/createUnit'
 import { WorldDoors } from './world/doors'
+import { emitEvent } from './world/events'
 import { meshOf } from './world/ground'
 import { type HouseInit, houseStands } from './world/houses'
 import { type BloodPool, stepDeath } from './world/impacts/death'
@@ -118,6 +121,11 @@ export interface WorldOptions {
    * `.GESTORMAPDRAW`: neither MAPA0000 nor MAPA0001 gives one.
    */
   snow?: boolean
+  /**
+   * Who takes the mission's events (`emitEvent`), in order. It is configuration, not state: whoever
+   * makes the world again from a saved one gives them again.
+   */
+  eventConsumers?: readonly EventConsumer[]
 }
 
 /**
@@ -161,6 +169,17 @@ class WorldCore extends WorldDoors implements WorldState {
   shake: Shake | null = null
   /** The last shot, fired or refused; null before the first. */
   lastShot: ShotReport | null = null
+  /**
+   * The noises made once that can still be heard (noise.ts), this tick's and the last one's.
+   */
+  readonly noises: OneShotNoise[] = []
+  /** The noises that last until whoever makes them stops (noise.ts). */
+  readonly lastingNoises: Noise[] = []
+  /**
+   * The mission's events of the last tick, in order: the next one empties it. They have already
+   * been handed out (`emitEvent`); this is for whoever looks once the tick is over.
+   */
+  readonly events: MissionEvent[] = []
   /** The logical footprints the commandos have left (AcDejarRastro), oldest first. */
   readonly trail: TrailPrint[] = []
   /** What the soldiers' brains share. */
@@ -188,6 +207,7 @@ class WorldCore extends WorldDoors implements WorldState {
   readonly project: WorldOptions['project'] | null
   readonly climbable: ReadonlySet<string>
   faces: WallFace[] | null = null
+  readonly eventConsumers: readonly EventConsumer[]
 
   constructor(
     readonly mesh: NavMesh,
@@ -199,6 +219,7 @@ class WorldCore extends WorldDoors implements WorldState {
     const obstacles = options.obstacles?.map((o, i) => ({ ...o, id: o.id ?? `choq:${i}` }))
     this.project = options.project ?? null
     this.snow = options.snow ?? true
+    this.eventConsumers = options.eventConsumers ?? []
     this.climbable = climbableEdges(mesh)
     this.brains = options.brains ?? new SoldierBrains()
     this.choq = obstacles ?? []
@@ -303,6 +324,11 @@ class WorldCore extends WorldDoors implements WorldState {
     apply(this, command)
   }
 
+  /** Sends an event to the mission, during the tick: it is handed out at once. */
+  emitEvent(event: MissionEvent): void {
+    emitEvent(this, event)
+  }
+
   /**
    * Advances one tick. The order of these calls is part of the behaviour: what each one leaves,
    * the next ones find.
@@ -350,11 +376,17 @@ class WorldCore extends WorldDoors implements WorldState {
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
     if (this.water) stepWater(this.water)
     see(this)
+    // The end of the actions (FUN_005977f0): after everyone has listened.
+    ageNoises(this.noises)
     this.tick++
   }
 
-  /** Keeps what each one moved in the last tick (the burst follows it) and where it is now. */
+  /**
+   * Forgets the last tick's events, and keeps what each one moved in it (the burst follows it) and
+   * where it is now.
+   */
   private startTick(): void {
+    this.events.length = 0
     this.moves.clear()
     for (const b of [...this.units, ...this.objects])
       if (b.x !== b.prevX || b.y !== b.prevY) this.moves.set(b.id, [b.x - b.prevX, b.y - b.prevY])

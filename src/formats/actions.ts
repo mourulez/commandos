@@ -51,8 +51,7 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   acCasa: 'no doors, prison, barracks or soldiers getting in (NIV-04, SOL-06 to 08)',
   acCasaLogica: null,
   acExplotaCasa:
-    '`.EVENTO` is not read (BASE-02); nor `.ORIGINADOR` (DEPOSITOS, mission 0005), ' +
-    'which no document explains',
+    '`.ORIGINADOR` is not read (DEPOSITOS, mission 0005): no document explains it, no task',
   acExplotaEstatico: 'only the radio and the tank kind (MEC-20)',
   AcTransmiteImpacto: null,
 

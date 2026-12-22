@@ -8,6 +8,7 @@ import { USE_BODY } from '../../objects'
 import { endVerbAction } from '../../verbAction'
 import { claimOf } from '../actions'
 import { SHALLOW_WATER } from '../ground'
+import { emitEvent } from '../events'
 import type { Sim } from '../internals'
 import { putAt } from '../placing'
 import { requestPose, SEQ } from '../poses'
@@ -55,8 +56,8 @@ export const BLOOD = { anim: 'SANGRE', sequence: 'CHARCOSANGRE' } as const
  * drives them. TOCADO, HERIDO1 plays out and it is SANO again. Hit to death, by its state:
  * - `dying` (3): it falls (`die`); `falling`.
  * - `falling` (2): once MUERTE<n> has played (`+0x88`), `dead`.
- * - `dead` (0): the game tells someone (FUN_00465300, INFERRED: the interface or the mission's
- *   record); then a body (`becomeBody`).
+ * - `dead` (0): it tells the mission (FUN_00465300, type 1 a commando, 3 the rest); then a body
+ *   (`becomeBody`).
  * - `body` (1): it stays on the last frame of MUERTE<n>.
  */
 export function stepDeath(w: Sim, u: Unit): void {
@@ -74,6 +75,7 @@ export function stepDeath(w: Sim, u: Unit): void {
         d.phase = 'dead'
       break
     case 'dead':
+      emitEvent(w, { type: 'dead', who: u.id })
       becomeBody(w, u, d)
       break
   }

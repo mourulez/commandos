@@ -8,6 +8,7 @@ import {
   blastTouches,
 } from '../../explosion'
 import { DEEP_WATER } from '../../nav/navMesh'
+import { addNoise, NOISE } from '../../noise'
 import { type Body, CRATER, impactBarrel, impactBomb, lying, type WorldObject } from '../../objects'
 import { BOMB_SHAKE, startShake } from '../../shake'
 import { EXPLOSION_SOUND } from '../../sound'
@@ -29,14 +30,22 @@ export interface Crater {
 }
 
 /**
- * A bomb (FUN_004e5480) or a barrel (FUN_004e42f0) has exploded: XPLO sounds at its place, it
- * leaves a hole (GRANDE; NADA on water, types 1 and 3, a barrel also on no sector, a bomb with
+ * A bomb (FUN_004e5480) or a barrel (FUN_004e42f0) has exploded: XPLO sounds at its place, and
+ * whoever is in reach hears it as a danger (FUN_005da680: the only explosions the ears hear; the
+ * houses and the vehicles only sound); it leaves a hole (GRANDE; NADA on water, types 1 and 3, a barrel also on no sector, a bomb with
  * `.SINSOCAVON`), and its explosion goes off (`explode`); the bomb shakes the screen
  * (FUN_0062e540(10, 1.0)). The volume it is drawn with is `explosionSort`'s.
  */
 export function blowUp(w: Sim, o: WorldObject): void {
   // Only the bomb shakes the screen (FUN_004e5480; the barrel's FUN_004e42f0 does not).
   if (o.kind === 'bomb') w.shake = startShake(BOMB_SHAKE.ticks, BOMB_SHAKE.amplitude)
+  addNoise(w.noises, {
+    kind: NOISE.danger,
+    code: 'XPLO',
+    by: o.id,
+    at: [o.x, o.y, o.z],
+    sector: o.sector,
+  })
   w.sounds.push({ ...EXPLOSION_SOUND, at: [o.x, o.y] })
   const type = w.mesh.sectors[o.sector]?.typeId
   const water = type === SHALLOW_WATER || type === DEEP_WATER
@@ -64,7 +73,8 @@ export function blowUp(w: Sim, o: WorldObject): void {
  *   (`inPhysics`): nobody in a vehicle, camouflaged, in a house, carried or a body.
  * - every house and tree (the explosion detectors, FUN_00598140) whose volume it touches
  *   (`blastTouches`) and reaches (`blastReachesVolume`) gets it too (`hitRuin`).
- * The push after it (FUN_005752c0) and the noise (the world's `+0x147c`) are left out.
+ * The push after it (FUN_005752c0) and the alarm's sensors of explosions (the world's `+0x147c`, which
+ * FUN_00598140 tells before the detectors: SOL-03) are left out.
  */
 export function explode(w: Sim, blast: Blast): void {
   const around = (b: Body) => blastAround(blast, b)

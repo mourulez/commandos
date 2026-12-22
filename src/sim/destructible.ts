@@ -93,6 +93,11 @@ export interface DestructibleInit extends Omit<Reachable, 'sector'> {
   flameCount: number
   /** Its own explosion (ProductorDanoDef: `.RADIO`, `.DANO`, its type); none if the radius is 0. */
   blast: { type: number; radius: number; power: number } | null
+  /**
+   * ProductorDanoDef's `.EVENTO` (`+0x18`): the code it sends the mission as it starts burning,
+   * before its explosion. None if not given.
+   */
+  event?: string | null
   /** `.SONFIS` and the loop, or null for none. */
   burst: string | null
   loop: string | null

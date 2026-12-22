@@ -1,5 +1,7 @@
 // What any shot does to the world, whoever fires it (`resolveShot`, shot.ts).
 
+import { locate } from '../../nav/navMesh'
+import { addNoise } from '../../noise'
 import { impactBarrel } from '../../objects'
 import { MISS_DUST, type ShotSink } from '../../shot'
 import type { Sim } from '../internals'
@@ -25,7 +27,7 @@ export interface ShotReport {
  * or one dying takes nothing, nor the boat, which has no acMuerte); to a barrel, which explodes
  * (`impactBarrel`, a shot is type 0); to a vehicle that blows up, one of its shots
  * (`hitVehicle`); to another object, nothing; the dust where it misses, as an element
- * (`makeDust`), and its sound.
+ * (`makeDust`), its noises (`addNoise`) and its sound.
  */
 export function shotSink(w: Sim): ShotSink {
   return {
@@ -55,5 +57,9 @@ export function shotSink(w: Sim): ShotSink {
       if (anim === MISS_DUST.anim) makeDust(w, at, puff)
     },
     sound: (sound) => w.sounds.push(sound),
+    noise: (noise, where) => {
+      const shooter = where === 'muzzle' ? (w.unit(noise.by) ?? w.object(noise.by)) : undefined
+      addNoise(w.noises, { ...noise, sector: shooter?.sector ?? locate(w.mesh, ...noise.at) })
+    },
   }
 }

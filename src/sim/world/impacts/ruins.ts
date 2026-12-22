@@ -7,12 +7,14 @@ import {
   BURST_VOLUME,
   type Destructible,
   FIRE_IMPACT_TYPE,
+  RUIN,
   stepDestructible,
 } from '../../destructible'
 import { bodyTouches } from '../../explosion'
 import type { WorldObject } from '../../objects'
 import { DEBRIS, stepWreck } from '../../wreck'
 import { inPhysics } from '../bodies'
+import { emitEvent } from '../events'
 import type { Sim } from '../internals'
 import { throwDebris } from './debris'
 import { explode } from './explosions'
@@ -39,13 +41,17 @@ export function burnOnContact(w: Sim): void {
 
 /**
  * A house or a tree being destroyed, its tick (`stepDestructible`): when it starts, its
- * explosion goes off (ProductorDanoDef `m8`, FUN_00501ad0: with a radius and a type) and its
- * `.SONFIS` sounds (0.75, where its tiles are); its tiles are swapped for its ruins once.
+ * `.SONFIS` sounds (0.75, where its tiles are), it sends its `.EVENTO` to the mission and its
+ * explosion goes off (ProductorDanoDef `m8`, FUN_00501ad0: the event with any radius, the
+ * explosion with one above 0 and a type), and the mission is told it is dead (its receptor's
+ * method 2, FUN_00501680); its tiles are swapped for its ruins once; and the mission is told when
+ * the fire is over (the receptor's method 4, FUN_005018f0).
  */
 export function stepRuin(w: Sim, d: Destructible): void {
   const events = stepDestructible(d)
   if (events.started) {
     if (d.burst) w.sounds.push({ effect: d.burst, volume: BURST_VOLUME, at: d.soundAt })
+    if (d.event) emitEvent(w, { type: 'code', code: d.event, alarm: false, from: d.id })
     if (d.blast && d.blast.radius > 0)
       explode(w, { x: d.x, y: d.y, z: d.z, sector: d.sector, ...d.blast, from: d.id })
     for (const { at, anim } of d.debris ?? []) {
@@ -60,15 +66,18 @@ export function stepRuin(w: Sim, d: Destructible): void {
       w.debrisSeed = seed
       throwDebris(w, d.id, pieces)
     }
+    emitEvent(w, { type: 'dead', who: d.id })
   }
   if (events.swapped) w.tileSwaps.push(...d.swaps)
+  if (d.state === RUIN.ruined) emitEvent(w, { type: 'destroyed', who: d.id })
 }
 
 /**
  * A vehicle blowing up, its tick (`stepWreck`): when it starts, its `.SONFIS` sounds (0.75, at
  * its place) and its explosion goes off; then it shows its wreck once, and its flames come out
  * round its volume, each playing its sequence once (OURS: as an effect, like a muzzle flash; the
- * game makes each one an element, `<name>_LL`, FUN_005020b0). Its fire's loop is its sound.
+ * game makes each one an element, `<name>_LL`, FUN_005020b0). Its fire's loop is its sound. The
+ * mission is told as for a house (`stepRuin`); no vehicle of the game's data gives `.EVENTO`.
  */
 export function stepWreckOf(w: Sim, o: WorldObject): void {
   const wreck = o.wreck!
@@ -85,6 +94,7 @@ export function stepWreckOf(w: Sim, o: WorldObject): void {
     if (wreck.burst) w.sounds.push({ effect: wreck.burst, volume: BURST_VOLUME, at: [o.x, o.y] })
     if (wreck.blast && wreck.blast.radius > 0)
       explode(w, { x: o.x, y: o.y, z: o.z, sector: o.sector, ...wreck.blast, from: o.id })
+    emitEvent(w, { type: 'dead', who: o.id })
   }
   if (events.wrecked) {
     if (o.sequences[wreck.wreckSequence]) {
@@ -120,4 +130,5 @@ export function stepWreckOf(w: Sim, o: WorldObject): void {
     }),
   )
   o.sound = wreck.sound
+  if (wreck.state === RUIN.ruined) emitEvent(w, { type: 'destroyed', who: o.id })
 }
