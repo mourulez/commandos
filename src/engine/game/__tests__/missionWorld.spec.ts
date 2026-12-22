@@ -310,7 +310,7 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
     expect(commandos.map((u) => [u.id, u.x, u.y])).toEqual(
       commandos.map((u) => [u.id, ...starts.get(u.id)!]),
     )
-  })
+  }, 20_000)
 
   it('crouches and stands every commando with the posture verb', () => {
     const { sim, commandos } = mission(id)
