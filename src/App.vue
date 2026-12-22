@@ -22,6 +22,7 @@ const debug = useDebugStore()
 const session = ref(query.has('nivel') ? 1 : 0)
 const menuOpen = ref(false)
 const autoPaused = ref(false)
+const hidden = ref(document.hidden)
 const burger = useTemplateRef<HTMLButtonElement>('burger')
 let pausedBeforeMenu = false
 
@@ -60,7 +61,8 @@ useMusic(
     if (!session.value) return 'title'
     return debug.mapStatus === 'loaded' ? 'mission' : null
   },
-  () => ui.musicEnabled && !ui.isPaused,
+  // The title has no session to pause, so its music also stops with the page in the background.
+  () => ui.musicEnabled && !ui.isPaused && !hidden.value,
 )
 
 function syncFullscreen() {
@@ -94,6 +96,7 @@ function autoPause() {
 }
 
 function onVisibilityChange() {
+  hidden.value = document.hidden
   if (document.hidden) autoPause()
 }
 

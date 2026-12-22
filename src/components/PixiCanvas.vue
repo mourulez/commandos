@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 
+import { bus } from '@/bridge/bus'
 import { createEngine, type Engine } from '@/engine'
 
 const host = useTemplateRef<HTMLDivElement>('host')
@@ -13,7 +14,18 @@ onMounted(async () => {
   const el = host.value
   if (!el) return
   starting = createEngine(el)
-  const engine = await starting
+  let engine: Engine
+  try {
+    engine = await starting
+  } catch (error) {
+    if (unmounted) return
+    // Without an engine nobody else reports it, and the loading screen would never end.
+    console.error('The engine could not start', error)
+    bus.emit('engine:map-error', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return
+  }
   // Unmounted while init was pending: onUnmounted destroys it, never attach the canvas.
   if (unmounted) return
   el.appendChild(engine.canvas)

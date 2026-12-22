@@ -274,6 +274,17 @@ describe('Game menus', () => {
     expect(tracks[0]?.loop).toBe(true)
   })
 
+  it('stops the title music while the page is hidden and resumes the same track', async () => {
+    render()
+    await touch()
+    expect(play).toHaveBeenCalledOnce()
+    await visibilityChange(true)
+    expect(pause).toHaveBeenCalledOnce()
+    await visibilityChange(false)
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(tracks).toHaveLength(1)
+  })
+
   it('keeps music and sounds independent across menus and resends sound settings on engine creation', async () => {
     const sounds = vi.fn<(on: boolean) => void>()
     bus.on('ui:sounds', sounds)
@@ -603,6 +614,19 @@ describe('Game menus', () => {
     await click('Abrir menú de pausa')
     await click('Continuar')
     expect(useUiStore().isPaused).toBe(true)
+  })
+
+  it('offers a retry when the engine cannot start', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { click, wrapper } = render()
+    vi.mocked(createEngine).mockRejectedValueOnce(new Error('No WebGL'))
+    await click('Nueva partida')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    await click('Reintentar')
+    await loaded()
+    expect(wrapper.find('.menu').exists()).toBe(false)
+    expect(createEngine).toHaveBeenCalledTimes(2)
   })
 
   it('can retry a failed load', async () => {
