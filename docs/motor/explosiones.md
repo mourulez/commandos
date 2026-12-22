@@ -49,7 +49,7 @@ En el port, el barril estalla con un tiro, con una bomba o con otra explosión. 
    - Cada tick del estado 2 (`FUN_0044bd90`), el radio de la onda (`+0x90`) crece un paso y se lo pasa, con la fuerza, a su cuerpo físico (`SimExplosion`, `FUN_0045e470`: `+0x138` = 1, `+0xa8` = radio, `+0x13c` = fuerza). Cuando pasa del radio de la explosión, estado 3. Con fuerza 10000, el paso es 1666: **un solo tick**.
    - Al chocar con otro cuerpo (`FUN_0045e500`), si ese cuerpo lo admite (su método 1, `sim+0x1c`), le suma a su inercia (`sim+0x4c`, `sim+0x50`, la estructura que da su método 8) `fuerza · 30 · (dx, dy) / d²` (`0x6dfc38`; d² al menos 1), desde la onda hacia fuera.
    - **Abierto:** quién tiene `sim+0x1c`, cómo se integra esa inercia (masa, rozamiento) y si los peatones la notan. El port no tiene inercias: no lo modela.
-3. **Los detectores de explosiones**, `FUN_00598140` (§1.4). Antes llama a `+0x147c` del mundo con el punto, que es **inf.** el ruido que oyen los soldados.
+3. **Los detectores de explosiones**, `FUN_00598140` (§1.4). Antes le da el punto a `+0x147c` del mundo, los sensores de explosión de las zonas de alarma (`ClassGestorPorZonas_Explosiones`; evento 5, [ruidos-eventos.md](ruidos-eventos.md#12-los-eventos-obs)). El ruido que oyen los soldados no sale de aquí: lo hace quien explota (`XPLO`, el barril y la bomba).
 
 ### 1.3 La línea de una explosión, `FUN_00612840` (obs.)
 
@@ -109,7 +109,7 @@ La clase base la comparten `ClassAcExplotaCasa` (casas, `acExplotaCasa`) y `Clas
   - un árbol (`FUN_00503f00`): `BOMBA` 1, `EXPLOSIONMENOR` 1, `FUEGO` 8.
 - `.IMPACTOS [ .NOMBRE n … ]` (`FUN_005000e0`) cambia esos valores.
 
-**Su explosión** (`ProductorDanoDef`, `FUN_00501a10`, vtable `0x6ed410`; lector `FUN_00500270`): `.RADIO` (`+8`, 100), `.DANO` (`+0xc`, 0), `.TIPOIMPACTO` (`+0x10`), `.QUEMA` (`+0x14`, 0) y `.EVENTO` (`+0x18`). Si no se da `.TIPOIMPACTO`, vale `EXPLOTACASA` (`0x11`) en una casa y `EXPLOTAVEH` (`0x10`) en un árbol. Se dispara (`m8`, `FUN_00501ad0`: `FUN_00575670(bicho, tipo, radio, daño)`) si el radio es > 0. Con `.EVENTO`, antes se lo pasa a `ClassIntendencia` (`mundo+0x1454`, método 0).
+**Su explosión** (`ProductorDanoDef`, `FUN_00501a10`, vtable `0x6ed410`; lector `FUN_00500270`): `.RADIO` (`+8`, 100), `.DANO` (`+0xc`, 0), `.TIPOIMPACTO` (`+0x10`), `.QUEMA` (`+0x14`, 0) y `.EVENTO` (`+0x18`). Si no se da `.TIPOIMPACTO`, vale `EXPLOTACASA` (`0x11`) en una casa y `EXPLOTAVEH` (`0x10`) en un árbol. Se dispara (`m8`, `FUN_00501ad0`: `FUN_00575670(bicho, tipo, radio, daño)`) si el radio es > 0. Con `.EVENTO`, antes, y aunque el radio sea 0, se lo pasa a `ClassIntendencia` (`mundo+0x1454`, `FUN_00465300`); al empezar a arder y al acabar el fuego también la avisa ([ruidos-eventos.md](ruidos-eventos.md)).
 
 Las tres piezas las da cada clase con sus métodos `+0x28` (el fuego, `+0x5c`), `+0x2c` (el receptor, `+0x60`) y `+0x30` (la explosión, `+0x64`). La base las guarda en `+0x30`, `+0x34` y `+0x38` la primera vez que las usa; la explosión, en su tick (`FUN_004ff6b0`).
 
@@ -494,11 +494,10 @@ En los datos:
 
 ## 3. Abierto
 
-- El empujón (`FUN_005752c0`, §1.2): quién lo nota y cómo se integra. Y el ruido (`+0x147c` del mundo).
+- El empujón (`FUN_005752c0`, §1.2): quién lo nota y cómo se integra.
 - La inserción por niveles de `FUN_00622790` en la lista de dibujo (§1.13), y en qué método del mundo van las acciones de los bichos (§1.12).
 - A qué lista saca `FUN_006197b0` a un trozo cuando acaban sus chispas.
 - Contra un polígono, el contacto de la física (`FUN_0043db30`).
-- El recuento de `ClassIntendencia` y `.EVENTO`.
 - (No es de las explosiones: la barrera de la 2, `AcExplotaTilesBarrera`, la rompe un `ATROPELLO`, §1.15. El port no tiene ni la barrera ni los atropellos.)
 - Del vehículo (§1.10):
   - la acción que quita cada llama (`FUN_0053bdd0(…, 0xca, 400, 0)`);

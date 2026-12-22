@@ -38,6 +38,7 @@ El motor llama a `advance(ticker.deltaMS)` en cada frame de Pixi ([gameSession.t
 | Tiros, impactos, muerte, explosiones, ruinas, escombros | `impacts/` |
 | Vista, soldados, nidos, lancha | `soldiers/` |
 | Vehículos y balsa: subir, conducir, bajar, enlaces de las patrullas | `vehicles/` |
+| Ruidos y eventos de la misión ([ruidos-eventos.md](ruidos-eventos.md)) | `events.ts`, y fuera de la carpeta `noise.ts` y `missionEvents.ts` |
 | Casas | `houses.ts` |
 | Andar: motor, ruta, física, contactos | `walking/` |
 | Órdenes | `orders.ts` |
@@ -53,7 +54,7 @@ El motor llama a `advance(ticker.deltaMS)` en cada frame de Pixi ([gameSession.t
 
 Los comportamientos (`Behaviour`, las acciones del juego que mueven a un personaje por su cuenta) se ejecutan después de las órdenes encoladas y antes de que nadie se mueva. Dan sus órdenes con `World.order`, que actúa en el mismo tick. Los personajes sin comportamiento se quedan quietos en `REPOSO`. Un comportamiento puede pedir otra secuencia para cuando el personaje está parado (`Unit.ambient`, p. ej. `FUMAR`, ver [soldados.md](soldados.md)); al quitarla, `REPOSO` vuelve a empezar.
 
-1. Se guarda la posición anterior (`prevX`, `prevY`, `prevZ`) para interpolar.
+1. Se guarda la posición anterior (`prevX`, `prevY`, `prevZ`) para interpolar, y se vacían los eventos del tick anterior.
 2. Se aplican las órdenes.
 3. Cada unidad:
    - **Agacharse / levantarse:** `AGACHARSE` hacia delante o hacia atrás, un tick por unidad de tiempo (`b` = 6 → 2 ticks por frame). No se mueve mientras tanto.
@@ -65,6 +66,7 @@ Los comportamientos (`Behaviour`, las acciones del juego que mueven a un persona
 6. El frame es `trunc(pos / longitud · nFrames)`, con la longitud `a` (distancia) o `b` (ticks) de la secuencia, como el original ([animation.ts](../../src/sim/animation.ts)).
 7. **Pisadas:** cada unidad con `AcPisar` deja, como mucho, una marca, y después envejecen las de todos los pools ([pisadas.md](pisadas.md)).
 8. **Agua:** avanza un paso la ondulación del mar ([agua.md](agua.md)). Como va en el tick, se para en pausa y va a la velocidad de depuración.
+9. **Ruidos:** después de la vista y de las acciones, envejecen: los de este tick aún se oyen en el siguiente ([ruidos-eventos.md](ruidos-eventos.md)).
 
 Como en el original, una orden de correr se ignora mientras está agachado, y una orden a menos de 2 unidades no hace nada.
 

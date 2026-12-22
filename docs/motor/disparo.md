@@ -110,7 +110,7 @@ Los sprites del fogonazo y del polvo llevan el bit 1 de los `flags` del ANM (la 
 | Código | WAV | Descripción |
 | --- | --- | --- |
 | `PIPA` | `PISTOLA.WAV` | arma: disparo pistola |
-| `PING` | (no está en la tabla) | el ruido del impacto fallido: solo para el oído |
+| `PING` | (no tiene: no suena) | el ruido del impacto fallido, solo para el oído (radio 125, [ruidos-eventos.md](ruidos-eventos.md)) |
 
 No hay secuencias de disparar agachado ni tumbado.
 
@@ -446,7 +446,7 @@ El 4 solo lo pone la ráfaga, en cada bala. **Inf.**: el 4 es el bit de «hacia 
 
 Pura, para todas las armas:
 
-- **`ShotRecord`**: el registro de §1.5 sin los campos de los callbacks: `{ shooter, from, to, hit, impact: { type, power }, noise, sound, missEffect, puff }`. `puff` (`Puff`: `{ power, type, side, once, from }`) es lo que hiere el polvo: null en la pistola y el fusil; `side` null es el −1 del original, cualquiera.
+- **`ShotRecord`**: el registro de §1.5 sin los campos de los callbacks: `{ shooter, from, to, hit, impact: { type, power }, noise, sound, missEffect, ping, puff }`. `ping` es el `+0x30`: si falla, el ruido `PING` en el final (la pistola de los comandos y el nido que lleva un comando). `puff` (`Puff`: `{ power, type, side, once, from }`) es lo que hiere el polvo: null en la pistola y el fusil; `side` null es el −1 del original, cualquiera.
 - **`WeaponShot`**: lo que cada arma escribe en él (alcance, impacto, ruido, sonido, efecto del fallo). `PISTOL_SHOT`: 300, tipo 0 y potencia 40, ruido 3 `PIPA`, `PISTOL_SOUND` (`PIPA` a 0,75) y `DISPFALL` / `ANDAR`.
 - **`shotPoint(u)`**: `(x, y, z + height)`. `Unit.height` es la `.H` del `.VOLCOLISION`, la de los ojos de la vista.
 - **`shotLine(mesh, obstacles, from, to, fromSector)`** → `{ clear, t }`: la traza de §1.6, partes 1 y 2. El recorrido por sectores es suyo (no es `traceSegment`, la de andar): **no le importa si el sector se pisa ni el agua**, solo las aristas sin vecino, los vecinos con `0x10` (`sectorVisionFlags`, como el cono) y la altura del suelo, la mayor de los dos planos en la arista, frente a la de la recta. El CHOQ, con `ObstacleField.segmentFirstHit`: la primera fracción en la que el segmento pasa sobre la forma en planta **y** entre su base y su tapa. **Nuestro:** la prueba extra de `FUN_00611840` no se hace (ningún sector de `MAPA0000` ni de `MAPA0001` tiene los bits `0x10000` ni 2), y una arista sin vecino para siempre (la excepción del bit 2 tampoco se da).
@@ -455,7 +455,7 @@ Pura, para todas las armas:
 - **`aimShot`** con `sees` (los soldados): viéndolo, alcanza sin trazar; sin verlo, la línea acorta y no alcanza a nadie. Sin `sees` (la pistola de los comandos), como antes.
 - **`RIFLE_SHOT`** (sin alcance, `range: null`; tipo 0, potencia 30; `FUSL`; `RIFLE_SOUND` a 0,75; `DISPFALL`) y **`SOLDIER_PISTOL_SHOT`** (igual con `PIPA`).
 - **`bulletShot`**: la bala de la metralleta de los soldados, a los pies del blanco con la línea hasta su alto (`height`), y su polvo `{ 30, tipo 0, bando 2, una vez }`. **`commandoBullet`**: la del comando, hasta el punto de la ráfaga, sin elemento, con el ruido `MET1` y su polvo `{ 100, tipo 0, cualquiera, una vez }`. `SMG` = `{ RANGE: 400, COOLDOWN: 10, ROUNDS: 5, SPREAD: 20 }`.
-- **`resolveShot(sink, record)`**: los pasos 1, 2 y 4 de `FUN_005d18b0`; el efecto del fallo lleva el `puff`. El ruido (pasos 1 y 3) se queda en el registro: nadie lo oye todavía.
+- **`resolveShot(sink, record)`**: los cuatro pasos de `FUN_005d18b0`; el efecto del fallo lleva el `puff`. Los ruidos (pasos 1 y 3) van al canal de [ruidos-eventos.md](ruidos-eventos.md); nadie los oye todavía.
 
 ### 2.2 La acción (`PISTOLA` y `METRALLETA` en [src/sim/world/verbs/guns.ts](../../src/sim/world/verbs/guns.ts))
 
@@ -508,7 +508,7 @@ En `MAPA0000`, el conductor anda hasta tener una patrulla a 250, desenfunda la m
 - `FUN_005545c0`: cómo coloca el original el fogonazo sobre el gráfico del tirador (aquí, en el punto caliente).
 - Qué hace al pintar el bit 1 de los `flags` del ANM ([anm.md](../formatos/anm.md#abierto)).
 - Las demás armas y el disparo retardado (estado 4), disparar desde un vehículo (`bicho+0x138`) y la mira del francotirador (`bicho+0x58` a la mitad).
-- El oído (`PIPA`, `FUSL`, `MET0`, `PING`).
+- El oído (`SOL-01`): los ruidos ya se emiten, salvo el de las ráfagas (`MET0`).
 - `+0xb4` (lo que dobla la metralleta de los soldados) y el fogonazo del fusil.
 - Qué hace el modo 4 de la petición de animación (**inf.**: sigue la de disparar sin volver a empezar).
 - Si el parser de los MAC iguala `TIEMPO_RECARGA` y `TIEMPORECARGA`.

@@ -34,7 +34,7 @@ Campos: estado `+0x28`, tutorial `+0x2c`, contador `+0x30`, invencible `+0x34`, 
 
 - **3 → morir:** `bicho+0x228 |= 0x1000` (**muriendo o muerto**: el cuchillo lo respeta), sale de una lista del mundo (`FUN_006197f0`), para el motor y apaga sus órganos (métodos `+0x34`…`+0x40` del bicho con 0), y pide `MUERTE<n>` (prioridad 6, o 10 con `bicho+0x228 & 0x20000`). `n` = 1, salvo que su ANM tenga `MUERTE2`: entonces `n = ((último carácter del nombre del bicho + [0x7812b8]+0x60) & 1) + 1` (**inf.**: `+0x60` es un contador global, quizá los ticks). Estado 2.
 - **2 → cayendo:** cuenta hasta lo que dura la animación (`+0x88`); entonces estado 0.
-- **0 → muerto:** el primer tick avisa (`FUN_00465300`, **inf.**: a la interfaz o al registro de la misión); si `+0x3c` = 0, estado 1.
+- **0 → muerto:** el primer tick avisa a la misión (`FUN_00465300`: tipo 1 si es un comando, 3 si no; [ruidos-eventos.md](ruidos-eventos.md)); si `+0x3c` = 0, estado 1.
 - **1 → el cuerpo:** sale de más listas del mundo (`FUN_00619940`, `FUN_006197b0`), manda `MSG_DESORGANIZAR` y `MSG_DESACTUAR` (**inf.**: apaga sus otras acciones y su patrulla), deja el motor apagado, y:
   - si no está en el agua (sector bajo él de tipo 1 o 3) ni en un vehículo, **crea un charco de sangre**: un elemento nuevo con el gráfico `SANGRE`, secuencia `CHARCOSANGRE` (de una vez, 3 fotogramas en 10 ticks), en su sitio (`FUN_005568e0`), en su sector;
   - **las máscaras de cuerpo**: `bicho+0x234` = `0xc` (`0x4c` un aliado), `bicho+0x238` = 0 (no se coge) y **`bicho+0x23c` = `0x20`** (se usa con `AuGarfio`, [objetos.md §1.4](objetos.md#14-las-máscaras-de-cada-acción-obs)).
@@ -87,7 +87,7 @@ El constructor del bicho (`FUN_0055ca10`) pone **energía 100 y máxima 100**; a
 - `FUN_005752c0` (el empujón): quién lo nota; ver [explosiones.md §3](explosiones.md#3-abierto).
 - Qué hace el sargento con `MSG_DESORGANIZAR`, y qué apagan exactamente `MSG_DESACTUAR` y los métodos `+0x34`…`+0x40` del bicho.
 - Qué contesta `acMuerte` a `MSG_ACTUASOBRE` (`FUN_0053eba0`): por eso el toque sin verbo sobre un cuerpo es un punto.
-- Qué es `[0x7812b8]+0x60`, a quién avisa `FUN_00465300`, quién pide `ARGH` y qué hace `MSGO_ARGG`.
+- Qué es `[0x7812b8]+0x60`, quién pide `ARGH` y qué hace `MSGO_ARGG`.
 - Si `ENERGIA` y `ENERGIAMAX` se leen del MIS (no hace falta en `MAPA0000` ni en `MAPA0001`).
 - La muerte retardada (tipo 8), la invencibilidad y el tutorial (`+0x34`, `+0x2c`), `+0x3c` (muerto que no pasa a cuerpo) y la prioridad 10 de `MUERTE<n>` con `bicho+0x228 & 0x20000`.
 - La reacción de los demás: ver morir a alguien, ver un cuerpo (`MUER`, `VMUE`), oír el `CUCH`. Es la detección.

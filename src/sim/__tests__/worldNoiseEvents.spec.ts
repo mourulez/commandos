@@ -175,7 +175,7 @@ describe("the mission's events in the world's tick", () => {
     expect(w.events).toEqual([{ type: 'destroyed', who: 'BOQUETE_PUENTE' }])
   })
 
-  it('it goes out with no explosion too (.RADIO 0)', () => {
+  it('goes out with no explosion too (.RADIO 0)', () => {
     const w = world([], { destructibles: [bridge('P', 350, { event: 'EXP1', blast: null })] })
     hitDestructible(w.destructibles[0]!, IMPACT.bomb, null)
     w.step()
