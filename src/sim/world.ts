@@ -2,24 +2,14 @@
 // shared randomness (each character has its own seeded generator, as in the game), no DOM.
 // Orders are queued and applied at the start of the next tick.
 
-import { frameAt } from './animation'
-import { CHARISMA, MotorArbiter } from './arbiter'
-import {
-  brainDies,
-  type BrainHost,
-  createBrain,
-  isCalm,
-  perceive,
-  type Seen,
-  stepBrain,
-} from './brain'
+import { MotorArbiter } from './arbiter'
+import { type BrainHost, createBrain, isCalm, perceive, type Seen, stepBrain } from './brain'
 import { armBurst, burstBullet } from './burst'
 import { climbableEdges, type WallFace } from './climb'
 import {
   ARRIVED_DISTANCE,
   COMMANDOS,
   DEFAULT_RUN_SPEED,
-  MAX_TURN_PER_TICK,
   UNIT_HEIGHT,
   UNIT_RADIUS,
 } from './constants'
@@ -40,7 +30,6 @@ import {
 import { freshGotoMotor } from './goRound'
 import {
   createGunner,
-  gunnerDies,
   type GunnerHost,
   type GunnerSeen,
   gunnerSees,
@@ -48,7 +37,7 @@ import {
   stepGunner,
 } from './gunner'
 import { DEEP_WATER, locate, type NavMesh, nearestWalkablePoint, sectorZ } from './nav/navMesh'
-import { type Obstacle, ObstacleField, orbit } from './nav/obstacles'
+import { type Obstacle, ObstacleField } from './nav/obstacles'
 import {
   NEST_FLASH,
   NEST_SEQ,
@@ -60,16 +49,13 @@ import {
   stepNest,
 } from './nest'
 import {
-  type Body,
   commandoMasks,
   createObject,
   lying,
   type Masks,
   type ObjectInit,
   playObject,
-  springTrap,
   stepObject,
-  USE_BODY,
   type WorldObject,
 } from './objects'
 import { createCrew, type CrewHost, crewLost, crewSees, stepCrew } from './patrolBoat'
@@ -99,7 +85,7 @@ import {
   WEAPON,
 } from './soldierGun'
 import { SmokeClock, SoldierBrains } from './soldiers'
-import { NEST_SOUND, type PlayedSound, SMG_SOUND, TRAP_SOUND } from './sound'
+import { NEST_SOUND, type PlayedSound, SMG_SOUND } from './sound'
 import { ageTrail, createTrailWalker, leaveTrail, TRAIL_SIZE, type TrailPrint } from './trail'
 import {
   createTurret,
@@ -111,20 +97,11 @@ import {
   type TurretState,
 } from './turret'
 import { createVehicle } from './vehicle'
-import { endVerbAction, type VerbTarget } from './verbAction'
+import type { VerbTarget } from './verbAction'
 import { createKit, type VerbId } from './verbs'
 import { createVision, setHead, visionCone } from './vision'
 import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
-import {
-  answersWalls,
-  asksToMove,
-  closeWalkerTick,
-  freshWalkerSim,
-  integrateWalker,
-  makeWay,
-  setPhaseMask,
-  standOff,
-} from './walker'
+import { freshWalkerSim } from './walker'
 import {
   createLookout,
   createWatch,
@@ -140,12 +117,13 @@ import {
   watchSaw,
 } from './watch'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
-import { claimOf, gotoClaim, type Said, say } from './world/actions'
-import { normalizeAngle, radians } from './world/angles'
-import { inContacts, inPhysics, touching } from './world/bodies'
+import { gotoClaim, type Said, say } from './world/actions'
+import { normalizeAngle } from './world/angles'
+import { inPhysics } from './world/bodies'
 import { WorldDoors } from './world/doors'
-import { meshOf, SHALLOW_WATER, updateSector } from './world/ground'
+import { meshOf } from './world/ground'
 import { type HouseInit, houseStands } from './world/houses'
+import { type BloodPool, stepDeath } from './world/impacts/death'
 import { flyDebris } from './world/impacts/debris'
 import { type Dust, stepDusts, touchDusts } from './world/impacts/dust'
 import { blowUp, type Crater } from './world/impacts/explosions'
@@ -154,19 +132,11 @@ import { type Impact, impact } from './world/impacts/impact'
 import { burnOnContact, stepRuin, stepWreckOf } from './world/impacts/ruins'
 import { type ShotReport, shotSink } from './world/impacts/shots'
 import type { Sim, WorldState } from './world/internals'
-import { placeObject, putAt } from './world/placing'
-import {
-  idle,
-  playPose,
-  requestPose,
-  SEQ,
-  setCrouched,
-  setSequence,
-  updateTransition,
-} from './world/poses'
+import { placeObject } from './world/placing'
+import { SEQ, setCrouched, setSequence } from './world/poses'
 import type { Unit, UnitInit } from './world/unit'
 import { aboardOrder, board, craftOf, followCraft } from './world/vehicles/boarding'
-import { drive, driveCrafts, driveOrder } from './world/vehicles/driving'
+import { driveCrafts, driveOrder } from './world/vehicles/driving'
 import { exitPoint, leaveCraft } from './world/vehicles/exits'
 import { drivable, placeHulls } from './world/vehicles/hulls'
 import {
@@ -177,19 +147,18 @@ import {
   linkLeave,
   linkStop,
 } from './world/vehicles/links'
-import { BARREL, bindBarrel, endBarrel, placeBarrel } from './world/verbs/barrel'
+import { BARREL, bindBarrel } from './world/verbs/barrel'
 import { bindBombs } from './world/verbs/bomb'
 import {
   bindClimb,
   climbing,
-  climbStep,
   endClimb,
   startClimbing,
   turnClimbTo,
   wallAt,
 } from './world/verbs/climbing'
 import { bindDecoys } from './world/verbs/decoy'
-import { bindGrapple, endGrapple, GRAPPLE, placeBody, putBodyAt } from './world/verbs/grapple'
+import { bindGrapple, GRAPPLE } from './world/verbs/grapple'
 import { firing, weaponBlocked, weaponReady } from './world/verbs/guns'
 import { bindItem } from './world/verbs/item'
 import { KNIFE } from './world/verbs/knife'
@@ -203,27 +172,17 @@ import {
 } from './world/verbs/running'
 import { bindTrap } from './world/verbs/trap'
 import { canUse, startUse, usingElement } from './world/verbs/use'
-import { gotoContact, gotoOrder, gotoStalled } from './world/walking/gotoMotor'
-import {
-  baseSpeed,
-  endOrder,
-  freshFollower,
-  type MotorStep,
-  type MoveMode,
-  moveMode,
-} from './world/walking/motor'
-import {
-  move,
-  PHYSICS_SEED,
-  physicsRandom,
-  reseedPhysics,
-  walkerPhysics,
-} from './world/walking/physics'
-import { bumped, destinationZ, unreachable, walk, walkTo } from './world/walking/route'
+import { touchOthers } from './world/walking/contacts'
+import { gotoOrder } from './world/walking/gotoMotor'
+import { baseSpeed, endOrder, freshFollower, type MoveMode, moveMode } from './world/walking/motor'
+import { PHYSICS_SEED, reseedPhysics } from './world/walking/physics'
+import { destinationZ, walkTo } from './world/walking/route'
+import { closePhysics, update } from './world/walking/walkers'
 
 // What the engine and the rest of the simulation take from here, wherever it lives.
 export type { Said } from './world/actions'
 export { HOUSE_DOOR, HOUSE_SEATS, HOUSE_TYPE, type HouseInit } from './world/houses'
+export { BLOOD, type BloodPool, type DeathPhase, type DeathState } from './world/impacts/death'
 export type { Dust } from './world/impacts/dust'
 export type { Crater } from './world/impacts/explosions'
 export type { Flash } from './world/impacts/flashes'
@@ -245,56 +204,11 @@ export { KNIFE } from './world/verbs/knife'
 export type { TrapHandler } from './world/verbs/trap'
 export type { FollowerMemory, MoveMode } from './world/walking/motor'
 
-/**
- * ClassAcMuerte's state (`+0x28`, the names of its MSG_GETDEBUGINFO), once the character has been
- * hit to death: `dying` (3, EMPIEZOMURIENDO: hit, it falls on its next tick), `falling` (2,
- * MURIENDO: playing MUERTE<n>), `dead` (0, MUERTO) and `body` (1, PODRIDO: a body on the ground).
- * While it lives it is SANO (6) or TOCADO (5), which the world keeps as `Unit.hurt`.
- */
-export type DeathPhase = 'dying' | 'falling' | 'dead' | 'body'
-
-export interface DeathState {
-  phase: DeathPhase
-  /** Ticks counted in `falling` (`+0x30`). */
-  ticks: number
-  /** MUERTE1 or MUERTE2, chosen when it starts to fall; '' before. */
-  sequence: string
-  /** Where the impact caught it (`bicho+0x184`). */
-  at: readonly [number, number, number]
-}
-
-/** A pool of blood under a body (FUN_005129d0): SANGRE.ANM, CHARCOSANGRE once. */
-export interface BloodPool {
-  readonly id: string
-  readonly x: number
-  readonly y: number
-  readonly z: number
-  readonly sequence: string
-  /** The world's tick it appeared in: its animation plays from there. */
-  readonly tick: number
-}
-
-/** SANGRE.ANM: CHARCOSANGRE, once, 3 frames in 10 ticks. */
-export const BLOOD = { anim: 'SANGRE', sequence: 'CHARCOSANGRE' } as const
-
-/** The trap's (FUN_004f35d0 → FUN_00587990(trap, other, 0xe, 1)): type `0xe`, power 1. */
-const TRAP_IMPACT = { type: 0xe, power: 1 } as const
-
-/** More stuck ticks than this make the motor give up on its point (FUN_00435d80). */
-const STALL_TICKS = 16
-/** More free ticks than this reset the stuck count (FUN_00435d80). */
-const FREE_TICKS = 4
-
 /** The turret's burst sound (FUN_005cf7d0(3, code, 0.75), from its reader FUN_005343b0). */
 const TURRET_VOLUME = 0.75
 
 /** A turret's muzzle flash (DISPARO.ANM): what its hot spots default to (FUN_005ec970). */
 export const TURRET_FLASH = 'DISPAROVEHICULOS'
-/**
- * The priority a route follower reads for a bicho without a simulator (FUN_0048f250): 5, above a
- * pedestrian's 1, so it goes round it.
- */
-const NO_SIMULATOR_PRIORITY = 5
 
 export type Command =
   | {
@@ -574,7 +488,7 @@ class WorldCore extends WorldDoors implements WorldState {
     this.queue = []
     for (const command of queue) this.apply(command)
     // ClassAcMuerte's tick: whoever was hit to death falls, the hurt get over it.
-    for (const u of this.units) this.stepDeath(u)
+    for (const u of this.units) stepDeath(this, u)
     // The bicho's tick (FUN_0055c0a0) lowers its alert by 1.
     for (const u of this.units) if (u.alert > 0) u.alert--
     // The dead do nothing of their own; a brain out of its calm has paused its patrol
@@ -588,7 +502,7 @@ class WorldCore extends WorldDoors implements WorldState {
     reseedPhysics(this)
     const walkers: Unit[] = []
     for (const u of this.units) {
-      if (this.update(u)) walkers.push(u)
+      if (update(this, u)) walkers.push(u)
       settle(this, u)
     }
     // The vehicles the commandos get into move with the characters (OURS: after them, so that
@@ -596,9 +510,9 @@ class WorldCore extends WorldDoors implements WorldState {
     driveCrafts(this)
     placeHulls(this)
     for (const u of this.units) if (u.aboard) followCraft(this, u, u.aboard)
-    this.touchOthers(walkers)
+    touchOthers(this, walkers)
     touchDusts(this)
-    this.closePhysics(walkers)
+    closePhysics(this, walkers)
     burnOnContact(this)
     this.stepObjects()
     stepDusts(this)
@@ -1419,137 +1333,6 @@ class WorldCore extends WorldDoors implements WorldState {
   }
 
   /**
-   * ClassAcMuerte's tick (method 3, FUN_005129d0), once a tick for every character, before what
-   * drives them. TOCADO, HERIDO1 plays out and it is SANO again. Hit to death, by its state:
-   * - `dying` (3): it falls (`die`); `falling`.
-   * - `falling` (2): once MUERTE<n> has played (`+0x88`), `dead`.
-   * - `dead` (0): the game tells someone (FUN_00465300, INFERRED: the interface or the mission's
-   *   record); then a body (`becomeBody`).
-   * - `body` (1): it stays on the last frame of MUERTE<n>.
-   */
-  private stepDeath(u: Unit): void {
-    const d = u.death
-    if (!d) {
-      if (u.hurt > 0 && --u.hurt === 0 && u.pose?.name === SEQ.hurt) u.pose = null
-      return
-    }
-    switch (d.phase) {
-      case 'dying':
-        this.die(u, d)
-        break
-      case 'falling':
-        if (++d.ticks >= Math.trunc(Math.abs(u.sequences[d.sequence]?.duration ?? 0)))
-          d.phase = 'dead'
-        break
-      case 'dead':
-        this.becomeBody(u, d)
-        break
-    }
-  }
-
-  /**
-   * ClassAcMuerte's state 3 (FUN_005129d0): `bicho+0x228 |= 0x1000` (dying or dead: the knife
-   * leaves it alone), out of one of the world's lists, the motor stopped and the organs off (its
-   * vision, its marks in the snow), and MUERTE<n>: MUERTE1, or with a MUERTE2 in its ANM,
-   * `((last character of its name + [0x7812b8]+0x60) & 1) + 1` (OURS: the world's tick as that
-   * global counter). Its actions stop: what drives it, and a commando's verb, its walk and its
-   * auUsar; acMuerte takes its motor (`.CARISMA` 999). OURS: what a commando was carrying is put
-   * down as when its action is cancelled, with nothing said, or left where it stands if it does
-   * not fit; what it was putting down hidden is shown.
-   */
-  private die(u: Unit, d: DeathState): void {
-    // ClassAcUsaHabitaculo's tick, dying (`bicho+0x228 & 0x1000`, FUN_0053a240): out of the vehicle.
-    if (u.aboard) leaveCraft(this, u, u.aboard, true)
-    // Climbing, it lets go of the wall (OURS: it drops onto the ground under it).
-    if (u.climb && u.climb.state !== 0) endClimb(this, u, u.climb, null)
-    if (u.arbiter) this.dropAll(u, u.arbiter)
-    endOrder(u)
-    u.turnTo = null
-    u.transition = null
-    u.held = false
-    u.hurt = 0
-    u.vision = null
-    u.watch = null
-    u.lookout = null
-    u.footprints = null
-    u.sound = null
-    u.ambient = null
-    u.camouflaged = false
-    u.unlisted = false
-    u.diving = false
-    u.sight = null
-    u.patrolSpeed = null
-    // MSGA_ARGG to its brain and its weapon.
-    if (u.brain) brainDies(u.brain, u)
-    if (u.gunner) gunnerDies(u.gunner)
-    const last = u.name.charCodeAt(u.name.length - 1) || 0
-    const n = u.sequences[`${SEQ.death}2`] ? ((last + this.tick) & 1) + 1 : 1
-    d.sequence = `${SEQ.death}${n}`
-    u.pose = null
-    requestPose(u, d.sequence, 1)
-    d.phase = 'falling'
-    d.ticks = 0
-  }
-
-  /** A dying commando's actions stop, and what it carries goes down (`die`). */
-  private dropAll(u: Unit, arbiter: MotorArbiter): void {
-    const action = u.verb
-    if (action && action.phase !== 'end') {
-      const o = action.object ? this.object(action.object) : undefined
-      if (o && o.holder === null && !o.shown) o.shown = true
-      endVerbAction(action)
-    }
-    if (u.kit) u.kit.running = null
-    u.use = null
-    const here = { point: [u.x, u.y, u.z] as [number, number, number], sector: u.sector }
-    const carry = u.barrel
-    if (carry && carry.state !== BARREL.idle) {
-      const o = carry.object ? this.object(carry.object) : undefined
-      if (carry.state === BARREL.carrying && o && o.holder === u.id) {
-        if (!placeBarrel(this, u, o, true) && !placeBarrel(this, u, o, false)) {
-          putAt(o, here)
-          o.shown = true
-        }
-      }
-      endBarrel(u, carry)
-    }
-    const grapple = u.grapple
-    if (grapple && grapple.state !== GRAPPLE.idle) {
-      const body = grapple.body ? this.unit(grapple.body) : undefined
-      if (
-        grapple.state === GRAPPLE.carrying &&
-        body &&
-        body.holder === u.id &&
-        !placeBody(this, u, body)
-      )
-        putBodyAt(body, here)
-      endGrapple(u, grapple)
-    }
-    arbiter.claim(claimOf(u, 'acMuerte', u.deathCharisma ?? CHARISMA.death))
-  }
-
-  /**
-   * ClassAcMuerte's state 1 (FUN_005129d0): out of more of the world's lists (nobody bumps into
-   * it), its other actions stopped (MSG_DESORGANIZAR, MSG_DESACTUAR), its masks a body's
-   * (`bicho+0x23c` = USE_BODY: AuGarfio takes it) and, if it is not in the water (sector types 1
-   * and 3) nor in a vehicle, a pool of blood where it lies (SANGRE, CHARCOSANGRE once).
-   */
-  private becomeBody(u: Unit, d: DeathState): void {
-    d.phase = 'body'
-    u.masks.use |= USE_BODY
-    const type = this.mesh.sectors[u.sector]?.typeId
-    if (type === SHALLOW_WATER || type === DEEP_WATER || u.vehicle) return
-    this.bloodPools.push({
-      id: `${u.id}:blood`,
-      x: u.x,
-      y: u.y,
-      z: u.z,
-      sequence: BLOOD.sequence,
-      tick: this.tick,
-    })
-  }
-
-  /**
    * Whether the commando `id` could not shoot its weapon at `target` from where it is, and why;
    * null if it can, or has no weapon out (`verbs/guns.ts`).
    */
@@ -1715,281 +1498,6 @@ class WorldCore extends WorldDoors implements WorldState {
   /** Out of the vehicle or the house it is in. Returns whether it got out. */
   linkLeave(u: Unit): boolean {
     return linkLeave(this, u)
-  }
-
-  /**
-   * The unit's tick: its motor says what it wants (the order's step, the turn it was told, or
-   * nothing), then its pedestrian simulator goes through the first pass of the physics
-   * (`walkerStep`). Returns whether it did: those are the ones the contacts' pass corrects and the
-   * simulator's end of tick closes (`closePhysics`).
-   */
-  private update(u: Unit): boolean {
-    u.stepDistance = 0
-    // In a vehicle it goes with it (`followCraft`, once the vehicles have moved); in a house it
-    // is out of the world.
-    if (u.aboard || u.house) {
-      u.sim = freshWalkerSim()
-      return false
-    }
-    if (u.vehicle || u.climb?.motor) {
-      // A boat has its own simulator; a climber is moved by the climbing motor (OURS: with no
-      // physics, `climbStep`). OURS: the pedestrian's simulator is left at rest.
-      if (u.vehicle) drive(this, u, u.vehicle)
-      else climbStep(this, u, u.climb!, u.climb!.motor!)
-      u.sim = freshWalkerSim()
-      this.countStall(u, false)
-      return false
-    }
-    const motor: MotorStep = { dx: 0, dy: 0, turn: 0, facing: false, route: false }
-    let walking = false
-    if (u.held) {
-      // Stopped by an action this tick: it stands, with its order kept.
-      u.held = false
-      idle(u, motor)
-    } else if (u.transition) updateTransition(u)
-    else if (u.path.length > 0) {
-      walking = true
-      walk(this, u, motor)
-    } else idle(u, motor)
-    // The end of MotorAndante's method 16 (FUN_00449ed0), whatever its state: more than 11 ticks
-    // after it last drove round something, it no longer remembers it.
-    if (this.tick - u.goto.round.tick > 11) u.goto.round.mode = 0
-    // Out of the physics' list (camouflaged, a body) the physics does not move it at all
-    // (FUN_004406a0 goes through that list, nor does its method 10 count). OURS: its simulator
-    // is left at rest.
-    if (!inPhysics(u)) {
-      u.sim = freshWalkerSim()
-      return false
-    }
-    this.walkerStep(u, motor, walking)
-    return true
-  }
-
-  /**
-   * FUN_00435d80, each tick: a tick is stuck when no attempt of the step was valid, or when the
-   * motor asked to move and the corrected step is nothing (under 0.01 long and 0.01° of turn).
-   * After more than STALL_TICKS stuck ticks (with no more than FREE_TICKS free ones in between)
-   * the simulator stops (its velocity to nothing) and the motor gives up (FUN_004441a0): it stops
-   * with its point pending, which sends MSGA_MOTOR_DESTINOINALCANZABLE to the route follower
-   * (FUN_004421c0).
-   */
-  private countStall(u: Unit, stuck: boolean): void {
-    if (stuck) u.stall.stuck++
-    else u.stall.free++
-    if (u.stall.stuck > STALL_TICKS) {
-      u.stall = { stuck: 0, free: 0 }
-      u.sim.vx = 0
-      u.sim.vy = 0
-      if (u.goto.pending) gotoStalled(u)
-      else unreachable(this, u)
-    }
-    if (u.stall.free > FREE_TICKS) u.stall = { stuck: 0, free: 0 }
-  }
-
-  /**
-   * The third pass of the physics (FUN_004406a0): each simulator's method 10 (FUN_00461c90 →
-   * FUN_00435d80) keeps its velocity, contacts' corrections included, as the last one, and
-   * counts the stuck ticks.
-   */
-  private closePhysics(walkers: readonly Unit[]): void {
-    for (const u of walkers) this.countStall(u, closeWalkerTick(u.sim, u.blocked))
-  }
-
-  /**
-   * The first pass of the physics for a pedestrian (FUN_004406a0 → SimPeaton methods 9, 13, 15
-   * and 14, then FUN_00440430), with what its motor asked this tick (FUN_00461220 → FUN_004354e0):
-   * - whether it asked to move (`sim.moving`, `+0xa4`, copied to the bumper by method 9);
-   * - the motor's mask of phases (`setPhaseMask`): along a route the bumper does not answer the
-   *   walls (phase 4), so the body goes on into them and only its centre is kept out (phase 1);
-   *   nor, once the route is over, while it still touches one;
-   * - the velocity of the tick (`integrateWalker`, method 15): the step is the simulator's, not the
-   *   motor's, so the unit speeds up, slows down and runs on after it stops;
-   * - the turn is the motor's (below 0.001°, none) clamped to 45° (method 16);
-   * - that step, turn included, through the phases (`move`). A valid attempt moves and turns the
-   *   unit and is kept as its velocity; with none, it neither moves nor turns, and the velocity
-   *   stays as it was (method 12 only marks it blocked).
-   * Then the CHOQ contacts go to the route follower, and the walking animation advances with the
-   * displacement along the facing (FUN_00582d50) while there is an order.
-   */
-  private walkerStep(u: Unit, motor: MotorStep, walking: boolean): void {
-    const sim = u.sim
-    sim.moving = asksToMove(motor.dx, motor.dy, motor.turn)
-    integrateWalker(sim, motor.dx, motor.dy)
-    let turn = Math.max(-MAX_TURN_PER_TICK, Math.min(MAX_TURN_PER_TICK, motor.turn))
-    if (Math.abs(turn) < 0.001) turn = 0
-    sim.turn = turn
-    setPhaseMask(sim, motor.route)
-    const physics = walkerPhysics(this, u)
-    const answers = answersWalls(sim)
-    const wall = physics.wall
-    // Method 3 marks a wall that would stop the body (`parachoques+0x28 |= 4`) before it looks
-    // at the answers turned off (FUN_00460de0).
-    physics.wall = (x, y, angle) => {
-      const touched = wall(x, y, angle)
-      if (touched) sim.wallTouched = true
-      return answers ? touched : null
-    }
-    const x0 = u.x
-    const y0 = u.y
-    const angle0 = u.angle
-    const step = move(this, u, { dx: sim.vx, dy: sim.vy, turn }, physics)
-    sim.vx = step.step.dx
-    sim.vy = step.step.dy
-    const dx = u.x - x0
-    const dy = u.y - y0
-    if (walking || dx !== 0 || dy !== 0) updateSector(this, u)
-    // Each contact goes to the motor (method 33, `gotoContact`; OURS: not a vehicle's hull, whose
-    // contact in the game is a bicho's, method 34, with its simulator's priority, not read) and
-    // to the route follower.
-    for (const contact of step.contacts) {
-      if (!this.obstacles?.obstacles[contact.obstacle]?.dynamic) gotoContact(this, u, contact)
-      bumped(this, u, `choq:${contact.obstacle}`)
-    }
-    u.stepDistance = Math.hypot(dx, dy)
-    // Turned in place to the angle it was told (`face`, MotorAndante state 2).
-    if (motor.facing && u.angle !== angle0) u.heading = u.angle
-    if (!walking) return
-
-    // The game advances the clock by the displacement projected on the facing (FUN_00582d50).
-    const facing = radians(u.angle)
-    const travelled = dx * Math.cos(facing) + dy * Math.sin(facing)
-    if (u.pose) playPose(u, travelled)
-    else {
-      const name = u.crouched ? SEQ.crawl : u.running ? SEQ.run : SEQ.walk
-      if (u.sequence !== name) setSequence(u, name)
-      u.distancePos += travelled
-      const seq = u.sequences[name]
-      u.frame = seq ? frameAt(u.distancePos, seq.distance, seq.frames, seq.loop) : 0
-    }
-    if (u.path.length === 0) u.running = false
-  }
-
-  /**
-   * The second pass of the physics (FUN_004406a0 → FUN_00440270 with phase 0x10 alone,
-   * FUN_00440010 → FUN_0043f4a0): each character of the physics' list, against the others where
-   * they all ended up, in the list's order (OURS: the characters, then the objects; the game's is
-   * its grid's, FUN_00583e70). They touch when their cylinders do (`d² < (r + r other)²`, heights
-   * overlapping, FUN_0043e170). Each contact is MSGA_COLISION_DINAMICA to both:
-   * - to the route follower (FUN_0048f250), only while it has a route (`[0x18]`), if the other is
-   *   solid (not FL_NOSOLIDO), its simulator's priority is above 1 (5 without a simulator: a barrel
-   *   or a trap) and it is in front: the normal, from the other to this one, within 30° of the way
-   *   back from the point being walked to (`d·n < 0` and `(d·n)² > 0.75·|d|²`). It is then bumped
-   *   into like a CHOQ (FUN_0048e940). A pedestrian's priority is 1 (SimPeaton), so pedestrians
-   *   never go round each other;
-   * - to an armed trap (`+0x24` = 3, FUN_004f35d0), which springs if the other is not a commando
-   *   (its type, method 2, is not 2, ClassBichoAliado's) and has a side (FUN_0040893b: `+0x108`,
-   *   or `+0x10c`): SWCH sounds at its place and the other gets MSGA_IMPACTO of type `0xe`, and
-   *   dies. The first one in the list's order springs it.
-   * Then, if neither is FL_NOSOLIDO (`+0x228` bit 1: no character is, nor a barrel or a trap), the
-   * bumper answers (a pedestrian's only one, `sim+0x24`; ParachoquesPeaton method 6, FUN_00460840):
-   * 0 against a pedestrian (its simulator's priority, `+4`, is 1) while its own motor asks to move
-   * (`parachoques+0x20`, the simulator's `+0xa4`); 3 otherwise, and against what has no simulator
-   * (its answers turned off, `+0x24 = ~sim+0xb8 | sim+0xbc`, never have bit 0x10: the motors'
-   * masks are 0xff or 0xfb, `setPhaseMask`, and `+0xbc` only takes bits 0xe). With 3 the velocity of the step already
-   * taken is corrected as against a CHOQ circle (FUN_0043e9d0 → FUN_0043d110 → FUN_0043cd70): an
-   * orbit, from where it was (`position − velocity`), round the other's centre at both radii +
-   * 0.01. The simulator moves it by that on the next ticks (`integrateWalker`), so the ones that
-   * stand are pushed apart and out of the way of those that walk. Between pedestrians, whatever
-   * the answer, the other is asked to step aside across this one's way if it stands (its method
-   * 22, `makeWay`); and after an answer that is not 0, this one, if it stands, is asked to get
-   * away from the other (its method 21, `standOff`): both are asked of the next tick's step.
-   * Against a barrel or a trap, method 21 tells the motor (its method 34, `gotoContact`): a
-   * soldier on a direct order goes round it. The
-   * first answer that is not 0 ends this character's contacts (FUN_00440010 returns). Only the
-   * walkers of this tick (`walkers`, the pedestrians' simulators) are corrected and take part in
-   * methods 21 and 22; the others (a boat, a climber) still send their contacts (OURS: in the
-   * game theirs are with their own step and simulator).
-   */
-  private touchOthers(walkers: readonly Unit[]): void {
-    const pedestrians = new Set(walkers)
-    const objects = this.objects.filter((o) => inContacts(o))
-    const springs = new Map<WorldObject, Unit>()
-    for (const u of this.units) {
-      if (!inPhysics(u)) continue
-      const corrects = pedestrians.has(u)
-      let done = false
-      for (const o of this.units) {
-        if (o === u || !inPhysics(o) || !touching(u, o)) continue
-        this.followerContact(u, o, o.priority, `unit:${o.id}`)
-        // FUN_004365c0 (same group, lower rank: a vehicle and who is in it) never holds between
-        // pedestrians: theirs are 0 and 0.
-        const pedestrian = corrects && pedestrians.has(o)
-        if (pedestrian) {
-          makeWay(o.sim, u.sim.vx, u.sim.vy, o.x - u.x, o.y - u.y, o.z - u.z, this.tie(u, o))
-        }
-        if (o.priority === 1 && u.sim.moving) continue
-        if (!corrects) continue
-        this.pushOff(u, o)
-        if (pedestrian && o.priority === 1) standOff(u.sim, o.x - u.x, o.y - u.y, this.tie(o, u))
-        done = true
-        break
-      }
-      if (done) continue
-      for (const o of objects) {
-        if (!touching(u, o)) continue
-        this.followerContact(u, o, NO_SIMULATOR_PRIORITY, `obj:${o.id}`)
-        if (o.kind === 'trap' && !springs.has(o) && !u.kit && u.side !== 0) springs.set(o, u)
-        if (corrects) {
-          this.pushOff(u, o)
-          // Method 21 → FUN_00435af0 → the motor's method 34: the other's priority (5, it has no
-          // simulator) is above 1, and it is not under way (MSGO_MOTOR_GETENMARCHA, asked of it,
-          // has nobody to answer it): its contact is its cylinder's, a circle (type 5).
-          gotoContact(this, u, { kind: 'circle', x: o.x, y: o.y, radius: o.radius })
-          break
-        }
-      }
-    }
-    // The armed traps that were touched (FUN_004f35d0), in the objects' order.
-    for (const o of objects) {
-      const u = springs.get(o)
-      if (!u || !springTrap(o)) continue
-      this.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
-      impact(this, u, { ...TRAP_IMPACT, from: o.id })
-    }
-  }
-
-  /**
-   * What methods 21 and 22 add on both axes when two pedestrians are on the same spot: −0.1 if
-   * `a`'s id (`bicho+4`, its place in the game's register of objects, FUN_00616ba0) is below
-   * `b`'s, 0.1 otherwise. Method 22 compares the one whose contact it is with the one it moves;
-   * method 21, the other with the one it moves. OURS: the ids go in the order the units were made.
-   */
-  private tie(a: Unit, b: Unit): number {
-    return this.units.indexOf(a) < this.units.indexOf(b) ? -0.1 : 0.1
-  }
-
-  /** MSGA_COLISION_DINAMICA to the route follower (FUN_0048f250): see `touchOthers`. */
-  private followerContact(u: Unit, o: Body, priority: number, id: string): void {
-    if (!u.route || u.path.length === 0 || priority <= 1) return
-    const nx = u.x - o.x
-    const ny = u.y - o.y
-    const dist2 = nx * nx + ny * ny
-    if (dist2 < 1e-12) return
-    const [px, py] = u.path[0]!
-    const dx = px - u.x
-    const dy = py - u.y
-    const dot = (dx * nx + dy * ny) / Math.sqrt(dist2)
-    if (dot < 0 && 0.75 * (dx * dx + dy * dy) < dot * dot) bumped(this, u, id)
-  }
-
-  /**
-   * Answer 3 to a contact (FUN_0043e9d0 for two cylinders): the velocity becomes the step that
-   * would have taken the unit, from where it was before this tick's step, round the other's
-   * centre at both radii + 0.01 (FUN_0043cd70, with the physics' generator on the centre).
-   */
-  private pushOff(u: Unit, o: Body): void {
-    const sim = u.sim
-    const [vx, vy] = orbit(
-      [u.x - sim.vx, u.y - sim.vy],
-      sim.vx,
-      sim.vy,
-      o.x,
-      o.y,
-      u.radius + o.radius + 0.01,
-      () => physicsRandom(this),
-    )
-    sim.vx = vx
-    sim.vy = vy
   }
 }
 
