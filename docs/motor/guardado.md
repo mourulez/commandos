@@ -53,8 +53,8 @@ Una partida ocupa de 90 a 190 KB de texto, según la misión y lo que haya pasad
 
 ## Los tests
 
-- [missionSave.spec.ts](../../src/engine/game/__tests__/missionSave.spec.ts): las misiones 1 y 2, guardadas en mitad de las cosas (el camión y la balsa andando, el boina verde escalando, una casa ardiendo con sus escombros en el aire, un soldado disparando, el marine buceando, la bomba contando, un barril y un cuerpo a cuestas, el camión de la 2 que llega y las patrullas). Cada mundo restaurado se compara con el guardado durante 1000 ticks, campo a campo, con un comparador que no usa nada de `save/`.
-- [save.spec.ts](../../src/sim/world/save/__tests__/save.spec.ts): los errores, que nada queda a medias y que un campo sin clasificar no pasa.
+- [missionSave.spec.ts](../../src/engine/game/__tests__/missionSave.spec.ts): las misiones 1 y 2, guardadas en mitad de las cosas (el camión y la balsa andando, el boina verde escalando, una casa ardiendo con sus escombros en el aire, un soldado disparando, el marine buceando, la bomba contando, un barril y un cuerpo a cuestas, el camión de la 2 que llega y las patrullas). Cada mundo restaurado se compara con el guardado durante 1000 ticks, campo a campo, con un comparador que no usa nada de `save/`. Compara lo que ha cambiado: un campo que en toda la partida del test vale lo mismo que en un mundo nuevo no se echa en falta si se pone mal en `REBUILT` o en `MISSION`.
+- [save.spec.ts](../../src/sim/world/save/__tests__/save.spec.ts): los errores, que nada queda a medias, que un campo sin clasificar no pasa y que vuelve cada número del mundo y de lo que recuerdan los comportamientos.
 - [codec.spec.ts](../../src/sim/world/save/__tests__/codec.spec.ts): las piezas.
 
 ## Lo que no está aquí

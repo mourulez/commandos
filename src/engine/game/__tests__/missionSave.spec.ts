@@ -113,6 +113,10 @@ const burning = (w: World, id: string) =>
 const thinks = (w: World, id: string, state: keyof typeof BRAIN_STATE) =>
   w.unit(id)!.brain?.state === BRAIN_STATE[state]
 
+/** The sounds of the last tick, that the engine has not taken yet. */
+const unheard = (w: World) =>
+  (w.dump().state as unknown as { world: { sounds: unknown[] } }).world.sounds.length
+
 /** `unit` at `x`, `y`, or as near as there is ground from `from` away. */
 function stand(w: World, unit: string, x: number, y: number, from = 0): void {
   for (let r = from; r < from + 100; r += 5)
@@ -170,6 +174,7 @@ const SCENES: Record<string, Scene> = {
         'the green beret climbs': (w) => w.unit('COMANDO')!.climb!.state === 4,
         'a house burns and its debris flies': (w) => burning(w, 'CASA02A'),
         'a soldier shoots': (w) => thinks(w, 'VIGI_LANCH2', 'shooting'),
+        'a sound waits to be played': (w) => unheard(w) > 0,
       },
       {
         'the marine dives': (w) => w.unit('LANCHERO')!.diving,
@@ -236,8 +241,13 @@ describe('a save in the middle of a mission', () => {
       start(w)
       const restored: { w: World; from: number }[] = []
       const left = [...saves]
-      const LAST = 330 + FOLLOWED
+      const LAST = 340 + FOLLOWED
       for (let t = 0; t < LAST && (left.length > 0 || restored.length > 0); t++) {
+        for (const each of [w, ...restored.map((r) => r.w)]) {
+          script[t]?.(each)
+          each.step()
+        }
+        // Between the tick and the engine's taking what is to be heard: the save has that too.
         if (left[0] && Object.values(left[0]).every((now) => now(w))) {
           left.shift()
           const text = JSON.stringify(w.dump())
@@ -246,22 +256,20 @@ describe('a save in the middle of a mission', () => {
           if (JSON.stringify(other.dump()) !== text) throw new Error(`Restored another one at ${t}`)
           restored.push({ w: other, from: t })
         }
-        for (const each of [w, ...restored.map((r) => r.w)]) {
-          script[t]?.(each)
-          each.step()
-        }
         const heard = JSON.stringify([w.takeSaid(), w.takeSounds()])
         for (const { w: other, from } of restored) {
           const same = JSON.stringify([other.takeSaid(), other.takeSounds()]) === heard
-          const found = same ? difference(w, other) : ' is not heard the same'
+          // What is worked out again at each tick is not there until the first one.
+          const differs = t > from ? difference(w, other) : null
+          const found = same ? differs : ' is not heard the same'
           if (found) throw new Error(`Saved at ${from}, tick ${t}: the world${found}`)
         }
-        if (restored[0] && t - restored[0].from + 1 >= FOLLOWED) restored.shift()
+        if (restored[0] && t - restored[0].from >= FOLLOWED) restored.shift()
       }
       // All of it has been saved, and followed to the end.
       expect(left.map((save) => Object.keys(save))).toEqual([])
       expect(restored).toEqual([])
     },
-    60_000,
+    120_000,
   )
 })

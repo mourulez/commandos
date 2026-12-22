@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
+import type { EntityRoute } from '@/formats/entities'
+
 import { armed, BERET, beret, run, soldier, world } from '../../../__tests__/fixtures'
+import { patrolRoute } from '../../../patrol'
 import { banpe2Calm, SoldierBrains } from '../../../soldiers'
-import { SAVE_VERSION, SaveError, type World, type WorldSave } from '../../../world'
+import { squadBehaviours } from '../../../squad'
+import { type Behaviour, SAVE_VERSION, SaveError, type World, type WorldSave } from '../../../world'
 
 const VISION = { range: 300, aperture: 60, head: 0, height: 40, turn: 5, eyes: 29 }
 
 /** The green beret and two soldiers, one of them with a behaviour that keeps something. */
 function make(soldiers = ['S', 'T']): World {
   const brains = new SoldierBrains()
-  return world([
-    beret(150, 150, 'A', armed(BERET)),
-    ...soldiers.map((id, i) =>
-      soldier(id, 450 + 200 * i, 150, { behaviour: banpe2Calm(brains), vision: VISION }),
-    ),
-  ])
+  const men = soldiers.map((id, i) =>
+    soldier(id, 450 + 200 * i, 150, { behaviour: banpe2Calm(brains), vision: VISION }),
+  )
+  return world([beret(150, 150, 'A', armed(BERET)), ...men], [], undefined, { brains })
 }
 /** What a world is, whole: its save, where nothing is left out unseen. */
 const whole = (w: World) => JSON.stringify(w.dump())
@@ -123,6 +125,49 @@ describe('World.dump and World.restore (docs/motor/guardado.md)', () => {
     expect(() => w.restore(busy().dump())).toThrow(/new world/)
   })
 
+  it('keeps every number of the world and of what the behaviours remember', () => {
+    const route: EntityRoute = {
+      name: 'R',
+      type: 'PINGPONG',
+      speed: 1.5,
+      points: [250, 750].map((x) => ({ position: [x, 150, 0], wait: 0, angle: 0, speed: 1.5 })),
+    }
+    const patrolled = () => {
+      const ids = ['C', 'S', 'T']
+      const brains = new SoldierBrains()
+      const squad = squadBehaviours(ids, route, { columns: 2, formX: 40, formY: 30 })
+      const behaviours: Behaviour[] = [...squad, patrolRoute(route), banpe2Calm(brains)]
+      const men = behaviours.map((behaviour, i) =>
+        soldier(ids[i] ?? `U${i}`, 100 + 100 * i, 150, { behaviour }),
+      )
+      return world(men, [], undefined, { brains })
+    }
+    /** Every number and every yes or no of `it` changed, each number to another one. */
+    let next = 1000
+    const scramble = (it: object) => {
+      for (const [k, v] of Object.entries(it)) {
+        if (typeof v === 'number') Object.assign(it, { [k]: next++ })
+        else if (typeof v === 'boolean') Object.assign(it, { [k]: !v })
+        else if (v && typeof v === 'object') scramble(v)
+      }
+    }
+    const numbers = (w: World) => Object.entries(w).filter(([, v]) => typeof v === 'number')
+    const memories = (w: World) => w.units.map((u) => u.behaviour!.memory)
+
+    const w = patrolled()
+    run(w, 40)
+    for (const [k] of numbers(w)) Object.assign(w, { [k]: next++ })
+    for (const memory of memories(w)) scramble(memory!)
+    const other = patrolled()
+    other.restore(JSON.parse(JSON.stringify(w.dump())))
+    expect(numbers(w).length).toBeGreaterThan(5)
+    expect(numbers(other)).toEqual(numbers(w))
+    expect(new Set(memories(w).map((m) => m!.kind))).toEqual(
+      new Set(['corporal', 'place', 'route', 'smoker']),
+    )
+    expect(memories(other)).toEqual(memories(w))
+  })
+
   it('does not save a field that nobody has classified, wherever it is', () => {
     const places: Record<string, (w: World) => object | null | undefined> = {
       world: (w) => w,
@@ -150,6 +195,9 @@ describe('World.dump and World.restore (docs/motor/guardado.md)', () => {
     const ticks = { tick() {} }
     const w = world([soldier('S', 450, 150, { behaviour: ticks })])
     expect(() => w.dump()).toThrow(/memory/)
+    // Nor one that counts with the counters of another world.
+    const apart = banpe2Calm(new SoldierBrains())
+    expect(() => world([soldier('S', 450, 150, { behaviour: apart })]).dump()).toThrow(/brains/)
     const none = () => world([soldier('S', 450, 150, { behaviour: { memory: null, tick() {} } })])
     const saved = none().dump()
     const back = none()

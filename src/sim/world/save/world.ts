@@ -351,6 +351,12 @@ function checksum(state: Json): number {
 
 /** `World.dump`. */
 export function dumpWorld(w: Sim): WorldSave {
+  // Their counters are saved once, as the world's (`brains`).
+  for (const { id, behaviour } of w.units) {
+    const memory = behaviour?.memory
+    if (memory?.kind === 'smoker' && memory.clock.brains !== w.brains)
+      throw new Error(`${id} counts with other brains than the world's`)
+  }
   const state = { world: world.dump(w, 'world'), swaps: swaps.dump(swapsOf(w), 'swaps') }
   return { version: SAVE_VERSION, sum: checksum(state), state }
 }
