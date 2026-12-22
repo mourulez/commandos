@@ -24,7 +24,7 @@ import { createMissionWorld, missionCast } from '../missionWorld'
 /** What each world restored is followed for. */
 const FOLLOWED = 1000
 /**
- * The ticks after the save the whole worlds are compared in: the first ones, and then one in ten,
+ * The ticks after the save the whole worlds are compared in: at once, the first ones, and then one in ten,
  * the last one too. A difference stays, or leaves others. What is heard is compared in all.
  */
 const isCompared = (ticks: number) => ticks <= 50 || ticks % 10 === 0
@@ -66,14 +66,18 @@ function mission(id: string): World {
 /** The mission's data and what is only built when it is asked for: a world never changes them. */
 const FIXED = new Set(['mesh', 'climbable', 'choq', 'sequences', 'faces', 'diveMesh'])
 
+/** What a tick starts by making anew: a world just restored does not have it yet. */
+const REMADE = new Set(['moves', 'events'])
+
 type Fields = Record<string, unknown>
 const RING = ['x', 'y', 'dir', 'life']
 
 /**
  * Where the first thing is that is not the same in both, whatever it is: every field of every
- * object, and nothing of the save's own code, which may have forgotten one. Null if there is none.
+ * object but those in `except`, and nothing of the save's own code, which may have forgotten one.
+ * Null if there is none.
  */
-function difference(a: unknown, b: unknown): string | null {
+function difference(a: unknown, b: unknown, except = new Set<string>()): string | null {
   if (Object.is(a, b)) return null
   if (typeof a === 'function' && typeof b === 'function') return null
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return `: ${a} / ${b}`
@@ -82,12 +86,13 @@ function difference(a: unknown, b: unknown): string | null {
     const [one, other] = [a, b] as unknown as [ArrayLike<unknown>, ArrayLike<unknown>]
     if (one.length !== other.length) return `.length: ${one.length} / ${other.length}`
     for (let i = 0; i < one.length; i++) {
-      const found = difference(one[i], other[i])
+      const found = difference(one[i], other[i], except)
       if (found) return `[${i}]${found}`
     }
     return null
   }
-  if (a instanceof Map || a instanceof Set) return difference([...a], [...(b as Set<unknown>)])
+  if (a instanceof Map || a instanceof Set)
+    return difference([...a], [...(b as Set<unknown>)], except)
   const [one, other] = [a, b] as [Fields, Fields]
   const ring = 'tail' in a && 'capacity' in a
   if (ring) {
@@ -103,8 +108,8 @@ function difference(a: unknown, b: unknown): string | null {
   for (const k in other)
     if (other[k] !== undefined && one[k] === undefined) return `.${k} is only in the second`
   for (const k in one) {
-    if (FIXED.has(k) || (ring && RING.includes(k))) continue
-    const found = difference(one[k], other[k])
+    if (FIXED.has(k) || except.has(k) || (ring && RING.includes(k))) continue
+    const found = difference(one[k], other[k], except)
     if (found) return `.${k}${found}`
   }
   return null
@@ -294,9 +299,8 @@ describe('a save in the middle of a mission', () => {
         const heard = JSON.stringify([w.takeSaid(), w.takeSounds()])
         for (const { w: other, from } of restored) {
           const same = JSON.stringify([other.takeSaid(), other.takeSounds()]) === heard
-          // What is worked out again at each tick is not there until the first one.
-          const compared = t > from && isCompared(t - from)
-          const differs = compared ? difference(w, other) : null
+          const compared = isCompared(t - from)
+          const differs = compared ? difference(w, other, t > from ? undefined : REMADE) : null
           const found = same ? differs : ' is not heard the same'
           if (found) throw new Error(`Saved at ${from}, tick ${t}: the world${found}`)
         }

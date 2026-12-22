@@ -121,6 +121,8 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 
 ### 2.3 Qué hay que guardar
 
+Lo hace `World.dump` ([guardado.md](guardado.md)).
+
 | Campo | ¿Se guarda? |
 | --- | --- |
 | `noises` | sí: los del último tick aún se oyen en el siguiente |
