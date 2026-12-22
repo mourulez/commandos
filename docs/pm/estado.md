@@ -11,7 +11,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | BASE-01 | implementador, Opus | `tarea/BASE-01` | `d0e3fc1` | 0 | Lanzado el 2026-12-22. Si se corta: continuar la rama; la comparación de trazas antes/después está pedida en el encargo |
-| BASE-04 | revisor, Opus | `tarea/BASE-04` | `f72ce13` | 0 | Completa (`a6220e0`, copia `agent-a116a074b71d5b149`). En revisión. Al integrar, apuntar en `to-do.md`: comandos que empiezan dentro de un edificio (0012, 0013; mirar 0019), huecos negros de la 0013, `auBeHome`, `acAleman`, `AcBuscador` y el tiempo de `allMissions` con 20 mapas; y `actions.ts` en `CLAUDE.md` |
+| BASE-04 | implementador, Sonnet | `tarea/BASE-04` | `f72ce13` | 1 | Completa (`a6220e0`, copia `agent-a116a074b71d5b149`). Devuelta: acciones de `actions.ts` marcadas como completas que son parciales; el resto está aprobado, así que al volver basta con revisar ese cambio. Al integrar, apuntar en `to-do.md`: comandos que empiezan dentro de un edificio (0012, 0013; mirar 0019), huecos negros de la 0013, `auBeHome`, `acAleman`, `AcBuscador` y el tiempo de `allMissions` con 20 mapas; `.EVENTO` de `acExplotaCasa` en BASE-02 y `.ORIGINADOR` como pregunta abierta; y `actions.ts` en `CLAUDE.md` |
 
 «Desde» es el commit del que sale la rama.
 
