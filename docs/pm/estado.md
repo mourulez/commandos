@@ -3,14 +3,13 @@
 Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir después de un corte. Qué falta por hacer está en [to-do.md](../../to-do.md). Aquí solo va lo que está en marcha.
 
 - **Rama de integración:** `docs/agents-a-claude`
-- **Fase:** A, en marcha
+- **Fase:** B, en marcha (la A terminó el 2026-12-23)
 - **Siguiente paso:** integrar BASE-05, que es lo último de la fase A. Después, contar al usuario qué hay y **seguir con la fase B sin esperar su visto bueno** (lo dio el 2026-12-22). Al terminar la B, parar. Lo que en la B sea decisión suya se sigue preguntando.
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| BASE-05 | implementador, Opus | `tarea/BASE-05` | `3f595b0` | 0 | Aprobada por el revisor (`5365c2b`, copia `agent-ad8b2c3a0054607d8`). Vuelta a su implementador para rebasarla sobre BASE-02, clasificar sus campos y cubrir unos huecos de los tests; después el PM revisa ese cambio y la integra. Al integrar: en `CLAUDE.md`, que el estado son datos y se clasifica al añadirlo; en FLU-06, lo que necesita del motor (tick del bucle, nivel, cámara, `selected`, `armed`, `watched`) y capturar el `SyntaxError` |
 | UI-08 | ninguno | `tarea/UI-08` | `2e3d869` | 0 | Terminada (`491c165`, copia `agent-a2584579736eb2a4f`) y revisada por el PM. Espera el visto bueno del usuario; si lo da, integrar |
 
 «Desde» es el commit del que sale la rama.
@@ -25,6 +24,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| BASE-05 | `7ee4116` | Guardar y restaurar el estado de la simulación. Revisión: INTEGRAR a la primera. **Fin de la fase A** |
 | BASE-02 | `da0510a` | Canales de ruidos y de eventos. Una revisión fallida (el emisor de la sirena, el aviso de la casa del MIS y un test). De aquí salió MEC-32 |
 | BASE-01 | `75c3de7` | `world.ts` partido en 52 módulos. Revisión: INTEGRAR a la primera, con 110 trazas idénticas |
 | BASE-04 | `f164217` | Lista de acciones, test común y conversión segura. Una revisión fallida (acciones parciales marcadas como completas); la corrección la revisó el PM. De aquí salió MEC-31 |

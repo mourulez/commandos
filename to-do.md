@@ -61,7 +61,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 ### Terminado significa
 
-- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 1027 pasan y 4 se omiten; sin ella, sin medir.
+- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 1047 pasan y 4 se omiten; sin ella, sin medir.
 - Tests de las reglas y al menos uno con datos reales de una misión convertida.
 - Las misiones 1 y 2 siguen funcionando igual, salvo lo que cambie la tarea.
 - Comprobado en el navegador (`pnpm dev`, `?nivel=<n>&debug=1`).
@@ -152,13 +152,11 @@ Hecha en `f164217`. P0 · M · Modelo: Sonnet
 - El peso en git: las dos misiones actuales suman 15 MB, así que las 20 rondarían los 150 MB (estimación por regla de tres). El usuario ha decidido no activar Git LFS por ahora; se revisa con los primeros mapas nuevos.
 - El tiempo del test: con los 20 mapas, unos 2 o 3 minutos en serie. Hay que repartirlo en varios ficheros cuando entren en git.
 
-### [ ] BASE-05 · Estado del mundo serializable
+### [x] BASE-05 · Estado del mundo serializable
 
-P1 · L · Depende de: BASE-01 · Modelo: Opus
+Hecha en `7ee4116`. P1 · L · Modelo: Opus
 
-**Falta:** poder volcar y restaurar todo el estado de la simulación: unidades, objetos, casas, llamas, nieve, contadores y generador aleatorio. Es la base de guardar partida (FLU-06). Conviene fijarlo pronto, para que cada mecánica nueva guarde su estado.
-
-**Hecho cuando:** un test guarda en el tick N, restaura y llega al tick N+1000 con el mismo resultado que sin guardar, en las misiones 1 y 2.
+`world.dump()` da el estado en JSON y `world.restore(save)` lo pone en un mundo recién creado de la misma misión. Qué se guarda, qué se recalcula y qué hacer con el estado nuevo está en [guardado.md](docs/motor/guardado.md). **Toda mecánica que añada un campo tiene que clasificarlo en `src/sim/world/save/`**: si no, no compila.
 
 ---
 
@@ -722,9 +720,10 @@ P1 · L · Depende de: BASE-05, FLU-04 · Modelo: Opus
 
 - **Dónde:** propuesta, `IndexedDB` para las partidas, porque el estado del mundo puede no caber en `localStorage`. Las preferencias siguen en `localStorage`, como hoy. Pedir almacenamiento persistente donde se pueda, para que el navegador no lo borre.
 - **Qué guarda:** el estado de BASE-05, la misión, la cámara, la selección, el tiempo de juego, la fecha y la versión del formato. Aparte, el avance de la campaña: hasta qué misión se ha llegado.
+- **Del motor** ([gameSession.ts](src/engine/game/gameSession.ts)): guardar aparte el comando seleccionado, el verbo armado (`armed`) y el soldado del ojo (`watched`); al cargar, `restore` antes de `start()` y del primer frame, y `loop.tick = world.tick`. Comprobar que salen solos las teselas de las ruinas y los sonidos unidos a personajes y objetos. Se pierden las marcas de los toques y las voces a medio sonar.
 - **La lista:** cuatro huecos. Los ocupados, con la ilustración y el nombre de la misión (los de FLU-04), la fecha y el tiempo. Se puede sobrescribir y borrar, con confirmación. Solo guarda el jugador: no hay guardado automático.
 - **Cargar** funciona desde el inicio y desde la pausa, y espera a que esté todo cargado, como al empezar.
-- **Si algo falla:** sin espacio, con el almacenamiento bloqueado o en una ventana privada, se dice y la partida sigue. Una partida de otra versión que no se pueda leer se enseña como incompatible, y no se borra sola.
+- **Si algo falla:** sin espacio, con el almacenamiento bloqueado o en una ventana privada, se dice y la partida sigue. Una partida de otra versión que no se pueda leer se enseña como incompatible, y no se borra sola. Hay que capturar dos errores: `SaveError`, de `restore`, y el `SyntaxError` de `JSON.parse` si el texto está cortado.
 - No se guarda durante el briefing ni con la misión ya terminada.
 
 **Dónde va el código:** un módulo de almacenamiento sin Vue ni Pixi. La interfaz pide guardar y cargar por el bus; el motor entrega y recibe el estado.
