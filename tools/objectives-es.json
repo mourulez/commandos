@@ -1,0 +1,14 @@
+{
+  "0000": {
+    "objectives": {
+      "RADIOEXP": "Destruye el repetidor"
+    },
+    "escape": null
+  },
+  "0001": {
+    "objectives": {
+      "DEPOSITO": "Vuela el depósito de combustible"
+    },
+    "escape": "Escapa en el camión"
+  }
+}

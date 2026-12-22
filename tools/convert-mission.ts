@@ -13,6 +13,7 @@
 //   atlas.png
 //   sprites/*.png  one RGBA PNG per WAD image
 //   entities.json  MIS elements and patrols, macros expanded, still pose resolved
+//   texts.json     title, date, place, hints, objectives and end messages (docs/formatos/str.md)
 //   interface.json `.INTERFACE`: each commando's verbs, the multiple interface, the faces' order
 //   anims.json     the ELEM ANMs those entities use
 //   elem-atlas.json, elem-atlas.png   their sprites; keys are `ANM/SPRITE`
@@ -26,16 +27,20 @@ import { missionPhase, type EntitiesFile } from '../src/formats/entities.ts'
 import { resolveInterface } from '../src/formats/interface.ts'
 import {
   parseMis,
+  resolveBriefingTexts,
   resolveHouseExplosions,
   resolveMissionFiles,
+  resolveObjectives,
   resolveWater,
 } from '../src/formats/mis.ts'
 import { parseSec } from '../src/formats/sec.ts'
+import { parseStr } from '../src/formats/str.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
 import { parseVol, type VolFile } from '../src/formats/vol.ts'
 import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
 import { packAtlas, spritesheetJson } from './atlas.ts'
 import { convertElements, debrisAnims } from './elements.ts'
+import { missionTexts, type ObjectivesFile } from './missionTexts.ts'
 import { encodePng } from './png.ts'
 import { buildSpriteIndex } from './spriteIndex.ts'
 
@@ -73,6 +78,21 @@ function main(id: string | undefined) {
   if (!files.volumes || !files.sectors)
     throw new Error('the MIS does not link .VOLUMENES and .SECTORES')
   if (files.wadMapIsDefault) console.log(`  no .WADMAP in the MIS: assuming ${files.wadMap}`)
+
+  // The texts, first: a missing phrase should fail before the slow part.
+  const briefingTexts = resolveBriefingTexts(misTree)
+  if (!briefingTexts) throw new Error('the MIS does not link .BRIEFING .TEXTOS')
+  const readStr = (name: string) => parseStr(readText(findFile(MISSIONS_DIR, name)))
+  const objectivesFile = JSON.parse(
+    readFileSync(join(ROOT, 'tools', 'objectives-es.json'), 'utf8'),
+  ) as ObjectivesFile
+  const texts = missionTexts(id, {
+    notes: readStr(briefingTexts),
+    own: files.texts ? readStr(files.texts) : [],
+    global: readStr('GLOBAL.STR'),
+    objectives: resolveObjectives(misTree),
+    entry: objectivesFile[id],
+  })
 
   // 2–3. Text formats.
   const vol = parseVol(readText(findFile(MISSIONS_DIR, files.volumes)))
@@ -148,6 +168,7 @@ function main(id: string | undefined) {
   }
   writeJson(join(out, 'entities.json'), entitiesFile)
   writeJson(join(out, 'interface.json'), missionInterface)
+  writeJson(join(out, 'texts.json'), texts)
 
   const tiles = vol.polys.flatMap((p) => p.tiles)
   const manifest = {

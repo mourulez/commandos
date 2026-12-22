@@ -16,6 +16,8 @@ export interface MissionAssetUrls {
   anims: string
   elemAtlasJson: string
   elemAtlasPng: string
+  /** Title, date, place, hints, objectives and end messages (`MissionTexts`). */
+  texts: string
 }
 
 /** The file each URL comes from, in `assets/missions/<id>/`. */
@@ -31,6 +33,7 @@ const FILES: Readonly<Record<Exclude<keyof MissionAssetUrls, 'id'>, string>> = {
   anims: 'anims.json',
   elemAtlasJson: 'elem-atlas.json',
   elemAtlasPng: 'elem-atlas.png',
+  texts: 'texts.json',
 }
 
 // Only the files the viewer loads: a pattern that matched the rest (sprites/, mis.json…) would
@@ -48,6 +51,7 @@ const urls = import.meta.glob<string>(
     '@assets/missions/*/anims.json',
     '@assets/missions/*/elem-atlas.json',
     '@assets/missions/*/elem-atlas.png',
+    '@assets/missions/*/texts.json',
   ],
   { eager: true, query: '?url', import: 'default' },
 )

@@ -14,6 +14,7 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 
 | Fichero | Contenido |
 | --- | --- |
+| `texts.json` | título, fecha, lugar y pistas (`MBnn.STR`), objetivos y huida ([objectives-es.json](objectives-es.json)) y mensajes de final ([str.md](../docs/formatos/str.md)) |
 | `mission.json` | ficheros enlazados por el MIS, WAD usado, tamaño del mapa, agua animada (`water`, ver [agua.md](../docs/motor/agua.md)), recuentos |
 | `mis.json` | el MIS como árbol genérico |
 | `vol.json`, `choq.json` | volúmenes del mapa y obstáculos CHOQ (`choq.json`, sin polígonos si el MIS no enlaza ninguno: el juego lo carga igual) |
@@ -25,20 +26,21 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 | `anims.json` | los ANM de `ELEM` que usan esas entidades |
 | `elem-atlas.json` + `elem-atlas.png` | sus sprites; las claves son `ANM/SPRITE` |
 
-Falla antes de borrar o escribir nada si un tile visible usa un sprite que no está en el WAD o si un atlas no cabe: la carpeta de la misión queda como estaba. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
+Falla antes de borrar o escribir nada si a un `.OBJETIVO` del MIS le falta su frase en `objectives-es.json` o sobra una (y dice cuál), si falta la huida, si un tile visible usa un sprite que no está en el WAD o si un atlas no cabe: la carpeta de la misión queda como estaba. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
 
 Al final avisa de las acciones del MIS que el port no modela (`not modelled:`), cada una con cuántas entidades la llevan y la tarea de [to-do.md](../to-do.md) que la cubre, y aparte, destacadas (`UNKNOWN ACTIONS`), de las que no están en ninguna de las dos listas de [src/formats/actions.ts](../src/formats/actions.ts). Las que se modelan solo en parte no se avisan: lo que les falta está en `MODELLED_ACTIONS`.
 
 ### Añadir un mapa
 
-1. Conviértelo: `pnpm convert:mission <id>`. No debe quedar ningún `MISSING:`.
-2. Ponlo en `LEVELS` ([src/engine/map/missionAssets.ts](../src/engine/map/missionAssets.ts)), con su número de nivel, y abre el juego con `?nivel=<n>`.
-3. Mira qué le falta:
+1. Escribe en [objectives-es.json](objectives-es.json), con el número del mapa, una frase por cada `.OBJETIVO` de su MIS (por su nombre) y la de la huida (`escape`, o `null` si no la tiene). Una misión sin `.OBJETIVOS` lleva sus frases en `loose`. Las frases salen de su briefing y de su `MBnn.STR`: cortas, en imperativo y sin detalles inventados.
+2. Conviértelo: `pnpm convert:mission <id>`. No debe quedar ningún `MISSING:`.
+3. Ponlo en `LEVELS` ([src/engine/map/missionAssets.ts](../src/engine/map/missionAssets.ts)), con su número de nivel, y abre el juego con `?nivel=<n>`.
+4. Mira qué le falta:
    - el aviso de acciones de la conversión, para las mecánicas que no hace;
    - `pnpm test:unit --run allMissions`, que recorre las carpetas de `assets/missions/` y falla si a una le falta un fichero que el juego carga, si tiene una acción desconocida o si su mundo no se crea o no avanza 3000 ticks;
    - `pnpm test:unit --run missionWorld`, que pide escribir en `EXPECTED` los comandos, objetos y decorado de cada nivel de `LEVELS`, y comprueba que no falte la energía, la voz, el retrato ni los iconos de sus comandos.
 
-Si sale una acción desconocida, averigua qué es y añádela a una de las dos listas. El resto de los pasos de un mapa (guion, briefing, objetivos) está en la sección «MAP» de to-do.md.
+Si sale una acción desconocida, averigua qué es y añádela a una de las dos listas. El resto de los pasos de un mapa (guion, briefing) está en la sección «MAP» de to-do.md.
 
 Los parsers están en [src/formats/](../src/formats/), sin dependencias, para que el visor use los mismos tipos. Los formatos están documentados en [docs/formatos/](../docs/formatos/).
 
@@ -106,6 +108,7 @@ Revisa los WAV nuevos, modificados y eliminados. Si cambian pistas ajenas a la t
 ## Ficheros
 
 - `convert-mission.ts`: el comando.
+- `missionTexts.ts`: `texts.json`, con las frases de `objectives-es.json`.
 - `png.ts`: codificador PNG RGBA mínimo.
 - `atlas.ts`: empaquetado en una página de 2048 px de ancho y como mucho 4096 de alto, para el mapa y para los elementos (los elementos de `MAPA0001` con la explosión de la bomba y los mapas de `MAPA0004`, `MAPA0013` y `MAPA0020` no caben en 2048), con 2 px de borde por imagen. El borde repite la textura en las BMP, para que el suelo en mosaico no tenga costuras, y repite el píxel de borde en las RLE.
 - `spriteIndex.ts`: cruce de los nombres de los VOL con los del WAD.
