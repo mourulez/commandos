@@ -1,5 +1,5 @@
-// The vehicles' motor and physics (docs/motor/vehiculos.md): the patrol boat's, which is a character,
-// and the ones the commandos drive.
+// The vehicles' motor and physics (docs/motor/vehiculos.md): the patrol boat's, which is a
+// character, and the ones the commandos drive.
 
 import type { CraftState } from '../../craft'
 import {

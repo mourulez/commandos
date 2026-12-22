@@ -105,9 +105,6 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
 /** The posture's verbs. */
 export const isPostureVerb = (verb: VerbId) => verbDef(verb).slotGroup === 'posture'
 
-/** The verbs of AuManejaSegnuelo: dropping the decoy and its switch. */
-export const isDecoyVerb = (verb: VerbId) => verbDef(verb).action === 'auManejaSegnuelo'
-
 /**
  * A new action. The hand does something only on an object (it goes and picks it up) or on a body,
  * which the world tells (`body`); on anything else it is a stub.

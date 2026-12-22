@@ -9,6 +9,7 @@ import type { Sim } from '../internals'
 import { placeAhead } from '../placing'
 import type { Unit, UnitInit } from '../unit'
 import { endOrder } from '../walking/motor'
+import type { VerbMechanic } from './mechanic'
 
 /** What AuManejaSegnuelo keeps between its orders (ClassAUManejaSegnuelo). */
 export interface DecoyHandler {
@@ -24,7 +25,7 @@ export interface DecoyHandler {
 }
 
 /** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
-export const DECOY_SUBCOMMAND = {
+const DECOY_SUBCOMMAND = {
   SEGNUELO: 'SUELTA',
   // The switch shows the decoy's state: OFF while it is off, and touching it switches it on.
   ACTSENUELOOFF: 'ACTIVA',
@@ -49,12 +50,8 @@ function decoysOf(w: Sim, u: Unit): WorldObject[] {
  * - otherwise it picks up one of its decoys within reach of the hand (FUN_00431270) or, with
  *   none, drops one it carries (FUN_00431bb0). With nothing to do it is over, and says nothing.
  */
-export function startDecoy(
-  w: Sim,
-  u: Unit,
-  action: VerbAction,
-  subcommand: (typeof DECOY_SUBCOMMAND)[keyof typeof DECOY_SUBCOMMAND],
-): void {
+function startDecoy(w: Sim, u: Unit, action: VerbAction): void {
+  const subcommand = DECOY_SUBCOMMAND[action.verb as keyof typeof DECOY_SUBCOMMAND]
   if (subcommand === 'ACTIVA' || subcommand === 'DESACTIVA') {
     switchDecoy(w, u, subcommand === 'ACTIVA')
     endVerbAction(action)
@@ -140,7 +137,7 @@ function dropDecoy(w: Sim, u: Unit, action: VerbAction): boolean {
  *
  * Returns whether it is over.
  */
-export function stepDecoy(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepDecoy(w: Sim, u: Unit, action: VerbAction): boolean {
   const kit = u.kit!
   const handler = u.decoys
   const o = action.object ? w.object(action.object) : undefined
@@ -176,3 +173,13 @@ export function stepDecoy(w: Sim, u: Unit, action: VerbAction): boolean {
   endVerbAction(action)
   return true
 }
+
+/**
+ * AuManejaSegnuelo cancelled only goes back to its state 0 (method 13, FUN_00430a90): a decoy
+ * placed and not shown yet stays so.
+ */
+function cancelDecoy(_w: Sim, _u: Unit, action: VerbAction): void {
+  action.state = 0
+}
+
+export const DECOY: VerbMechanic = { start: startDecoy, step: stepDecoy, cancel: cancelDecoy }

@@ -42,13 +42,13 @@ const NO_SIMULATOR_PRIORITY = 5
  * 0 against a pedestrian (its simulator's priority, `+4`, is 1) while its own motor asks to move
  * (`parachoques+0x20`, the simulator's `+0xa4`); 3 otherwise, and against what has no simulator
  * (its answers turned off, `+0x24 = ~sim+0xb8 | sim+0xbc`, never have bit 0x10: the motors'
- * masks are 0xff or 0xfb, `setPhaseMask`, and `+0xbc` only takes bits 0xe). With 3 the velocity of the step already
- * taken is corrected as against a CHOQ circle (FUN_0043e9d0 → FUN_0043d110 → FUN_0043cd70): an
- * orbit, from where it was (`position − velocity`), round the other's centre at both radii +
- * 0.01. The simulator moves it by that on the next ticks (`integrateWalker`), so the ones that
- * stand are pushed apart and out of the way of those that walk. Between pedestrians, whatever
- * the answer, the other is asked to step aside across this one's way if it stands (its method
- * 22, `makeWay`); and after an answer that is not 0, this one, if it stands, is asked to get
+ * masks are 0xff or 0xfb, `setPhaseMask`, and `+0xbc` only takes bits 0xe). With 3 the velocity of
+ * the step already taken is corrected as against a CHOQ circle (FUN_0043e9d0 → FUN_0043d110 →
+ * FUN_0043cd70): an orbit, from where it was (`position − velocity`), round the other's centre at
+ * both radii + 0.01. The simulator moves it by that on the next ticks (`integrateWalker`), so the
+ * ones that stand are pushed apart and out of the way of those that walk. Between pedestrians,
+ * whatever the answer, the other is asked to step aside across this one's way if it stands (its
+ * method 22, `makeWay`); and after an answer that is not 0, this one, if it stands, is asked to get
  * away from the other (its method 21, `standOff`): both are asked of the next tick's step.
  * Against a barrel or a trap, method 21 tells the motor (its method 34, `gotoContact`): a
  * soldier on a direct order goes round it. The

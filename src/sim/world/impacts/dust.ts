@@ -63,13 +63,13 @@ export function makeDust(w: Sim, at: Vec3, puff: Puff | null): void {
  * FUN_005cf960), after everyone has moved: the dust is a cylinder PUFF_RADIUS round and high
  * with its foot at its point, touched as an explosion's cylinder touches (FUN_0043e170,
  * `blastAround` with the body first, as FUN_0043f4a0 takes them: the dust's foot no higher than
- * the body's top, the body's foot below the dust's top; a circle or a hull in the plane). While it is there and has
- * power, the first one of the physics' list that touches it, of its side (any if it has none),
- * gets MSGA_IMPACTO (`dustHit`) and, hitting once, the dust has no power left: even if the
- * impact does nothing to it (a trap, a decoy, the boat). The ones of other sides do not spend
- * it. OURS, the order of the list: the characters (`inPhysics`: not the bodies, the camouflaged,
- * those in a vehicle or a house, nor the carried), the barrels and the bombs, the truck, the
- * raft and the traps and decoys, each in the world's order.
+ * the body's top, the body's foot below the dust's top; a circle or a hull in the plane). While it
+ * is there and has power, the first one of the physics' list that touches it, of its side (any if
+ * it has none), gets MSGA_IMPACTO (`dustHit`) and, hitting once, the dust has no power left: even
+ * if the impact does nothing to it (a trap, a decoy, the boat). The ones of other sides do not
+ * spend it. OURS, the order of the list: the characters (`inPhysics`: not the bodies, the
+ * camouflaged, those in a vehicle or a house, nor the carried), the barrels and the bombs, the
+ * truck, the raft and the traps and decoys, each in the world's order.
  */
 export function touchDusts(w: Sim): void {
   for (const d of w.dusts) {

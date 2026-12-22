@@ -7,6 +7,7 @@ import type { Sim } from '../internals'
 import { SEQ } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
+import type { VerbMechanic } from './mechanic'
 
 /**
  * ClassAUCamuflarse's start (method 12, FUN_004231d0): only on snow or sand (the sector under
@@ -14,7 +15,7 @@ import { endOrder } from '../walking/motor'
  * nothing. It says NM and goes to state 1. The walk it was on stops (the new action of the game
  * cancels the walking one).
  */
-export function startCamouflage(w: Sim, u: Unit, action: VerbAction): void {
+function startCamouflage(w: Sim, u: Unit, action: VerbAction): void {
   const sector = w.mesh.sectors[u.sector]
   if (sector?.typeId !== SNOW_OR_SAND || u.seen) {
     say(w, u, 'IM')
@@ -35,11 +36,11 @@ export function startCamouflage(w: Sim, u: Unit, action: VerbAction): void {
  *   and gives up (states 6 and 0; here in the same tick).
  * - 4: hidden: the animation stops on its frame (speed 0, `+0x3dc`), the bicho leaves two of
  *   the world's lists (FUN_006199d0, FUN_00619940) and `bicho+0x21c` = 1; then 5.
- * - 5: it stays so until another action cancels it (`cancelVerb`).
+ * - 5: it stays so until another action cancels it (`cancelCamouflage`).
  *
  * Returns whether it gave up.
  */
-export function stepCamouflage(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepCamouflage(w: Sim, u: Unit, action: VerbAction): boolean {
   const seq = u.sequences[SEQ.camouflage]
   switch (action.state) {
     case 1:
@@ -67,4 +68,21 @@ export function stepCamouflage(w: Sim, u: Unit, action: VerbAction): boolean {
       break
   }
   return false
+}
+
+/** Cancelled, the commando is back on its feet at once. */
+function cancelCamouflage(w: Sim, u: Unit, action: VerbAction): void {
+  // Method 10 (FUN_00423090) says NM; method 13 (FUN_00423010) says it again if it was
+  // hidden, but only one line sounds at a time.
+  say(w, u, 'NM')
+  u.camouflaged = false
+  u.unlisted = false
+  u.pose = null
+  action.state = 0
+}
+
+export const CAMOUFLAGE: VerbMechanic = {
+  start: startCamouflage,
+  step: stepCamouflage,
+  cancel: cancelCamouflage,
 }

@@ -11,6 +11,7 @@ import { placeAhead } from '../placing'
 import { requestPose } from '../poses'
 import type { Unit, UnitInit } from '../unit'
 import { endOrder } from '../walking/motor'
+import type { VerbMechanic } from './mechanic'
 
 /** What ClassAUManejaItem reads from the MIS (FUN_0042d710). */
 export interface ItemHandler {
@@ -108,7 +109,7 @@ function releaseItem(w: Sim, u: Unit, action: VerbAction): boolean {
  * Over, it is idle again (state 1, method 11) and lets the animation go. Returns whether it is
  * over.
  */
-export function stepItem(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepItem(w: Sim, u: Unit, action: VerbAction): boolean {
   const kit = u.kit!
   const verb = u.items!.verb
   const o = action.object ? w.object(action.object) : undefined
@@ -172,3 +173,6 @@ function endItem(u: Unit, action: VerbAction): boolean {
   endVerbAction(action)
   return true
 }
+
+/** ClassAUManejaItem refuses to be cancelled (its method 10, FUN_0042d860, answers 0). */
+export const ITEM: VerbMechanic = { start: startItem, step: stepItem, cancellable: () => false }

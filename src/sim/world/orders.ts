@@ -1,4 +1,5 @@
-// The orders (`World.command`, `World.order`): what each one starts, and who takes a tap on the map.
+// The orders (`World.command`, `World.order`): what each one starts, and who takes a tap on the
+// map.
 
 import type { VerbTarget } from '../verbAction'
 import type { VerbId } from '../verbs'

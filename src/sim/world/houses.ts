@@ -1,5 +1,5 @@
-// The houses (acCasa, docs/motor/casas.md): who can go in, going in and coming out, and what happens
-// to those inside when one falls.
+// The houses (acCasa, docs/motor/casas.md): who can go in, going in and coming out, and what
+// happens to those inside when one falls.
 
 import { CRAFT_USE } from '../craft'
 import { IMPACT } from '../explosion'
@@ -51,7 +51,7 @@ export interface HouseInit {
   type?: number
   /**
    * Its acCasaLogica's `.TOKENCASA`: the house or tree that, giving way, takes this one with it
-   * (`World.houseFalls`). Null or absent: none.
+   * (`houseFalls`). Null or absent: none.
    */
   falls?: string | null
 }

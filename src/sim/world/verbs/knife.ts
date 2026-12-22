@@ -9,7 +9,8 @@ import type { Sim } from '../internals'
 import { requestPose, SEQ } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
-import { chase } from '../walking/route'
+import { chase, walkOrder } from '../walking/route'
+import type { VerbMechanic } from './mechanic'
 
 /**
  * ClassAUAcuchillar's states (`+0x160`): 1 idle, 3 going for the soldier, 5 stabbing. (2, walking
@@ -34,9 +35,9 @@ function knifeTarget(w: Sim, id: string | null | undefined, u: Unit): Unit | nul
  * ClassAUAcuchillar's start on a soldier (its method 4 with MSGA_ACTUASOBREELEMENTO,
  * FUN_0041f180): the knife out (MSGA_ARMA_DESENFUNDADA), it goes for him (method 25,
  * FUN_0041eab0), saying MV as it does not run (OURS: the double tap does not reach an armed
- * verb), and state 3. On no soldier, it is over: the world walks it to the point (`startVerb`).
+ * verb), and state 3. On no soldier, it is over: the commando walks to the point (`KNIFE_VERB`).
  */
-export function startKnife(w: Sim, u: Unit, action: VerbAction): void {
+function startKnife(w: Sim, u: Unit, action: VerbAction): void {
   const s = knifeTarget(w, action.target?.unit, u)
   if (!s) {
     endVerbAction(action)
@@ -61,7 +62,7 @@ export function startKnife(w: Sim, u: Unit, action: VerbAction): void {
  *
  * Over (FUN_0041ed10), it is idle and lets the animation go. Returns whether it is over.
  */
-export function stepKnife(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepKnife(w: Sim, u: Unit, action: VerbAction): boolean {
   const s = action.unit ? w.unit(action.unit) : undefined
   if (action.state === KNIFE.chase) {
     if (!s || s.death || s.holder !== null) return overKnife(u, action)
@@ -112,9 +113,23 @@ function overKnife(u: Unit, action: VerbAction, result: VerbResult = 'done'): bo
 }
 
 /** ClassAUAcuchillar idle (state 1): no soldier, its animation let go. */
-export function endKnife(u: Unit, action: VerbAction): void {
+function endKnife(u: Unit, action: VerbAction): void {
   u.pose = null
   action.unit = null
   action.ticks = 0
   action.state = KNIFE.idle
+}
+
+/**
+ * Cancelled, it stops and puts its animation away (FUN_0041f080), before it strikes with no blow.
+ * On no soldier, the tap is a point to walk to (OURS).
+ */
+export const KNIFE_VERB: VerbMechanic = {
+  start: startKnife,
+  step: stepKnife,
+  cancel: (_w, u, action) => {
+    endOrder(u)
+    endKnife(u, action)
+  },
+  missed: (w, u, target) => walkOrder(w, u, target.x, target.y),
 }

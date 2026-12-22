@@ -49,8 +49,8 @@ const LAND_TYPES: ReadonlySet<number> = new Set([0, 2])
 
 /**
  * A commando can get into the vehicle (MSG_SOY_UN_VEHICULO → MSGA_PUEDO_SUBIR): it has
- * acUsaHab and is on foot, the vehicle can be driven (`drivable`), and its use mask, as its acPilotaje
- * leaves it (`craftUse`), shares a bit with the commando's (FUN_005de3f0).
+ * acUsaHab and is on foot, the vehicle can be driven (`drivable`), and its use mask, as its
+ * acPilotaje leaves it (`craftUse`), shares a bit with the commando's (FUN_005de3f0).
  */
 export function canBoard(u: Unit, o: WorldObject, c: CraftState): boolean {
   if (!u.rider || u.aboard || !drivable(o)) return false

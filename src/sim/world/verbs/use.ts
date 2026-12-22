@@ -1,5 +1,5 @@
-// The plain tap on an element (auUsar): what a commando can use, and going to it. What each thing does
-// then is its own module's: houses.ts, vehicles/boarding.ts, ladders.ts, touch.ts.
+// The plain tap on an element (auUsar): what a commando can use, and going to it. What each thing
+// does then is its own module's: houses.ts, vehicles/boarding.ts, ladders.ts, touch.ts.
 
 import { CHARISMA, type MotorClaim } from '../../arbiter'
 import { ladderApproach } from '../../ladder'
@@ -143,7 +143,10 @@ export function startUse(w: Sim, u: Unit, objectId: string): void {
   walkTo(w, u, o.x, o.y, false)
 }
 
-/** One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is over. */
+/**
+ * One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is
+ * over.
+ */
 export function stepUse(w: Sim, u: Unit, use: UseAction): boolean {
   if (use.house) return stepHouse(w, u, use)
   if (use.ladder) return stepLadderUse(w, u, use)

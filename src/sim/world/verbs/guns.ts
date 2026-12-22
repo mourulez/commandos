@@ -1,5 +1,5 @@
-// The commandos' pistol and submachine gun (ClassAUDisparar, docs/motor/disparo.md): drawing, aiming,
-// firing and putting them away.
+// The commandos' pistol and submachine gun (ClassAUDisparar, docs/motor/disparo.md): drawing,
+// aiming, firing and putting them away.
 
 import { armBurst, burstBullet } from '../../burst'
 import { footprintSeed } from '../../footprints'
@@ -29,6 +29,7 @@ import type { Sim } from '../internals'
 import { playOnce, requestPose, SEQ, sequenceTicks } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
+import type { VerbMechanic } from './mechanic'
 
 /**
  * ClassAUDisparar's states (`+0x28`): 0 without the weapon, 1 with it out, 2 aiming, 3 cooling
@@ -96,7 +97,7 @@ export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
  * the weapon out (state 1). The action lasts until something cancels it (`hold`). A target
  * given with it (OURS: the engine only sends one with the weapon out) is aimed at at once.
  */
-export function startGun(w: Sim, u: Unit, action: VerbAction, target: VerbTarget | null): void {
+function startGun(w: Sim, u: Unit, action: VerbAction): void {
   const gun = GUNS[action.verb as GunVerb]
   endOrder(u)
   u.turnTo = null
@@ -111,7 +112,7 @@ export function startGun(w: Sim, u: Unit, action: VerbAction, target: VerbTarget
   }
   playOnce(u, gun.draw)
   say(w, u, 'NM')
-  if (target) aimGun(w, u, action, target)
+  if (action.target) aimGun(w, u, action, action.target)
 }
 
 /**
@@ -124,7 +125,7 @@ export function startGun(w: Sim, u: Unit, action: VerbAction, target: VerbTarget
  * down, the tap only turns it: that shot is lost. During the burst (state 5) the method is not
  * called: the tap does nothing.
  */
-export function aimGun(w: Sim, u: Unit, action: VerbAction, target: VerbTarget): void {
+function aimGun(w: Sim, u: Unit, action: VerbAction, target: VerbTarget): void {
   const hold = action.weapon
   if (!hold || action.state === GUN_STATE.burst) return
   const { object, unit, point } = gunAim(w, u, target)
@@ -224,7 +225,7 @@ export function firing(w: Sim, id: string): boolean {
  * DISPARA… is over, or once it is no longer hurt, its APUNTA…, while the weapon is out. Returns
  * whether the action is over.
  */
-export function stepGun(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepGun(w: Sim, u: Unit, action: VerbAction): boolean {
   const hold = action.weapon!
   const gun = GUNS[action.verb as GunVerb]
   if (hold.drawing > 0) {
@@ -392,10 +393,13 @@ function forgetAim(action: VerbAction): void {
  * (MSGA_ARMA_ENFUNDADA), says NM if it has ammunition left and IM if not, the burst's MET0 stops
  * if it was sounding, and it has no weapon (state 0). Dying, `die` lets it go with nothing said.
  */
-export function putGunAway(w: Sim, u: Unit, action: VerbAction): void {
+function putGunAway(w: Sim, u: Unit, action: VerbAction): void {
   u.pose = null
   say(w, u, ammoOf(u, action.verb as GunVerb) > 0 ? 'NM' : 'IM')
   if (action.weapon?.burst) u.sound = null
   action.state = GUN_STATE.none
   action.weapon = null
 }
+
+/** The weapon out: a tap on the map is its target (its method 4 takes MSGA_ACTUASOBRE*). */
+export const GUN: VerbMechanic = { start: startGun, step: stepGun, cancel: putGunAway, aim: aimGun }

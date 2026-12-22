@@ -7,7 +7,6 @@ import type { WorldObject } from '../../objects'
 import { DIVE_SOUND } from '../../sound'
 import { vehicleStop } from '../../vehicle'
 import { endVerbAction, type VerbAction } from '../../verbAction'
-import type { VerbId } from '../../verbs'
 import { say } from '../actions'
 import { unitAt } from '../bodies'
 import { standsAt, waterMesh } from '../ground'
@@ -15,11 +14,8 @@ import { stepHouseExit } from '../houses'
 import type { Sim } from '../internals'
 import { SEQ } from '../poses'
 import type { Unit } from '../unit'
+import type { VerbMechanic } from '../verbs/mechanic'
 import { type Aboard, boardingPoint, craftOf } from './boarding'
-
-/** Our verbs to get out of a habitáculo: the raft, the truck, a nest's gun, a house. */
-export const isExitVerb = (verb: VerbId) =>
-  verb === 'BARCA' || verb === 'CAMION' || verb === 'NIDO' || verb === 'CASA'
 
 /**
  * MSGO_MOTOR_GETVEL: the vehicle counts as stopped, and a commando gets out of it (auUsarVehiculo
@@ -31,8 +27,9 @@ const CRAFT_STILL = 0.01
  * auUsarVehiculo gives way to the verb that gets out (method 10, FUN_004334c0): its pilot stops
  * the vehicle (MSGO_MOTOR_PARAR). The diving suit does the same (FUN_00433800).
  */
-export function startExit(w: Sim, u: Unit, aboard: Aboard): void {
-  const craft = craftOf(w, aboard)
+function startExit(w: Sim, u: Unit): void {
+  const aboard = u.aboard
+  const craft = aboard && craftOf(w, aboard)
   if (craft && aboard.pilot) {
     craft.c.order = null
     vehicleStop(craft.c.vehicle)
@@ -47,7 +44,7 @@ export function startExit(w: Sim, u: Unit, aboard: Aboard): void {
  * suit (FUN_00433800, MSG_PON_A_BUCEAR) it gets out onto the water and dives. Returns whether
  * the verb is over.
  */
-export function stepExit(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepExit(w: Sim, u: Unit, action: VerbAction): boolean {
   if (u.house && action.verb === 'CASA') return stepHouseExit(w, u, action)
   const aboard = u.aboard
   const craft = aboard && craftOf(w, aboard)
@@ -123,8 +120,9 @@ export function exitPoint(
 
 /**
  * Out of the vehicle (FUN_005388a0): its seat is free, a pilot leaves it without a driver
- * (stopped), the vehicle's side may go back (`sideOnExit`), it is back in the lists and shown, standing at `place` (or where the vehicle is,
- * when it dies in it and there is nowhere else: OURS), facing as the vehicle does.
+ * (stopped), the vehicle's side may go back (`sideOnExit`), it is back in the lists and shown,
+ * standing at `place` (or where the vehicle is, when it dies in it and there is nowhere else:
+ * OURS), facing as the vehicle does.
  */
 export function leaveCraft(
   w: Sim,
@@ -162,3 +160,9 @@ export function leaveCraft(
   u.path = []
   u.destination = null
 }
+
+/**
+ * Getting out of a habitáculo: our verbs (the raft, the truck, a nest's gun, a house) and the
+ * diving suit in a vehicle. Given up, it stays in (the vehicle stays stopped).
+ */
+export const EXIT: VerbMechanic = { start: startExit, step: stepExit, cancel: () => {} }

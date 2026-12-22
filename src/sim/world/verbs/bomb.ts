@@ -11,6 +11,7 @@ import { placeTicks, putAhead } from '../placing'
 import { requestPose, SEQ } from '../poses'
 import type { Unit, UnitInit } from '../unit'
 import { endOrder } from '../walking/motor'
+import type { VerbMechanic } from './mechanic'
 
 /** One entry of AuManejaBomba (`+0x28`, records of `0x40` bytes, read by FUN_0042f750). */
 export interface BombEntry {
@@ -81,7 +82,7 @@ export function askBombs(w: Sim, u: Unit, kit: Kit): void {
  * takes the next drop number (`+0x34`) and the action waits in state 4 to face it. With none
  * that fits, it is over and says nothing.
  */
-export function startBomb(w: Sim, u: Unit, action: VerbAction): void {
+function startBomb(w: Sim, u: Unit, action: VerbAction): void {
   const handler = u.bombs
   for (const { entry, o } of bombsOf(w, u)) {
     if (!handler || !entry.carried || o.holder !== u.id) continue
@@ -130,7 +131,7 @@ export function takeBomb(w: Sim, u: Unit, action: VerbAction): boolean {
  *
  * Over, it lets the animation go and is in state 0 (method 11). Returns whether it is over.
  */
-export function stepBomb(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepBomb(w: Sim, u: Unit, action: VerbAction): boolean {
   const kit = u.kit!
   const found = bombsOf(w, u).find(({ o }) => o.id === action.object)
   switch (action.state) {
@@ -170,3 +171,6 @@ export function stepBomb(w: Sim, u: Unit, action: VerbAction): boolean {
   endVerbAction(action)
   return true
 }
+
+/** AuManejaBomba refuses to be cancelled (its method 10, FUN_0042e660, answers 0). */
+export const BOMB: VerbMechanic = { start: startBomb, step: stepBomb, cancellable: () => false }

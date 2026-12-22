@@ -10,6 +10,7 @@ import { placeTicks, putAhead } from '../placing'
 import { requestPose, SEQ } from '../poses'
 import type { Unit, UnitInit } from '../unit'
 import { endOrder } from '../walking/motor'
+import type { VerbMechanic } from './mechanic'
 
 /** What ClassAUManejaCepo reads from the MIS. */
 export interface TrapHandler {
@@ -43,7 +44,7 @@ export function askTrap(w: Sim, u: Unit, kit: Kit): void {
 }
 
 /** AuManejaCepo's start (method 12, FUN_0042ff50) with CEPO's subcommand, SUELTA: state 2. */
-export function startTrap(u: Unit, action: VerbAction): void {
+function startTrap(_w: Sim, u: Unit, action: VerbAction): void {
   if (!u.trap) {
     endVerbAction(action)
     return
@@ -85,7 +86,7 @@ export function takeTrap(w: Sim, u: Unit, o: WorldObject): void {
  *
  * Returns whether it is over.
  */
-export function stepTrap(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepTrap(w: Sim, u: Unit, action: VerbAction): boolean {
   const kit = u.kit!
   const o = action.object ? w.object(action.object) : undefined
   switch (action.state) {
@@ -131,8 +132,19 @@ export function stepTrap(w: Sim, u: Unit, action: VerbAction): boolean {
 }
 
 /** AuManejaCepo's method 13 (FUN_0042ff80): the animation goes, no trap under way, state 0. */
-export function resetTrap(u: Unit, action: VerbAction): void {
+function resetTrap(u: Unit, action: VerbAction): void {
   u.pose = null
   action.object = null
   action.state = 0
+}
+
+/**
+ * AuManejaCepo lets itself be cancelled (its method 10, FUN_0042ffb0) but in its state 5: the trap
+ * put down, the commando turning to it.
+ */
+export const TRAP: VerbMechanic = {
+  start: startTrap,
+  step: stepTrap,
+  cancellable: (action) => action.state !== 5,
+  cancel: (_w, u, action) => resetTrap(u, action),
 }

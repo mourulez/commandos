@@ -15,6 +15,7 @@ import type { Unit } from '../unit'
 import { type Aboard, board, canBoard } from '../vehicles/boarding'
 import { endOrder } from '../walking/motor'
 import { walkTo } from '../walking/route'
+import type { VerbMechanic } from './mechanic'
 
 /**
  * FUN_004226f0: every sector the body stands on (MSGO_MOTOR_GETSECTORESPISADOS) is shallow
@@ -60,7 +61,7 @@ export function askDive(w: Sim, u: Unit, kit: Kit): void {
  * action of its own: the taps on the map while it dives walk with it (its method 4 takes
  * MSGA_ACTUASOBREPUNTO), so they do not end it.
  */
-export function startDive(w: Sim, u: Unit, action: VerbAction): void {
+function startDive(w: Sim, u: Unit, action: VerbAction): void {
   if (!canDive(w, u)) {
     endVerbAction(action, 'IM')
     return
@@ -83,7 +84,7 @@ export function startDive(w: Sim, u: Unit, action: VerbAction): void {
  * commando in the last tick (`bicho+0x230`, `seen`) and it is in the world's list, it leaves it
  * (`unlisted`): no soldier sees it any more, however near, until it comes out of the water.
  */
-export function stepDive(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepDive(w: Sim, u: Unit, action: VerbAction): boolean {
   if (u.diving && !u.seen && !u.unlisted) u.unlisted = true
   return action.object !== null && diveContact(w, u, action, action.object)
 }
@@ -139,7 +140,7 @@ function diveContact(w: Sim, u: Unit, action: VerbAction, id: string): boolean {
  * reached where the suit shows, in shallow water (`canDive`). The game's simulator would refuse
  * while the body overlaps an obstacle (FUN_00461440): not modelled.
  */
-export function surface(w: Sim, u: Unit): void {
+function surface(w: Sim, u: Unit): void {
   endOrder(u)
   u.diving = false
   u.unlisted = false
@@ -147,3 +148,6 @@ export function surface(w: Sim, u: Unit): void {
   u.sound = null
   say(w, u, 'NM')
 }
+
+/** The diving suit on foot; in a vehicle, it is the way out of it (`EXIT`, vehicles/exits.ts). */
+export const DIVE: VerbMechanic = { start: startDive, step: stepDive, cancel: surface }

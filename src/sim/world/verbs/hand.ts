@@ -13,11 +13,13 @@ import { endVerbAction, startVerbAction, type VerbAction } from '../../verbActio
 import { becomeAction, say } from '../actions'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
+import { endOrder } from '../walking/motor'
 import { walkTo } from '../walking/route'
 import { takeBomb } from './bomb'
 import { takeDecoy } from './decoy'
 import { startGrapple } from './grapple'
 import { startItem } from './item'
+import type { VerbMechanic } from './mechanic'
 import { lyingBody, stepReach } from './reach'
 import { actOn } from './touch'
 
@@ -26,7 +28,7 @@ import { actOn } from './touch'
  * it (INFERRED: to its place), and MV as any walk (FUN_0041e7d0, method 24 of the walking
  * actions). Already within reach, it turns to it on its first tick.
  */
-export function startHand(w: Sim, u: Unit, action: VerbAction): void {
+function startHand(w: Sim, u: Unit, action: VerbAction): void {
   const target = action.target
   const o = target?.object ? w.object(target.object) : undefined
   const there: Body | null = o && lying(o) ? o : lyingBody(w, target?.unit ?? null, u)
@@ -53,7 +55,7 @@ export function startHand(w: Sim, u: Unit, action: VerbAction): void {
  *
  * Returns whether it is over.
  */
-export function stepHand(w: Sim, u: Unit, action: VerbAction): boolean {
+function stepHand(w: Sim, u: Unit, action: VerbAction): boolean {
   const step = stepReach(w, u, action)
   if (step === 'busy') return false
   endVerbAction(action)
@@ -110,4 +112,11 @@ function handOver(w: Sim, u: Unit, o: WorldObject): void {
 function handBody(w: Sim, u: Unit, body: Unit): void {
   say(w, u, 'NM')
   if (u.masks.use & USE_BODY) startGrapple(u, body)
+}
+
+/** The hand, on an object or a body; cancelled, it stops walking to it. */
+export const HAND: VerbMechanic = {
+  start: startHand,
+  step: stepHand,
+  cancel: (_w, u) => endOrder(u),
 }

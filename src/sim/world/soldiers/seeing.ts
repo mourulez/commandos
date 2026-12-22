@@ -1,5 +1,5 @@
-// Who sees what (docs/motor/vision.md), and the order in which the soldiers, the nests and the boat act
-// on it.
+// Who sees what (docs/motor/vision.md), and the order in which the soldiers, the nests and the boat
+// act on it.
 
 import { lying } from '../../objects'
 import { canSee, FL, sightPass, type SightResult, type SightTarget } from '../../sight'
