@@ -66,7 +66,7 @@ Continúa la rama: <solo si retoma trabajo cortado>.
    - si el rebase ha traído cambios nuevos, repite allí las cuatro comprobaciones;
    - en la tuya, `git merge --ff-only tarea/<ID>`;
    - marca `[x]` en `to-do.md` con el commit, añade el trabajo nuevo que haya salido, actualiza `CLAUDE.md` si cambia lo que describe y apunta el resultado en `estado.md`. Haz commit;
-   - comprueba que su copia no tiene nada sin guardar y quítala: `git worktree remove <ruta>` y `git branch -d tarea/<ID>`. Sin `--force` ni `-D`: si git se niega, mira por qué.
+   - comprueba que su copia no tiene nada sin guardar y quítala, en este orden: `cmd /c rd /s /q <ruta>\node_modules` (PowerShell; si no, en Windows git deja la carpeta a medias), `git worktree remove <ruta>` y `git branch -d tarea/<ID>`. Sin `--force` ni `-D`: si git se niega, mira por qué.
 5. Integra de una en una.
 
 ## 5. Cortes y límite de uso
