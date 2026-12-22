@@ -48,7 +48,7 @@ Antes se buscaba la velocidad de correr por el nombre del ANM, y el conductor (`
 
   Si `alto` es 0 no pinta nada. Si no, copia las `alto` **filas de abajo** de `SANGRE.BMP` (origen `y = 37 − alto`) en `x = 47 + 65·i`, `y = 39 − alto`, con 9 de ancho. La barra está pegada abajo y se vacía desde arriba.
 
-Aquí: `energyBarRows` hace la misma cuenta, y la tarjeta enseña esas filas de `SANGRE.BMP` en el hueco del marco, pegadas abajo.
+Aquí: `energyBarRows` hace la misma cuenta, y la tarjeta enseña esas filas de `SANGRE.BMP` en el hueco de la barra, pegadas abajo.
 
 ## Los retratos (observado)
 
@@ -92,9 +92,9 @@ Así que **no se conservan las distancias entre ellos**: todos van al mismo punt
 El original pinta las caras en la banda de arriba, fuera del mapa, con más botones. Aquí es una pila abajo a la izquierda, flotando sobre el mapa, en espejo de la de verbos ([verbos.md](verbos.md)) y dentro de los márgenes seguros (`env(safe-area-inset-*)`):
 
 - una tarjeta por comando, en el orden de `.INFOCARAS` del MIS (MAPA0000: `COMANDO`, `LANCHERO`, `CONDUC`) y, si falta alguno, en el de la tabla del juego (`COMANDO`, `FRANCOT`, `LANCHERO`, `ARTIFIC`, `CONDUC`…). Que `.INFOCARAS` sea el orden en pantalla es inferido ([verbos.md](verbos.md));
-- el marco es el del juego, `MARC0000.RLE` (62 × 44), con un cambio. El juego lo pegaba al borde de arriba de la pantalla: arriba solo tiene una fila y abajo una franja biselada de 5 (la 39 y el bisel de las 40–43). Flotando sobre el mapa se veía cortado, así que `pnpm convert:ui` (`mirrorBottomStrip`, [tools/frame.ts](../../tools/frame.ts)) cambia la fila de arriba por esa franja en espejo: queda de 62 × 48 y simétrico. El retrato llena exactamente su ventana de 38 × 38, en (6, 5), y la barra va en (47, 6) con 9 × 37: el mismo sitio que la pinta `FUN_0060c670` (6, 2 en el original), bajado con la ventana;
-- las tarjetas van pegadas, sin hueco: el marco ya hace de borde. El original las separaba 3 px en horizontal (65 − 62);
-- el tamaño (`stackScale`, [src/components/stackLayout.ts](../../src/components/stackLayout.ts)): el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS por píxel del marco en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), justo la escala que los llena, aunque sea fraccionaria: 48 px en un Android de 360 px de alto, 57 en uno de 423. El pixel art (marcos, retratos y barra) se pinta entonces con *sharp bilinear*, como el mapa ([src/components/sharp.ts](../../src/components/sharp.ts)): una copia ampliada por bloques al número entero siguiente que el navegador reduce con filtrado lineal, así que cada píxel es un bloque igual y nítido. No depende de cuántos verbos tenga el seleccionado. Los márgenes son de 12 px, o los seguros si son mayores.
+- el marco no es el del juego: es un cuadrado de 48 × 48 con una línea blanca de 1 px y las esquinas redondeadas ([src/components/stackCard.css](../../src/components/stackCard.css)), el mismo para retratos y verbos. El retrato lo llena y la barra va al lado, en su propio marco. `pnpm convert:ui` sigue generando el del juego, `MARC0000.RLE` (62 × 44, con la franja de abajo en espejo arriba: `mirrorBottomStrip`, [tools/frame.ts](../../tools/frame.ts)), pero la interfaz ya no lo pinta;
+- las tarjetas van separadas 3 px, como las separaba el original en horizontal (65 − 62);
+- el tamaño (`stackScale`, [src/components/stackLayout.ts](../../src/components/stackLayout.ts)): el mismo para retratos y verbos. Como mucho 4/3 de píxel CSS por píxel de la tarjeta en pantalla táctil (tarjetas de 72 px en un iPad) y 2 en escritorio (96 px); si no caben los 7 verbos que puede llegar a tener un comando (o los retratos, bajo los botones de arriba), justo la escala que los llena, aunque sea fraccionaria: 45 px en un Android de 360 px de alto, 54 en uno de 423. El pixel art (retratos y barra) se pinta entonces con *sharp bilinear*, como el mapa ([src/components/sharp.ts](../../src/components/sharp.ts)): una copia ampliada por bloques al número entero siguiente que el navegador reduce con filtrado lineal, así que cada píxel es un bloque igual y nítido. No depende de cuántos verbos tenga el seleccionado. Los márgenes son de 12 px, o los seguros si son mayores.
 
 ## Muerte
 
