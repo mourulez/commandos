@@ -2,8 +2,8 @@
 // shared randomness (each character has its own seeded generator, as in the game), no DOM.
 // Orders are queued and applied at the start of the next tick.
 
-import { finished, frameAt } from './animation'
-import { CHARISMA, MotorArbiter, type MotorClaim } from './arbiter'
+import { frameAt } from './animation'
+import { CHARISMA, MotorArbiter } from './arbiter'
 import {
   brainDies,
   type BrainHost,
@@ -14,22 +14,7 @@ import {
   stepBrain,
 } from './brain'
 import { armBurst, burstBullet } from './burst'
-import {
-  CLIMB_TURN_TICKS,
-  climbableEdges,
-  type ClimbEdge,
-  climbFoot,
-  type ClimbMotor,
-  climbsUp,
-  faceHit,
-  faceWall,
-  landing,
-  startClimb,
-  stepClimb,
-  turnClimb,
-  type WallFace,
-  wallFaces,
-} from './climb'
+import { climbableEdges, type WallFace } from './climb'
 import {
   ARRIVED_DISTANCE,
   COMMANDOS,
@@ -62,15 +47,7 @@ import {
   type GunnerState,
   stepGunner,
 } from './gunner'
-import { LADDER, ladderApproach, ladderStance, ladderTouch } from './ladder'
-import {
-  DEEP_WATER,
-  locate,
-  type NavMesh,
-  nearestWalkablePoint,
-  type Point,
-  sectorZ,
-} from './nav/navMesh'
+import { DEEP_WATER, locate, type NavMesh, nearestWalkablePoint, sectorZ } from './nav/navMesh'
 import { type Obstacle, ObstacleField, orbit } from './nav/obstacles'
 import {
   NEST_FLASH,
@@ -86,18 +63,12 @@ import {
   type Body,
   commandoMasks,
   createObject,
-  enterContainer,
-  inReach,
   lying,
   type Masks,
-  namedLike,
   type ObjectInit,
-  PICK,
   playObject,
   springTrap,
   stepObject,
-  unrollLadder,
-  USE_BARREL,
   USE_BODY,
   type WorldObject,
 } from './objects'
@@ -128,14 +99,7 @@ import {
   WEAPON,
 } from './soldierGun'
 import { SmokeClock, SoldierBrains } from './soldiers'
-import {
-  BARREL_LIFT_SOUND,
-  BARREL_PUT_SOUND,
-  NEST_SOUND,
-  type PlayedSound,
-  SMG_SOUND,
-  TRAP_SOUND,
-} from './sound'
+import { NEST_SOUND, type PlayedSound, SMG_SOUND, TRAP_SOUND } from './sound'
 import { ageTrail, createTrailWalker, leaveTrail, TRAIL_SIZE, type TrailPrint } from './trail'
 import {
   createTurret,
@@ -147,15 +111,8 @@ import {
   type TurretState,
 } from './turret'
 import { createVehicle } from './vehicle'
-import {
-  endVerbAction,
-  isDecoyVerb,
-  startVerbAction,
-  stepVerbAction,
-  type VerbAction,
-  type VerbTarget,
-} from './verbAction'
-import { createKit, setPosture, verbDef, type VerbId, verbShown } from './verbs'
+import { endVerbAction, type VerbTarget } from './verbAction'
+import { createKit, type VerbId } from './verbs'
 import { createVision, setHead, visionCone } from './vision'
 import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
 import {
@@ -183,12 +140,12 @@ import {
   watchSaw,
 } from './watch'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
-import { becomeAction, claimOf, gotoClaim, type Said, say, verbClaim } from './world/actions'
-import { angleTo, normalizeAngle, radians, wrap180 } from './world/angles'
+import { claimOf, gotoClaim, type Said, say } from './world/actions'
+import { normalizeAngle, radians } from './world/angles'
 import { inContacts, inPhysics, touching } from './world/bodies'
 import { WorldDoors } from './world/doors'
 import { meshOf, SHALLOW_WATER, updateSector } from './world/ground'
-import { canEnter, type HouseInit, houseStands, standingHouse, stepHouse } from './world/houses'
+import { type HouseInit, houseStands } from './world/houses'
 import { flyDebris } from './world/impacts/debris'
 import { type Dust, stepDusts, touchDusts } from './world/impacts/dust'
 import { blowUp, type Crater } from './world/impacts/explosions'
@@ -197,7 +154,7 @@ import { type Impact, impact } from './world/impacts/impact'
 import { burnOnContact, stepRuin, stepWreckOf } from './world/impacts/ruins'
 import { type ShotReport, shotSink } from './world/impacts/shots'
 import type { Sim, WorldState } from './world/internals'
-import { fitsAt, placeObject, putAt } from './world/placing'
+import { placeObject, putAt } from './world/placing'
 import {
   idle,
   playPose,
@@ -208,17 +165,9 @@ import {
   updateTransition,
 } from './world/poses'
 import type { Unit, UnitInit } from './world/unit'
-import {
-  aboardOrder,
-  board,
-  boardingPoint,
-  canBoard,
-  craftOf,
-  followCraft,
-  stepBoard,
-} from './world/vehicles/boarding'
+import { aboardOrder, board, craftOf, followCraft } from './world/vehicles/boarding'
 import { drive, driveCrafts, driveOrder } from './world/vehicles/driving'
-import { exitPoint, isExitVerb, leaveCraft, startExit, stepExit } from './world/vehicles/exits'
+import { exitPoint, leaveCraft } from './world/vehicles/exits'
 import { drivable, placeHulls } from './world/vehicles/hulls'
 import {
   arrivedAt,
@@ -228,25 +177,32 @@ import {
   linkLeave,
   linkStop,
 } from './world/vehicles/links'
-import { askBombs, bindBombs, startBomb, stepBomb, takeBomb } from './world/verbs/bomb'
-import { startCamouflage, stepCamouflage } from './world/verbs/camouflage'
-import { bindDecoys, DECOY_SUBCOMMAND, startDecoy, stepDecoy, takeDecoy } from './world/verbs/decoy'
-import { askDive, canDiveTo, startDive, startDiveTo, stepDive, surface } from './world/verbs/dive'
+import { BARREL, bindBarrel, endBarrel, placeBarrel } from './world/verbs/barrel'
+import { bindBombs } from './world/verbs/bomb'
 import {
-  aimGun,
-  firing,
-  isGunVerb,
-  putGunAway,
-  startGun,
-  stepGun,
-  weaponBlocked,
-  weaponReady,
-} from './world/verbs/guns'
-import { bindItem, startItem, stepItem } from './world/verbs/item'
-import { endKnife, KNIFE, startKnife, stepKnife } from './world/verbs/knife'
-import type { Reach } from './world/verbs/reach'
-import { askTrap, bindTrap, resetTrap, startTrap, stepTrap, takeTrap } from './world/verbs/trap'
-import type { UseAction } from './world/verbs/use'
+  bindClimb,
+  climbing,
+  climbStep,
+  endClimb,
+  startClimbing,
+  turnClimbTo,
+  wallAt,
+} from './world/verbs/climbing'
+import { bindDecoys } from './world/verbs/decoy'
+import { bindGrapple, endGrapple, GRAPPLE, placeBody, putBodyAt } from './world/verbs/grapple'
+import { firing, weaponBlocked, weaponReady } from './world/verbs/guns'
+import { bindItem } from './world/verbs/item'
+import { KNIFE } from './world/verbs/knife'
+import {
+  askActions,
+  cancellable,
+  cancelVerb,
+  settle,
+  startVerb,
+  takeOver,
+} from './world/verbs/running'
+import { bindTrap } from './world/verbs/trap'
+import { canUse, startUse, usingElement } from './world/verbs/use'
 import { gotoContact, gotoOrder, gotoStalled } from './world/walking/gotoMotor'
 import {
   baseSpeed,
@@ -263,7 +219,7 @@ import {
   reseedPhysics,
   walkerPhysics,
 } from './world/walking/physics'
-import { bumped, destinationZ, unreachable, walk, walkOrder, walkTo } from './world/walking/route'
+import { bumped, destinationZ, unreachable, walk, walkTo } from './world/walking/route'
 
 // What the engine and the rest of the simulation take from here, wherever it lives.
 export type { Said } from './world/actions'
@@ -278,73 +234,16 @@ export { type Behaviour, type Energy, seeThrough, type Unit, type UnitInit } fro
 export type { Aboard } from './world/vehicles/boarding'
 export { CRAFT_ARRIVAL } from './world/vehicles/driving'
 export { LINK_REACH } from './world/vehicles/links'
+export { BARREL, type BarrelCarry } from './world/verbs/barrel'
 export type { BombEntry, BombHandler } from './world/verbs/bomb'
+export type { ClimbAction } from './world/verbs/climbing'
 export type { DecoyHandler } from './world/verbs/decoy'
+export { GRAPPLE, type GrappleCarry } from './world/verbs/grapple'
 export { GUN_STATE, type GunDef, GUNS, type GunVerb, isGunVerb, PISTOL } from './world/verbs/guns'
 export type { ItemHandler } from './world/verbs/item'
 export { KNIFE } from './world/verbs/knife'
 export type { TrapHandler } from './world/verbs/trap'
 export type { FollowerMemory, MoveMode } from './world/walking/motor'
-
-/**
- * The bits of an object's use mask a plain tap acts on (`World.canUse`): the barrel's. Vehicles
- * and houses have their own check (`canBoard`, `canEnter`); the rest of auUsar (switches…) is not
- * modelled, so a tap on them is a point.
- */
-const HANDLED_USE = USE_BARREL
-
-/**
- * AuEscalar climbing a wall or a ladder (ClassAUEscalar, docs/motor/escalar.md): every commando
- * with auEscalar climbs the ladders; only one with `.ESCALAMUROS SI` the walls. Its state
- * (`+0x28`): 0 idle, 2 walking to the foot of the wall, 3 turning to it, 4 climbing (the motor's
- * `climb`). A ladder starts it straight in 4 (FUN_00428f50).
- */
-export interface ClimbAction {
-  /** `.ESCALAMUROS SI` (bit 1 of `bicho+0x30c`): it climbs walls too. */
-  readonly walls: boolean
-  state: 0 | 2 | 3 | 4
-  /** The ladder it climbs (`+0x190`), or null: a wall. */
-  ladder: string | null
-  /** The edge it goes to climb (`+0x30`…), on the side it starts from. */
-  edge: ClimbEdge | null
-  /** Where it walks to: CLIMB_FOOT into that side from the tapped point. */
-  foot: Point | null
-  /** State 3: the facing it turns to (`+0x168`) and the ticks it still waits for it (`+0x16c`). */
-  angle: number
-  ticks: number
-  /**
-   * `+0x99`: the climbing animation is on (ESCALAR_EMPIEZA and its loop); cleared when it asks for
-   * ESCALAR_FIN, which asks for ESCALAR_EMPIEZA again if it goes on climbing.
-   */
-  animating: boolean
-  /** The motor's climbing (MotorAliado mode 4); null when it is not climbing. */
-  motor: ClimbMotor | null
-}
-
-/**
- * AuCogeBarril (ClassAUCogeBarril, vtable `0x6dca1c`): its state (`+0x160`: 0 idle, 2 to lift,
- * 3 lifting, 4 carrying), its counter (`+0x164`) and its barrel (`+0x170`).
- */
-export interface BarrelCarry {
-  state: number
-  ticks: number
-  object: string | null
-}
-
-/** AuCogeBarril's states. */
-export const BARREL = { idle: 0, lift: 2, lifting: 3, carrying: 4 } as const
-
-/**
- * AuGarfio (ClassAUGarfio, vtable `0x6dd0ac`): its state (`+0x160`: 0 idle, 2 to take the body, 3
- * carrying it) and its body (`+0x170`).
- */
-export interface GrappleCarry {
-  state: number
-  body: string | null
-}
-
-/** AuGarfio's states. */
-export const GRAPPLE = { idle: 0, take: 2, carrying: 3 } as const
 
 /**
  * ClassAcMuerte's state (`+0x28`, the names of its MSG_GETDEBUGINFO), once the character has been
@@ -396,26 +295,6 @@ export const TURRET_FLASH = 'DISPAROVEHICULOS'
  * pedestrian's 1, so it goes round it.
  */
 const NO_SIMULATOR_PRIORITY = 5
-
-/** AuEscalar with nothing to do (its method 13, FUN_004285a0). */
-const idleClimb = (walls: boolean): ClimbAction => ({
-  walls,
-  state: 0,
-  ladder: null,
-  edge: null,
-  foot: null,
-  angle: 0,
-  ticks: 0,
-  animating: false,
-  motor: null,
-})
-
-/**
- * AuEscalar's walk is over (its "ir a"'s bit 1, OURS: as the route follower ends) if it ended
- * within this of the point it walked to: the body's radius and CLIMB_FOOT, since the walker stops
- * against the wall before it reaches the point. Farther, the walk failed (bit 2).
- */
-const CLIMB_REACHED = UNIT_RADIUS + 6
 
 export type Command =
   | {
@@ -604,7 +483,7 @@ class WorldCore extends WorldDoors implements WorldState {
       if (o?.craft) board(this, this.units[i]!, o, o.craft)
     })
     inits.forEach((init, i) => this.bindActions(this.units[i]!, init))
-    for (const u of this.units) this.askActions(u)
+    for (const u of this.units) askActions(this, u)
     this.footprints = options.footprints ?? null
     this.water = options.water ? createWater(options.water) : null
   }
@@ -635,91 +514,33 @@ class WorldCore extends WorldDoors implements WorldState {
   }
 
   /**
-   * A plain tap on this object is an action of this commando, not a point to walk to: the
-   * interface's check (FUN_005de3f0), `elemento+0x23c & comando+0x304`, on the bits the world
-   * models (the barrel's). The object has to be on the map and shown, and no verb may be running:
-   * then the tap is the running action's (FUN_005e0570).
+   * A plain tap on this object is an action of this commando, not a point to walk to
+   * (`verbs/use.ts`).
    */
   canUse(unitId: string, objectId: string): boolean {
-    const u = this.unit(unitId)
-    if (!u?.kit || u.death) return false
-    if (u.kit.running !== null && u.verb && u.verb.phase !== 'end') {
-      const o = this.object(objectId)
-      return !!o && canDiveTo(u, o)
-    }
-    const h = standingHouse(this, objectId)
-    if (h) return canEnter(this, u, h)
-    const o = this.object(objectId)
-    if (!o || !lying(o)) return false
-    if (o.craft) return canBoard(u, o, o.craft)
-    if (o.ladder) return this.canUseLadder(u, o)
-    return (o.masks.use & u.masks.use & HANDLED_USE) !== 0
+    return canUse(this, unitId, objectId)
   }
 
   /**
-   * A ladder on its wall (not in state 5), for a commando on foot whose use mask meets the
-   * ladder's (acEscala's 0x101, auUsar's 0x1: FUN_005de3f0). Rolled up too: auUsar goes to it
-   * and touches it, and the ladder answers (`ladderTouch`), unrolling or not.
-   */
-  private canUseLadder(u: Unit, o: WorldObject): boolean {
-    if (!o.ladder?.wall || o.state === LADDER.none) return false
-    if (u.aboard || u.house || u.holder !== null || u.diving) return false
-    return (o.masks.use & u.masks.use) !== 0
-  }
-
-  /**
-   * The wall a tap at map pixel (mx, my) finds for this commando to climb (FUN_005de580, with the
-   * list of faces FUN_00570500 builds and FUN_005703d0's hit test), or null: it has to climb walls
-   * (`.ESCALAMUROS SI`), be alive and on foot, and not be climbing already (AuEscalar's method 10
-   * refuses in its state 4: there the tap is a point, which turns it back or not). The first face
-   * that holds the tap, and the point on it.
+   * The wall a tap at map pixel (mx, my) finds for this commando to climb, or null
+   * (`verbs/climbing.ts`).
    */
   wallAt(
     unitId: string,
     mx: number,
     my: number,
   ): { face: number; x: number; y: number; z: number } | null {
-    const u = this.unit(unitId)
-    const climb = u?.climb
-    if (!u || !climb?.walls || u.death || u.aboard || u.house || u.holder !== null) return null
-    if (climb.state === 4) return null
-    const faces = this.wallFaceList()
-    for (let i = 0; i < faces.length; i++) {
-      const hit = faceHit(this.mesh, faces[i]!, mx, my)
-      if (hit) return { face: i, x: hit[0], y: hit[1], z: hit[2] }
-    }
-    return null
+    return wallAt(this, unitId, mx, my)
   }
 
-  /**
-   * Whether this commando is on a wall (AuEscalar in its state 4): a tap on the map is the
-   * climb's (`climbTurn`), not a point to walk to, nor a wall, nor an element (FUN_005e0570 gives
-   * it to the action that runs).
-   */
+  /** Whether this commando is on a wall: a tap on the map is the climb's (`climbTurn`). */
   climbing(unitId: string): boolean {
-    const u = this.unit(unitId)
-    return !!u && !u.death && u.climb?.state === 4
+    return climbing(this, unitId)
   }
 
-  /** The walls' faces (`wallFaces`), none without a projection. */
-  private wallFaceList(): WallFace[] {
-    if (!this.faces) {
-      const project = this.project
-      this.faces = project ? wallFaces(this.mesh, this.climbable, project) : []
-    }
-    return this.faces
-  }
-
-  /**
-   * The element a commando is on its way to use, or null: auUsar's (`use`), or the one AuBucear
-   * goes to (`+0x19c`, while `+0x16c`).
-   */
+  /** The element a commando is on its way to use, or null. */
   usingElement(unitId: string): string | null {
-    const u = this.unit(unitId)
-    if (!u) return null
-    if (u.use) return u.use.object
-    const dive = u.verb
-    return u.diving && dive?.verb === 'TRAJEBUZO' && dive.phase === 'hold' ? dive.object : null
+    return usingElement(this, unitId)
   }
 
   /** The graph the unit walks on: a diver's while it dives, the walkers' otherwise. */
@@ -768,7 +589,7 @@ class WorldCore extends WorldDoors implements WorldState {
     const walkers: Unit[] = []
     for (const u of this.units) {
       if (this.update(u)) walkers.push(u)
-      this.settle(u)
+      settle(this, u)
     }
     // The vehicles the commandos get into move with the characters (OURS: after them, so that
     // their pilots' orders of this tick reach them), and their passengers go with them.
@@ -1563,11 +1384,11 @@ class WorldCore extends WorldDoors implements WorldState {
     if (!u.kit) return
     bindDecoys(this, u, init)
     bindItem(u, init)
-    this.bindBarrel(u)
-    this.bindGrapple(u)
+    bindBarrel(u)
+    bindGrapple(u)
     bindBombs(this, u, init)
     bindTrap(u, init)
-    this.bindClimb(u, init)
+    bindClimb(u, init)
   }
 
   private makeWake(params: WakeParams): WakeState {
@@ -1585,169 +1406,6 @@ class WorldCore extends WorldDoors implements WorldState {
     if (!this.project || this.mesh.sectors[u.sector]?.typeId !== DEEP_WATER) return null
     const [x, y] = this.project(u.x, u.y, u.z)
     return [Math.trunc(x), Math.trunc(y)]
-  }
-
-  /**
-   * A commando's verb, as the interface runs it: only one the stack shows (`verbShown`: while an
-   * exclusive verb runs, only that one), then its action asks for the motor with its `.CARISMA`
-   * and starts (FUN_005de2b0), and it is the running verb (`Kit.running`) until it ends. The
-   * running verb touched again is cancelled (the game's methods 10 and 13): the commando gets up
-   * from its hiding place or out of the water.
-   *
-   * The posture gets down or up; camouflage and the diving suit run their own state, and stop a
-   * walk, as a new action of the game cancels the walking one; the decoy's verbs drop it or
-   * switch it (AuManejaSegnuelo); the hand on a decoy goes and picks it up (ClassAUCoger); any
-   * other verb is a stub, which ends in this same tick (`settle`). Another verb while one runs
-   * cancels that one first (FUN_005de2b0, state 5). ASSUMPTION: an order that cannot have the motor
-   * (a higher action has it) is dropped, not kept for later.
-   */
-  private startVerb(u: Unit, verb: VerbId, target: VerbTarget | null): void {
-    const { kit, arbiter } = u
-    if (!kit || !arbiter || !verbShown(kit, verb)) return
-    // An action the hand started, outside the interface, that cannot be cancelled: the new verb
-    // is dropped, as when it runs from the interface.
-    if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
-    if (kit.running !== null && u.verb && u.verb.phase !== 'end') {
-      // The weapon out: a tap on the map is its target (its method 4 takes MSGA_ACTUASOBRE*).
-      if (kit.running === verb && isGunVerb(verb) && target) {
-        aimGun(this, u, u.verb, target)
-        return
-      }
-      // The running verb touched again is undone; a verb with a target is aimed anew (OURS: on a
-      // touch screen it is armed first, so the touch is not on the stack).
-      const again = kit.running === verb && verbDef(verb).use !== 'target'
-      if (!this.cancelVerb(u) || again) return
-    }
-    // The verb's action takes the commando's place (FUN_00560100): the barrel carried is put
-    // down first, and if it cannot be, the verb is dropped (OURS, decided: the game starts it
-    // anyway and leaves the barrel in the container); auUsar on its way stops.
-    if (!this.takeOver(u)) return
-    const claim = verbClaim(u, verb)
-    if (!arbiter.claim(claim)) {
-      arbiter.release(claim)
-      return
-    }
-    // The hand does something on an object, or on a body.
-    const body = verb === 'MANO' && !target?.object && this.lyingBody(target?.unit ?? null, u)
-    const action = startVerbAction(verb, target, this.tick, !!body)
-    u.verb = action
-    if (verbDef(verb).slotGroup === 'posture') setCrouched(u, verb === 'AGACHARSE')
-    else if (verb === 'CAMUFLARSE') startCamouflage(this, u, action)
-    else if (verb === 'TRAJEBUZO' && u.aboard) startExit(this, u, u.aboard)
-    else if (verb === 'TRAJEBUZO') startDive(this, u, action)
-    else if (isExitVerb(verb) && u.aboard) startExit(this, u, u.aboard)
-    else if (verb === 'SEGNUELO' || verb === 'ACTSENUELOOFF' || verb === 'ACTSENUELOON')
-      startDecoy(this, u, action, DECOY_SUBCOMMAND[verb])
-    else if (verb === 'MANO' && !action.stub) this.startHand(u, action)
-    else if (verb === u.items?.verb) startItem(this, u, action)
-    else if (verb === 'BOMBATIEMPO') startBomb(this, u, action)
-    else if (verb === 'CEPO') startTrap(u, action)
-    else if (verb === 'CUCHILLO') startKnife(this, u, action)
-    else if (isGunVerb(verb)) startGun(this, u, action, target)
-    if (action.phase === 'end') arbiter.release(claim)
-    else kit.running = verb
-    // The knife on no soldier: the tap is a point to walk to (OURS).
-    if (verb === 'CUCHILLO' && action.phase === 'end' && target)
-      walkOrder(this, u, target.x, target.y)
-  }
-
-  /**
-   * After the unit's tick: the posture's slot follows the posture once the transition is over
-   * (AGACHARSE ↔ LEVANTARSE); the walking order lets go of the motor when it ends; the verb under
-   * way takes its step and, once over, lets go too.
-   */
-  private settle(u: Unit): void {
-    if (u.kit && !u.transition) setPosture(u.kit, u.crouched)
-    if (!u.arbiter) return
-    if (u.path.length === 0) u.arbiter.release(gotoClaim(u))
-    // The actions started by another one this tick (the hand's or auUsar's MSG_ACTUASOBRE) take
-    // their first step on the next: AuCogeBarril and AuGarfio first, then auUsar, then the verb.
-    if (u.barrel && u.barrel.state !== BARREL.idle) this.stepBarrel(u, u.barrel)
-    if (u.grapple && u.grapple.state !== GRAPPLE.idle) this.stepGrapple(u, u.grapple)
-    if (u.use && this.stepUse(u, u.use)) {
-      u.use = null
-      u.arbiter.release(this.useClaim(u))
-    }
-    if (u.climb && u.climb.state !== 0) this.stepClimbing(u, u.climb)
-    const action = u.verb
-    if (action && action.phase !== 'end') {
-      let over = false
-      if (action.verb === 'CAMUFLARSE') over = stepCamouflage(this, u, action)
-      else if (isDecoyVerb(action.verb)) over = stepDecoy(this, u, action)
-      else if (action.verb === 'MANO' && !action.stub) over = this.stepHand(u, action)
-      else if (action.verb === u.items?.verb) over = stepItem(this, u, action)
-      else if (action.verb === 'BOMBATIEMPO') over = stepBomb(this, u, action)
-      else if (action.verb === 'CEPO') over = stepTrap(this, u, action)
-      else if (action.verb === 'CUCHILLO') over = stepKnife(this, u, action)
-      else if (isGunVerb(action.verb)) over = stepGun(this, u, action)
-      else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard))
-        over = stepExit(this, u, action)
-      else if (action.verb === 'TRAJEBUZO') over = stepDive(this, u, action)
-      else over = stepVerbAction(action, u.transition !== null)
-      if (over) u.arbiter.release(verbClaim(u, action.verb))
-    }
-    // The interface's tick (FUN_005e14b0): the running verb's action is over, so is its turn.
-    if (u.kit && (!u.verb || u.verb.phase === 'end')) u.kit.running = null
-    this.askActions(u)
-  }
-
-  /**
-   * The interface asks each live verb's action whether it can run now (method 17, FUN_005def30):
-   * the diving suit's, AuManejaBomba's and AuManejaCepo's. The others' are not modelled and stay
-   * allowed.
-   */
-  private askActions(u: Unit): void {
-    if (!u.kit) return
-    askDive(this, u, u.kit)
-    askBombs(this, u, u.kit)
-    askTrap(this, u, u.kit)
-  }
-
-  /**
-   * The running verb's action is cancelled (methods 10 and 13). Camouflage stops, and the commando
-   * is back on its feet at once; diving ends; AuManejaSegnuelo only goes back to its state 0
-   * (method 13, FUN_00430a90: a decoy placed and not shown yet stays so); the hand stops walking;
-   * the knife stops and puts its animation away (FUN_0041f080), before it strikes with no blow.
-   * ClassAUManejaItem refuses (its method 10, FUN_0042d860, answers 0): returns false. The posture
-   * and the stubs are left alone.
-   */
-  private cancelVerb(u: Unit): boolean {
-    const action = u.verb
-    if (!action || action.phase === 'end') return true
-    if (!this.cancellable(u, action)) return false
-    if (action.verb === 'CAMUFLARSE') {
-      // Method 10 (FUN_00423090) says NM; method 13 (FUN_00423010) says it again if it was
-      // hidden, but only one line sounds at a time.
-      say(this, u, 'NM')
-      u.camouflaged = false
-      u.unlisted = false
-      u.pose = null
-      action.state = 0
-    } else if (isExitVerb(action.verb) || (action.verb === 'TRAJEBUZO' && u.aboard)) {
-      // Getting out, given up: it stays in (the vehicle stays stopped).
-    } else if (action.verb === 'TRAJEBUZO') surface(this, u)
-    else if (isDecoyVerb(action.verb)) action.state = 0
-    else if (action.verb === 'MANO' && !action.stub) endOrder(u)
-    else if (action.verb === 'CEPO') resetTrap(u, action)
-    else if (action.verb === 'CUCHILLO') {
-      endOrder(u)
-      endKnife(u, action)
-    } else if (isGunVerb(action.verb)) putGunAway(this, u, action)
-    else return true
-    endVerbAction(action)
-    u.arbiter?.release(verbClaim(u, action.verb))
-    return true
-  }
-
-  /**
-   * Method 10 of the action under way: whether it lets itself be cancelled. ClassAUManejaItem's
-   * (FUN_0042d860) and AuManejaBomba's (FUN_0042e660) answer 0, never; AuManejaCepo's
-   * (FUN_0042ffb0), not in its state 5 (the trap put down, the commando turning to it). The
-   * others do.
-   */
-  private cancellable(u: Unit, action: VerbAction): boolean {
-    if (action.verb === u.items?.verb || action.verb === 'BOMBATIEMPO') return false
-    return !(action.verb === 'CEPO' && action.state === 5)
   }
 
   /** Whether the house is standing: its acCasa is there. */
@@ -1803,7 +1461,7 @@ class WorldCore extends WorldDoors implements WorldState {
     // ClassAcUsaHabitaculo's tick, dying (`bicho+0x228 & 0x1000`, FUN_0053a240): out of the vehicle.
     if (u.aboard) leaveCraft(this, u, u.aboard, true)
     // Climbing, it lets go of the wall (OURS: it drops onto the ground under it).
-    if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, null)
+    if (u.climb && u.climb.state !== 0) endClimb(this, u, u.climb, null)
     if (u.arbiter) this.dropAll(u, u.arbiter)
     endOrder(u)
     u.turnTo = null
@@ -1848,12 +1506,12 @@ class WorldCore extends WorldDoors implements WorldState {
     if (carry && carry.state !== BARREL.idle) {
       const o = carry.object ? this.object(carry.object) : undefined
       if (carry.state === BARREL.carrying && o && o.holder === u.id) {
-        if (!this.placeBarrel(u, o, true) && !this.placeBarrel(u, o, false)) {
+        if (!placeBarrel(this, u, o, true) && !placeBarrel(this, u, o, false)) {
           putAt(o, here)
           o.shown = true
         }
       }
-      this.endBarrel(u, carry)
+      endBarrel(u, carry)
     }
     const grapple = u.grapple
     if (grapple && grapple.state !== GRAPPLE.idle) {
@@ -1862,10 +1520,10 @@ class WorldCore extends WorldDoors implements WorldState {
         grapple.state === GRAPPLE.carrying &&
         body &&
         body.holder === u.id &&
-        !this.placeBody(u, body)
+        !placeBody(this, u, body)
       )
-        this.putBodyAt(body, here)
-      this.endGrapple(u, grapple)
+        putBodyAt(body, here)
+      endGrapple(u, grapple)
     }
     arbiter.claim(claimOf(u, 'acMuerte', u.deathCharisma ?? CHARISMA.death))
   }
@@ -1909,703 +1567,9 @@ class WorldCore extends WorldDoors implements WorldState {
     return firing(this, id)
   }
 
-  /** Its AuGarfio, if the MIS gives it one. */
-  private bindGrapple(u: Unit): void {
-    if (u.kit?.charisma.AUGARFIO !== undefined) u.grapple = { state: GRAPPLE.idle, body: null }
-  }
-
-  /** AuGarfio's claim on the motor: its `.CARISMA`. */
-  private grappleClaim(u: Unit): MotorClaim {
-    return claimOf(u, 'auGarfio', u.kit?.charisma.AUGARFIO ?? CHARISMA.player)
-  }
-
-  /**
-   * MSG_SOY_UN_MUERTO reaches the commando: FUN_00560100 makes AuGarfio its action (method 12,
-   * FUN_00429920) and passes it the message (FUN_00429e40): the body in `+0x170`, state 2. Its
-   * first tick is the next one.
-   */
-  private startGrapple(u: Unit, body: Unit): void {
-    const carry = u.grapple
-    if (!carry || !u.arbiter) return
-    u.arbiter.claim(this.grappleClaim(u))
-    carry.state = GRAPPLE.take
-    carry.body = body.id
-  }
-
-  /**
-   * One tick of AuGarfio (method 3, FUN_0042a290), by its state; the walk it is on goes on:
-   * - 2: the body within reach (FUN_0055aca0) and nobody carrying it (`cuerpo+0x134`): it asks
-   *   for LLEVARMUERTO (looping, by distance), puts the body in its container (FUN_00559d60: not
-   *   drawn) and carries it on its back (the sprite the engine draws, `BODY_ON_BACK`); then 3.
-   *   Somebody carries it: it cancels itself (method 13). OURS: out of reach too.
-   * - 3: carrying it, the body goes with it and takes its facing (`+0x1a8`).
-   */
-  private stepGrapple(u: Unit, carry: GrappleCarry): void {
-    const body = carry.body ? this.unit(carry.body) : undefined
-    if (carry.state === GRAPPLE.take) {
-      if (!body || body.holder !== null || body.death?.phase !== 'body' || !inReach(u, body)) {
-        say(this, u, 'NM')
-        this.endGrapple(u, carry)
-        return
-      }
-      requestPose(u, SEQ.carryBody, 1)
-      body.holder = u.id
-      carry.state = GRAPPLE.carrying
-    }
-    if (!body) return
-    body.x = body.prevX = u.x
-    body.y = body.prevY = u.y
-    body.z = body.prevZ = u.z
-    body.angle = u.angle
-  }
-
-  /**
-   * AuGarfio's cancel (method 13, FUN_0042a950), when another action takes its place: carrying
-   * the body, it puts it down (`placeBody`); if it does not fit, the game does nothing more and
-   * keeps it (OURS, as the barrel: it says IM and returns false). Put down, or not taken yet, it
-   * stops, says NM, lets the animation go and is idle. Returns true when it carries nothing.
-   */
-  private putDownBody(u: Unit): boolean {
-    const carry = u.grapple
-    if (!carry || carry.state === GRAPPLE.idle) return true
-    const body = carry.body ? this.unit(carry.body) : undefined
-    if (
-      carry.state === GRAPPLE.carrying &&
-      body &&
-      body.holder === u.id &&
-      !this.placeBody(u, body)
-    ) {
-      say(this, u, 'IM')
-      return false
-    }
-    endOrder(u)
-    say(this, u, 'NM')
-    this.endGrapple(u, carry)
-    return true
-  }
-
-  /** AuGarfio idle again (state 0): its animation and its claim go. */
-  private endGrapple(u: Unit, carry: GrappleCarry): void {
-    carry.state = GRAPPLE.idle
-    carry.body = null
-    u.pose = null
-    u.arbiter?.release(this.grappleClaim(u))
-  }
-
-  /**
-   * FUN_0042a490: for k = 0…7, at `k · 45°` (absolute angles, not from where the commando faces),
-   * the first place where the body fits (FUN_00559ed0 with 0: only the ground and the walls). It
-   * leaves the container there, shown, with the facing it had (MSGO_MOTOR_BORRAFISICA has
-   * nothing to clear here). Returns whether it fitted.
-   */
-  private placeBody(u: Unit, body: Unit): boolean {
-    for (let k = 0; k < 8; k++) {
-      const place = fitsAt(this, u, body, k * 45, false, false)
-      if (!place) continue
-      this.putBodyAt(body, place)
-      return true
-    }
-    return false
-  }
-
-  /** The body out of its container, lying at `place`. */
-  private putBodyAt(body: Unit, place: { point: [number, number, number]; sector: number }): void {
-    const [x, y, z] = place.point
-    body.x = body.prevX = x
-    body.y = body.prevY = y
-    body.z = body.prevZ = z
-    body.sector = place.sector
-    body.holder = null
-  }
-
-  /**
-   * ClassAUCoger's start, on an object of the map or on a body (`+0x178`, `+0x17c`): an "ir a" to
-   * it (INFERRED: to its place), and MV as any walk (FUN_0041e7d0, method 24 of the walking
-   * actions). Already within reach, it turns to it on its first tick.
-   */
-  private startHand(u: Unit, action: VerbAction): void {
-    const target = action.target
-    const o = target?.object ? this.object(target.object) : undefined
-    const there: Body | null = o && lying(o) ? o : this.lyingBody(target?.unit ?? null, u)
-    if (!there) {
-      endVerbAction(action)
-      return
-    }
-    if (there === o) action.object = o.id
-    else action.unit = (there as Unit).id
-    action.state = 2
-    if (inReach(u, there)) return
-    say(this, u, 'MV')
-    walkTo(this, u, there.x, there.y, false)
-  }
-
-  /**
-   * The character `id` if it is a body on the map (acMuerte's last state, not carried) that is not
-   * `u` itself; null otherwise.
-   */
-  private lyingBody(id: string | null, u?: Unit): Unit | null {
-    const body = id === null ? undefined : this.unit(id)
-    if (!body || body === u || body.death?.phase !== 'body' || body.holder !== null) return null
-    return body
-  }
-
-  /**
-   * One tick of ClassAUCoger (FUN_004253e0), by its state (`+0x160`):
-   * - 2: walking to the element. Gone or carried by someone, it gives up. Within reach
-   *   (FUN_0055aca0), it stops and turns to it (FUN_00424cd0: MSGO_MOTOR_SETANG, the angle in
-   *   `+0x170`, 3 in `+0x174`); then 5. The walk over without getting there, it gives up (OURS:
-   *   the end of its "ir a", FUN_0041e4e0, has not been read).
-   * - 5: facing it within 5°, or once `+0x174` has counted below 0 (4 ticks at most), it hands
-   *   the element over by what it is (`handOver`). Over.
-   *
-   * Returns whether it is over.
-   */
-  private stepHand(u: Unit, action: VerbAction): boolean {
-    const step = this.stepReach(u, action)
-    if (step === 'busy') return false
-    endVerbAction(action)
-    const o = action.object ? this.object(action.object) : undefined
-    const body = this.lyingBody(action.unit)
-    if (step === 'there' && o) this.handOver(u, o)
-    else if (step === 'there' && body) this.handBody(u, body)
-    return true
-  }
-
-  /**
-   * One tick of the way the hand and auUsar get to their element (FUN_004253e0, FUN_00432c60), by
-   * the state:
-   * - 2: walking to it. Gone or carried by someone, it gives up. Within reach (FUN_0055aca0), it
-   *   stops and turns to it (FUN_00424cd0: MSGO_MOTOR_SETANG, the angle kept, a counter of 3);
-   *   then 5. The walk over without getting there, it gives up (OURS: the end of its "ir a",
-   *   FUN_0041e4e0, has not been read).
-   * - 5: facing it within 5°, or once the counter has gone below 0 (4 ticks at most), it is
-   *   there.
-   *
-   * Returns 'busy', 'lost' (it gave up) or 'there'.
-   */
-  private stepReach(u: Unit, reach: Reach): 'busy' | 'lost' | 'there' {
-    const object = reach.object ? this.object(reach.object) : undefined
-    const o: Body | null = object ? (lying(object) ? object : null) : this.lyingBody(reach.unit, u)
-    if (reach.state === 2) {
-      if (!o) {
-        endOrder(u)
-        return 'lost'
-      }
-      if (inReach(u, o)) {
-        endOrder(u)
-        reach.angle = angleTo(u, o.x, o.y)
-        u.turnTo = reach.angle
-        reach.ticks = 3
-        reach.state = 5
-      } else if (u.path.length === 0) return 'lost'
-      return 'busy'
-    }
-    if (Math.abs(u.angle - reach.angle) >= 5 && reach.ticks-- >= 1) return 'busy'
-    return 'there'
-  }
-
-  /**
-   * FUN_00424ea0: the hand, there, says NM and gives the element to the commando's action for what
-   * it is: `elemento+0x238 & comando+0x308` (`masks.pick`), then FUN_00560bf0 turns each
-   * MSG_SOY_* into that action.
-   * - 4, a decoy (MSG_SOY_UN_SEGNUELO): AuManejaSegnuelo, which takes it if it is one of its own
-   *   and within reach (FUN_00431270);
-   * - 2, the raft (MSG_SOY_LA_ZODIAK): ClassAUManejaItem, if its `.OTOK` names it, which starts as
-   *   its verb does (FUN_0042e5c0): it picks it up;
-   * - 1, a bomb (MSG_SOY_UNA_BOMBA, sent to the commando itself): AuManejaBomba, which picks up the
-   *   first of its bombs within reach (FUN_0042ee40), not necessarily the one touched;
-   * - 8 to 0x80: MSG_ACTUASOBRE to the element, which answers for itself (`actOn`): the trap, the
-   *   barrel.
-   *
-   * The new action becomes the commando's (FUN_00560100); the hand's, the interface's running
-   * verb, is over. Anything else (a commando without the action): nothing.
-   */
-  private handOver(u: Unit, o: WorldObject): void {
-    say(this, u, 'NM')
-    const bits = o.masks.pick & u.masks.pick
-    if (bits >= 0x8 && bits <= 0x80 && (bits & (bits - 1)) === 0) {
-      this.actOn(u, o)
-      return
-    }
-    let action: VerbAction | null = null
-    if (bits === PICK.decoy && u.decoys?.tokens.includes(o.id)) {
-      action = startVerbAction('SEGNUELO', null, this.tick)
-      if (!takeDecoy(this, u, action)) return
-    } else if (bits === PICK.raft && u.items && namedLike(o, u.items.object)) {
-      action = startVerbAction(u.items.verb, null, this.tick)
-      startItem(this, u, action)
-      if (action.phase === 'end') return
-    } else if (bits === PICK.bomb && u.bombs) {
-      action = startVerbAction('BOMBATIEMPO', null, this.tick)
-      if (!takeBomb(this, u, action)) return
-    }
-    if (action) becomeAction(u, action)
-  }
-
-  /**
-   * The hand, there, on a body (FUN_004253e0): it says NM and, if the commando carries bodies
-   * (`comando+0x304 & 0x20`, AuGarfio's), MSG_SOY_UN_MUERTO makes AuGarfio its action
-   * (FUN_00560bf0): `startGrapple`. Otherwise nothing (searching a body is not modelled).
-   */
-  private handBody(u: Unit, body: Unit): void {
-    say(this, u, 'NM')
-    if (u.masks.use & USE_BODY) this.startGrapple(u, body)
-  }
-
-  /**
-   * MSG_ACTUASOBRE: a commando touches the element (the hand, auUsar), and the element answers.
-   * The barrel (FUN_004e3ed0) sends MSG_SOY_UN_BARRIL back, and the commando (FUN_00560bf0) turns
-   * it into its AuCogeBarril, if it has one: `startBarrel`. The trap (FUN_004f35d0) sends
-   * MSG_SOY_UN_CEPO back, always, and the commando's AuManejaCepo picks it up (`takeTrap`). The
-   * others are not modelled.
-   */
-  private actOn(u: Unit, o: WorldObject): void {
-    if (o.kind === 'barrel') this.startBarrel(u, o)
-    else if (o.kind === 'trap') takeTrap(this, u, o)
-    else if (o.ladder) {
-      const touch = ladderTouch(o.state, o.ladder.wall, o.ladder.params, u.z)
-      if (touch === 'unroll') unrollLadder(o)
-      else if (touch === 'climb') this.startLadderClimb(u, o)
-    }
-  }
-
-  /** auUsar's claim on the motor: its `.CARISMA`. */
-  private useClaim(u: Unit): MotorClaim {
-    return claimOf(u, 'auUsar', u.kit?.charisma.AUUSAR ?? CHARISMA.player)
-  }
-
-  /** Its AuCogeBarril, if the MIS gives it one. */
-  private bindBarrel(u: Unit): void {
-    if (u.kit?.charisma.AUCOGEBARRIL !== undefined)
-      u.barrel = { state: BARREL.idle, ticks: 0, object: null }
-  }
-
-  /** AuCogeBarril's claim on the motor: its `.CARISMA`. */
-  private barrelClaim(u: Unit): MotorClaim {
-    return claimOf(u, 'auCogeBarril', u.kit?.charisma.AUCOGEBARRIL ?? CHARISMA.player)
-  }
-
-  /**
-   * A new action takes the commando's place (FUN_00560100, FUN_005de4d0: the current one gets
-   * methods 10 and 13). auUsar on its way stops; AuCogeBarril puts the barrel down
-   * (`putDownBarrel`), AuGarfio the body (`putDownBody`). Returns false if what it carries could
-   * not be put down: the commando says IM, keeps it, and the new action does not start (OURS,
-   * decided: the game starts it anyway and leaves it in the container, with no action to carry
-   * it; AuGarfio's method 13 does nothing more and keeps it).
-   */
-  private takeOver(u: Unit): boolean {
-    // AuEscalar's method 10 (FUN_00428210) refuses while it climbs (state 4); before, method 13
-    // calls it off.
-    if (u.climb && u.climb.state === 4) return false
-    if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, null)
-    if (u.use) {
-      endOrder(u)
-      u.use = null
-      u.arbiter?.release(this.useClaim(u))
-    }
-    return this.putDownBarrel(u) && this.putDownBody(u)
-  }
-
   /** See `WorldState.giveWay`. */
   giveWay(u: Unit): boolean {
-    return this.cancelVerb(u) && this.takeOver(u)
-  }
-
-  /**
-   * AuEscalar climbs the ladders, and the walls only with `.ESCALAMUROS SI` (bit 1 of
-   * `bicho+0x30c`).
-   */
-  private bindClimb(u: Unit, init: UnitInit): void {
-    if (u.kit?.charisma.AUESCALAR !== undefined) u.climb = idleClimb(!!init.kit?.climbsWalls)
-  }
-
-  /** AuEscalar's claim on the motor: its `.CARISMA`. */
-  private climbClaim(u: Unit): MotorClaim {
-    return claimOf(u, 'auEscalar', u.kit?.charisma.AUESCALAR ?? CHARISMA.player)
-  }
-
-  /**
-   * A tap on a wall's face (FUN_005de580): the commando's current action is cancelled (methods 10
-   * and 13) and AuEscalar becomes its action (action 0x29), with MSGA_ESCALAMURO (FUN_00428870):
-   * of the face's edge and its twin, it takes the one of the side it climbs from (`climbFoot`),
-   * and walks to CLIMB_FOOT from the tapped point into that side, saying MV (method 24); state 2.
-   */
-  private startClimbing(u: Unit, c: Extract<Command, { type: 'climb' }>): void {
-    const climb = u.climb
-    const face = this.wallFaceList()[c.face]
-    if (!climb || !face || !u.arbiter || u.holder !== null || climb.state === 4) return
-    if (!this.giveWay(u)) return
-    const foot = climbFoot(this.mesh, face, [c.x, c.y, c.z], u.z)
-    const claim = this.climbClaim(u)
-    if (!foot || !u.arbiter.claim(claim)) {
-      u.arbiter.release(claim)
-      return
-    }
-    Object.assign(climb, idleClimb(climb.walls), { state: 2, edge: foot.edge, foot: foot.point })
-    if (u.kit) u.kit.climbing = true
-    say(this, u, 'MV')
-    walkTo(this, u, foot.point[0], foot.point[1], false, undefined, foot.sector)
-  }
-
-  /**
-   * AuEscalar is over (method 13, FUN_004285a0): on its way, the walk stops; turning, so does the
-   * turn; climbing, the motor lets go (MSGO_MOTOR_SETTREPAR 0) and the animation it asked for goes.
-   * It says `line`, if any.
-   */
-  private endClimb(u: Unit, climb: ClimbAction, line: 'NM' | 'IM' | null): void {
-    if (climb.state === 2) endOrder(u)
-    if (climb.state === 3) u.turnTo = null
-    if (climb.state >= 3) u.pose = null
-    if (climb.motor) updateSector(this, u)
-    Object.assign(climb, idleClimb(climb.walls))
-    if (u.kit) u.kit.climbing = false
-    u.arbiter?.release(this.climbClaim(u))
-    if (line) say(this, u, line)
-  }
-
-  /**
-   * One tick of AuEscalar (FUN_00429600), by its state:
-   * - 2: walking to the wall. Arrived (`CLIMB_REACHED`), it turns its face to the edge
-   *   (FUN_00428700: MSGO_MOTOR_SETANG, against the edge's normal), with CLIMB_TURN_TICKS to wait;
-   *   then 3. The walk failed: IM, and it is over.
-   * - 3: facing the wall, or once the wait has run out, it holds ANDAR's first frame (speed 0) and
-   *   sends MSGO_MOTOR_SETTREPAR (FUN_00428ce0): up if the other side, where its point meets the
-   *   edge's line, is not lower than it (`climbsUp`), down otherwise. If the motor starts climbing
-   *   (`startClimb`): state 4, and going up it asks for ESCALAR_EMPIEZA. If not: IM, and it is over.
-   * - 4: once the motor no longer climbs, NM, and it is over (`endClimb`). Meanwhile it asks for
-   *   the animation by the motor's phase (FUN_00428260): going up or down the wall (7, 12),
-   *   ESCALAR_EMPIEZA if it was not on; getting over the top (8), ESCALAR_FIN; getting down from it
-   *   (11), ESCALAR_FIN backwards.
-   */
-  private stepClimbing(u: Unit, climb: ClimbAction): void {
-    const edge = climb.edge!
-    if (climb.state === 2) {
-      if (u.path.length > 0) return
-      const [fx, fy] = climb.foot!
-      if (Math.hypot(fx - u.x, fy - u.y) > CLIMB_REACHED) {
-        this.endClimb(u, climb, 'IM')
-        return
-      }
-      climb.angle = faceWall(edge)
-      u.turnTo = climb.angle
-      climb.ticks = CLIMB_TURN_TICKS
-      climb.state = 3
-      return
-    }
-    if (climb.state === 3) {
-      if (Math.abs(wrap180(u.angle - climb.angle)) >= 0.001 && climb.ticks-- >= 1) return
-      u.turnTo = null
-      requestPose(u, SEQ.walk, 0)
-      const up = climbsUp(this.mesh, edge, u.x, u.y, u.z)
-      const motor = startClimb(this.mesh, this.climbable, edge, up, u)
-      if (!motor) {
-        this.endClimb(u, climb, 'IM')
-        return
-      }
-      climb.motor = motor
-      climb.state = 4
-      if (up) requestPose(u, SEQ.climbStart, 1)
-      else climb.animating = true
-      return
-    }
-    const m = climb.motor
-    if (!m) {
-      this.endClimb(u, climb, 'NM')
-      return
-    }
-    if (m.phase === 7 || m.phase === 12) {
-      if (!climb.animating) requestPose(u, SEQ.climbStart, 1)
-      climb.animating = true
-    } else if (m.phase === 8 || m.phase === 11) {
-      if (climb.animating) requestPose(u, SEQ.climbEnd, m.phase === 8 ? 1 : -1)
-      climb.animating = false
-    } else climb.animating = true
-  }
-
-  /**
-   * MSGA_ACTUASOBREPUNTO to AuEscalar while it climbs (FUN_00429260 → FUN_00429110): up if the
-   * commando is not above the tapped point on the screen, down if it is (`turnClimb`). Called off
-   * (down while it still turns to the wall), the motor stops where it is.
-   */
-  private turnClimbTo(u: Unit, climb: ClimbAction, my: number): void {
-    const m = climb.motor
-    if (!m || !this.project) return
-    const [, uy] = this.project(u.x, u.y, u.z)
-    if (turnClimb(m, !(uy < my), u.z) === 'over') climb.motor = null
-  }
-
-  /**
-   * The motor's tick while it climbs (MotorAliado mode 4, `stepClimb`): the body goes up or down
-   * the wall with no physics, and the animation the action asked for plays, from a chain on to the
-   * next sequence (ESCALAR_EMPIEZA to ESCALAR_CICLICO). Over, it stands on the sector under it.
-   */
-  private climbStep(u: Unit, climb: ClimbAction, m: ClimbMotor): void {
-    const x0 = u.x
-    const y0 = u.y
-    const over = stepClimb(m, u)
-    u.heading = u.angle
-    u.stepDistance = Math.hypot(u.x - x0, u.y - y0)
-    if (over) {
-      climb.motor = null
-      const s = landing(this.mesh, m)
-      if (s >= 0) u.sector = s
-      updateSector(this, u)
-    }
-    if (!u.pose) {
-      idle(u)
-      return
-    }
-    playPose(u)
-    // A chain plays on into its next sequence (forwards) or back into the one it comes from
-    // (backwards, ASSUMPTION), at the same pace.
-    const pose = u.pose
-    const seq = u.sequences[pose.name]
-    if (!seq) return
-    if (pose.speed > 0 && seq.to && u.sequences[seq.to] && finished(seq, 0, u.timePos))
-      u.pose = { name: seq.to, speed: pose.speed }
-    else if (pose.speed < 0 && seq.from && u.sequences[seq.from] && u.timePos <= 0)
-      u.pose = { name: seq.from, speed: -pose.speed }
-  }
-
-  /**
-   * A plain tap on an element the commando can use (FUN_005e0570 → FUN_005de4d0): its current
-   * action is replaced by auUsar (action 44), which walks to it, turns to it and touches it
-   * (FUN_00432c60: MSG_ACTUASOBRE), as the hand does. It says MV as it starts walking (method 23).
-   */
-  private startUse(u: Unit, objectId: string): void {
-    if (!this.canUse(u.id, objectId) || !u.arbiter) return
-    const h = standingHouse(this, objectId)
-    const o = h ? null : this.object(objectId)
-    if (!h && !o) return
-    if (o && u.verb && canDiveTo(u, o)) {
-      startDiveTo(this, u, u.verb, o)
-      return
-    }
-    if (!this.giveWay(u)) return
-    const claim = this.useClaim(u)
-    if (!u.arbiter.claim(claim)) {
-      u.arbiter.release(claim)
-      return
-    }
-    if (h) {
-      // A house's MSGA_POS_SUBIDA is its seat's `.ENTRADA`, its `.XYZENTRADA` (FUN_005392e0).
-      const [x, y, z] = h.entry
-      const board: [number, number] = [x, y]
-      u.use = { state: 2, object: h.id, unit: null, ticks: 0, angle: 0, board, house: true }
-      say(this, u, 'MV')
-      const sector = locate(this.mesh, x, y, z)
-      walkTo(this, u, x, y, false, undefined, sector >= 0 ? sector : undefined)
-      return
-    }
-    if (!o) return
-    if (o.ladder?.wall) {
-      // MSGA_ESCALA_GET_PUNTOS: the foot of the ladder on its side (FUN_00432720).
-      const at = ladderApproach(this.mesh, o.ladder.wall, u.radius, u.z)
-      const board: [number, number] = [at.point[0], at.point[1]]
-      u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board, ladder: true }
-      say(this, u, 'MV')
-      walkTo(this, u, board[0], board[1], false, undefined, at.sector)
-      return
-    }
-    if (o.craft) {
-      const board = boardingPoint(this, u, o)
-      if (!board) {
-        u.arbiter.release(claim)
-        say(this, u, 'IM')
-        return
-      }
-      u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board }
-      say(this, u, 'MV')
-      walkTo(this, u, board[0], board[1], false)
-      return
-    }
-    u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board: null }
-    if (inReach(u, o)) return
-    say(this, u, 'MV')
-    walkTo(this, u, o.x, o.y, false)
-  }
-
-  /** One tick of auUsar (FUN_00432c60): to the element, and then it touches it. Returns whether it is over. */
-  private stepUse(u: Unit, use: UseAction): boolean {
-    if (use.house) return stepHouse(this, u, use)
-    if (use.ladder) return this.stepLadderUse(u, use)
-    if (use.board) return stepBoard(this, u, use, use.board)
-    const step = this.stepReach(u, use)
-    if (step === 'busy') return false
-    const o = this.object(use.object)
-    if (step === 'there' && o) this.actOn(u, o)
-    return true
-  }
-
-  /**
-   * auUsar on its way to a ladder (FUN_00432c60), by its state:
-   * - 2: walking to the ladder's foot on its side (`ladderApproach`). Once the walk is over (its
-   *   "ir a"'s end, `+0x164`): within reach of the ladder (FUN_0055aca0, `inReach`: its body is
-   *   the wall's height and more, so from the top too), it stops and turns to it (FUN_00432410:
-   *   the angle kept, a counter of 3); then 5. Not within reach, it gives up (method 13).
-   * - 5: facing it within 5°, or once the counter has gone below 0, it touches it
-   *   (MSG_ACTUASOBRE): the ladder answers (`actOn`).
-   * The ladder gone off the map (or off its wall), it gives up. Returns whether it is over.
-   */
-  private stepLadderUse(u: Unit, use: UseAction): boolean {
-    const o = this.object(use.object)
-    if (!o?.ladder?.wall || !lying(o)) {
-      endOrder(u)
-      return true
-    }
-    if (use.state === 2) {
-      if (u.path.length > 0) return false
-      if (!inReach(u, o)) return true
-      endOrder(u)
-      use.angle = angleTo(u, o.x, o.y)
-      u.turnTo = use.angle
-      use.ticks = 3
-      use.state = 5
-      return false
-    }
-    if (Math.abs(u.angle - use.angle) >= 5 && use.ticks-- >= 1) return false
-    u.turnTo = null
-    this.actOn(u, o)
-    return true
-  }
-
-  /**
-   * MSG_SOY_UNA_ESCALA reaches the commando (FUN_00560bf0): AuEscalar becomes its action
-   * (FUN_00560100) and takes the message (FUN_00428f50, state 0): of the ladder's two edges, the
-   * one of its side (`ladderStance`), and the commando is put by the ladder on that side, its
-   * radius and 0.1 from the wall's line, at its own height; then MSGO_MOTOR_SETTREPAR with the
-   * ladder's flag (FUN_00428ce0): up if the other side is not lower, down otherwise. If the motor
-   * starts climbing (`startClimb`, which does not ask whether the edge is climbable): state 4, and
-   * going up it asks for ESCALAR_EMPIEZA; from then on it is a wall's climb. If not: IM, and it is
-   * over. Without AuEscalar, nothing.
-   */
-  private startLadderClimb(u: Unit, o: WorldObject): void {
-    const climb = u.climb
-    const wall = o.ladder?.wall
-    if (!climb || !wall || !u.arbiter || climb.state === 4) return
-    if (!this.giveWay(u)) return
-    const claim = this.climbClaim(u)
-    if (!u.arbiter.claim(claim)) {
-      u.arbiter.release(claim)
-      return
-    }
-    const { edge, point } = ladderStance(wall, u.radius, u.z)
-    endOrder(u)
-    u.turnTo = null
-    u.x = point[0]
-    u.y = point[1]
-    updateSector(this, u)
-    Object.assign(climb, idleClimb(climb.walls), { state: 4, ladder: o.id, edge })
-    if (u.kit) u.kit.climbing = true
-    const up = climbsUp(this.mesh, edge, u.x, u.y, u.z)
-    const motor = startClimb(this.mesh, this.climbable, edge, up, u, true)
-    if (!motor) {
-      this.endClimb(u, climb, 'IM')
-      return
-    }
-    climb.motor = motor
-    if (up) requestPose(u, SEQ.climbStart, 1)
-    else climb.animating = true
-  }
-
-  /**
-   * MSG_SOY_UN_BARRIL reaches the commando: FUN_00560100 makes AuCogeBarril its action (method 12,
-   * FUN_00423740: state 1) and passes it the message (FUN_00423fa0): the barrel in `+0x170`, state
-   * 2. Its first tick is the next one. Without AuCogeBarril, nothing.
-   */
-  private startBarrel(u: Unit, o: WorldObject): void {
-    const carry = u.barrel
-    if (!carry || !u.arbiter || o.holder !== null) return
-    u.arbiter.claim(this.barrelClaim(u))
-    carry.state = BARREL.lift
-    carry.ticks = 0
-    carry.object = o.id
-  }
-
-  /**
-   * One tick of AuCogeBarril (method 3, FUN_004237a0), by its state; the walk it is on goes on
-   * (its "ir a", FUN_0041e4e0):
-   * - 2: asks for COGEBARRIL at speed 1 (once, `b` = 3: 3 ticks), counter at 0; then 3.
-   * - 3: one more; once they are as many as the animation's (`bicho+0x3d0`), it asks for
-   *   LLEVABARRIL, puts the barrel in its container (FUN_00559d60: no longer drawn) and lifts it
-   *   with RABC (ESFUERZO.WAV); then 4.
-   * - 4: carrying it. A tap on the map walks it there (`apply`); a new action puts it down
-   *   (`putDownBarrel`). Going to an element to put it down by it (`+0x174`) is not modelled.
-   */
-  private stepBarrel(u: Unit, carry: BarrelCarry): void {
-    const o = carry.object ? this.object(carry.object) : undefined
-    if (carry.state === BARREL.lift) {
-      requestPose(u, SEQ.liftBarrel, 1)
-      carry.ticks = 0
-      carry.state = BARREL.lifting
-    } else if (carry.state === BARREL.lifting) {
-      if (!o || o.holder !== null) {
-        this.endBarrel(u, carry)
-        return
-      }
-      carry.ticks++
-      if (carry.ticks < Math.trunc(Math.abs(u.sequences[SEQ.liftBarrel]?.duration ?? 0))) return
-      requestPose(u, SEQ.carryBarrel, 1)
-      enterContainer(o, u.id)
-      this.sounds.push(BARREL_LIFT_SOUND)
-      carry.state = BARREL.carrying
-    }
-  }
-
-  /**
-   * AuCogeBarril's cancel (method 13, FUN_00423ed0), when another action takes its place: it stops
-   * walking and, carrying the barrel, puts it down (FUN_00423bd0): first where the obstacles and
-   * the characters let it, then where only the ground and the walls do. Nowhere: it says IM and
-   * keeps it (returns false). Otherwise (or still lifting it, the barrel not moved from the map)
-   * it says NM, lets the animation go and is idle. Returns true when it is not carrying anything.
-   */
-  private putDownBarrel(u: Unit): boolean {
-    const carry = u.barrel
-    if (!carry || carry.state === BARREL.idle) return true
-    endOrder(u)
-    const o = carry.object ? this.object(carry.object) : undefined
-    if (carry.state === BARREL.carrying && o && o.holder === u.id) {
-      if (!this.placeBarrel(u, o, true) && !this.placeBarrel(u, o, false)) {
-        say(this, u, 'IM')
-        return false
-      }
-    }
-    say(this, u, 'NM')
-    this.endBarrel(u, carry)
-    return true
-  }
-
-  /** AuCogeBarril idle again (state 0): its animation and its claim go. */
-  private endBarrel(u: Unit, carry: BarrelCarry): void {
-    carry.state = BARREL.idle
-    carry.object = null
-    carry.ticks = 0
-    u.pose = null
-    u.arbiter?.release(this.barrelClaim(u))
-  }
-
-  /**
-   * FUN_00423bd0: for k = 0…31, +11.25°·k and then −11.25°·k from where the commando faces, the
-   * first place where the barrel fits (FUN_00559ed0, `solid`: the obstacles and the characters
-   * count too). It leaves the container there, shown (FUN_00559ed0 does not hide it); the
-   * commando turns by that angle at once (FUN_00616ef0), and RABS (BARRIL.WAV) plays. The motor's
-   * MSGO_MOTOR_BORRAFISICA has nothing to clear here. Returns whether it fitted.
-   */
-  private placeBarrel(u: Unit, o: WorldObject, solid: boolean): boolean {
-    for (let k = 0; k < 32; k++) {
-      for (const turn of [k * 11.25, -k * 11.25]) {
-        const angle = (((u.angle + turn) % 360) + 360) % 360
-        const place = fitsAt(this, u, o, angle, solid, false)
-        if (!place) continue
-        putAt(o, place)
-        o.shown = true
-        u.angle = u.heading = angle
-        u.turnTo = null
-        this.sounds.push(BARREL_PUT_SOUND)
-        return true
-      }
-    }
-    return false
+    return cancelVerb(this, u) && takeOver(this, u)
   }
 
   private apply(command: Command): void {
@@ -2620,19 +1584,19 @@ class WorldCore extends WorldDoors implements WorldState {
     // its verbs: the one that takes it out (CASA) is all its stack shows.
     if (u.house && command.type !== 'verb') return
     if (command.type === 'verb') {
-      this.startVerb(u, command.verb, command.target ?? null)
+      startVerb(this, u, command.verb, command.target ?? null)
       return
     }
     if (command.type === 'use') {
-      this.startUse(u, command.object)
+      startUse(this, u, command.object)
       return
     }
     if (command.type === 'climb') {
-      this.startClimbing(u, command)
+      startClimbing(this, u, command)
       return
     }
     if (command.type === 'climbTurn') {
-      if (u.climb?.state === 4) this.turnClimbTo(u, u.climb, command.my)
+      if (u.climb?.state === 4) turnClimbTo(this, u, u.climb, command.my)
       return
     }
     const turnTo = u.turnTo
@@ -2656,7 +1620,7 @@ class WorldCore extends WorldDoors implements WorldState {
       if (u.climb && u.climb.state === 4) return
       // On its way to the wall, the game swallows the tap (and the right button calls the climb
       // off, saying NM). OURS: with no right button, the tap calls it off and the commando walks.
-      if (u.climb && u.climb.state !== 0) this.endClimb(u, u.climb, 'NM')
+      if (u.climb && u.climb.state !== 0) endClimb(this, u, u.climb, 'NM')
       // Lifting or carrying the barrel, the tap is AuCogeBarril's (its method 4, FUN_00423fa0,
       // takes MSGA_ACTUASOBREPUNTO): it walks there with it, saying MV (method 24), always walking
       // (it passes the point's sector where a run would go: the double tap walks too). Taking or
@@ -2672,7 +1636,7 @@ class WorldCore extends WorldDoors implements WorldState {
       }
       // auUsar on its way: the tap stops it and the commando walks (INFERRED: the interface
       // cancels its pseudo-verb, FUN_005e0570 state 4).
-      if (u.use) this.takeOver(u)
+      if (u.use) takeOver(this, u)
       // While a verb runs, the interface gives the tap to its action (FUN_005e0570: the running
       // verb's action takes MSGA_ACTUASOBREPUNTO). Only the dive walks with it (FUN_004222a0, its
       // "ir a"); the others ignore it: a camouflaged commando stays where it is.
@@ -2680,12 +1644,12 @@ class WorldCore extends WorldDoors implements WorldState {
       // method 4 does with the tap has not been read). So is the knife going for its soldier
       // (OURS: ClassAUAcuchillar walks to the point with the knife out, state 2); stabbing (state
       // 5), it ignores the tap.
-      if (u.kit?.running === 'MANO') this.cancelVerb(u)
-      if (u.kit?.running === 'CUCHILLO' && u.verb?.state !== KNIFE.stab) this.cancelVerb(u)
+      if (u.kit?.running === 'MANO') cancelVerb(this, u)
+      if (u.kit?.running === 'CUCHILLO' && u.verb?.state !== KNIFE.stab) cancelVerb(this, u)
       // ClassAUManejaItem and AuManejaBomba cannot be cancelled (nor AuManejaCepo turning to its
       // trap): while they run the tap does nothing (OURS: also when the hand started them, outside
       // the interface).
-      if (u.verb && u.verb.phase !== 'end' && !this.cancellable(u, u.verb)) return
+      if (u.verb && u.verb.phase !== 'end' && !cancellable(u, u.verb)) return
       const running = u.verb?.phase === 'end' ? null : (u.kit?.running ?? null)
       if (running !== null && running !== 'TRAJEBUZO') return
       // The dive's MSGA_ACTUASOBREPUNTO forgets the raft it was going to (`+0x16c`, `+0x19c`).
@@ -2771,7 +1735,7 @@ class WorldCore extends WorldDoors implements WorldState {
       // A boat has its own simulator; a climber is moved by the climbing motor (OURS: with no
       // physics, `climbStep`). OURS: the pedestrian's simulator is left at rest.
       if (u.vehicle) drive(this, u, u.vehicle)
-      else this.climbStep(u, u.climb!, u.climb!.motor!)
+      else climbStep(this, u, u.climb!, u.climb!.motor!)
       u.sim = freshWalkerSim()
       this.countStall(u, false)
       return false
