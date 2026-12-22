@@ -56,13 +56,13 @@ src/
   bridge/        bus.ts: eventos tipados canvas ⇄ interfaz
   engine/        todo lo de Pixi (index.ts = createEngine, scenes/, map/, game/)
   audio/         voces y efectos: voices.ts (tabla y reglas del juego, puro), effects.ts (efectos y atenuación, puro), webVoicePlayer.ts (Web Audio), speech.ts (lo que usa el motor)
-  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo, nav/ (A* sobre el SEC), verbos (catálogo, kit, árbitro de acciones), soldados, patrullas, pisadas, agua, vista
+  sim/           simulación en TypeScript puro: bucle de paso fijo, mundo (world.ts: estado, API y orden del tick; world/: sus reglas, en verbs/, impacts/, soldiers/, vehicles/, walking/, houses.ts…), nav/ (A* sobre el SEC), verbos (catálogo, kit, árbitro de acciones), soldados, patrullas, pisadas, agua, vista
   formats/       parsers puros de los formatos del juego (MIS, MAC, VOL, SEC, WAD, ANM), entidades, interfaz (verbos de cada comando) y acciones del MIS modeladas y sin modelar (actions.ts)
 ```
 
 `src/formats` (y `src/audio/voices.ts` y `effects.ts`) lo usan el visor y `tools/`, que lo ejecuta Node sin compilar: sin dependencias, sin alias `@/`, imports relativos con extensión `.ts` y solo sintaxis borrable (nada de `enum` ni de propiedades en parámetros del constructor).
 
-`src/sim` no conoce el render ni la interfaz: no lee el reloj ni el DOM, recibe órdenes y avanza ticks. ESLint (`app/sim-is-pure`) le prohíbe importar `pixi.js`, `vue`, `pinia`, `@/engine`, `@/bridge`, `@/components` y `@/stores`. El motor la conduce desde `src/engine/game/`.
+`src/sim` no conoce el render ni la interfaz: no lee el reloj ni el DOM, recibe órdenes y avanza ticks. ESLint (`app/sim-is-pure`) le prohíbe importar `pixi.js`, `vue`, `pinia`, `@/engine`, `@/bridge`, `@/components` y `@/stores`. El motor la conduce desde `src/engine/game/`. Los módulos de `src/sim/world/` son funciones que reciben el mundo y no guardan estado; fuera de `src/sim` solo se importa `@/sim/world`.
 
 Los tests van junto al código, en carpetas `__tests__/` (convención de `create-vue`).
 

@@ -54,7 +54,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 1. Lee [CLAUDE.md](CLAUDE.md) entero. Manda sobre esta lista.
 2. **Primero el original.** Confirma el comportamiento en `Commandos.exe` con el método de [docs/formatos/ejecutable.md](docs/formatos/ejecutable.md), y escribe en `docs/motor/` lo observado, lo inferido y lo que es decisión nuestra.
 3. **La simulación es pura.** Las reglas van en `src/sim`, sin Pixi, Vue ni reloj. El motor pinta y suena desde `src/engine/game`. La interfaz solo habla por `src/bridge/bus.ts`.
-4. **Mecánica nueva, módulo nuevo.** Pon las reglas en su fichero (`src/sim/<mecánica>.ts`, con su `__tests__/<mecánica>.spec.ts`), y en `world.ts` solo la conexión.
+4. **Mecánica nueva, módulo nuevo.** Pon las reglas puras en su fichero (`src/sim/<mecánica>.ts`, con su `__tests__/<mecánica>.spec.ts`) y su unión con el mundo en `src/sim/world/<asunto>/`. En `world.ts`, solo el campo o la línea de `step` que haga falta; si es un verbo, su línea en `MECHANICS`.
 5. Antes de usar la API de una librería, consulta Context7.
 6. Los assets se generan con `pnpm convert:mission <id>`, `pnpm convert:ui` y `pnpm convert:audio`. No se editan a mano. Para el audio, sigue la [guía](tools/README.md#pnpm-convertaudio).
 7. Trabaja en una rama local por tarea, con commits pequeños. A GitHub solo sube `main`, y solo cuando el usuario lo pide.
@@ -76,7 +76,8 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 | Fichero | Por qué | Regla |
 | --- | --- | --- |
-| [src/sim/world.ts](src/sim/world.ts) | 7264 líneas; casi todas las tareas lo tocan | Hacer antes BASE-01. Hasta entonces, una sola tarea a la vez |
+| [src/sim/world.ts](src/sim/world.ts) (`step`), [internals.ts](src/sim/world/internals.ts), [unit.ts](src/sim/world/unit.ts), [createUnit.ts](src/sim/world/createUnit.ts), [orders.ts](src/sim/world/orders.ts) | estado, pasos del tick y órdenes de todos | Pocas líneas por tarea; las reglas, en su módulo de `src/sim/world/` |
+| [src/sim/world/verbs/running.ts](src/sim/world/verbs/running.ts) | la tabla `MECHANICS` de los verbos | Una línea por verbo |
 | [src/engine/game/gameSession.ts](src/engine/game/gameSession.ts) | toques, selección y órdenes | Una tarea a la vez |
 | [src/engine/game/missionWorld.ts](src/engine/game/missionWorld.ts) | crea el mundo desde el MIS | Cambios pequeños, integrar pronto |
 | [src/sim/objects.ts](src/sim/objects.ts), [src/sim/verbs.ts](src/sim/verbs.ts), [src/sim/verbAction.ts](src/sim/verbAction.ts) | catálogos compartidos | Añadir entradas, no reordenar |
@@ -115,13 +116,13 @@ Dentro de una fase, reparte por fichero. Un reparto que no choca, con BASE-01 he
 
 ## 3. BASE: preparar el terreno
 
-### [ ] BASE-01 · Partir `world.ts`
+### [x] BASE-01 · Partir `world.ts`
 
-P0 · L · Depende de: nada · Modelo: Opus
+Hecha en `75c3de7`. P0 · L · Modelo: Opus
 
-**Falta:** separar `src/sim/world.ts` en módulos por asunto sin cambiar el comportamiento. Zonas actuales: el tick (`step`, línea 1704), la vista (`see`, 1844), los verbos (`startVerb`, 2557), las explosiones (`explode`, 3535), los impactos (`impact`, 3750), las armas (4050-4570), los vehículos (5423-5644) y las casas (5778-5883).
+[src/sim/world.ts](src/sim/world.ts) tiene el estado, la API pública y el orden del tick. Las reglas están en [src/sim/world/](src/sim/world/), repartidas por asunto: el mapa está en [simulacion.md](docs/motor/simulacion.md#dónde-está-cada-cosa). El comportamiento es idéntico, comparado tick a tick en las misiones 1 y 2.
 
-**Hecho cuando:** los tests pasan sin modificarlos, `World` conserva su API pública y una tarea de verbos y otra de vehículos no editan el mismo fichero.
+**Queda, P3:** `src/sim/world/doors.ts` solo existe porque `worldSmg.spec.ts` usa miembros privados de `World`. Se borra cuando se cambie ese test. Y una regla de ESLint que prohíba importar `@/sim/world/*` desde fuera de `src/sim`.
 
 ### [ ] BASE-02 · Bus de ruidos y de eventos de misión
 

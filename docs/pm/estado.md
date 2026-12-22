@@ -4,13 +4,14 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** A, en marcha
-- **Siguiente paso:** esperar a BASE-01, revisarla e integrarla. **En cuanto BASE-01 esté integrada, lanzar BASE-02 y BASE-05** (las dos con Opus), pedidas por el usuario el 2026-12-22. Antes, repartir los ficheros entre las dos según el mapa de módulos que dé BASE-01: BASE-05 vuelca todo el estado y BASE-02 añade estado nuevo. Después de BASE-01 a 05 acaba la fase A: parar y pedir el visto bueno.
+- **Siguiente paso:** esperar a BASE-02 y BASE-05, revisarlas e integrarlas, primero BASE-02. Con ellas acaba la fase A: parar, contar qué hay y pedir el visto bueno.
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| BASE-01 | revisor, Opus | `tarea/BASE-01` | `d0e3fc1` | 0 | Programada (`a08ae71`, copia `agent-a0af748bbb267ae97`): `world.ts` en 488 líneas y 52 módulos en `src/sim/world/`. En revisión. Al integrar: rebasar, actualizar `CLAUDE.md` (Estructura) y `to-do.md` (regla 4, tabla de choques), dar 20 s al test de `missionWorld.spec.ts:597` y corregir las menciones a `World.burnOnContact` (`missionRuins.ts:413`) y `startVerb` (`plan-verbos.md:38`) |
+| BASE-02 | implementador, Opus | `tarea/BASE-02` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22. Suyos: módulos nuevos de ruidos y eventos, `src/sim/world/impacts/`, `shot.ts`, `destructible.ts`, `missionRuins.ts` y sus campos en `internals.ts` y `world.ts`. Se integra antes que BASE-05 |
+| BASE-05 | implementador, Opus | `tarea/BASE-05` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22. Suyos: módulo nuevo del volcado, `patrol.ts`, `squad.ts`, `brain.ts` y su método en `world.ts`. Al integrar BASE-02, rebasarla y añadir los campos nuevos al volcado |
 
 «Desde» es el commit del que sale la rama.
 
@@ -24,5 +25,6 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| BASE-01 | `75c3de7` | `world.ts` partido en 52 módulos. Revisión: INTEGRAR a la primera, con 110 trazas idénticas |
 | BASE-04 | `f164217` | Lista de acciones, test común y conversión segura. Una revisión fallida (acciones parciales marcadas como completas); la corrección la revisó el PM. De aquí salió MEC-31 |
 | BASE-03 | `37da08e` | Atlas de hasta 4096 px de alto. Revisión: INTEGRAR a la primera. Los tests de `missionWorld.spec.ts` van justos con el límite de 5 s si hay varios agentes a la vez |
