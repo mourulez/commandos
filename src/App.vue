@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
+import { bus } from '@/bridge/bus'
 import DebugPanel from '@/components/DebugPanel.vue'
 import GameMenu from '@/components/GameMenu.vue'
 import PixiCanvas from '@/components/PixiCanvas.vue'
@@ -24,11 +25,35 @@ const autoPaused = ref(false)
 const burger = useTemplateRef<HTMLButtonElement>('burger')
 let pausedBeforeMenu = false
 
+// Backgrounding a phone can drop Vite's socket. Vite waits for disconnect listeners
+// before reconnecting and reloading the page, which would discard the running mission.
+if (import.meta.hot) {
+  const hot = import.meta.hot
+  watch(
+    () => session.value !== 0,
+    (playing, _, onCleanup) => {
+      if (!playing) return
+      const ended = new Promise<void>((resolve) => onCleanup(resolve))
+      const waitForTitle = () => ended
+      hot.on('vite:ws:disconnect', waitForTitle)
+      // Vitest provides a partial hot context without off().
+      onCleanup(() => hot.off?.('vite:ws:disconnect', waitForTitle))
+    },
+    { immediate: true },
+  )
+}
+
 const screen = computed(() => {
   if (!session.value) return 'title'
   if (debug.mapStatus !== 'loaded') return debug.mapStatus
   return menuOpen.value ? 'pause' : null
 })
+
+watch(
+  () => screen.value === 'pause',
+  (open) => bus.emit('ui:pause-menu', open),
+  { flush: 'sync' },
+)
 
 useMusic(
   () => {
@@ -62,14 +87,14 @@ function openMenu() {
   menuOpen.value = true
 }
 
-function onPageHide() {
+function autoPause() {
   if (!session.value) return
   autoPaused.value = true
   openMenu()
 }
 
 function onVisibilityChange() {
-  if (document.hidden) onPageHide()
+  if (document.hidden) autoPause()
 }
 
 function onContextMenu(event: MouseEvent) {
@@ -104,7 +129,9 @@ onMounted(() => {
   document.addEventListener('fullscreenchange', syncFullscreen)
   document.addEventListener('visibilitychange', onVisibilityChange)
   document.addEventListener('contextmenu', onContextMenu)
-  window.addEventListener('pagehide', onPageHide)
+  // Another window can take focus while the mission is still visible.
+  window.addEventListener('blur', autoPause)
+  window.addEventListener('pagehide', autoPause)
   window.addEventListener('keydown', onKeydown)
   onVisibilityChange()
 })
@@ -113,7 +140,8 @@ onUnmounted(() => {
   document.removeEventListener('fullscreenchange', syncFullscreen)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   document.removeEventListener('contextmenu', onContextMenu)
-  window.removeEventListener('pagehide', onPageHide)
+  window.removeEventListener('blur', autoPause)
+  window.removeEventListener('pagehide', autoPause)
   window.removeEventListener('keydown', onKeydown)
 })
 

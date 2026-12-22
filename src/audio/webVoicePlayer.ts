@@ -3,7 +3,7 @@
 
 import type { VoicePlayer } from './voices'
 
-/** The WAV of every line and effect (`pnpm convert:audio`), by its name (`GBMV01`, `BUZO`…). */
+/** The restored WAV of each line and effect (`pnpm convert:audio`), by name (`GBMV01`, `BUZO`…). */
 const SOUND_URLS: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries({
     ...import.meta.glob<string>('@assets/audio/voices/*.wav', {
@@ -63,9 +63,12 @@ export class WebVoicePlayer implements VoicePlayer {
     else void this.context.resume().catch(this.onStateError)
   }
 
-  /** Loads these sounds in the background, so that they can be played at once. */
-  preload(lines: readonly string[]) {
-    for (const line of lines) void this.load(line)
+  /** Wait for decoding, independently of the gesture required to start playback. */
+  async preload(lines: readonly string[]) {
+    if (!this.context) return
+    await Promise.all(lines.map((line) => this.load(line)))
+    const missing = lines.find((line) => !this.buffers.has(line))
+    if (missing) throw new Error(`Could not load sound ${missing}`)
   }
 
   play(line: string): { duration: number; stop(): void } | null {

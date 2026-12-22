@@ -36,7 +36,7 @@ import type { TileSwap } from '@/sim/destructible'
 import { Camera, TOUCH_MIN_PIXEL_SIZE } from '../map/camera'
 import { bakeLayer } from '../map/bakedLayer'
 import { CameraGlide } from '../map/cameraGlide'
-import { attachCameraInput } from '../map/cameraInput'
+import { attachCameraInput, type CameraInputOptions } from '../map/cameraInput'
 import {
   createChoqOutlines,
   createEntityMarkers,
@@ -143,6 +143,11 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
   cleanups.push(() => game.destroy())
 
   async function load() {
+    // Until the sheets own these textures, even a partial load needs cleanup.
+    const unloadAtlases = () => {
+      void Assets.unload(urls.atlasPng)
+      void Assets.unload(urls.elemAtlasPng)
+    }
     const [
       manifest,
       atlasData,
@@ -167,21 +172,26 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       fetchJson<SpritesheetData>(urls.elemAtlasJson),
       Assets.load<Texture>(urls.atlasPng),
       Assets.load<Texture>(urls.elemAtlasPng),
-    ])
+    ]).catch((error: unknown) => {
+      unloadAtlases()
+      throw error
+    })
     // Hand-built sheets: the JSON's meta.image is not used, Vite gives us the PNG URL.
     const sheet = new Spritesheet({ texture: atlasTexture, data: atlasData })
     const elemSheet = new Spritesheet({ texture: elemTexture, data: elemData })
-    await Promise.all([sheet.parse(), elemSheet.parse()])
     const release = () => {
       sheet.destroy()
       elemSheet.destroy()
-      void Assets.unload(urls.atlasPng)
-      void Assets.unload(urls.elemAtlasPng)
+      unloadAtlases()
     }
+    await Promise.all([sheet.parse(), elemSheet.parse()]).catch((error: unknown) => {
+      release()
+      throw error
+    })
     // Destroyed while loading (unmount, HMR): nothing was built, just free the atlases.
     if (destroyed) return release()
     cleanups.push(release)
-    build(
+    await build(
       vol,
       choq,
       sec,
@@ -195,7 +205,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     )
   }
 
-  function build(
+  async function build(
     vol: VolFile,
     choq: VolFile,
     sec: SecFile,
@@ -452,7 +462,9 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       if (app.renderer.resolution !== camera.resolution) app.renderer.resolution = camera.resolution
     }
     const setViewport = (width: number, height: number) => {
-      camera.setViewport(width, height, {
+      // Pixi reports the rounded canvas pixels divided by its current resolution.
+      // Recover the integral CSS size of the host, independent of the last pinch.
+      camera.setViewport(Math.round(width), Math.round(height), {
         pixelRatio: window.devicePixelRatio,
         minPixelSize: matchMedia('(pointer: coarse)').matches ? TOUCH_MIN_PIXEL_SIZE : undefined,
       })
@@ -497,8 +509,9 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
 
     // The camera travelling to a commando just selected; the player's drag or pinch stops it.
     const glide = new CameraGlide()
+    let menuOpen = false
     const onGlide = (ticker: Ticker) => {
-      if (glide.update(camera, ticker.deltaMS)) applyCamera()
+      if (!menuOpen && glide.update(camera, ticker.deltaMS)) applyCamera()
     }
     app.ticker.add(onGlide)
     cleanups.push(() => app.ticker.remove(onGlide))
@@ -606,7 +619,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     app.renderer.on('resize', onResize)
     cleanups.push(() => app.renderer.off('resize', onResize))
 
-    const detachInput = attachCameraInput(app.canvas, camera, {
+    const input: CameraInputOptions = {
       onChange: applyCamera,
       onZoomEnd: applyResolution,
       onUserMove: () => glide.cancel(),
@@ -625,8 +638,24 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         }
         game.tap(x, y)
       },
+    }
+    let detachInput: (() => void) | undefined
+    const onPauseMenu = (open: boolean) => {
+      if (menuOpen === open) return
+      menuOpen = open
+      if (open) {
+        // Discard any captured pointers and pending tap before the player leaves the page.
+        detachInput?.()
+        applyResolution()
+      } else {
+        detachInput = attachCameraInput(app.canvas, camera, input)
+      }
+    }
+    bus.on('ui:pause-menu', onPauseMenu)
+    cleanups.push(() => {
+      bus.off('ui:pause-menu', onPauseMenu)
+      if (!menuOpen) detachInput?.()
     })
-    cleanups.push(detachInput)
 
     /**
      * A ruin's `.CAMBIATILES` (FUN_0061a4a0 → FUN_00619120): in each polygon, for each pair in turn,
@@ -661,8 +690,9 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       baked.rebake()
     }
 
+    let gameReady: Promise<void> | undefined
     if (initial) {
-      game.attach({
+      gameReady = game.attach({
         camera,
         sec,
         polygons: vol.polys,
@@ -701,6 +731,20 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     }
 
     applyCamera()
+    // The squad and verbs are now known. Let the UI prepare its artwork and music too.
+    const pending: Promise<void>[] = []
+    bus.emit('engine:prepare', (task) => pending.push(task))
+    // A stalled request must also offer Retry. Never start the session after a timeout.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Mission asset load timed out')), 120_000)
+    })
+    const cancelTimer = () => clearTimeout(timer)
+    cleanups.push(cancelTimer)
+    await Promise.race([Promise.all([gameReady, ...pending]), timeout]).finally(cancelTimer)
+    if (destroyed) return
+    detachInput = attachCameraInput(app.canvas, camera, input)
+    game.start()
     bus.emit('engine:map-loaded', {
       mission: urls.id,
       tiles: records.length,
@@ -709,9 +753,6 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
   }
 
   load().catch((error: unknown) => {
-    // The atlases may have loaded even if something else failed.
-    void Assets.unload(urls.atlasPng)
-    void Assets.unload(urls.elemAtlasPng)
     if (destroyed) return
     console.error('Map viewer: failed to load the mission', error)
     bus.emit('engine:map-error', {

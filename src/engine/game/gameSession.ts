@@ -164,8 +164,10 @@ export interface GameSessionContext {
 }
 
 export interface GameSession {
-  /** Starts the simulation once the map is built. */
-  attach(context: GameSessionContext): void
+  /** Builds the world, reports the initial UI state and prepares sounds and cursors. */
+  attach(context: GameSessionContext): Promise<void>
+  /** Called once the whole mission, including the interface, is ready. */
+  start(): void
   /**
    * A tap on the map (CSS px relative to the canvas). With a verb armed, it is the verb's order,
    * wherever it lands. With the pistol out (any selected commando), it is a shot from each of them
@@ -748,7 +750,7 @@ export function createGameSession(
   }
 
   return {
-    attach(context) {
+    async attach(context) {
       if (state) return
       const { anims } = context
       const { mesh, sim, characters, commandos } = createMissionWorld({
@@ -756,7 +758,6 @@ export function createGameSession(
         water: context.water?.params,
       })
       const selected = [context.initial.token]
-      speech?.prepare(commandos.map((u) => u.name))
       const loop = new FixedStepLoop(() => sim.step())
       loop.paused = settings.paused
       loop.speed = settings.speed
@@ -909,12 +910,16 @@ export function createGameSession(
       updateObjects(sim, objectViews, 1, anims)
       updateScenery(scenery, loop.tick, anims)
       sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
-      app.ticker.add(onTick)
       sendSquad(true)
       sendVerbs(true)
       sendSim(true)
       sendStatus(true)
       sendWatched(true)
+      await Promise.all([tapMark.ready, speech?.prepare(commandos.map((u) => u.name))])
+    },
+
+    start() {
+      if (state) app.ticker.add(onTick)
     },
 
     tap(x, y) {

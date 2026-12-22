@@ -10,7 +10,7 @@ export interface Speech {
   /** `unit` (a commando called `name`) says its next line of `type`, if nobody is talking. */
   say(unit: string, name: string, type: VoiceType): void
   /** Loads the lines of these commandos (by name), and the effects, so they can be played at once. */
-  prepare(names: readonly string[]): void
+  prepare(names: readonly string[]): Promise<void>
   /**
    * The attached sounds this frame: each one `effect` (a code of EFFECTS) at `volume` on something
    * `id`, at (dx, dy) world units from the listener. Each plays in a loop while it is in the list, and its
@@ -44,7 +44,10 @@ export function createSpeech(bus: Bus): Speech {
       voices.say(unit, name, type)
     },
     prepare(names) {
-      player.preload([...names.flatMap(linesOf), ...Object.values(EFFECTS).map((e) => e.file)])
+      return player.preload([
+        ...names.flatMap(linesOf),
+        ...Object.values(EFFECTS).map((e) => e.file),
+      ])
     },
     attach(sounds) {
       const heard = new Set<string>()

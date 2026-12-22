@@ -28,6 +28,7 @@ class AudioTrackStub {
 }
 
 beforeEach(() => {
+  vi.spyOn(window, 'addEventListener')
   play.mockReset().mockResolvedValue(undefined)
   pause.mockReset()
   const storage = new Map<string, string>()
@@ -37,6 +38,22 @@ beforeEach(() => {
   })
   tracks.length = 0
   vi.stubGlobal('Audio', AudioTrackStub)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => ({
+      ok: true,
+      blob: async () => new File([], url),
+    })),
+  )
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static override createObjectURL(blob: File) {
+        return 'blob:' + blob.name
+      }
+      static override revokeObjectURL() {}
+    },
+  )
 })
 
 function render(search = '', fullscreen = false) {
@@ -96,13 +113,26 @@ async function key(key: string) {
   await flushPromises()
 }
 
+// jsdom marks all dispatched events as synthetic. Invoke the registered gesture handler directly.
+async function touch() {
+  const calls = vi.mocked(window.addEventListener).mock.calls
+  const listener = calls.filter(([type]) => type === 'touchend').pop()?.[1]
+  if (typeof listener !== 'function') throw new Error('Missing music gesture listener')
+  listener({ type: 'touchend', isTrusted: true } as Event)
+  await flushPromises()
+}
+
 async function loaded(mission = '0000') {
   await flushPromises()
+  const pending: Promise<void>[] = []
+  bus.emit('engine:prepare', (task) => pending.push(task))
+  await Promise.all(pending)
   bus.emit('engine:map-loaded', { mission, tiles: 1, entities: 1 })
   await flushPromises()
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   history.replaceState(null, '', '/')
   bus.all.clear()
   vi.unstubAllGlobals()
@@ -232,10 +262,23 @@ describe('Game menus', () => {
     expect(useUiStore().isPaused).toBe(false)
   })
 
+  it('waits for a real player gesture before creating or playing menu music', async () => {
+    render()
+    window.dispatchEvent(new Event('click'))
+    window.dispatchEvent(new Event('touchend'))
+    await key('ArrowDown')
+    expect(tracks).toHaveLength(0)
+    expect(play).not.toHaveBeenCalled()
+    await touch()
+    expect(play).toHaveBeenCalledOnce()
+    expect(tracks[0]?.loop).toBe(true)
+  })
+
   it('keeps music and sounds independent across menus and resends sound settings on engine creation', async () => {
     const sounds = vi.fn<(on: boolean) => void>()
     bus.on('ui:sounds', sounds)
     const { click, wrapper } = render()
+    await touch()
     expect(play).toHaveBeenCalledOnce()
     await click('Opciones')
     await click('Música')
@@ -269,10 +312,32 @@ describe('Game menus', () => {
     expect(tracks[1]?.src).toContain('TENS01.wav')
   })
 
+  it('waits for the complete intro before playing and releases its URL on restart', async () => {
+    const { click, wrapper } = render('?nivel=1')
+    await touch()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    let finish!: (file: Blob) => void
+    const download = new Promise<Blob>((resolve) => (finish = resolve))
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, blob: () => download } as Response)
+    const start = loaded()
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toContain('Cargando')
+    expect(play).not.toHaveBeenCalled()
+    finish(new File([], 'intro.wav'))
+    await start
+    expect(tracks[0]?.src).toBe('blob:intro.wav')
+    await click('Abrir menú de pausa')
+    await click('Reiniciar nivel')
+    await click('Reiniciar')
+    expect(revoke).toHaveBeenCalledWith('blob:intro.wav')
+  })
+
   it('plays one cue after loading, resumes it in place and never replays a finished cue', async () => {
     const { click } = render('?nivel=1')
     expect(play).not.toHaveBeenCalled()
     await loaded()
+    expect(play).not.toHaveBeenCalled()
+    await touch()
     expect(tracks).toHaveLength(1)
     const cue = tracks[0]!
     expect(cue.src).toContain('TENS01.wav')
@@ -293,6 +358,8 @@ describe('Game menus', () => {
 
   it('cycles the same five intros on level 2, once per successful start', async () => {
     const { click } = render('?nivel=2')
+    await touch()
+    expect(play).not.toHaveBeenCalled()
     for (const n of [1, 2, 3, 4, 5, 1]) {
       if (tracks.length) {
         await click('Abrir menú de pausa')
@@ -309,21 +376,24 @@ describe('Game menus', () => {
     play.mockRejectedValue(new DOMException('Gesture required', 'NotAllowedError'))
     render('?nivel=2')
     await loaded('0001')
-    window.dispatchEvent(new Event('touchend'))
-    await flushPromises()
+    await touch()
+    expect(play).toHaveBeenCalledOnce()
+    await touch()
     expect(play).toHaveBeenCalledTimes(2)
     await visibilityChange(true)
-    window.dispatchEvent(new Event('click'))
+    await touch()
     expect(play).toHaveBeenCalledTimes(2)
   })
 
-  it('retries blocked menu music on a click and stops it when starting the mission', async () => {
+  it('retries blocked menu music on the next gesture and stops it when starting the mission', async () => {
     play.mockRejectedValueOnce(new DOMException('Gesture required', 'NotAllowedError'))
     const { click } = render()
-    await flushPromises()
+    await touch()
     expect(play).toHaveBeenCalledOnce()
+    await touch()
     await click('Opciones')
     expect(play).toHaveBeenCalledTimes(2)
+    pause.mockClear()
     await click('Volver')
     await click('Nueva partida')
     await loaded()
@@ -334,11 +404,14 @@ describe('Game menus', () => {
     localStorage.setItem('commandos.music', 'off')
     localStorage.setItem('commandos.sounds', 'off')
     const { click, wrapper } = render()
+    await touch()
     await click('Opciones')
     expect(play).not.toHaveBeenCalled()
     expect(
       wrapper.findAll('[role="switch"]').every((b) => b.attributes('aria-checked') === 'false'),
     ).toBe(true)
+    await click('Música')
+    expect(play).toHaveBeenCalledOnce()
   })
 
   it('pauses and resumes the same engine, including after cancelling a restart', async () => {
@@ -395,6 +468,42 @@ describe('Game menus', () => {
     expect(wrapper.get('canvas').element).not.toBe(canvas)
   })
 
+  it('pauses a visible mission on window blur and waits for Continuar after focus returns', async () => {
+    const { click, wrapper } = render()
+    const cameraMenu = vi.fn<(open: boolean) => void>()
+    bus.on('ui:pause-menu', cameraMenu)
+    window.dispatchEvent(new FocusEvent('blur'))
+    expect(useUiStore().isPaused).toBe(false)
+    window.dispatchEvent(new FocusEvent('focus'))
+    await click('Nueva partida')
+    await loaded()
+    await touch()
+    const canvas = wrapper.get('canvas').element
+    const burger = wrapper.get<HTMLButtonElement>('.burger').element
+    burger.focus()
+    burger.blur()
+    expect(useUiStore().isPaused).toBe(false)
+
+    expect(document.hidden).toBe(false)
+    window.dispatchEvent(new FocusEvent('blur'))
+    expect(useUiStore().isPaused).toBe(true)
+    await flushPromises()
+    expect(pause).toHaveBeenCalledOnce()
+    window.dispatchEvent(new FocusEvent('focus'))
+    await key('Escape')
+    expect(wrapper.get('h1').text()).toBe('Pausa')
+    expect(document.activeElement?.textContent).toBe('Continuar')
+    expect(useUiStore().isPaused).toBe(true)
+    expect(cameraMenu.mock.calls).toEqual([[true]])
+    expect(play).toHaveBeenCalledOnce()
+
+    await click('Continuar')
+    expect(cameraMenu.mock.calls).toEqual([[true], [false]])
+    expect(useUiStore().isPaused).toBe(false)
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('canvas').element).toBe(canvas)
+  })
+
   it('pauses even during loading and waits for the player on return', async () => {
     const { click, wrapper, request } = render('', true)
     await visibilityChange(true)
@@ -410,7 +519,7 @@ describe('Game menus', () => {
     expect(wrapper.get('h1').text()).toBe('Pausa')
     await key('Escape')
     expect(useUiStore().isPaused).toBe(true)
-    expect(play).toHaveBeenCalledOnce()
+    expect(play).not.toHaveBeenCalled()
     await click('Continuar')
     expect(useUiStore().isPaused).toBe(false)
     expect(request).not.toHaveBeenCalled()
@@ -445,8 +554,10 @@ describe('Game menus', () => {
     expect(document.activeElement?.textContent).toBe('Opciones')
     await click('Reiniciar nivel')
     expect(document.activeElement?.textContent).toBe('Cancelar')
+    window.dispatchEvent(new FocusEvent('blur'))
     await visibilityChange(true)
     await visibilityChange(false)
+    window.dispatchEvent(new FocusEvent('focus'))
     await key('Escape')
     expect(document.activeElement?.textContent).toBe('Reiniciar nivel')
     await click('Continuar')
@@ -460,6 +571,7 @@ describe('Game menus', () => {
   it('leaves only after confirmation and clears the level override for the next new game', async () => {
     const { click, wrapper, destroy } = render('?nivel=2&debug=1')
     await loaded()
+    await touch()
     await click('Abrir menú de pausa')
     await click('Menú principal')
     expect(wrapper.text()).toContain('Se perderá el progreso')

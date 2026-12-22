@@ -55,6 +55,7 @@ interface LoadedFrame {
 }
 
 export class TapMarkLayer {
+  readonly ready: Promise<void>
   readonly view = new Container({ label: 'tap-mark' })
   readonly marks = new TapMarks()
   /** One sprite per mark, in the order of `marks.marks`; more are made as they are needed. */
@@ -63,6 +64,7 @@ export class TapMarkLayer {
   private destroyed = false
 
   constructor() {
+    const pending: Promise<void>[] = []
     for (const name of Object.keys(ui.cursors) as TapCursor[]) {
       const frames: LoadedFrame[] = ui.cursors[name].frames.map((frame) => ({
         url: cursorUrl(frame.file),
@@ -72,10 +74,13 @@ export class TapMarkLayer {
       }))
       this.cursors.set(name, frames)
       for (const frame of frames)
-        void Assets.load<Texture>(frame.url).then((texture) => {
-          if (!this.destroyed) frame.texture = texture
-        })
+        pending.push(
+          Assets.load<Texture>(frame.url).then((texture) => {
+            if (!this.destroyed) frame.texture = texture
+          }),
+        )
     }
+    this.ready = Promise.all(pending).then(() => {})
   }
 
   /**
