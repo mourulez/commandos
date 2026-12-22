@@ -2,7 +2,7 @@
 
 Qué hace el original cuando algo explota, a quién llega la explosión y cómo arden y se quedan en ruinas las casas, los árboles y otros elementos del mapa. Las explosiones son siempre la misma: la de la bomba ([verbos.md §1.13](verbos.md)), la del barril y la de lo que se destruye. Solo cambian el tipo de impacto, el radio y la potencia.
 
-En el port, el barril estalla con un tiro, con una bomba o con otra explosión. Las casas, los árboles y los elementos del MIS que lo admiten arden y se quedan en ruinas. La explosión de lo que se destruye sigue la cadena. Código: [src/sim/explosion.ts](../../src/sim/explosion.ts), [src/sim/destructible.ts](../../src/sim/destructible.ts), `World.explode` en [src/sim/world.ts](../../src/sim/world.ts), [src/engine/game/missionRuins.ts](../../src/engine/game/missionRuins.ts) y [src/engine/game/flameLayer.ts](../../src/engine/game/flameLayer.ts).
+En el port, el barril estalla con un tiro, con una bomba o con otra explosión. Las casas, los árboles y los elementos del MIS que lo admiten arden y se quedan en ruinas. La explosión de lo que se destruye sigue la cadena. Código: [src/sim/explosion.ts](../../src/sim/explosion.ts), [src/sim/destructible.ts](../../src/sim/destructible.ts), [src/sim/world/impacts/](../../src/sim/world/impacts/) (`explode` en [explosions.ts](../../src/sim/world/impacts/explosions.ts), las ruinas en [ruins.ts](../../src/sim/world/impacts/ruins.ts), lo que recibe cada cosa en [objectImpacts.ts](../../src/sim/world/impacts/objectImpacts.ts)), [src/engine/game/missionRuins.ts](../../src/engine/game/missionRuins.ts) y [src/engine/game/flameLayer.ts](../../src/engine/game/flameLayer.ts).
 
 ## 1. El original
 
@@ -422,14 +422,14 @@ En los datos:
 
 ## 2. Lo que hace el port
 
-- **La explosión** (`World.explode`, con un `Blast`: punto, sector, tipo, radio, potencia y emisor).
+- **La explosión** (`explode`, con un `Blast`: punto, sector, tipo, radio, potencia y emisor).
   - A los **personajes** de la lista de la física (`inPhysics`: ni el que va en un vehículo, ni el camuflado, ni un cuerpo, ni el que está en una casa o lo llevan) y a los **objetos** de alrededor (sin el emisor ni lo que va dentro de otro) que alcanza `blastReachesBody` (§1.2):
     - un personaje con `acMuerte` recibe `World.impact` ([muerte.md](muerte.md));
     - la balsa a flote, `impactRaft`: lo reparte entre los de dentro y, vacía, se pincha ([vehiculos.md](vehiculos.md#la-balsa-pinchada-obs));
     - una bomba explota en su tick siguiente (`impactBomb`);
     - un barril se marca como tocado (`impactBarrel`);
     - un vehículo con `acExplotaVeh` cuenta el impacto (`hitWreck`, §1.10).
-  - A los **destructibles** que `blastTouches` y `blastReachesVolume` (§1.4) les llega `hit`. Si son la parte de otro (`forwardTo`), el impacto pasa a esa otra.
+  - A los **destructibles** que `blastTouches` y `blastReachesVolume` (§1.4) les llega `hitRuin`. Si son la parte de otro (`forwardTo`), el impacto pasa a esa otra.
   - «Alrededor» es `blastAround`, la prueba de `FUN_0043e170` de §1.2: el cilindro de la explosión contra el del cuerpo, con su radio y su alto (los personajes, `UNIT_RADIUS` 10 y `UNIT_HEIGHT` 40; los objetos, los suyos), o contra su casco, en un vehículo.
     - **Inf.**: en el casco, el círculo contra el polígono de `FUN_0043db30` es el mismo que el de §1.4.
     - Una bomba de radio 200 mata a un personaje de pie en el suelo hasta a menos de 210 en horizontal.
@@ -477,9 +477,9 @@ En los datos:
 - **La sacudida** (`Shake`, en [src/sim/shake.ts](../../src/sim/shake.ts); `World.shake`): la bomba la pone en marcha y el mundo cuenta sus ticks después de las pisadas. La curva, `shakeAmplitude`, es la de §1.12, tal como está en el código.
   - El motor, en cada fotograma, mueve el mapa entero `shakeOffset` píxeles del mapa (`rand · valor / 3`, truncado, en x y en y) con `GameSessionContext.shake`.
   - **Nuestro**: el mapa entero, no cada pieza por su cuenta; y nada en pausa.
-- **Las casas del MIS que caen** (`HouseInit.falls`, de `missionHouses`; `World.houseFalls`): §1.15 tal cual. Cuando lo de su `.TOKENCASA` empieza a ceder (una casa o un árbol, `hitDestructible`; o un vehículo, `hitWreck`), los que están dentro reciben el impacto (`BOMBA`, 100, de sí mismos) y mueren dentro, sin que se les vea, y la casa ya no deja entrar ni salir a nadie (`linkEntry`, `linkEnter`, `linkLeave`).
+- **Las casas del MIS que caen** (`HouseInit.falls`, de `missionHouses`; `houseFalls`): §1.15 tal cual. Cuando lo de su `.TOKENCASA` empieza a ceder (una casa o un árbol, `hitDestructible`; o un vehículo, `hitWreck`), los que están dentro reciben el impacto (`BOMBA`, 100, de sí mismos) y mueren dentro, sin que se les vea, y la casa ya no deja entrar ni salir a nadie (`linkEntry`, `linkEnter`, `linkLeave`).
   - **Nuestro**: el aviso es directo, sin la suscripción del primer tick (el resultado es el mismo). Sin el recuento de `ClassIntendencia`.
-- **Quemar al que lo toca** (`DestructibleInit.burns`, de `.QUEMA` en `missionRuins`; `burnsOnContact`; `World.burnOnContact`): §1.6 tal cual. Mientras se destruye, desde el tick en que cede hasta que queda en ruinas, cada personaje de la lista de la física (`World.inPhysics`) que toca su volumen (`bodyTouches`: las alturas y los cilindros de `FUN_0043e170`) recibe `FUEGO` de esa potencia, cada tick. Solo lo lleva un elemento del MIS con `CHOC` en `.LISTAS` (`inPhysicsList`); en los demás, `burns` es 0. En las dos misiones no hay `.QUEMA`, así que no pasa nunca.
+- **Quemar al que lo toca** (`DestructibleInit.burns`, de `.QUEMA` en `missionRuins`; `burnsOnContact`; `burnOnContact`): §1.6 tal cual. Mientras se destruye, desde el tick en que cede hasta que queda en ruinas, cada personaje de la lista de la física (`inPhysics`) que toca su volumen (`bodyTouches`: las alturas y los cilindros de `FUN_0043e170`) recibe `FUEGO` de esa potencia, cada tick. Solo lo lleva un elemento del MIS con `CHOC` en `.LISTAS` (`inPhysicsList`); en los demás, `burns` es 0. En las dos misiones no hay `.QUEMA`, así que no pasa nunca.
   - **Supuesto**: contra un polígono (`FUN_0043db30`, sin leer), el círculo del personaje y el polígono se solapan, como en la explosión. **Inf.**: el que está dentro de una casa no está en la lista.
   - **Nuestro**: el vehículo que revienta no quema (no hay `.QUEMA` en sus datos, y su casco no deja que nadie lo solape).
 - **El volumen de la bomba y del barril que estallan** (`explosionSort`, `EXPLOSION_SORT`): el motor los ordena con su círculo de §1.13, `(20, 10)` la bomba y `(−1, 40)` el barril (`LiveUnitView.sortHeight`, `sortRadius`).

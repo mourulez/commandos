@@ -55,7 +55,7 @@ Todos los comandos de `MAPA0000` y `MAPA0001` tienen `acUsaHab` y `auUsarVehicul
 
 ### En el código
 
-- [world.ts](../../src/sim/world.ts): `HouseInit.type` (`HOUSE_TYPE`), `HOUSE_SEATS`, `HOUSE_DOOR`; `canUse` acepta una casa (`canEnter`); `startUse` y `stepHouse` llevan al comando a la entrada y lo meten (`enterHouse`, que comparte `linkEnter` con las patrullas); el verbo `CASA` pasa por `stepExit` → `stepHouseExit`, que lo saca (`leaveHouse`, que comparte `linkLeave`). `Kit.aboard.element` es el vehículo o la casa.
+- [houses.ts](../../src/sim/world/houses.ts): `HouseInit.type` (`HOUSE_TYPE`), `HOUSE_SEATS`, `HOUSE_DOOR`; `canUse` ([use.ts](../../src/sim/world/verbs/use.ts)) acepta una casa (`canEnter`); `startUse` y `stepHouse` llevan al comando a la entrada y lo meten (`enterHouse`, que comparte `linkEnter`, de [links.ts](../../src/sim/world/vehicles/links.ts), con las patrullas); el verbo `CASA` pasa por `stepExit` ([exits.ts](../../src/sim/world/vehicles/exits.ts)) → `stepHouseExit`, que lo saca (`leaveHouse`, que comparte `linkLeave`). `Kit.aboard.element` es el vehículo o la casa.
 - [verbs.ts](../../src/sim/verbs.ts): el verbo `CASA` y la pila de quien está dentro.
 - [missionWorld.ts](../../src/engine/game/missionWorld.ts): `missionHouses` y su tipo (`houseType`).
 - [unitPick.ts](../../src/engine/game/unitPick.ts): `housePicks` (las que están en `SELE` y tienen caja), `houseBox` y `elementAt`, que con un objeto y una casa bajo el dedo toma el de más delante; [gameSession.ts](../../src/engine/game/gameSession.ts) da la orden `use` con la marca `USAR`.

@@ -2,7 +2,7 @@
 
 Cómo sube y baja el boina verde por los muros que marca el SEC, en el ejecutable y en el port. Las escaleras de mano (`acEscala`, `MSG_SOY_UNA_ESCALA`) usan la misma acción y el mismo motor: §8.
 
-Código: [src/sim/climb.ts](../../src/sim/climb.ts) (geometría y motor, puro), `World` en [src/sim/world.ts](../../src/sim/world.ts) (la acción `AuEscalar`: `startClimbing`, `stepClimbing`, `turnClimbTo`, `climbStep`, `wallAt`, `climbing`), el toque en `tap` de [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), la marca del piolet en [tapMarks.ts](../../src/engine/game/tapMarks.ts) y [tapMarkLayer.ts](../../src/engine/game/tapMarkLayer.ts) y el punto de un toque sobre lo alto del muro en [groundPick.ts](../../src/engine/game/groundPick.ts). Pruebas: [src/sim/\_\_tests\_\_/climb.spec.ts](../../src/sim/__tests__/climb.spec.ts) y, con los mapas de las dos misiones, [src/engine/game/\_\_tests\_\_/climb.spec.ts](../../src/engine/game/__tests__/climb.spec.ts).
+Código: [src/sim/climb.ts](../../src/sim/climb.ts) (geometría y motor, puro), [src/sim/world/verbs/climbing.ts](../../src/sim/world/verbs/climbing.ts) (la acción `AuEscalar`: `startClimbing`, `stepClimbing`, `turnClimbTo`, `climbStep`, `wallAt`, `climbing`), el toque en `tap` de [src/engine/game/gameSession.ts](../../src/engine/game/gameSession.ts), la marca del piolet en [tapMarks.ts](../../src/engine/game/tapMarks.ts) y [tapMarkLayer.ts](../../src/engine/game/tapMarkLayer.ts) y el punto de un toque sobre lo alto del muro en [groundPick.ts](../../src/engine/game/groundPick.ts). Pruebas: [src/sim/\_\_tests\_\_/climb.spec.ts](../../src/sim/__tests__/climb.spec.ts) y, con los mapas de las dos misiones, [src/engine/game/\_\_tests\_\_/climb.spec.ts](../../src/engine/game/__tests__/climb.spec.ts).
 
 ## 1. Quién escala (obs.)
 
@@ -108,7 +108,7 @@ En el port, `startClimb`, `stepClimb` y `turnClimb`.
 
 ## 8. Las escaleras de mano
 
-Una escalera es un elemento del mapa con `acEscala` (`ClassAcEscala`, vtable `0x6eebd8`). La sube y la baja cualquier comando con `auEscalar`, tenga o no `.ESCALAMUROS` (en MAPA0001, los cinco); el código es [ladder.ts](../../src/sim/ladder.ts) y el `auUsar` y el `AuEscalar` de [world.ts](../../src/sim/world.ts).
+Una escalera es un elemento del mapa con `acEscala` (`ClassAcEscala`, vtable `0x6eebd8`). La sube y la baja cualquier comando con `auEscalar`, tenga o no `.ESCALAMUROS` (en MAPA0001, los cinco); el código es [ladder.ts](../../src/sim/ladder.ts) y, en `src/sim/world/verbs/`, el `auUsar` ([use.ts](../../src/sim/world/verbs/use.ts)) y el `AuEscalar` ([ladders.ts](../../src/sim/world/verbs/ladders.ts) y [climbing.ts](../../src/sim/world/verbs/climbing.ts)).
 
 ### Dónde está (obs.)
 

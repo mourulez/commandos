@@ -56,6 +56,6 @@ Método y herramientas en [docs/formatos/ejecutable.md](../formatos/ejecutable.m
 
 - [nest.ts](../../src/sim/nest.ts): `createNest`, `nestAim`, `nestFire`, `stepNest`, `nestEmptied`.
 - [gunner.ts](../../src/sim/gunner.ts): `createGunner`, `gunnerSees`, `gunnerHit`, `gunnerDies`, `stepGunner`.
-- [world.ts](../../src/sim/world.ts): `see()` lleva a los artilleros y a los nidos y aplica las peticiones de giro; `stepNestOf`, `gunnerHost`, `impactNest`, `atGun`; `aboardOrder` hace del toque del conductor sentado un `nestFire`.
+- [seeing.ts](../../src/sim/world/soldiers/seeing.ts): `see()` lleva a los artilleros y a los nidos y aplica las peticiones de giro; [nests.ts](../../src/sim/world/soldiers/nests.ts): `stepNestOf`, `gunnerHost`, `atGun`; [objectImpacts.ts](../../src/sim/world/impacts/objectImpacts.ts): `impactNest`; [boarding.ts](../../src/sim/world/vehicles/boarding.ts): `aboardOrder` hace del toque del conductor sentado un `nestFire`.
 - [missionWorld.ts](../../src/engine/game/missionWorld.ts): `nestCraft` y `gunnerOf`.
 - [gameSession.ts](../../src/engine/game/gameSession.ts): el toque del comando sentado en el arma.
