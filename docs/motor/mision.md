@@ -254,14 +254,14 @@ Fondo por rango, `PUNT001.BMP` a `PUNT011.BMP`; los nombres de rango, `4000` a `
 
 ## 7. Los datos de la campaña (obs.)
 
-`.INTENDENCIA` es el número del mapa. «Misión» es el del guion (`.INTROSCRIPT`).
+`.INTENDENCIA` es el número del mapa. «Misión» es su puesto en la campaña: el `.NUMMISION` de `DATOS\MISIONES\MISIONES.DAT` (lector `FUN_005761f0`), no una clave del MIS. El guion del briefing (`.INTROSCRIPT`, en el MIS) lleva el mismo número, salvo en la 0002 (3) y la 0003 (4), que van cruzados.
 
 | Mapa | Misión | Objetivos | Qué son | Vehículo | `PUNTOHUIDA` (sector) | `PAR_TICKS` |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0000 | 1 | `RADIOEXP` | elemento | – | – | 3100 |
 | 0001 | 2 | `DEPOSITO` | elemento | `CAMION` | 1814 1781 (83) | 6980 |
-| 0002 | 3 | `CUARTEL` | elemento | `LANCHA` | – | 15100 |
-| 0003 | 4 | – | | `CAMIONHUIDA` | – | 9103 |
+| 0002 | 4 | `CUARTEL` | elemento | `LANCHA` | – | 15100 |
+| 0003 | 3 | – | | `CAMIONHUIDA` | – | 9103 |
 | 0004 | 10 | `STUKA01`, `STUKA02`, `CASA01` | casas del mapa | `JUNKER` | – | 10000 |
 | 0005 | 13 | `AGUJEROPROA`, `DEPOSITOS` | elementos | `BALSA` | 81 4008 (462) | 22420 |
 | 0006 | 5 | `RADAR` | elemento (`acExplotaEstatico`) | `AUTOGIRO` | – | 5517 |
@@ -281,7 +281,6 @@ Fondo por rango, `PUNT001.BMP` a `PUNT011.BMP`; los nombres de rango, `4000` a `
 
 - «Sector» es el índice en `sectors` de `parseSec`. La 0011 usa el SEC de la 0010.
 - La 0011 y la 0016 no tienen `EXITPOINTS`. La 0011 y la 0013 repiten `.INTENDENCIAINFO` más abajo: el segundo de la 0011 está vacío y el de la 0013 solo tiene `EXITPOINTS`. El que vale es el **primero** (inf.: es el que tiene el vehículo).
-- `NUMMISION` no aparece en ningún MIS: el orden de la campaña no sale de ahí. `.INTROSCRIPT` da los números del 1 al 20.
 
 ## 8. Ejemplos para tests
 
@@ -337,7 +336,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 ## 10. Abierto
 
 - Qué se puede elegir después de una derrota o una victoria: las pantallas que siguen a los modos 6 a 10 (`FUN_00572940`) no se han leído.
-- El orden de la campaña en el original (`FUN_00466760` y la contraseña de la misión siguiente).
+- La contraseña de la misión siguiente (`FUN_00466760` → `FUN_00576da0`, `FUN_005be270`): cómo se busca la siguiente en la lista de `MISIONES.DAT` no se ha leído; que es la del `NUMMISION` siguiente es **inf.**
 - Los guiones de las demás misiones: aquí solo está si tocan el final (`FLU-05`).
 - Si un vehículo que se pierde sin arder (una balsa pinchada, en la 0005) manda el evento 3.
 - El volumen por defecto de un objetivo sin `.VOLUMEN` no se ha comprobado; sin `SOUNDID`, da igual.
