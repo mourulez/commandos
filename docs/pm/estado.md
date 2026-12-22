@@ -11,7 +11,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | SOL-01 | implementador, Sonnet | `tarea/SOL-01` | `18dbd12` | 0 | Lanzado el 2026-12-23. Suyos: `src/sim/hearing.ts`, `src/sim/world/soldiers/`, `verbs/decoy.ts`, `verbs/bomb.ts`, `verbs/guns.ts` y la capa de depuración |
-| FLU-01 | investigador, Opus | `investiga/FLU-01` | `18dbd12` | 0 | Lanzado el 2026-12-23. Escribe `docs/motor/mision.md`. Es el único agente con el ejecutable a fondo. Después se encarga la programación, con Opus |
+| FLU-01 | implementador, Opus | `tarea/FLU-01` | el commit que apunta este encargo | 0 | Investigación integrada (`docs/motor/mision.md`). Programación lanzada el 2026-12-23. Suyos: módulos nuevos de la misión en `src/sim/`, `impacts/impact.ts`, `src/formats/mission.ts`, `missionWorld.ts`, `gameSession.ts` y el bus |
 | FLU-03 | implementador, Sonnet | `tarea/FLU-03` | `18dbd12` | 0 | Programada (`d0510ad`, copia `agent-ac3705b35b4168dcc`), sin revisar. Afinando: un mapa de prueba se convierte sin frases, y un test las exige en los de `LEVELS`. Después, revisar. Pendiente: que el usuario mire las frases, y que FLU-01 confirme que la 0000 no tiene huida |
 | UI-08 | ninguno | `tarea/UI-08` | `2e3d869` | 0 | Terminada (`491c165`, copia `agent-a2584579736eb2a4f`) y revisada por el PM. Espera el visto bueno del usuario; si lo da, integrar |
 
@@ -21,6 +21,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **UI-08:** el fondo del menú en WebP con calidad 100 (984 kB; el PNG, 5155 kB). Se le ha enseñado la comparación el 2026-12-22. La alternativa es calidad 95 (702 kB): otra vez el mismo comando con `-quality 95`.
 - **FLU-03:** el visto bueno a las frases de los objetivos: «Destruye el repetidor» (0000), «Vuela el depósito de combustible» y «Escapa en el camión» (0001). No bloquea: se cambian en una línea.
+- **FLU-02 (textos de los finales):** tres decisiones, con propuesta: el aviso del primer comando muerto usa `IAMU`, porque el texto del original no existe; la 1 usa sus propios `FAIL` y `MIOK`, que el original trae y no enseña; y los avisos no llevan el título «JUEGO TERMINADO». No bloquea hasta FLU-02.
 
 ## Hecho
 

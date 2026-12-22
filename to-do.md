@@ -574,11 +574,11 @@ P1 · S · Depende de: SOL-03, SOL-04, SOL-08 · Modelo: Sonnet
 
 ### [ ] NIV-03 · Objetivos y huida de los dos niveles
 
-P1 · S · Depende de: FLU-01 · Modelo: Sonnet
+P1 · S · Depende de: FLU-01, FLU-02 · Modelo: Sonnet
 
-**Falta:** que se puedan ganar y perder.
-- **Nivel 1:** volar `RADIOEXP` y salir por los puntos de salida. Tiempo de referencia: 3100.
-- **Nivel 2:** volar `DEPOSITO` y huir en `CAMION` por `PUNTOHUIDA [1814 1781]`. Tiempo de referencia: 6980.
+**Falta:** jugar los dos niveles de principio a fin en el navegador, ganando y perdiendo de cada manera.
+- **Nivel 1:** se gana al volar `RADIOEXP` con los tres comandos vivos, estén donde estén. **No hay huida.** El final sale al apagarse el fuego.
+- **Nivel 2:** volar `DEPOSITO` y llevar a los cinco en `CAMION` hasta el sector de `PUNTOHUIDA [1814 1781]`, en cualquier orden.
 
 ### [ ] NIV-04 · Puertas giratorias (nivel 2)
 
@@ -653,24 +653,19 @@ Los motores nuevos (tanque, raíl, moto, submarino) están en MEC.
 
 ### [ ] FLU-01 · Objetivos, victoria y derrota
 
-P0 · L · Depende de: BASE-02 · Modelo: Opus, tras investigar
+P0 · L · Depende de: BASE-02 · Modelo: Opus
 
-**Falta:** leer los objetivos, evaluarlos en cada tick y avisar al resto del juego.
+**Investigado:** todo está en [mision.md](docs/motor/mision.md): qué se lee del MIS, la evaluación paso a paso, los ocho códigos de final con su texto, la puntuación, la tabla de los 20 mapas y ejemplos con números.
 
-**Original (obs. salvo donde se diga):**
-- `ClassIntendencia` (vt `0x6e0644`), con una subclase por misión para lo especial. Lector `FUN_004696e0`: `EXITPOINTS` (20 como mucho), `OBJETIVOS` (cada `.OBJETIVO` con `.VOLUMEN`, `.SOUNDID` y `.POSICION`), `VEHICULOHUIDA`, `RANGOSUPERACION`, `PUNTOHUIDA` y `PUNTUACIONES.PAR_TICKS`.
-- Tick `4683f0`, que llama a `4671c0` y a la evaluación `FUN_004656a0`. El resultado va a `FUN_00466870(código)`.
-- El código 1 es ganar. Los demás dan los textos `ALOL`, `NOOB`, `ALMU` (todos muertos, tras 100 ticks), `NOVE` (vehículo de huida perdido) y `AMUC` (aviso, una vez). Qué código corresponde a cada texto es, en parte, inferido.
-- Cuenta los muertos por bando en `466650`. La energía perdida es el evento de tipo 9 (`5135c0`), que aún no se emite: hace falta si cuenta para la puntuación.
-- Los avisos de muerte y destrucción llegan por los eventos de BASE-02. Un objetivo puede ser una casa del MIS (`COMANDANCIA`, en la 0016), que avisa con su propio nombre al caer.
+**Falta:** leer los objetivos, el vehículo y el punto de huida, evaluarlos en cada tick antes que las acciones y avisar al resto del juego. Incluye la energía perdida (evento de tipo 9), el recuento para la puntuación y la retención del final de la 1.
 
-**Hecho cuando:** hay tests de ganar y de cada forma de perder con los datos de la 1 y de la 2, y el motor emite el final por el bus.
+**Hecho cuando:** pasan como tests los ejemplos de `mision.md` §8.1 y §8.2 con los datos de la 1 y de la 2, y el motor emite el final y los avisos por el bus.
 
 ### [ ] FLU-02 · Pantallas de final y siguiente misión
 
 P1 · M · Depende de: FLU-01 · Modelo: Sonnet
 
-**Falta:** la pantalla de victoria con la puntuación (tiempo contra `PAR_TICKS`, bajas), la de derrota con «Reiniciar», y pasar a la siguiente según `NUMMISION`. Seguir las decisiones de menús de CLAUDE.md.
+**Falta:** la pantalla de victoria con la puntuación, la de derrota con «Reiniciar», los avisos que no acaban la partida y pasar a la siguiente según `NUMMISION`, que está en `DATOS/MISIONES/MISIONES.DAT`. Los textos, la música, las fórmulas de las estrellas y lo que enseña el original están en [mision.md](docs/motor/mision.md) §4 y §6: puntúan los daños sufridos y el tiempo; las bajas se enseñan, pero no puntúan. Con un texto en pantalla, la simulación está parada. Seguir las decisiones de menús de CLAUDE.md.
 
 ### [ ] FLU-03 · Textos y objetivos de cada misión
 
@@ -710,7 +705,7 @@ P1 · M · Depende de: BASE-04, FLU-03 · **Nuestro**, decidido por el usuario �
 
 P2 · M · Depende de: FLU-01 · Modelo: Sonnet
 
-**Falta:** el sistema para los comportamientos de `ClassIntendenciaNN`: un módulo por misión (`src/sim/missions/<id>.ts`) con ganchos de tick, de evento y de evaluación (el método 10 del original puede vetar el final). El guion de cada mapa se hace en su tarea MAP. La 0000 usa el suyo para la marca de la radio (`RADI0000.RLE`).
+**Falta:** el sistema para los comportamientos de `ClassIntendenciaNN`: un módulo por misión (`src/sim/missions/<id>.ts`) con ganchos de tick, de evento y de evaluación (el método 10 del original puede vetar el final). La lista de subclases, con sus direcciones, está en [mision.md §5](docs/motor/mision.md#5-las-subclases): al menos 12 cambian el final con código propio y 9 añaden objetivos que no están en el MIS. El guion de cada mapa se hace en su tarea MAP. La 0000 usa el suyo para la marca de la radio (`RADI0000.RLE`).
 
 ### [ ] FLU-06 · Guardar y cargar partidas en el navegador
 
@@ -1297,7 +1292,8 @@ Lo que hay que leer antes de programar. Quien lo resuelva lo escribe en `docs/mo
 | ¿La «alarma naranja» es el indicador `ALARMA00` a `ALARMA03`? ¿Cuándo se apaga? | UI-01 |
 | ¿Usa el oído `.UMBRAL`? | SOL-01 |
 | ¿Qué significan `$n` y el primer número en los guiones del briefing? ¿El juego corre por detrás? | FLU-08 |
-| ¿Qué código de final corresponde a cada texto? | FLU-01 |
+| ¿Qué se puede elegir después de ganar o de perder (`FUN_00572940`)? | FLU-02 |
+| ¿Cómo busca el original la misión siguiente en `MISIONES.DAT`? | FLU-02 |
 | ¿Qué número tiene cada estado del sargento? | SOL-04 |
 | ¿Cuándo arrestan y cuándo disparan? | SOL-07 |
 | ¿Qué delata al espía y quién reconoce el disfraz? | VER-07 |
