@@ -19,7 +19,7 @@ describe('actions', () => {
   })
 
   it('tells the status of a name, without case', () => {
-    expect(actionStatus('ACMUERTE')).toBe('modelled')
+    expect(actionStatus('ACLVIGILAR')).toBe('modelled')
     expect(actionStatus('accasa')).toBe('partial')
     expect(actionStatus('acbunker')).toBe('unmodelled')
     expect(actionStatus('acNoSuchThing')).toBe('unknown')
@@ -37,7 +37,7 @@ describe('actions', () => {
   })
 
   it('warns about the unmodelled actions and, apart, the unknown ones', () => {
-    expect(actionWarnings([entity('A', 'acMuerte', 'acCasa')])).toEqual([])
+    expect(actionWarnings([entity('A', 'acLVigilar', 'acCasa')])).toEqual([])
     const lines = actionWarnings([entity('A', 'acBunker', 'acNoSuchThing')])
     expect(lines[0]).toContain('not modelled: acBunker (1 entity)')
     expect(lines[1]).toContain('UNKNOWN')

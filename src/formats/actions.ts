@@ -13,17 +13,19 @@ import type { MissionEntity } from './entities.ts'
  */
 export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   // Characters.
-  acMuerte: null,
-  AcPisar: null,
-  acDejarRastro: null,
+  acMuerte: 'no delayed death, invincibility, `.ENERGIA` or death shout (VEH-06)',
+  AcPisar: 'no vehicle mode (`.VEHICLE`): no tyre tracks (VEH-03)',
+  acDejarRastro: 'the disguised spy should leave no trail (VER-07)',
   AcVigilar: null,
-  AcDisparar: null,
+  AcDisparar: 'no muzzle flash of the rifle (VER-12)',
   AcBap1: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
   AcBanpe1: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
   AcBap2: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
   AcBanpe2: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
   // Not read from the MIS: the walk is inside the brain (sim/brain.ts).
-  AcBuscador: 'only the walks of the brains of AcBap and AcBanpe (SOL)',
+  AcBuscador:
+    'only the walks of the brains of AcBap and AcBanpe; its flag [1] is open ' +
+    '(docs/motor/soldados.md), no task names it',
   acPatrulla: 'walks its first route; no reaction or change of route (SOL-03, SOL-04)',
   acMetrallero: 'does not hear (SOL-09)',
   acLVigilar: null,
@@ -33,7 +35,8 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   acUsaHab: null,
   acPilotaje: 'no run-overs or crashes (VEH-01)',
   acZodiac: 'details (VER-14)',
-  acvehdescubierto: null,
+  acvehdescubierto:
+    'what keeps the passengers in sight has not been read (docs/motor/vehiculos.md), no task',
   AcPSTail: null,
   acTorreta: 'only a soldier fires it, no cannon (MEC-11, SOL-10)',
   acExplotaVeh: 'wreck details (VEH-04)',
@@ -47,12 +50,14 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   acEscala: 'details of the climb (VER-15)',
   acCasa: 'no doors, prison, barracks or soldiers getting in (NIV-04, SOL-06 to 08)',
   acCasaLogica: null,
-  acExplotaCasa: null,
+  acExplotaCasa:
+    '`.EVENTO` is not read (BASE-02); nor `.ORIGINADOR` (DEPOSITOS, mission 0005), ' +
+    'which no document explains',
   acExplotaEstatico: 'only the radio and the tank kind (MEC-20)',
   AcTransmiteImpacto: null,
 
   // Commandos.
-  auGoto: null,
+  auGoto: 'the crawling speed is inferred (VER-15)',
   auUsar: 'only barrels, ladders, vehicles and houses (NIV-01, MEC-02, MEC-03)',
   auUsarVehiculo: null,
   auCoger: 'the hand does not take everything (VER-10)',
@@ -63,10 +68,11 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   auManejaBalsa: 'details (VER-14)',
   auManejaBomba: 'the time bomb only: no charges or detonator (VER-05)',
   AuManejacepo: null,
-  AuCamuflarse: null,
+  AuCamuflarse:
+    'which world lists it takes him out of has not been read (docs/motor/verbos.md), no task',
   AuBucear: 'details (VER-15)',
-  auCogeBarril: null,
-  AuGarfio: null,
+  auCogeBarril: 'not a barrel resting on another object (VER-10)',
+  AuGarfio: 'what a body answers to a tap with no verb (VER-10)',
 }
 
 /** The actions known not to be modelled: what each is, or the to-do.md task that covers it. */

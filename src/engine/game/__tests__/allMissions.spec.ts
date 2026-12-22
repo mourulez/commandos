@@ -26,7 +26,10 @@ const files = import.meta.glob<unknown>(
   { import: 'default' },
 )
 /** The folders there are, read from the disk: one with no manifest, cut short, counts too. */
-const ids = readdirSync(resolve(__dirname, '../../../../assets/missions')).sort()
+const ids = readdirSync(resolve(__dirname, '../../../../assets/missions'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort()
 
 async function load<T>(id: string, name: string): Promise<T> {
   const found = Object.entries(files).find(([path]) => path.endsWith(`/${id}/${name}.json`))
