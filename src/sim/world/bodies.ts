@@ -32,6 +32,11 @@ export function touching(u: Unit, o: Body): boolean {
   return o.z <= u.z + u.height && u.z < o.z + o.height
 }
 
+/** The bodies of `list` that `u` overlaps (`touching`), in its order. */
+export function touchedBy<T extends Body>(u: Unit, list: readonly T[]): T[] {
+  return list.filter((o) => touching(u, o))
+}
+
 /** Another character, on the map and solid, overlaps a commando's body at (x, y, z). */
 export function unitAt(w: Sim, x: number, y: number, z: number, u: Unit): boolean {
   return w.units.some((other) => {

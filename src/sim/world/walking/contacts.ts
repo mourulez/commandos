@@ -4,7 +4,7 @@ import { orbit } from '../../nav/obstacles'
 import { type Body, springTrap, type WorldObject } from '../../objects'
 import { TRAP_SOUND } from '../../sound'
 import { makeWay, standOff } from '../../walker'
-import { inContacts, inPhysics, touching } from '../bodies'
+import { inContacts, inPhysics, touchedBy } from '../bodies'
 import { impact } from '../impacts/impact'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
@@ -61,12 +61,13 @@ export function touchOthers(w: Sim, walkers: readonly Unit[]): void {
   const pedestrians = new Set(walkers)
   const objects = w.objects.filter((o) => inContacts(o))
   const springs = new Map<WorldObject, Unit>()
-  for (const u of w.units) {
-    if (!inPhysics(u)) continue
+  // Nothing here moves anybody nor takes them out of the list.
+  const listed = w.units.filter(inPhysics)
+  for (const u of listed) {
     const corrects = pedestrians.has(u)
     let done = false
-    for (const o of w.units) {
-      if (o === u || !inPhysics(o) || !touching(u, o)) continue
+    for (const o of touchedBy(u, listed)) {
+      if (o === u) continue
       followerContact(w, u, o, o.priority, `unit:${o.id}`)
       // FUN_004365c0 (same group, lower rank: a vehicle and who is in it) never holds between
       // pedestrians: theirs are 0 and 0.
@@ -82,8 +83,7 @@ export function touchOthers(w: Sim, walkers: readonly Unit[]): void {
       break
     }
     if (done) continue
-    for (const o of objects) {
-      if (!touching(u, o)) continue
+    for (const o of touchedBy(u, objects)) {
       followerContact(w, u, o, NO_SIMULATOR_PRIORITY, `obj:${o.id}`)
       if (o.kind === 'trap' && !springs.has(o) && !u.kit && u.side !== 0) springs.set(o, u)
       if (corrects) {
