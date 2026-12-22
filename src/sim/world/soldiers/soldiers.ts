@@ -1,0 +1,149 @@
+// The soldiers' brains and weapons (docs/motor/soldados.md): what brain.ts and soldierGun.ts ask of
+// the World.
+
+import { type BrainHost, perceive, type Seen, stepBrain } from '../../brain'
+import { ARRIVED_DISTANCE } from '../../constants'
+import {
+  aimShot,
+  bulletShot,
+  PISTOL_FLASH,
+  resolveShot,
+  RIFLE_SHOT,
+  shotPoint,
+  SMG_FLASH,
+  SOLDIER_PISTOL_SHOT,
+  type Vec3,
+} from '../../shot'
+import { classify, FL, type SightTarget } from '../../sight'
+import { GUN_SEQ, type GunHost, type GunState, WEAPON } from '../../soldierGun'
+import { SMG_SOUND } from '../../sound'
+import { footprintNews } from '../../watch'
+import { shotSink } from '../impacts/shots'
+import type { Sim } from '../internals'
+import { setSequence } from '../poses'
+import type { Unit } from '../unit'
+import { endOrder } from '../walking/motor'
+import { walkTo } from '../walking/route'
+
+/** The soldiers' brains take what they have seen (`perceive`) and have their tick. */
+export function stepBrains(w: Sim, byId: ReadonlyMap<string, SightTarget>): void {
+  const host = brainHost(w)
+  for (const u of w.units) {
+    if (u.death || !u.brain) continue
+    const seen: Seen[] = (u.sight?.seen ?? []).flatMap((id) => {
+      const target = byId.get(id)
+      if (!target) return []
+      const print = target.flags & FL.FOOTPRINT ? w.trail.find((p) => p.id === id) : undefined
+      // AcVigilar hands the brain only the footprints its table lets through (FUN_0050e230).
+      if (print && u.watch && !footprintNews(u.watch, print)) return []
+      return [{ target, kind: classify(target), unit: w.unit(id), print }]
+    })
+    perceive(u.brain, u, seen, host)
+    stepBrain(u.brain, u, host)
+  }
+}
+
+/** What the brains ask of the world. */
+function brainHost(w: Sim): BrainHost {
+  return {
+    face: (u, angle) => w.order({ type: 'face', unit: u.id, angle }),
+    stop: (u) => w.order({ type: 'stop', unit: u.id }),
+    walkTo: (u, x, y) => {
+      if (Math.hypot(x - u.x, y - u.y) < ARRIVED_DISTANCE) return 'there'
+      u.turnTo = null
+      walkTo(w, u, x, y, false)
+      return u.path.length > 0 ? 'walking' : 'none'
+    },
+    goTo: (u, x, y) => w.order({ type: 'moveTo', unit: u.id, x, y, run: false, direct: true }),
+    patrolPoint: (u) => u.behaviour?.nextPoint?.() ?? null,
+    onSnow: (u) => ((w.mesh.sectors[u.sector]?.typeId ?? 0) & 2) !== 0,
+    sound: (u, effect) => w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
+  }
+}
+
+/** What a soldier's weapon asks of the world. */
+export function gunHost(w: Sim, u: Unit): GunHost {
+  const gun = u.gun!
+  return {
+    from: shotPoint(u),
+    pose: (name) => {
+      if (name === null) {
+        if (u.pose?.name === GUN_SEQ.draw || u.pose?.name === GUN_SEQ.fire) u.pose = null
+        return
+      }
+      if (!u.sequences[name] || u.hurt > 0) return
+      u.pose = { name, speed: 1 }
+      setSequence(u, name)
+    },
+    aimPoint: (target) => {
+      const t = w.unit(target)
+      return t && t.holder === null ? shotPoint(t) : null
+    },
+    shoot: (to, target) => soldierShot(w, u, gun, to, target),
+    burstSound: () => w.sounds.push({ ...SMG_SOUND, at: [u.x, u.y] }),
+    bullet: (angle, distance, jitter, to, target) => {
+      // At an element, its feet (`+0x10`) and its height; at a point, its height and 0.
+      const t = target === null ? undefined : w.unit(target)
+      const [z, height] = t ? [t.z, t.height] : [to[2], 0]
+      const record = bulletShot(
+        w.mesh,
+        w.obstacles,
+        u,
+        shotPoint(u),
+        angle,
+        distance,
+        jitter,
+        z,
+        height,
+      )
+      muzzleFlash(w, u, SMG_FLASH)
+      resolveShot(shotSink(w), record)
+    },
+    hold: (angle) => {
+      endOrder(u)
+      u.held = true
+      u.turnTo = ((angle % 360) + 360) % 360
+    },
+  }
+}
+
+/**
+ * One shot of a soldier's rifle or pistol at the element (FUN_005d24b0, FUN_005d2110) or at the
+ * point (FUN_005d2670, FUN_005d22d0): it reaches the element only if its vision sees it in this
+ * tick (`aimShot` with `sees`). Its muzzle flash (OURS: the pistol's, DISPAROPISTOLA, for both)
+ * on the hot spot of its DISPARAR.
+ */
+function soldierShot(w: Sim, u: Unit, gun: GunState, to: Vec3, target: string | null): void {
+  const weapon = gun.weapon === WEAPON.pistol ? SOLDIER_PISTOL_SHOT : RIFLE_SHOT
+  const sees = target !== null && (u.sight?.seen.includes(target) ?? false)
+  const record = aimShot(w.mesh, w.obstacles, weapon, u, shotPoint(u), to, target, sees)
+  muzzleFlash(w, u, PISTOL_FLASH)
+  resolveShot(shotSink(w), record)
+  w.lastShot = {
+    tick: w.tick,
+    shooter: u.id,
+    target,
+    outcome: record.hit === null ? 'miss' : 'hit',
+  }
+}
+
+/** A soldier's muzzle flash, on the hot spot of its DISPARAR. */
+function muzzleFlash(
+  w: Sim,
+  u: Unit,
+  flash: { anim: string; sequence: string; ticks: number },
+): void {
+  w.flashes.push({
+    id: `${u.id}:${flash.sequence}:${w.tick}`,
+    anim: flash.anim,
+    sequence: flash.sequence,
+    x: u.x,
+    y: u.y,
+    z: u.z,
+    angle: u.angle,
+    tick: w.tick,
+    ticks: flash.ticks,
+    shooter: u.id,
+    muzzle: GUN_SEQ.fire,
+  })
+}

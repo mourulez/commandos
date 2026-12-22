@@ -3,16 +3,9 @@
 // Orders are queued and applied at the start of the next tick.
 
 import { MotorArbiter } from './arbiter'
-import { type BrainHost, createBrain, isCalm, perceive, type Seen, stepBrain } from './brain'
-import { armBurst, burstBullet } from './burst'
+import { createBrain, isCalm } from './brain'
 import { climbableEdges, type WallFace } from './climb'
-import {
-  ARRIVED_DISTANCE,
-  COMMANDOS,
-  DEFAULT_RUN_SPEED,
-  UNIT_HEIGHT,
-  UNIT_RADIUS,
-} from './constants'
+import { COMMANDOS, DEFAULT_RUN_SPEED, UNIT_HEIGHT, UNIT_RADIUS } from './constants'
 import type { Debris } from './debris'
 import {
   createDestructible,
@@ -28,98 +21,34 @@ import {
   leaveFootprint,
 } from './footprints'
 import { freshGotoMotor } from './goRound'
-import {
-  createGunner,
-  type GunnerHost,
-  type GunnerSeen,
-  gunnerSees,
-  type GunnerState,
-  stepGunner,
-} from './gunner'
+import { createGunner } from './gunner'
 import { DEEP_WATER, locate, type NavMesh, nearestWalkablePoint, sectorZ } from './nav/navMesh'
 import { type Obstacle, ObstacleField } from './nav/obstacles'
 import {
-  NEST_FLASH,
-  NEST_SEQ,
-  NEST_STATE,
-  nestAim,
-  nestFire,
-  type NestHost,
-  type NestState,
-  stepNest,
-} from './nest'
-import {
   commandoMasks,
   createObject,
-  lying,
   type Masks,
   type ObjectInit,
-  playObject,
   stepObject,
   type WorldObject,
 } from './objects'
-import { createCrew, type CrewHost, crewLost, crewSees, stepCrew } from './patrolBoat'
+import { createCrew } from './patrolBoat'
 import { type Shake, stepShake } from './shake'
-import {
-  aimShot,
-  bulletShot,
-  type LineBody,
-  nestBullet,
-  PISTOL_FLASH,
-  resolveShot,
-  RIFLE_SHOT,
-  shotPoint,
-  SMG_FLASH,
-  SOLDIER_PISTOL_SHOT,
-  type Vec3,
-} from './shot'
-import { canSee, classify, FL, sightPass, type SightResult, type SightTarget } from './sight'
-import {
-  createGun,
-  fireAt,
-  fireOff,
-  GUN_SEQ,
-  type GunHost,
-  type GunState,
-  stepGun as stepSoldierGun,
-  WEAPON,
-} from './soldierGun'
+import type { SightResult, SightTarget } from './sight'
+import { createGun, GUN_SEQ } from './soldierGun'
 import { SmokeClock, SoldierBrains } from './soldiers'
-import { NEST_SOUND, type PlayedSound, SMG_SOUND } from './sound'
-import { ageTrail, createTrailWalker, leaveTrail, TRAIL_SIZE, type TrailPrint } from './trail'
-import {
-  createTurret,
-  stepTurret,
-  TURRET_SEQ,
-  turretAim,
-  turretFacing,
-  type TurretHost,
-  type TurretState,
-} from './turret'
+import type { PlayedSound } from './sound'
+import { ageTrail, createTrailWalker, leaveTrail, type TrailPrint } from './trail'
+import { createTurret } from './turret'
 import { createVehicle } from './vehicle'
 import type { VerbTarget } from './verbAction'
 import { createKit, type VerbId } from './verbs'
-import { createVision, setHead, visionCone } from './vision'
+import { createVision } from './vision'
 import { createWake, stepWake, type WakeParams, type WakeState } from './wake'
 import { freshWalkerSim } from './walker'
-import {
-  createLookout,
-  createWatch,
-  fixLookout,
-  fixWatch,
-  footprintNews,
-  lookoutOn,
-  lookoutSaw,
-  stepLookout,
-  stepWatch,
-  turnHead,
-  watchOn,
-  watchSaw,
-} from './watch'
+import { createLookout, createWatch } from './watch'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import { gotoClaim, type Said, say } from './world/actions'
-import { normalizeAngle } from './world/angles'
-import { inPhysics } from './world/bodies'
 import { WorldDoors } from './world/doors'
 import { meshOf } from './world/ground'
 import { type HouseInit, houseStands } from './world/houses'
@@ -130,15 +59,16 @@ import { blowUp, type Crater } from './world/impacts/explosions'
 import { expireFlashes, type Flash } from './world/impacts/flashes'
 import { type Impact, impact } from './world/impacts/impact'
 import { burnOnContact, stepRuin, stepWreckOf } from './world/impacts/ruins'
-import { type ShotReport, shotSink } from './world/impacts/shots'
+import type { ShotReport } from './world/impacts/shots'
 import type { Sim, WorldState } from './world/internals'
 import { placeObject } from './world/placing'
-import { SEQ, setCrouched, setSequence } from './world/poses'
+import { SEQ, setCrouched } from './world/poses'
+import { atGun } from './world/soldiers/nests'
+import { see, sightReport, sightTargets, turnHeads } from './world/soldiers/seeing'
 import type { Unit, UnitInit } from './world/unit'
-import { aboardOrder, board, craftOf, followCraft } from './world/vehicles/boarding'
+import { aboardOrder, board, followCraft } from './world/vehicles/boarding'
 import { driveCrafts, driveOrder } from './world/vehicles/driving'
-import { exitPoint, leaveCraft } from './world/vehicles/exits'
-import { drivable, placeHulls } from './world/vehicles/hulls'
+import { placeHulls } from './world/vehicles/hulls'
 import {
   arrivedAt,
   inside,
@@ -189,6 +119,7 @@ export type { Flash } from './world/impacts/flashes'
 export { type Impact, KNIFE_IMPACT } from './world/impacts/impact'
 export type { ShotReport } from './world/impacts/shots'
 export { SEQ } from './world/poses'
+export { TURRET_FLASH } from './world/soldiers/patrolBoat'
 export { type Behaviour, type Energy, seeThrough, type Unit, type UnitInit } from './world/unit'
 export type { Aboard } from './world/vehicles/boarding'
 export { CRAFT_ARRIVAL } from './world/vehicles/driving'
@@ -203,12 +134,6 @@ export type { ItemHandler } from './world/verbs/item'
 export { KNIFE } from './world/verbs/knife'
 export type { TrapHandler } from './world/verbs/trap'
 export type { FollowerMemory, MoveMode } from './world/walking/motor'
-
-/** The turret's burst sound (FUN_005cf7d0(3, code, 0.75), from its reader FUN_005343b0). */
-const TURRET_VOLUME = 0.75
-
-/** A turret's muzzle flash (DISPARO.ANM): what its hot spots default to (FUN_005ec970). */
-export const TURRET_FLASH = 'DISPAROVEHICULOS'
 
 export type Command =
   | {
@@ -496,7 +421,7 @@ class WorldCore extends WorldDoors implements WorldState {
     // The boat's acclancha pauses its patrol while it attacks (MSGA_PATRULLA_PAUSE).
     for (const u of this.units)
       if (!u.death && (!u.brain || isCalm(u.brain)) && !u.crew?.paused) u.behaviour?.tick(u, this)
-    this.turnHeads()
+    turnHeads(this)
     // The physics moves each character without looking at the others (FUN_00440430 with every
     // phase but 0x10), then checks the characters against each other where they ended up.
     reseedPhysics(this)
@@ -523,7 +448,7 @@ class WorldCore extends WorldDoors implements WorldState {
     this.stepWakes()
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
     if (this.water) stepWater(this.water)
-    this.see()
+    see(this)
     this.tick++
   }
 
@@ -536,19 +461,6 @@ class WorldCore extends WorldDoors implements WorldState {
       b.prevX = b.x
       b.prevY = b.y
       b.prevZ = b.z
-    }
-  }
-
-  /**
-   * AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION: the
-   * organs' tick comes after the actions').
-   */
-  private turnHeads(): void {
-    for (const u of this.units) {
-      if (!u.vision) continue
-      if (u.watch) stepWatch(u.watch, u.vision, u)
-      if (u.lookout) stepLookout(u.lookout, u.vision, this.lookoutHost(u))
-      turnHead(u.vision)
     }
   }
 
@@ -606,566 +518,14 @@ class WorldCore extends WorldDoors implements WorldState {
     for (const o of this.objects) if (o.wake) stepWake(o.wake, this.objectWakeEmitter(o), o.angle)
   }
 
-  /**
-   * Who sees what in this tick, and what the soldiers do about it (OURS: after everyone has
-   * moved, in the order of the units, with no messages in between):
-   * 1. the vision of every live soldier with AcVigilar (`sightPass`): what it sees, in
-   *    `Unit.sight`; a commando seen is flagged (FL_VISTOAUX), and its `seen` is that flag from
-   *    the next tick on (FUN_0055c0a0);
-   * 2. its brain takes what it saw (`perceive`) and has its tick (`stepBrain`);
-   * 3. its weapon has its tick (soldierGun.ts).
-   */
-  private see(): void {
-    const targets = this.sightTargets()
-    const byId = new Map(targets.map((t) => [t.id, t]))
-    const seenByGermans = this.look(targets)
-    this.stepBrains(byId)
-    // MSGO_MOTOR_SETANG to the nests in this tick: the motor turns to the one with the most
-    // charisma (the gunner's acMetrallero over the nest's own AcNidoMetralleta).
-    const turns = new Map<string, { angle: number; charisma: number }>()
-    const turn = (id: string, angle: number, charisma: number) => {
-      const was = turns.get(id)
-      if (!was || charisma >= was.charisma) turns.set(id, { angle, charisma })
-    }
-    this.stepGunners(byId, turn)
-    for (const u of this.units) if (u.gun && !u.death) stepSoldierGun(u.gun, this.gunHost(u))
-    for (const o of this.objects) if (o.nest && !o.removed) this.stepNestOf(o, o.nest, turn)
-    for (const u of this.units) if (u.crew && u.lookout && !u.death) this.stepCrewOf(u, byId)
-    for (const u of this.units) if (u.turret && !u.death) this.stepTurretOf(u, u.turret)
-    for (const [id, { angle }] of turns) {
-      const o = this.object(id)
-      if (o) o.angle = normalizeAngle(angle)
-    }
-    for (const u of this.units) if (u.side === 2) u.seen = seenByGermans.has(u.id)
-  }
-
-  /**
-   * The vision of every live soldier with AcVigilar in this tick (`Unit.sight`). Returns the
-   * commandos the Germans have seen.
-   */
-  private look(targets: readonly SightTarget[]): Set<string> {
-    const seenByGermans = new Set<string>()
-    for (const u of this.units) {
-      if (!this.looks(u)) continue
-      const seen = sightPass(visionCone(u, u.vision!), u, targets, this.mesh, this.obstacles, {
-        height: u.vision!.height,
-      })
-      u.sight = { tick: this.tick, seen: seen.map((t) => t.id) }
-      // AcVigilar's watcher (FUN_0053c350): where the element it is fixed on is.
-      if (u.watch) for (const t of seen) watchSaw(u.watch, t.id, [t.x, t.y, t.z])
-      if (u.side === 1) for (const t of seen) if (t.flags & FL.ALLY) seenByGermans.add(t.id)
-    }
-    return seenByGermans
-  }
-
-  /** The soldiers' brains take what they have seen (`perceive`) and have their tick. */
-  private stepBrains(byId: ReadonlyMap<string, SightTarget>): void {
-    const host = this.brainHost()
-    for (const u of this.units) {
-      if (u.death || !u.brain) continue
-      const seen: Seen[] = (u.sight?.seen ?? []).flatMap((id) => {
-        const target = byId.get(id)
-        if (!target) return []
-        const print = target.flags & FL.FOOTPRINT ? this.trail.find((p) => p.id === id) : undefined
-        // AcVigilar hands the brain only the footprints its table lets through (FUN_0050e230).
-        if (print && u.watch && !footprintNews(u.watch, print)) return []
-        return [{ target, kind: classify(target), unit: this.unit(id), print }]
-      })
-      perceive(u.brain, u, seen, host)
-      stepBrain(u.brain, u, host)
-    }
-  }
-
-  /** The nests' gunners take what they have seen and have their tick (acMetrallero). */
-  private stepGunners(
-    byId: ReadonlyMap<string, SightTarget>,
-    turn: (id: string, angle: number, charisma: number) => void,
-  ): void {
-    for (const u of this.units) {
-      if (!u.gunner || u.death) continue
-      const gunner = this.gunnerHost(u, u.gunner, turn)
-      gunnerSees(u.gunner, this.gunnerSeen(u, byId), gunner)
-      stepGunner(u.gunner, gunner)
-    }
-  }
-
-  /** What acLVigilar tells the boat's other actions: losing its target (`stepLookout`). */
-  private lookoutHost(u: Unit) {
-    return {
-      x: u.x,
-      y: u.y,
-      angle: u.angle,
-      lost: () => {
-        if (u.crew) crewLost(u.crew)
-      },
-    }
-  }
-
-  /**
-   * The patrol boat's acLVigilar and acclancha in this tick: what its vision saw
-   * (MSGA_VISTA_ELEMENTOVISIBLE, FUN_0050e4c0), in the order seen: an element of side 2 (the
-   * commandos, alive or dead, FUN_0040893b) is MSGA_ENEMIGO_VISTO to acclancha (`crewSees`), and
-   * then, if it is the one the vision follows, seen there (`lookoutSaw`). Then acclancha's tick
-   * (`stepCrew`): the turret's aim, and the motor stopped and the patrol paused, or unpaused.
-   */
-  private stepCrewOf(u: Unit, byId: ReadonlyMap<string, SightTarget>): void {
-    const crew = u.crew!
-    const lookout = u.lookout!
-    const host: CrewHost = {
-      x: u.x,
-      y: u.y,
-      fixVision: (id, at) => fixLookout(lookout, id, [at[0], at[1], at[2]]),
-      turretAim: (at) => {
-        if (u.turret) turretAim(u.turret, at)
-      },
-      moving: this.moves.has(u.id),
-      stopMotor: () => this.order({ type: 'stop', unit: u.id }),
-      watchOn: () => lookoutOn(lookout),
-    }
-    for (const id of u.sight?.seen ?? []) {
-      const t = byId.get(id)
-      if (!t || t.side !== 2) continue
-      const seen = this.unit(id)
-      crewSees(
-        crew,
-        {
-          id,
-          x: t.x,
-          y: t.y,
-          z: t.z,
-          height: t.height,
-          dead: (t.flags & FL.DEAD) !== 0,
-          aboard: seen?.aboard != null,
-        },
-        host,
-      )
-      lookoutSaw(lookout, id, [t.x, t.y, t.z])
-    }
-    stepCrew(crew, host)
-  }
-
-  /**
-   * ClassAcTorreta's tick (`stepTurret`): its burst (`armBurst` at the point, `.ARCO` and
-   * `.RAFAGA`; its sound, `.SONIDOMETRALLETA`, on the vehicle while it lasts) lets out a bullet a
-   * tick from the vehicle's point. A German vehicle's are a soldier's (type 0, FUN_005d2850 with a
-   * height of 0: `bulletShot`; the burst's constructor, FUN_005cfbe0, by the side of the shooter):
-   * their dust hits the commandos with 30. Its muzzle flashes (DISPAROVEHICULOS, the default of the
-   * turret's hot spots, FUN_005ec970) on the two hot spots of its graphic's METRALLETA (OURS: one
-   * for each bullet, as the nest's RAFAGANIDO).
-   */
-  private stepTurretOf(u: Unit, t: TurretState): void {
-    const host: TurretHost = {
-      x: u.x,
-      y: u.y,
-      z: u.z,
-      angle: u.angle,
-      fire: (point, arc, rounds) => {
-        t.burst = armBurst(u, point, arc, rounds, [0, 0], footprintSeed(`${u.id}:${this.tick}`))
-        u.gunSound = { effect: t.sound, volume: TURRET_VOLUME }
-      },
-      burstTick: () => {
-        const b = t.burst
-        if (!b) return false
-        const { end, more } = burstBullet(b, u)
-        const from = shotPoint(u)
-        resolveShot(
-          shotSink(this),
-          bulletShot(
-            this.mesh,
-            this.obstacles,
-            { id: u.id, sector: u.sector },
-            from,
-            (Math.atan2(end[1] - from[1], end[0] - from[0]) * 180) / Math.PI,
-            Math.hypot(end[0] - from[0], end[1] - from[1]),
-            [0, 0],
-            end[2],
-          ),
-        )
-        this.turretFlashes(u, t)
-        if (!more) {
-          t.burst = null
-          u.gunSound = null
-        }
-        return more
-      },
-    }
-    stepTurret(t, host)
-  }
-
-  /** The turret's muzzle flashes, one on each hot spot of its METRALLETA. */
-  private turretFlashes(u: Unit, t: TurretState): void {
-    const [px, py, pz] = t.position
-    const a = (u.angle * Math.PI) / 180
-    for (const hotspot of [0, 1])
-      this.flashes.push({
-        id: `${u.id}:turret:${hotspot}:${this.tick}`,
-        anim: 'DISPARO',
-        sequence: TURRET_FLASH,
-        x: u.x + px * Math.cos(a) - py * Math.sin(a),
-        y: u.y + px * Math.sin(a) + py * Math.cos(a),
-        z: u.z + pz,
-        angle: turretFacing(t),
-        tick: this.tick,
-        ticks: 2,
-        shooter: u.id,
-        muzzleAnim: t.anim,
-        muzzle: TURRET_SEQ.fire,
-        hotspot,
-      })
-  }
-
-  /**
-   * What the gunner's vision hands its acMetrallero in this tick (MSGA_VISTA_ELEMENTOVISIBLE): the
-   * live commandos and the bodies, with what each moved in its last tick.
-   */
-  private gunnerSeen(u: Unit, byId: ReadonlyMap<string, SightTarget>): GunnerSeen[] {
-    return (u.sight?.seen ?? []).flatMap((id): GunnerSeen[] => {
-      const t = byId.get(id)
-      if (!t) return []
-      const body = (t.flags & (FL.DEAD_GERMAN | FL.DEAD_ALLY)) !== 0
-      if (!body && (t.flags & FL.ALLY) === 0) return []
-      const [dx, dy] = this.moves.get(id) ?? [0, 0]
-      return [
-        {
-          id,
-          x: t.x,
-          y: t.y,
-          z: t.z,
-          kind: body ? 'body' : 'enemy',
-          dying: false,
-          step: [dx, dy, 0],
-        },
-      ]
-    })
-  }
-
-  /** What a gunner's acMetrallero asks of the world. */
-  private gunnerHost(
-    u: Unit,
-    g: GunnerState,
-    turn: (id: string, angle: number, charisma: number) => void,
-  ): GunnerHost {
-    const o = this.object(g.nest)
-    return {
-      x: u.x,
-      y: u.y,
-      z: u.z,
-      angle: u.angle,
-      inNest: u.aboard?.craft === g.nest,
-      nest: o ? [o.x, o.y, o.z] : [u.x, u.y, u.z],
-      targetState: (id) => {
-        const t = this.unit(id)
-        return {
-          gone: !t || t.death !== null || t.holder !== null,
-          moved: this.moves.has(id),
-        }
-      },
-      aim: (point, step) => {
-        if (o?.nest) nestAim(o.nest, point, step)
-      },
-      fire: () => {
-        if (o?.nest) nestFire(o.nest)
-      },
-      turnNest: (angle) => turn(g.nest, angle, g.charisma),
-      getOut: () => {
-        const aboard = u.aboard
-        const craft = aboard && craftOf(this, aboard)
-        if (!aboard || !craft) return
-        const place = exitPoint(this, u, aboard, craft, false)
-        if (place) leaveCraft(this, u, aboard, false, place)
-      },
-      getIn: () => {
-        const c = o?.craft
-        if (!o || !c || u.aboard || c.occupants[0] !== null || !drivable(o)) return
-        board(this, u, o, c)
-      },
-      face: (angle) => this.order({ type: 'face', unit: u.id, angle: normalizeAngle(angle) }),
-      rifle: (point) => {
-        if (!u.gun) return
-        if (point) fireAt(u.gun, point)
-        else fireOff(u.gun)
-      },
-      head: (angle) => {
-        if (u.vision) setHead(u.vision, angle, g.charisma)
-      },
-      fixWatch: (id, at) => {
-        if (u.watch) fixWatch(u.watch, id, [at[0], at[1], at[2]])
-      },
-      watchOn: () => {
-        if (u.watch) watchOn(u.watch)
-      },
-      sound: (effect) => this.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
-    }
-  }
-
-  /**
-   * ClassAcNidoMetralleta's tick (`stepNest`): whoever sits at it is allied or not
-   * (MSGA_PREGUNTA_BANDO); its motor (MotorObjeto `.FIJO`) turns it at once, at the end of the
-   * tick, to the angle asked with the most charisma (INFERRED: MSGO_MOTOR_SETANG on a fixed motor
-   * is not read); its flashes come out of the hot spot of its
-   * DISPARA; its bullets are a soldier's (`bulletShot`, FUN_005d2850, with no jitter) or, with a
-   * commando at it, its own (`nestBullet`, FUN_005d3c70). OURS: RAFAGANIDO, one frame, is shown
-   * again on every bullet of the burst, as the burst's light.
-   */
-  private stepNestOf(
-    o: WorldObject,
-    n: NestState,
-    turn: (id: string, angle: number, charisma: number) => void,
-  ): void {
-    const id = o.craft?.occupants[0]
-    const gunner = id ? this.unit(id) : undefined
-    const allied = gunner?.side === 2
-    const flash = (sequence: string, ticks: number) =>
-      this.flashes.push({
-        id: `${o.id}:${sequence}:${this.tick}`,
-        anim: 'DISPARO',
-        sequence,
-        x: o.x,
-        y: o.y,
-        z: o.z,
-        angle: o.angle,
-        tick: this.tick,
-        ticks,
-        shooter: o.id,
-        muzzle: NEST_SEQ.fire,
-      })
-    if (n.state === NEST_STATE.firing && n.burstCount < n.burst) flash(NEST_FLASH.burst, 1)
-    const host: NestHost = {
-      x: o.x,
-      y: o.y,
-      z: o.z,
-      angle: o.angle,
-      allied,
-      turn: (angle) => turn(o.id, angle, n.charisma),
-      sequence: (name) => {
-        if (o.sequence !== name) playObject(o, name, 1)
-      },
-      flash: (name) => flash(name, name === NEST_FLASH.tail ? 2 : 1),
-      sound: (on) => {
-        o.sound = on ? NEST_SOUND : null
-      },
-      bullet: (to) => {
-        const from = shotPoint(o)
-        const shooter = { id: o.id, sector: o.sector }
-        const record = allied
-          ? nestBullet(this.mesh, this.obstacles, shooter, from, to, this.lineBodies(o))
-          : bulletShot(
-              this.mesh,
-              this.obstacles,
-              shooter,
-              from,
-              o.angle,
-              Math.hypot(to[0] - o.x, to[1] - o.y),
-              [0, 0],
-              to[2],
-            )
-        resolveShot(shotSink(this), record)
-      },
-    }
-    stepNest(n, host)
-  }
-
-  /**
-   * What a commando's bullet from a nest may run into (FUN_005cf8b0): the physics' list but the
-   * commandos (side 2), the nest itself and what sits at it: the characters (`inPhysics`), the
-   * barrels and bombs, the vehicles and the other nests, each as its cylinder.
-   */
-  private lineBodies(nest: WorldObject): LineBody[] {
-    const bodies: LineBody[] = []
-    for (const u of this.units) if (u.side !== 2 && inPhysics(u)) bodies.push(u)
-    for (const o of this.objects) {
-      if (o === nest || !lying(o) || o.removed) continue
-      if (o.kind === 'barrel' || o.kind === 'bomb' || o.kind === 'nest' || o.wreck)
-        bodies.push({ id: o.id, x: o.x, y: o.y, z: o.z, radius: o.radius, height: o.height })
-    }
-    return bodies
-  }
-
-  /** A live soldier with a vision and AcVigilar looks every tick. */
-  private looks(u: Unit): boolean {
-    return (
-      !u.death && u.vision !== null && (u.watch !== null || u.lookout !== null) && u.holder === null
-    )
-  }
-
-  /**
-   * The elements the vision can see, as it sees them (the world's list the game's box search
-   * walks, `[0x7b72f0]+0x260`, FUN_005fe0d0 → FUN_005fdff0):
-   * - the characters on the map (not the ones in a container, nor a commando out of that list,
-   *   camouflaged or diving unseen, `unlisted`): a live commando is an ally (FL_VIS_ALIADO),
-   *   crouched or diving (still seen when it dived); a
-   *   live German is seen only attacking (FL_VIS_ALEMAN_ATACANDO, its brain in 7 or 0xf); the
-   *   dying and the dead are FL_MUERTO, with FL_VIS_ALEMANMUERTO or FL_VIS_ALIADOMUERTO;
-   * - the decoys that are on (FL_VIS_SENUELO), neutral;
-   * - the logical footprints (FL_VIS_PISADA), neutral.
-   */
+  /** The elements the vision can see, as it sees them (`soldiers/seeing.ts`). */
   sightTargets(): SightTarget[] {
-    const targets: SightTarget[] = []
-    for (const u of this.units) {
-      if (u.holder !== null || u.unlisted) continue
-      let flags = 0
-      if (u.death) flags = FL.DEAD | (u.side === 2 ? FL.DEAD_ALLY : FL.DEAD_GERMAN)
-      else if (u.side === 2) {
-        flags = FL.ALLY
-        if (u.crouched) flags |= FL.CROUCHED
-        if (u.diving) flags |= FL.DIVING
-      } else if (u.brain?.attacking) flags = FL.GERMAN_ATTACKING
-      targets.push({
-        id: u.id,
-        x: u.x,
-        y: u.y,
-        z: u.z,
-        radius: u.radius,
-        height: u.height,
-        side: u.side,
-        flags,
-      })
-    }
-    for (const o of this.objects) {
-      if (o.kind !== 'decoy' || !o.on || !lying(o)) continue
-      targets.push({
-        id: o.id,
-        x: o.x,
-        y: o.y,
-        z: o.z,
-        radius: o.radius,
-        height: o.height,
-        side: 0,
-        flags: FL.DECOY,
-      })
-    }
-    for (const p of this.trail)
-      targets.push({
-        id: p.id,
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        radius: TRAIL_SIZE,
-        height: TRAIL_SIZE,
-        side: 0,
-        flags: FL.FOOTPRINT,
-      })
-    return targets
+    return sightTargets(this)
   }
 
-  /**
-   * For the debug panel: whether the soldier sees each commando now, and if not why (`canSee`).
-   * Empty for one that does not look.
-   */
+  /** For the debug panel: whether the soldier sees each commando now, and if not why. */
   sightReport(id: string): { unit: string; result: SightResult | 'hidden' }[] {
-    const u = this.unit(id)
-    if (!u || !this.looks(u)) return []
-    const cone = visionCone(u, u.vision!)
-    const targets = new Map(this.sightTargets().map((t) => [t.id, t]))
-    return this.units
-      .filter((c) => c.side === 2 && c.kit && !c.death)
-      .map((c) => {
-        const t = targets.get(c.id)
-        if (!t) return { unit: c.id, result: 'hidden' as const }
-        const result = canSee(cone, u, t, this.mesh, this.obstacles, { height: u.vision!.height })
-        return { unit: c.id, result }
-      })
-  }
-
-  /** What the brains ask of the world. */
-  private brainHost(): BrainHost {
-    return {
-      face: (u, angle) => this.order({ type: 'face', unit: u.id, angle }),
-      stop: (u) => this.order({ type: 'stop', unit: u.id }),
-      walkTo: (u, x, y) => {
-        if (Math.hypot(x - u.x, y - u.y) < ARRIVED_DISTANCE) return 'there'
-        u.turnTo = null
-        walkTo(this, u, x, y, false)
-        return u.path.length > 0 ? 'walking' : 'none'
-      },
-      goTo: (u, x, y) => this.order({ type: 'moveTo', unit: u.id, x, y, run: false, direct: true }),
-      patrolPoint: (u) => u.behaviour?.nextPoint?.() ?? null,
-      onSnow: (u) => ((this.mesh.sectors[u.sector]?.typeId ?? 0) & 2) !== 0,
-      sound: (u, effect) => this.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
-    }
-  }
-
-  /** What a soldier's weapon asks of the world. */
-  private gunHost(u: Unit): GunHost {
-    const gun = u.gun!
-    return {
-      from: shotPoint(u),
-      pose: (name) => {
-        if (name === null) {
-          if (u.pose?.name === GUN_SEQ.draw || u.pose?.name === GUN_SEQ.fire) u.pose = null
-          return
-        }
-        if (!u.sequences[name] || u.hurt > 0) return
-        u.pose = { name, speed: 1 }
-        setSequence(u, name)
-      },
-      aimPoint: (target) => {
-        const t = this.unit(target)
-        return t && t.holder === null ? shotPoint(t) : null
-      },
-      shoot: (to, target) => this.soldierShot(u, gun, to, target),
-      burstSound: () => this.sounds.push({ ...SMG_SOUND, at: [u.x, u.y] }),
-      bullet: (angle, distance, jitter, to, target) => {
-        // At an element, its feet (`+0x10`) and its height; at a point, its height and 0.
-        const t = target === null ? undefined : this.unit(target)
-        const [z, height] = t ? [t.z, t.height] : [to[2], 0]
-        const record = bulletShot(
-          this.mesh,
-          this.obstacles,
-          u,
-          shotPoint(u),
-          angle,
-          distance,
-          jitter,
-          z,
-          height,
-        )
-        this.muzzleFlash(u, SMG_FLASH)
-        resolveShot(shotSink(this), record)
-      },
-      hold: (angle) => {
-        endOrder(u)
-        u.held = true
-        u.turnTo = ((angle % 360) + 360) % 360
-      },
-    }
-  }
-
-  /**
-   * One shot of a soldier's rifle or pistol at the element (FUN_005d24b0, FUN_005d2110) or at the
-   * point (FUN_005d2670, FUN_005d22d0): it reaches the element only if its vision sees it in this
-   * tick (`aimShot` with `sees`). Its muzzle flash (OURS: the pistol's, DISPAROPISTOLA, for both)
-   * on the hot spot of its DISPARAR.
-   */
-  private soldierShot(u: Unit, gun: GunState, to: Vec3, target: string | null): void {
-    const weapon = gun.weapon === WEAPON.pistol ? SOLDIER_PISTOL_SHOT : RIFLE_SHOT
-    const sees = target !== null && (u.sight?.seen.includes(target) ?? false)
-    const record = aimShot(this.mesh, this.obstacles, weapon, u, shotPoint(u), to, target, sees)
-    this.muzzleFlash(u, PISTOL_FLASH)
-    resolveShot(shotSink(this), record)
-    this.lastShot = {
-      tick: this.tick,
-      shooter: u.id,
-      target,
-      outcome: record.hit === null ? 'miss' : 'hit',
-    }
-  }
-
-  /** A soldier's muzzle flash, on the hot spot of its DISPARAR. */
-  private muzzleFlash(u: Unit, flash: { anim: string; sequence: string; ticks: number }): void {
-    this.flashes.push({
-      id: `${u.id}:${flash.sequence}:${this.tick}`,
-      anim: flash.anim,
-      sequence: flash.sequence,
-      x: u.x,
-      y: u.y,
-      z: u.z,
-      angle: u.angle,
-      tick: this.tick,
-      ticks: flash.ticks,
-      shooter: u.id,
-      muzzle: GUN_SEQ.fire,
-    })
+    return sightReport(this, id)
   }
 
   /** How the unit moves now. */
@@ -1448,15 +808,9 @@ class WorldCore extends WorldDoors implements WorldState {
     }
   }
 
-  /**
-   * Whether this commando sits at a machine-gun nest's gun: a tap on the map is its
-   * MSGA_TORRETA_APUNTA (`aboardOrder`), not a point to walk to.
-   */
+  /** Whether this commando sits at a machine-gun nest's gun: a tap on the map is a burst. */
   atGun(unitId: string): boolean {
-    const u = this.unit(unitId)
-    const aboard = u?.aboard
-    if (!u?.kit || u.death || !aboard?.pilot) return false
-    return this.object(aboard.craft)?.nest != null
+    return atGun(this, unitId)
   }
 
   /**
