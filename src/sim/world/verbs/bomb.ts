@@ -1,7 +1,9 @@
 // The time bomb (AuManejaBomba): putting it down and picking it up. Its explosion is in
 // impacts/explosions.ts.
 
+import { holdNoise, NOISE, noiseOf } from '../../noise'
 import { enterContainer, handleBomb, inReach, lying, type WorldObject } from '../../objects'
+import { TICKTOCK_SOUND } from '../../sound'
 import { endVerbAction, type VerbAction } from '../../verbAction'
 import { type Kit, setAllowed } from '../../verbs'
 import { say } from '../actions'
@@ -170,6 +172,22 @@ function stepBomb(w: Sim, u: Unit, action: VerbAction): boolean {
   action.state = 0
   endVerbAction(action)
   return true
+}
+
+/**
+ * The TKTK of each bomb that ticks, on while its tick-tock sounds. OURS (the project's decision):
+ * the game never makes this noise. The bomb's tick-tock is a sound alone (the object at `+0x12c`,
+ * FUN_005d8b20, with no kind nor place for the ears), although TKTK is in the table of radii. Its
+ * kind (attention, as the decoy's) is ours too.
+ */
+export function holdTickTocks(w: Sim): void {
+  for (const o of w.objects)
+    if (o.kind === 'bomb')
+      holdNoise(
+        w.lastingNoises,
+        noiseOf(o, { kind: NOISE.attention, code: 'TKTK' }),
+        !o.removed && o.sound?.effect === TICKTOCK_SOUND.effect,
+      )
 }
 
 /** AuManejaBomba refuses to be cancelled (its method 10, FUN_0042e660, answers 0). */

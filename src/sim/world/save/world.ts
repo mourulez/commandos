@@ -5,7 +5,7 @@ import type { Debris } from '../../debris'
 import type { TileSwap } from '../../destructible'
 import type { FootprintGround, FootprintPool } from '../../footprints'
 import type { NavMesh } from '../../nav/navMesh'
-import { NOISE, type Noise, type NoiseCode, type OneShotNoise } from '../../noise'
+import type { Noise, OneShotNoise } from '../../noise'
 import type { Shake } from '../../shake'
 import type { Puff } from '../../shot'
 import type { PlayedSound } from '../../sound'
@@ -48,7 +48,7 @@ import {
   variant,
 } from './codec'
 import { destructible, object } from './object'
-import { unit, verbId, verbTarget } from './unit'
+import { noise, unit, verbId, verbTarget } from './unit'
 
 export { SaveError } from './codec'
 
@@ -56,7 +56,7 @@ export { SaveError } from './codec'
  * The version of the format. One more every time a save written before would not mean the same:
  * a field more or less, or one that means something else.
  */
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 
 /** Plain JSON: `JSON.stringify` and `JSON.parse` leave it as it is. */
 export interface WorldSave {
@@ -208,20 +208,6 @@ const flash = record<Flash>({
 // The noises for the ears (docs/motor/ruidos-eventos.md).
 
 /** All of them: one that is missing does not compile. */
-const noiseCode: Codec<NoiseCode> = oneOf(
-  ...(['DIS1', 'ALTO', 'VMUE', 'DETE', 'ALRM', 'ATAK', 'ESPI'] as const),
-  ...(['QIEN', 'SOLD', 'LADR', 'SIRN', 'TELF', 'CLXN', 'DCOY'] as const),
-  ...(['TKTK', 'CLBA', 'FTRN', 'PING', 'PIPA', 'FUSL', 'MET0'] as const),
-  ...(['MET1', 'METL', 'METT', 'XGRA', 'TNKS', 'XPLO', 'MXPL'] as const),
-)
-const noise = {
-  kind: oneOf(NOISE.ambient, NOISE.attention, NOISE.danger),
-  code: noiseCode,
-  by: text,
-  at: triple,
-  sector: num,
-}
-
 const crater = record<Crater>({ id: text, x: num, y: num, z: num, sequence: text })
 const bloodPool = record<BloodPool>({ id: text, x: num, y: num, z: num, sequence: text, tick: num })
 const trailPrint = record<TrailPrint>({

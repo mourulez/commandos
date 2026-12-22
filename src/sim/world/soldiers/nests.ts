@@ -18,6 +18,7 @@ import {
   type NestState,
   stepNest,
 } from '../../nest'
+import { addVoice, holdNoise, NOISE, noiseOf } from '../../noise'
 import { lying, playObject, type WorldObject } from '../../objects'
 import { bulletShot, type LineBody, nestBullet, resolveShot, shotPoint } from '../../shot'
 import { FL, type SightTarget } from '../../sight'
@@ -129,7 +130,10 @@ function gunnerHost(
     watchOn: () => {
       if (u.watch) watchOn(u.watch)
     },
-    sound: (effect) => w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
+    sound: (effect) => {
+      addVoice(w.noises, u, effect)
+      w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] })
+    },
   }
 }
 
@@ -199,6 +203,20 @@ export function stepNestOf(
     },
   }
   stepNest(n, host)
+}
+
+/**
+ * The nests' MET1, on while their burst sounds (FUN_00514e80 starts and stops both at once; the
+ * record is the constructor's, FUN_00514a80: kind 3).
+ */
+export function holdNestNoises(w: Sim): void {
+  for (const o of w.objects)
+    if (o.nest)
+      holdNoise(
+        w.lastingNoises,
+        noiseOf(o, { kind: NOISE.danger, code: 'MET1' }),
+        !o.removed && o.sound !== null,
+      )
 }
 
 /**

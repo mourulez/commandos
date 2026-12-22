@@ -147,6 +147,7 @@ export function createUnit(w: Sim, init: UnitInit): Unit {
     sight: null,
     patrolSpeed: null,
     trail: init.leavesTrail ? createTrailWalker({ x, y, z, angle: init.angle }) : null,
+    heard: init.ears ? [] : null,
     aboard: null,
     rider: init.rider ? { skills: init.rider.skills } : null,
     house: null,

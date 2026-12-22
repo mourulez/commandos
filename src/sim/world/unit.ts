@@ -9,6 +9,7 @@ import type { GotoMotor } from '../goRound'
 import type { GunnerState } from '../gunner'
 import type { Point } from '../nav/navMesh'
 import type { Route } from '../nav/path'
+import type { Noise } from '../noise'
 import type { Masks } from '../objects'
 import type { RouteMemory } from '../patrol'
 import type { CrewState } from '../patrolBoat'
@@ -121,6 +122,8 @@ export interface UnitInit {
   turret?: TurretParams | null
   /** Its acclancha (patrolBoat.ts, the patrol boat): it attacks what its acLVigilar sees. */
   crew?: { charisma: number } | null
+  /** It has an ear (`.OIDO`, Oido01): it hears the noises (hearing.ts). Default false. */
+  ears?: boolean
 }
 
 export type BehaviourMemory = RouteMemory | CorporalMemory | PlaceMemory | SmokerMemory
@@ -375,4 +378,10 @@ export interface Unit {
    * while the burst lasts; null: none. Apart from `sound`, which its motor keeps.
    */
   gunSound: AttachedSound | null
+  /**
+   * What its ear hears in the last tick (`hear`): the noises near enough, the ones made once
+   * first and then the lasting ones; empty with nothing, or dead or carried. Null: it has no ear.
+   * One made once is here two ticks running, a lasting one as long as it lasts.
+   */
+  heard: Noise[] | null
 }

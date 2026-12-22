@@ -3,6 +3,7 @@
 
 import { armBurst, burstBullet } from '../../burst'
 import { footprintSeed } from '../../footprints'
+import { holdNoise, NOISE, noiseOf } from '../../noise'
 import { type Body, lying, type WorldObject } from '../../objects'
 import {
   aimShot,
@@ -282,7 +283,7 @@ function holdAim(u: Unit, gun: GunDef): void {
  *   point): its record, resolved (`resolveShot`). Then nothing aimed at and 1 tick of cooling
  *   down (state 3). The pistol spends nothing.
  * - the submachine gun's burst is armed (types 9 and 10, `armBurst`): MET0 starts on the
- *   shooter, state 5; nothing spent, no cooling down yet.
+ *   shooter (`holdBurstNoises`), state 5; nothing spent, no cooling down yet.
  * An element no longer there to shoot at (carried, picked up) is not shot at (OURS: IM).
  */
 function fireGun(w: Sim, u: Unit, action: VerbAction): void {
@@ -367,6 +368,19 @@ function stepBurst(w: Sim, u: Unit, action: VerbAction): void {
   hold.burst = null
   hold.cooldown = SMG.COOLDOWN
   action.state = GUN_STATE.cooling
+}
+
+/**
+ * The MET0 of a commando's burst (ClassAUDisparar's record, FUN_00426f20: kind 3), on the shooter
+ * while it lasts: the game starts it with the burst and stops it at its end or with the action
+ * (FUN_005d9840), dying included.
+ */
+export function holdBurstNoises(w: Sim): void {
+  for (const u of w.units) {
+    if (!u.kit) continue
+    const on = !u.death && u.verb?.phase !== 'end' && u.verb?.weapon?.burst != null
+    holdNoise(w.lastingNoises, noiseOf(u, { kind: NOISE.danger, code: 'MET0' }), on)
+  }
 }
 
 /** The element the weapon aims at, if it is still there to be shot at: on the map, not carried. */

@@ -3,6 +3,8 @@
 
 import { armBurst, burstBullet } from '../../burst'
 import { footprintSeed } from '../../footprints'
+import { NOISE_RADIUS } from '../../hearing'
+import { holdNoise, NOISE, type NoiseCode, noiseOf } from '../../noise'
 import { type CrewHost, crewLost, crewSees, stepCrew } from '../../patrolBoat'
 import { bulletShot, resolveShot, shotPoint } from '../../shot'
 import { FL, type SightTarget } from '../../sight'
@@ -126,6 +128,22 @@ export function stepTurretOf(w: Sim, u: Unit, t: TurretState): void {
     },
   }
   stepTurret(t, host)
+}
+
+/**
+ * A turret's lasting noise, on while its burst sounds: the code of its sound (`.SONIDOMETRALLETA`,
+ * METL the boat's), kind 3 (FUN_00534160 and FUN_005343b0 to the burst, FUN_005cf7d0).
+ */
+export function holdTurretNoises(w: Sim): void {
+  for (const u of w.units) {
+    const code = u.turret?.sound
+    if (code === undefined || !(code in NOISE_RADIUS)) continue
+    holdNoise(
+      w.lastingNoises,
+      noiseOf(u, { kind: NOISE.danger, code: code as NoiseCode }),
+      !u.death && u.gunSound !== null,
+    )
+  }
 }
 
 /** The turret's muzzle flashes, one on each hot spot of its METRALLETA. */

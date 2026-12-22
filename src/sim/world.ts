@@ -44,6 +44,7 @@ import { leaveFootprints, leaveTrails, makeWake, stepWakes } from './world/marks
 import { apply, type Command } from './world/orders'
 import { placeObject } from './world/placing'
 import { atGun } from './world/soldiers/nests'
+import { stepEars } from './world/soldiers/ears'
 import { see, sightReport, sightTargets, turnHeads } from './world/soldiers/seeing'
 import { dumpWorld, restoreWorld, type WorldSave } from './world/save/world'
 import type { Unit, UnitInit } from './world/unit'
@@ -385,6 +386,8 @@ class WorldCore extends WorldDoors implements WorldState {
     // Then the water (FUN_0059bad0 calls it right after the marks' manager).
     if (this.water) stepWater(this.water)
     see(this)
+    // Who hears what (hearing.ts).
+    stepEars(this)
     // The end of the actions (FUN_005977f0): after everyone has listened.
     ageNoises(this.noises)
     this.tick++

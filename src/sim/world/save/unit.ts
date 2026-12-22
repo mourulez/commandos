@@ -9,6 +9,7 @@ import type { GotoMotor, GoRound } from '../../goRound'
 import type { GunnerState } from '../../gunner'
 import type { Point } from '../../nav/navMesh'
 import type { Route } from '../../nav/path'
+import { NOISE, type Noise, type NoiseCode } from '../../noise'
 import type { Masks } from '../../objects'
 import type { RouteMemory } from '../../patrol'
 import type { CrewState } from '../../patrolBoat'
@@ -67,6 +68,20 @@ export const verbTarget = record<VerbTarget>({
   unit: orNull(text),
   object: optional(orNull(text)),
 })
+
+const noiseCode: Codec<NoiseCode> = oneOf(
+  ...(['DIS1', 'ALTO', 'VMUE', 'DETE', 'ALRM', 'ATAK', 'ESPI'] as const),
+  ...(['QIEN', 'SOLD', 'LADR', 'SIRN', 'TELF', 'CLXN', 'DCOY'] as const),
+  ...(['TKTK', 'CLBA', 'FTRN', 'PING', 'PIPA', 'FUSL', 'MET0'] as const),
+  ...(['MET1', 'METL', 'METT', 'XGRA', 'TNKS', 'XPLO', 'MXPL'] as const),
+)
+export const noise = {
+  kind: oneOf(NOISE.ambient, NOISE.attention, NOISE.danger),
+  code: noiseCode,
+  by: text,
+  at: triple,
+  sector: num,
+}
 
 // Walking.
 
@@ -628,7 +643,8 @@ const fields = part<Unit>({
   pose: orNull(record<Of<Unit, 'pose'>>({ name: text, speed: num })),
   sound: orNull(sound),
   gunSound: orNull(sound),
-  decoys: orNull(part<DecoyHandler>({ tokens: MISSION, lit: flag, drops: num })),
+  heard: orNull(list(record<Noise>(noise))),
+  decoys: orNull(part<DecoyHandler>({ tokens: MISSION, lit: flag, drops: num, beat: num })),
   items: orNull(part<ItemHandler>({ object: MISSION, verb: MISSION, release: MISSION })),
   masks: record<Masks>({ pick: num, use: num }),
   barrel: orNull(record<BarrelCarry>({ state: num, ticks: num, object: orNull(text) })),

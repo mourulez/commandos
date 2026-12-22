@@ -478,6 +478,16 @@ function squads(characters: readonly MissionEntity[]): Map<string, Behaviour> {
   return out
 }
 
+/**
+ * Whether it hears: the `.OIDO` of its `.ORGANOS` (Oido01, as BAP2.MAC or the nest's gunner give
+ * it). A patrol's soldiers have no MIS organs: the game builds them in code with one (FUN_00466e20,
+ * `Oido01 .UMBRAL 20`; the port does not use `.UMBRAL`, which Oido01's reader does not read).
+ */
+function hasEar(entity: MissionEntity): boolean {
+  if (entity.origin === 'patrol') return true
+  return entity.organs !== null && misGet(entity.organs, 'OIDO') !== undefined
+}
+
 /** Its acMetrallero, at the nest it starts in (its parent), or null. */
 function gunnerOf(entity: MissionEntity) {
   const gunner = entityGunner(entity)
@@ -569,6 +579,7 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         rider: entityRider(character),
         turret: entityTurret(character),
         crew: entityBoatCrew(character),
+        ears: hasEar(character),
         // Its `.PILOTO`: it starts in the vehicle the MIS gives it as parent.
         inside: character.parent,
       }

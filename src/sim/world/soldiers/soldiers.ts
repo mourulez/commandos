@@ -3,6 +3,7 @@
 
 import { type BrainHost, perceive, type Seen, stepBrain } from '../../brain'
 import { ARRIVED_DISTANCE } from '../../constants'
+import { addNoise, addVoice, NOISE, noiseOf } from '../../noise'
 import {
   aimShot,
   bulletShot,
@@ -57,7 +58,10 @@ function brainHost(w: Sim): BrainHost {
     goTo: (u, x, y) => w.order({ type: 'moveTo', unit: u.id, x, y, run: false, direct: true }),
     patrolPoint: (u) => u.behaviour?.nextPoint?.() ?? null,
     onSnow: (u) => ((w.mesh.sectors[u.sector]?.typeId ?? 0) & 2) !== 0,
-    sound: (u, effect) => w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
+    sound: (u, effect) => {
+      addVoice(w.noises, u, effect)
+      w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] })
+    },
   }
 }
 
@@ -80,7 +84,11 @@ export function gunHost(w: Sim, u: Unit): GunHost {
       return t && t.holder === null ? shotPoint(t) : null
     },
     shoot: (to, target) => soldierShot(w, u, gun, to, target),
-    burstSound: () => w.sounds.push({ ...SMG_SOUND, at: [u.x, u.y] }),
+    burstSound: () => {
+      // FUN_004fd270: the noise MET0 and its sound, once a burst.
+      addNoise(w.noises, noiseOf(u, { kind: NOISE.danger, code: 'MET0' }))
+      w.sounds.push({ ...SMG_SOUND, at: [u.x, u.y] })
+    },
     bullet: (angle, distance, jitter, to, target) => {
       // At an element, its feet (`+0x10`) and its height; at a point, its height and 0.
       const t = target === null ? undefined : w.unit(target)
