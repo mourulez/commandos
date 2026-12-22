@@ -4,7 +4,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** A, en marcha
-- **Siguiente paso:** esperar a BASE-02 y BASE-05, revisarlas e integrarlas, primero BASE-02. Con ellas acaba la fase A: parar, contar qué hay y pedir el visto bueno.
+- **Siguiente paso:** esperar a BASE-02 y BASE-05, revisarlas e integrarlas, primero BASE-02. Con ellas acaba la fase A: contar al usuario qué hay y **seguir con la fase B sin esperar su visto bueno** (lo dio el 2026-12-22). Al terminar la B, parar. Lo que en la B sea decisión suya se sigue preguntando.
 
 ## Encargos abiertos
 
