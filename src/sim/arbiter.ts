@@ -30,7 +30,7 @@ export interface MotorClaim {
  */
 export class MotorArbiter {
   owner: MotorClaim | null = null
-  private readonly waiting: MotorClaim[] = []
+  readonly waiting: MotorClaim[] = []
 
   /** Asks for the motor. True if `claim` has it now; otherwise it waits. */
   claim(claim: MotorClaim): boolean {

@@ -45,6 +45,7 @@ import { apply, type Command } from './world/orders'
 import { placeObject } from './world/placing'
 import { atGun } from './world/soldiers/nests'
 import { see, sightReport, sightTargets, turnHeads } from './world/soldiers/seeing'
+import { dumpWorld, restoreWorld, type WorldSave } from './world/save/world'
 import type { Unit, UnitInit } from './world/unit'
 import { board, followCraft } from './world/vehicles/boarding'
 import { driveCrafts } from './world/vehicles/driving'
@@ -78,6 +79,7 @@ export { type Impact, KNIFE_IMPACT } from './world/impacts/impact'
 export type { ShotReport } from './world/impacts/shots'
 export type { Command } from './world/orders'
 export { SEQ } from './world/poses'
+export { SAVE_VERSION, SaveError, type WorldSave } from './world/save/world'
 export { TURRET_FLASH } from './world/soldiers/patrolBoat'
 export {
   type Behaviour,
@@ -426,6 +428,23 @@ class WorldCore extends WorldDoors implements WorldState {
     for (const d of burning) stepRuin(this, d)
     for (const o of wrecking) stepWreckOf(this, o)
     flyDebris(this, flying)
+  }
+
+  /**
+   * All the simulation keeps, as plain JSON (`world/save/`, docs/motor/guardado.md). Between two
+   * ticks: from there, the world restored goes on exactly as this one.
+   */
+  dump(): WorldSave {
+    return dumpWorld(this)
+  }
+
+  /**
+   * Puts back what `dump` gave, already parsed. In a world just created with the same mission: it
+   * throws a `SaveError`, changing nothing, if the save is of another one, of another version of
+   * the format, or damaged.
+   */
+  restore(save: unknown): void {
+    restoreWorld(this, save)
   }
 
   /** The elements the vision can see, as it sees them (`soldiers/seeing.ts`). */

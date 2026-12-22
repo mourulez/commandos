@@ -56,7 +56,7 @@ export class SmokeClock {
   countdown = 0
   smoking = false
 
-  constructor(private readonly brains: SoldierBrains) {}
+  constructor(readonly brains: SoldierBrains) {}
 
   /** State 3 (FUN_004dea90): the first wait (FUN_004da900). */
   start(): void {

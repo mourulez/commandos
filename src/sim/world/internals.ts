@@ -15,9 +15,10 @@ import type { Unit } from './unit'
  * What the World keeps to itself and only the modules of src/sim/world/ use. It is a mechanism of
  * ours for friends: the class (`WorldCore`, world.ts) has these members public, and the type it is
  * exported with (`World`) leaves out every key of this interface, so nobody else can touch them,
- * with no casts. A member added here is hidden by itself. All the mutable state of the simulation
- * is here, in the public fields of the World, or in its units (a patrol's behaviour keeps its own)
- * and objects; none in the modules.
+ * with no casts. A member added here is hidden by itself, and has to be given its place in a save
+ * (save/world.ts). All the mutable state of the simulation is here, in the public fields of the
+ * World, or in its units (with what their behaviours remember, `Behaviour.memory`) and objects;
+ * none in the modules nor in closures.
  */
 export interface WorldState {
   /** The orders for the next tick (`World.command`). */
