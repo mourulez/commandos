@@ -16,7 +16,7 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 | --- | --- |
 | `mission.json` | ficheros enlazados por el MIS, WAD usado, tamaño del mapa, agua animada (`water`, ver [agua.md](../docs/motor/agua.md)), recuentos |
 | `mis.json` | el MIS como árbol genérico |
-| `vol.json`, `choq.json` | volúmenes del mapa y obstáculos CHOQ |
+| `vol.json`, `choq.json` | volúmenes del mapa y obstáculos CHOQ (`choq.json`, sin polígonos si el MIS no enlaza ninguno: el juego lo carga igual) |
 | `sec.json` | navmesh |
 | `sprites.json` | índice: imágenes del WAD ⇄ nombres usados en los VOL |
 | `atlas.json` + `atlas.png` | atlas de Pixi; las claves son los nombres originales del WAD |
@@ -25,7 +25,7 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 | `anims.json` | los ANM de `ELEM` que usan esas entidades |
 | `elem-atlas.json` + `elem-atlas.png` | sus sprites; las claves son `ANM/SPRITE` |
 
-Falla antes de escribir nada si un tile visible usa un sprite que no está en el WAD. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
+Falla antes de borrar o escribir nada si un tile visible usa un sprite que no está en el WAD o si un atlas no cabe: la carpeta de la misión queda como estaba. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
 
 Al final avisa de las acciones del MIS que el port no modela (`not modelled:`), cada una con cuántas entidades la llevan y la tarea de [to-do.md](../to-do.md) que la cubre, y aparte, destacadas (`UNKNOWN ACTIONS`), de las que no están en ninguna de las dos listas de [src/formats/actions.ts](../src/formats/actions.ts). Las que se modelan solo en parte no se avisan: lo que les falta está en `MODELLED_ACTIONS`.
 

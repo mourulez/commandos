@@ -25,10 +25,7 @@ const files = import.meta.glob<unknown>(
   '@assets/missions/*/{entities,interface,anims,sec,vol,choq,mission}.json',
   { import: 'default' },
 )
-/**
- * The folders there are, read from the disk: one a failed conversion left half written, with
- * no manifest, counts too.
- */
+/** The folders there are, read from the disk: one with no manifest, cut short, counts too. */
 const ids = readdirSync(resolve(__dirname, '../../../../assets/missions')).sort()
 
 async function load<T>(id: string, name: string): Promise<T> {
@@ -46,15 +43,11 @@ async function world(id: string) {
     water?: MissionWater | null
     houseExplosions: MissionHouseExplosions
   }>(id, 'mission')
-  // A MIS with no `.ESTATICODINAMICOS` has no CHOQ (the files' test tells that the game needs it).
-  const choq = Object.keys(files).some((path) => path.endsWith(`/${id}/choq.json`))
-    ? (await load<VolFile>(id, 'choq')).polys
-    : []
   const cast = missionCast(entities, anims, await load<MissionInterface>(id, 'interface'))
   return createMissionWorld({
     sec: await load<SecFile>(id, 'sec'),
     polygons: vol.polys,
-    obstacles: choq,
+    obstacles: (await load<VolFile>(id, 'choq')).polys,
     anims,
     commandos: cast.commandos,
     kits: cast.kits,

@@ -5,7 +5,8 @@
 //   mission.json   manifest: linked files, WAD used, map size, animated water, counts
 //   mis.json       MIS as a generic tree
 //   vol.json       map volumes (VolFile)
-//   choq.json      CHOQ obstacles (VolFile): solid obstacles for the simulation, not drawn
+//   choq.json      CHOQ obstacles (VolFile): solid obstacles for the simulation, not drawn.
+//                  Without polygons when the MIS links no CHOQ: the game loads the file anyway
 //   sec.json       navmesh (SecFile)
 //   sprites.json   WAD images ⇄ VOL names cross-check
 //   atlas.json     Pixi spritesheet, keys are the original WAD names
@@ -75,9 +76,9 @@ function main(id: string | undefined) {
 
   // 2–3. Text formats.
   const vol = parseVol(readText(findFile(MISSIONS_DIR, files.volumes)))
-  const choq: VolFile | undefined = files.staticDynamic
+  const choq: VolFile = files.staticDynamic
     ? parseVol(readText(findFile(MISSIONS_DIR, files.staticDynamic)))
-    : undefined
+    : { mapWidth: vol.mapWidth, mapHeight: vol.mapHeight, polys: [], extraSprites: [] }
   const sec = parseSec(readText(findFile(MISSIONS_DIR, files.sectors)))
 
   // 4. WAD → per-image PNGs + atlas.
@@ -87,7 +88,8 @@ function main(id: string | undefined) {
     rgba: decodeWadImage(image, wad.palettes[image.paletteId]!),
   }))
 
-  // 5. Fail before writing anything if a drawn sprite is missing.
+  // 5. Fail if a drawn sprite is missing. Everything that can fail on the data runs before the
+  // mission's folder is emptied, so a failed conversion leaves the last one as it was.
   const spriteIndex = buildSpriteIndex(wad.images, vol, choq)
 
   // The animated sea redraws one 256×256 texture of the WAD in place (docs/motor/agua.md).
@@ -102,15 +104,6 @@ function main(id: string | undefined) {
   // 6. Entities and their graphics. Missing files are reported, not fatal.
   const elements = convertElements(misTree, MISSIONS_DIR, ELEM_DIR, debrisAnims(vol))
   const elemAtlas = packAtlas(elements.atlasInputs)
-
-  rmSync(out, { recursive: true, force: true })
-  mkdirSync(join(out, 'sprites'), { recursive: true })
-  for (const { image, rgba } of decoded) {
-    writeFileSync(
-      join(out, 'sprites', `${image.name}.png`),
-      encodePng(rgba, image.width, image.height),
-    )
-  }
   const atlas = packAtlas(
     decoded.map(({ image, rgba }) => ({
       name: image.name,
@@ -121,12 +114,25 @@ function main(id: string | undefined) {
       edge: image.kind === 'BMP' ? 'wrap' : 'clamp',
     })),
   )
+  const missionInterface = resolveInterface(missionPhase(misTree) ?? [])
+  // The houses the header makes destructible (`.AUTOEXPCASAS`, `.CASASFUERTES`).
+  const houseExplosions = resolveHouseExplosions(misTree)
+
+  // 7. Write the mission.
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(join(out, 'sprites'), { recursive: true })
+  for (const { image, rgba } of decoded) {
+    writeFileSync(
+      join(out, 'sprites', `${image.name}.png`),
+      encodePng(rgba, image.width, image.height),
+    )
+  }
   writeFileSync(join(out, 'atlas.png'), encodePng(atlas.rgba, atlas.width, atlas.height))
   writeJson(join(out, 'atlas.json'), spritesheetJson(atlas, 'atlas.png'))
 
   writeJson(join(out, 'mis.json'), misTree)
   writeJson(join(out, 'vol.json'), vol)
-  if (choq) writeJson(join(out, 'choq.json'), choq)
+  writeJson(join(out, 'choq.json'), choq)
   writeJson(join(out, 'sec.json'), sec)
   writeJson(join(out, 'sprites.json'), spriteIndex)
   writeFileSync(
@@ -141,7 +147,6 @@ function main(id: string | undefined) {
     warnings: elements.warnings,
   }
   writeJson(join(out, 'entities.json'), entitiesFile)
-  const missionInterface = resolveInterface(missionPhase(misTree) ?? [])
   writeJson(join(out, 'interface.json'), missionInterface)
 
   const tiles = vol.polys.flatMap((p) => p.tiles)
@@ -151,13 +156,12 @@ function main(id: string | undefined) {
     mapWidth: vol.mapWidth,
     mapHeight: vol.mapHeight,
     water,
-    // The houses the header makes destructible (`.AUTOEXPCASAS`, `.CASASFUERTES`).
-    houseExplosions: resolveHouseExplosions(misTree),
+    houseExplosions,
     counts: {
       polys: vol.polys.length,
       tiles: tiles.length,
       hiddenTiles: tiles.filter((t) => t.hidden).length,
-      choqPolys: choq?.polys.length ?? 0,
+      choqPolys: choq.polys.length,
       secVertices: sec.vertices.length,
       secSectors: sec.sectors.length,
       wadPalettes: wad.palettes.length,
