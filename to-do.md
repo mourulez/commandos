@@ -61,7 +61,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 ### Terminado significa
 
-- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 994 pasan y 2 se omiten; sin ella, 991 y 5.
+- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 1005 pasan y 2 se omiten; sin ella deben ser 1002 y 5 (calculado, sin medir).
 - Tests de las reglas y al menos uno con datos reales de una misión convertida.
 - Las misiones 1 y 2 siguen funcionando igual, salvo lo que cambie la tarea.
 - Comprobado en el navegador (`pnpm dev`, `?nivel=<n>&debug=1`).
@@ -103,7 +103,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 | A. Base | BASE-01 a 05 | se puede trabajar en paralelo |
 | B. Cerrar los niveles 1 y 2 | VER-01, 02, 03 · SOL · NIV · VEH-01 · FLU-01, 02, 03, 04, 06, 08 · UI-01, 02, 04, 07, 08 | dos misiones que se ganan y se pierden, con sus menús y sus partidas guardadas |
 | C. Verbos restantes | VER-04 a 08 · MEC-01 (recogibles) | todos los comandos completos |
-| D. Primeros mapas nuevos | FLU-05, MEC-11, MEC-12 · MAP-0007; después, MEC-21 · MAP-0013 | dos mapas con pocas mecánicas nuevas prueban el proceso de importar |
+| D. Primeros mapas nuevos | FLU-05, MEC-11, MEC-12 · MAP-0007; después, MEC-21, MEC-31 · MAP-0013 | dos mapas con pocas mecánicas nuevas prueban el proceso de importar |
 | E. Resto de mecánicas y mapas | cada MEC y, detrás, sus MAP | la campaña entera |
 | F. Remate | dificultad, detalles P3 | el juego terminado |
 
@@ -129,7 +129,7 @@ P0 · M · Depende de: BASE-01 · Modelo: Opus
 
 **Falta:** dos canales dentro de la simulación.
 - **Ruidos:** los emitidos en el tick, con tipo, código, punto, sector y quién lo hace. `ShotRecord.noise` ya existe en [src/sim/shot.ts](src/sim/shot.ts), pero nadie lo consume.
-- **Eventos:** los códigos de cuatro letras del MIS (`REXT`, `RINT`, `REAC`…), que emiten los sensores, los interruptores, las explosiones o las *triplines*, y que consumen las patrullas, las puertas y los objetivos.
+- **Eventos:** los códigos de cuatro letras del MIS (`REXT`, `RINT`, `REAC`…), que emiten los sensores, los interruptores, las explosiones o las *triplines*, y que consumen las patrullas, las puertas y los objetivos. Incluye el `.EVENTO` de `acExplotaCasa`, que hoy no se lee (los puentes de la 0010 y la 0011: `EXP0`, `EXP1` y `EXP2`).
 
 **Original (obs.):** los ruidos los emiten `FUN_005da150` y `FUN_005da1f0`, y `FUN_005d8ff0` guarda hasta 128 por tick con su radio al cuadrado. Los eventos los reparte `FUN_00465300(tipo, info)` de `ClassIntendencia`.
 
@@ -145,16 +145,15 @@ P0 para MAP-0004, MAP-0013 y MAP-0020 · S · Depende de: nada · Modelo: Sonnet
 
 **Hecho cuando:** las tres misiones se convierten y las 0000 y 0001 salen idénticas.
 
-### [ ] BASE-04 · Convertir y registrar misiones en serie
+### [x] BASE-04 · Convertir y registrar misiones en serie
 
-P0 · M · Depende de: nada · Modelo: Sonnet
+Hecha en `f164217`. P0 · M · Modelo: Sonnet
 
-**Falta:**
-- un test común que recorra todas las misiones de `assets/missions/` y compruebe que `createMissionWorld` funciona, que avanza 3000 ticks sin excepción y que ningún nombre de acción queda sin modelar en silencio;
-- una lista explícita de acciones del MIS no modeladas, que se avise al convertir;
-- decidir el peso en git: las dos misiones actuales suman 15 MB, así que las 20 rondarían los 150 MB (estimación por regla de tres). El usuario ha decidido no activar Git LFS por ahora; se revisa con los primeros mapas nuevos.
-
-**Hecho cuando:** añadir un mapa consiste en convertirlo y ponerlo en `LEVELS` ([src/engine/map/missionAssets.ts](src/engine/map/missionAssets.ts)), y el test dice qué le falta.
+- [src/formats/actions.ts](src/formats/actions.ts) dice qué acciones del MIS modela el juego, cuáles solo en parte y cuáles no, con su tarea. **Quien modele una acción actualiza su entrada.** `pnpm convert:mission` avisa de las que no se modelan y de las desconocidas.
+- `allMissions.spec.ts` recorre todas las misiones de `assets/missions/`: crea su mundo, avanza 3000 ticks y falla con una acción desconocida. Los 20 mapas lo pasan.
+- Los pasos para añadir un mapa están en [tools/README.md](tools/README.md).
+- El peso en git: las dos misiones actuales suman 15 MB, así que las 20 rondarían los 150 MB (estimación por regla de tres). El usuario ha decidido no activar Git LFS por ahora; se revisa con los primeros mapas nuevos.
+- El tiempo del test: con los 20 mapas, unos 2 o 3 minutos en serie. Hay que repartirlo en varios ficheros cuando entren en git.
 
 ### [ ] BASE-05 · Estado del mundo serializable
 
@@ -1095,6 +1094,14 @@ P2 · M · Depende de: BASE-04 · Mapas 0003 0005 0006 0020 · Modelo: Opus, tra
 
 `.EXTRASPRITES 1` (0003 y 0005; por leer qué activa), volúmenes `CHISPAS` (0003 y 0016) y `POLYZOOM` (0006 y 0020; `FUN_00618390`, por leer).
 
+### [ ] MEC-31 · Personajes que empiezan dentro de un edificio o de una barca
+
+P2 · M · Depende de: BASE-01 · Mapas 0012 0013, y 0019 por comprobar · Modelo: Sonnet, tras investigar
+
+**Falta:** `isCharacter` solo admite como padre un vehículo, así que quien empieza dentro de un edificio no se crea, y sin ningún aviso. En la 0013 faltan el boina verde (`CASA_INICIO`), el francotirador (`CASA_ARTIFIC`) y el preso (`CARCEL`), y en la 0012 el preso (`CARCELABIERTA`). En la 0019 los cinco comandos empiezan en `BARCA`: no se ha mirado si salen.
+
+**Hecho cuando:** todos los comandos de los 20 mapas están en su mundo, y el test común de BASE-04 lo comprueba.
+
 ---
 
 ## 11. MAP: mapas por importar
@@ -1132,12 +1139,12 @@ En la última columna, `VER-02 06 07` quiere decir VER-02, VER-06 y VER-07.
 | MAP-0009 | 9 · Destrucción de varios objetivos | VER-01 05 06 07 · SOL-05 · MEC-11 12 19 |
 | MAP-0004 | 10 · Sabotaje a un aeropuerto | BASE-03 · VER-01 04 08 · MEC-02 11 12 19 21 25 |
 | MAP-0015 | 11 · Destrucción de un oleoducto | VER-01 04 05 06 07 · MEC-11 12 19 20 23 |
-| MAP-0013 | 12 · Tejados | BASE-03 · VER-01 06 07 · MEC-21 |
+| MAP-0013 | 12 · Tejados | BASE-03 · VER-01 06 07 · MEC-21 31 |
 | MAP-0005 | 13 · Voladura del Bismarck | VER-01 02 05 · NIV-01 · MEC-02 11 12 13 26 30 |
-| MAP-0019 | 14 · Playas | VER-01 02 05 · MEC-11 18 |
+| MAP-0019 | 14 · Playas | VER-01 02 05 · MEC-11 18 31 |
 | MAP-0016 | 15 · Asesinato de un general | VER-01 02 06 07 · MEC-08 09 11 12 30 |
 | MAP-0010 | 16 · Toma de un puente | VER-01 02 06 07 · NIV-01 · MEC-03 06 08 09 27 |
-| MAP-0012 | 17 · Rescate de prisioneros | VER-02 06 07 · MEC-02 03 04 06 08 21 22 23 24 |
+| MAP-0012 | 17 · Rescate de prisioneros | VER-02 06 07 · MEC-02 03 04 06 08 21 22 23 24 31 |
 | MAP-0011 | 18 · Destrucción de un puente | VER-02 04 05 · NIV-01 · MEC-01 06 07 08 09 11 12 |
 | MAP-0017 | 19 · Destrucción de un laboratorio de explosivos | VER-01 02 05 · MEC-03 04 06 07 08 10 11 12 18 20 28 |
 | MAP-0020 | 20 · Castillo | BASE-03 · VER-01 02 04 05 06 07 · MEC-03 11 13 29 30 |
@@ -1204,7 +1211,7 @@ Válvula, mancha de gasolina, cuatro torres y un túnel que explotan. Objetivos 
 
 P2 · M · Comandos: boina verde, francotirador, espía, preso · 78 entidades, 4 patrullas · Modelo: Sonnet
 
-El preso se maneja y hay que sacarlo en el `KUBE`, que ya usa el motor del camión. `.TIPOJERINGA`. Sin CHOQ.
+El preso se maneja y hay que sacarlo en el `KUBE`, que ya usa el motor del camión. `.TIPOJERINGA`. Sin CHOQ. Al probarla se ven zonas negras en el edificio del alminar y arriba a la izquierda: falta saber si son del original.
 
 #### [ ] MAP-0005 · Voladura del Bismarck
 
@@ -1296,6 +1303,11 @@ Lo que hay que leer antes de programar. Quien lo resuelva lo escribe en `docs/mo
 | ¿De dónde salen la metralleta y las granadas de la 0018? | MAP-0018 |
 | ¿A quién empuja una explosión (`FUN_005752c0`)? | VEH-05 |
 | ¿Qué es la acción 35, a la que no se le pasan los toques? | VER-15 |
+| ¿Qué hace `auBeHome`, que llevan los comandos de los 20 mapas? | nada conocido |
+| ¿Qué hace `acAleman` (0001, 0002, 0016 y 0017; en la 0001, el conductor del camión)? | NIV-05 |
+| ¿Qué es el flag [1] de `AcBuscador`? | SOL-12 |
+| ¿Qué hace `.ORIGINADOR` en `acExplotaCasa` (`DEPOSITOS`, 0005)? | MAP-0005 |
+| ¿De qué listas del mundo saca `AuCamuflarse` al comando? ¿Qué mantiene a la vista a los pasajeros de `acVehDescubierto`? | nada conocido |
 
 Las listas de «Abierto» de cada documento de [docs/motor](docs/motor/) y [docs/formatos](docs/formatos/) tienen el resto, casi todo P3.
 
