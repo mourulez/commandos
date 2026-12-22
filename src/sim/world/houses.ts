@@ -7,6 +7,7 @@ import { locate, sectorZ } from '../nav/navMesh'
 import { endVerbAction, type VerbAction } from '../verbAction'
 import { setPosture } from '../verbs'
 import { gotoClaim, say } from './actions'
+import { emitEvent } from './events'
 import { updateSector } from './ground'
 import { impact } from './impacts/impact'
 import type { Sim } from './internals'
@@ -191,9 +192,11 @@ export function stepHouseExit(w: Sim, u: Unit, action: VerbAction): boolean {
  * to (MSGA_EXPLOTA_AVISAME_AL_EXPLOTAR, up to 5): the acCasaLogica of the houses whose
  * `.TOKENCASA` it is (FUN_004f0c00). Each one (FUN_004f0ce0) sends MSGA_ARGG to its house, whose
  * acCasa kills everyone inside (FUN_004eec60: `HOUSE_FALL_IMPACT`, from themselves) and lets no
- * more soldiers come out of it (`+0x78` = 0); then MSG_DESACTUAR does away with the house's
- * actions (ClassBicho, FUN_0055b380), and it leaves the world's lists. ClassIntendencia's count
- * of it (`mundo+0x1454`, method 3) is not modelled.
+ * more soldiers come out of it (`+0x78` = 0); then it tells the mission that the house is dead
+ * (FUN_00465300, type 3); then MSG_DESACTUAR does away with the house's actions (ClassBicho,
+ * FUN_0055b380), and it leaves the world's lists. OURS: at once; the game's message waits in the
+ * queue for the end of the tick (FUN_006164c0). Either way it is before what gives way starts to
+ * burn, on the next tick, and before those inside have finished dying.
  */
 export function houseFalls(w: Sim, name: string): void {
   for (const h of w.houses) {
@@ -201,5 +204,6 @@ export function houseFalls(w: Sim, name: string): void {
     w.fallenHouses.add(h.id)
     for (const u of w.units)
       if (u.house === h.id) impact(w, u, { ...HOUSE_FALL_IMPACT, from: u.id })
+    emitEvent(w, { type: 'dead', who: h.id })
   }
 }

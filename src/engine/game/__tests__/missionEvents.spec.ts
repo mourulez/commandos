@@ -10,8 +10,11 @@ import type { VolFile } from '@/formats/vol'
 import { hitDestructible } from '@/sim/destructible'
 import { IMPACT } from '@/sim/explosion'
 import { buildNavMesh } from '@/sim/nav/navMesh'
+import { barrel, soldier } from '@/sim/__tests__/fixtures'
+import { impactBarrel } from '@/sim/objects'
 import { World } from '@/sim/world'
 import { missionRuins } from '../missionRuins'
+import { missionHouses } from '../missionWorld'
 
 const files = import.meta.glob<unknown>('@assets/missions/*/{entities,vol,sec}.json', {
   import: 'default',
@@ -40,6 +43,34 @@ async function blowUp(id: string, names: readonly string[]) {
 describe('what the ruins tell the mission', () => {
   it('MAPA0000: the radio, with no .EVENTO, is only dead (its objective, RADIOEXP)', async () => {
     expect(await blowUp('0000', ['RADIOEXP'])).toEqual([[{ type: 'dead', who: 'RADIOEXP' }]])
+  })
+
+  it('MAPA0000: ALBERGUE01 falls with CASA01A: dead first, then CASA01A, then who was in it', async () => {
+    const { entities } = await load<EntitiesFile>('0000', 'entities')
+    const houses = missionHouses(entities)
+    const destructibles = missionRuins((await load<VolFile>('0000', 'vol')).polys, entities)
+    const [x, y] = houses.find((h) => h.id === 'ALBERGUE01')!.entry
+    const part = destructibles.find((d) => d.id === 'CASA01A')!
+    const w = new World(buildNavMesh(await load<SecFile>('0000', 'sec')), [soldier('IN', x, y)], {
+      objects: [barrel('BARRIL', part.x, part.y)],
+      destructibles,
+      houses,
+    })
+    expect(w.linkEnter(w.unit('IN')!, 'ALBERGUE01', [x, y])).toBe(true)
+    impactBarrel(w.object('BARRIL')!, IMPACT.shot)
+    const got: [number, string][] = []
+    const start = w.tick
+    for (let i = 0; i < 40; i++) {
+      w.step()
+      for (const e of w.events) if (e.type === 'dead') got.push([w.tick - start, e.who])
+    }
+    const of = (who: string) => got.filter(([, name]) => name === who).map(([tick]) => tick)
+    // The barrel's explosion makes the house give way; it starts to burn on the next tick.
+    expect(of('ALBERGUE01')).toEqual([1])
+    expect(of('CASA01A')).toEqual([2])
+    expect(of('IN')).toHaveLength(1)
+    expect(of('IN')[0]).toBeGreaterThan(2)
+    expect(of('ALBERGUE02')).toEqual([])
   })
 
   // Not converted yet: these two run as soon as they are (MAP-0010, MAP-0011).

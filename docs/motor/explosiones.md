@@ -49,7 +49,7 @@ En el port, el barril estalla con un tiro, con una bomba o con otra explosión. 
    - Cada tick del estado 2 (`FUN_0044bd90`), el radio de la onda (`+0x90`) crece un paso y se lo pasa, con la fuerza, a su cuerpo físico (`SimExplosion`, `FUN_0045e470`: `+0x138` = 1, `+0xa8` = radio, `+0x13c` = fuerza). Cuando pasa del radio de la explosión, estado 3. Con fuerza 10000, el paso es 1666: **un solo tick**.
    - Al chocar con otro cuerpo (`FUN_0045e500`), si ese cuerpo lo admite (su método 1, `sim+0x1c`), le suma a su inercia (`sim+0x4c`, `sim+0x50`, la estructura que da su método 8) `fuerza · 30 · (dx, dy) / d²` (`0x6dfc38`; d² al menos 1), desde la onda hacia fuera.
    - **Abierto:** quién tiene `sim+0x1c`, cómo se integra esa inercia (masa, rozamiento) y si los peatones la notan. El port no tiene inercias: no lo modela.
-3. **Los detectores de explosiones**, `FUN_00598140` (§1.4). Antes le da el punto a `+0x147c` del mundo, los sensores de explosión de las zonas de alarma (`ClassGestorPorZonas_Explosiones`; evento 5, [ruidos-eventos.md](ruidos-eventos.md#12-los-eventos-obs)). El ruido que oyen los soldados no sale de aquí: lo hace quien explota (`XPLO`, el barril y la bomba).
+3. **Los detectores de explosiones**, `FUN_00598140` (§1.4). Antes le da el sector y el tipo de impacto (`0x598199`–`0x5981a2`) a `+0x147c` del mundo, los sensores de explosión de las zonas de alarma (`ClassGestorPorZonas_Explosiones`; evento 5, [ruidos-eventos.md](ruidos-eventos.md#12-los-eventos-obs)). El ruido que oyen los soldados no sale de aquí: lo hace quien explota (`XPLO`, el barril y la bomba).
 
 ### 1.3 La línea de una explosión, `FUN_00612840` (obs.)
 
@@ -401,7 +401,7 @@ Su lector (`FUN_00521750`) lee la lista `.CHISPAS`: un sistema de partículas po
 2. Ese bicho, al empezar a destruirse (`FUN_00500750`), le manda `MSGA_EXPLOTA_AHORAEXPLOTO`.
 3. Con él:
    - manda `MSGA_ARGG` a su bicho. Su `acCasa` (`FUN_004efd50` → `FUN_004eec60`) deja a 0 los soldados que regenera (`+0x78`) y a cada uno de los que tiene dentro (`+0x84`, la lista de `+0x9c`) le manda un impacto `BOMBA` de potencia 100, de sí mismo (`FUN_00587990`): mueren en el acto;
-   - lo cuenta `ClassIntendencia` (`mundo+0x1454`, método 3, `FUN_00466650`: por el bando de `bicho+0x22c`). **Inf.**: el recuento de la misión;
+   - avisa a la misión con su propia casa (`0x4f0dab`: `ClassIntendencia`, evento 3, `FUN_00466650`, que la cuenta por el bando de `bicho+0x22c`; [ruidos-eventos.md](ruidos-eventos.md#12-los-eventos-obs));
    - se manda `MSG_DESACTUAR`: `ClassBicho` (`FUN_0055b380`) destruye sus acciones (la lista de `bicho+0x164`), así que ya no hay `acCasa` y nadie entra ni sale;
    - sale de las listas de `FUN_00619940`, `FUN_006197b0`, `FUN_006197f0` y `FUN_00619810`.
 
@@ -478,7 +478,7 @@ En los datos:
   - El motor, en cada fotograma, mueve el mapa entero `shakeOffset` píxeles del mapa (`rand · valor / 3`, truncado, en x y en y) con `GameSessionContext.shake`.
   - **Nuestro**: el mapa entero, no cada pieza por su cuenta; y nada en pausa.
 - **Las casas del MIS que caen** (`HouseInit.falls`, de `missionHouses`; `houseFalls`): §1.15 tal cual. Cuando lo de su `.TOKENCASA` empieza a ceder (una casa o un árbol, `hitDestructible`; o un vehículo, `hitWreck`), los que están dentro reciben el impacto (`BOMBA`, 100, de sí mismos) y mueren dentro, sin que se les vea, y la casa ya no deja entrar ni salir a nadie (`linkEntry`, `linkEnter`, `linkLeave`).
-  - **Nuestro**: el aviso es directo, sin la suscripción del primer tick (el resultado es el mismo). Sin el recuento de `ClassIntendencia`.
+  - **Nuestro**: el aviso es directo, sin la suscripción del primer tick ni la cola de mensajes. Después de los impactos, la casa manda su `dead` a la misión ([ruidos-eventos.md](ruidos-eventos.md)).
 - **Quemar al que lo toca** (`DestructibleInit.burns`, de `.QUEMA` en `missionRuins`; `burnsOnContact`; `burnOnContact`): §1.6 tal cual. Mientras se destruye, desde el tick en que cede hasta que queda en ruinas, cada personaje de la lista de la física (`inPhysics`) que toca su volumen (`bodyTouches`: las alturas y los cilindros de `FUN_0043e170`) recibe `FUEGO` de esa potencia, cada tick. Solo lo lleva un elemento del MIS con `CHOC` en `.LISTAS` (`inPhysicsList`); en los demás, `burns` es 0. En las dos misiones no hay `.QUEMA`, así que no pasa nunca.
   - **Supuesto**: contra un polígono (`FUN_0043db30`, sin leer), el círculo del personaje y el polígono se solapan, como en la explosión. **Inf.**: el que está dentro de una casa no está en la lista.
   - **Nuestro**: el vehículo que revienta no quema (no hay `.QUEMA` en sus datos, y su casco no deja que nadie lo solape).
