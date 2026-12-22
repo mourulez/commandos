@@ -211,6 +211,38 @@ describe('Camera zoom (pinch)', () => {
     c.setViewport(1180, 820, { pixelRatio: 2 })
     expect(c.zoom / c.baseZoom).toBeCloseTo(1.2)
   })
+
+  it('recovers the exact framing after temporary resizes, even at the edges and zoom limits', () => {
+    const options = { pixelRatio: 2.625, minPixelSize: TOUCH_MIN_PIXEL_SIZE }
+    for (const factor of [0.01, 0.63, 1.175, 2]) {
+      for (const edge of [0, 1e6, 123.456]) {
+        const c = camera(915, 412, options.pixelRatio, MAP, options.minPixelSize)
+        c.zoomAt(304, 210, factor)
+        c.moveTo(edge, edge)
+        const framing = () => [c.x, c.y, c.zoom, c.resolution, c.renderScale]
+        const before = framing()
+        for (let i = 0; i < 3; i++) {
+          c.setViewport(870, 340, options)
+          c.setViewport(412, 915, options)
+          expectNoBands(c)
+          c.setViewport(1024, 420, options)
+          expectNoBands(c)
+          c.setViewport(915, 412, options)
+          expect(framing()).toEqual(before)
+        }
+      }
+    }
+  })
+
+  it('uses the new framing if the player moves the camera between resizes', () => {
+    const c = camera(800, 360)
+    c.moveTo(0, 0)
+    c.setViewport(360, 800)
+    c.panBy(-80, -400)
+    const centre = c.screenToWorld(180, 400)
+    c.setViewport(800, 360)
+    expect(c.screenToWorld(400, 180)).toEqual(centre)
+  })
 })
 
 describe('Camera pan', () => {

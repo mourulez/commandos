@@ -18,6 +18,7 @@ function setup(desktop = true) {
     onZoomEnd: vi.fn<() => void>(),
     onUserMove: vi.fn<() => void>(),
     onTap: vi.fn<(x: number, y: number) => void>(),
+    onLongPress: vi.fn<(x: number, y: number) => void>(),
   }
   const detach = attachCameraInput(canvas, camera, events)
   function wheel(deltaY: number, deltaMode = 0) {
@@ -37,6 +38,26 @@ function setup(desktop = true) {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('discards a cancelled touch and any gesture interrupted by the pause menu', () => {
+  const { canvas, camera, events, detach } = setup(false)
+  const finger = { pointerId: 7, pointerType: 'touch', clientX: 40, clientY: 80 }
+  canvas.dispatchEvent(new PointerEvent('pointerdown', finger))
+  canvas.dispatchEvent(new PointerEvent('pointercancel', finger))
+  canvas.dispatchEvent(new PointerEvent('pointerdown', finger))
+  detach()
+  vi.advanceTimersByTime(1000)
+  const finish = attachCameraInput(canvas, camera, events)
+  canvas.dispatchEvent(new PointerEvent('pointermove', { ...finger, clientX: 300 }))
+  canvas.dispatchEvent(new PointerEvent('pointerup', finger))
+  expect(events.onChange).not.toHaveBeenCalled()
+  expect(events.onLongPress).not.toHaveBeenCalled()
+  expect(events.onTap).not.toHaveBeenCalled()
+  canvas.dispatchEvent(new PointerEvent('pointerdown', finger))
+  canvas.dispatchEvent(new PointerEvent('pointerup', finger))
+  expect(events.onTap).toHaveBeenCalledOnce()
+  finish()
 })
 
 describe('Desktop camera wheel', () => {

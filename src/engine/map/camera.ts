@@ -64,8 +64,16 @@ export class Camera {
   readonly mapHeight: number
   readonly visibleRows: number
   private pixelRatio = 1
-  /** The player's zoom relative to the base scale: kept when the viewport changes (rotation). */
-  private zoomFactor = 1
+  // A temporary viewport can force the camera away from an edge or raise the minimum zoom.
+  // Keep the original framing until the player or a glide actually moves the camera.
+  private resizeOrigin: {
+    x: number
+    y: number
+    width: number
+    height: number
+    zoom: number
+    baseZoom: number
+  } | null = null
 
   constructor({ mapWidth, mapHeight, visibleRows = GAME_VISIBLE_ROWS }: CameraOptions) {
     this.mapWidth = mapWidth
@@ -104,8 +112,14 @@ export class Camera {
     height: number,
     { pixelRatio = 1, minPixelSize }: ViewportOptions = {},
   ): void {
-    // Keep the map point at the centre of the screen where it was.
-    const [cx, cy] = this.screenToWorld(this.viewWidth / 2, this.viewHeight / 2)
+    const origin = (this.resizeOrigin ??= {
+      x: this.x,
+      y: this.y,
+      width: this.viewWidth / this.zoom,
+      height: this.viewHeight / this.zoom,
+      zoom: this.zoom,
+      baseZoom: this.baseZoom,
+    })
     this.viewWidth = Math.max(1, width)
     this.viewHeight = Math.max(1, height)
     this.pixelRatio = pixelRatio
@@ -119,8 +133,12 @@ export class Camera {
       minPixelSize,
     )
     this.baseZoom = baseScale / pixelRatio
-    this.setZoom(this.baseZoom * this.zoomFactor)
-    this.centerOn(cx, cy)
+    this.setZoom(origin.zoom * (this.baseZoom / origin.baseZoom))
+    // At the original size both differences are exactly zero, even at fractional zoom.
+    ;[this.x, this.y] = this.clamped(
+      origin.x + (origin.width - this.viewWidth / this.zoom) / 2,
+      origin.y + (origin.height - this.viewHeight / this.zoom) / 2,
+    )
   }
 
   /** Farthest the player can zoom out: the map just covers the screen, so no bands show. */
@@ -140,10 +158,7 @@ export class Camera {
   zoomAt(screenX: number, screenY: number, factor: number): void {
     const [wx, wy] = this.screenToWorld(screenX, screenY)
     this.setZoom(this.zoom * factor)
-    this.zoomFactor = this.zoom / this.baseZoom
-    this.x = wx - screenX / this.zoom
-    this.y = wy - screenY / this.zoom
-    this.clamp()
+    this.moveTo(wx - screenX / this.zoom, wy - screenY / this.zoom)
   }
 
   /** Sets the zoom within its limits and derives the device and canvas scales from it. */
@@ -161,6 +176,7 @@ export class Camera {
   }
 
   centerOn(worldX: number, worldY: number): void {
+    this.resizeOrigin = null
     ;[this.x, this.y] = this.centeredPosition(worldX, worldY)
   }
 
@@ -177,14 +193,13 @@ export class Camera {
 
   /** Puts the viewport's corner at the map pixel (x, y), within the map edges. */
   moveTo(x: number, y: number): void {
+    this.resizeOrigin = null
     ;[this.x, this.y] = this.clamped(x, y)
   }
 
   /** Moves the map with the finger: a drag of (dx, dy) screen pixels. */
   panBy(dx: number, dy: number): void {
-    this.x -= dx / this.zoom
-    this.y -= dy / this.zoom
-    this.clamp()
+    this.moveTo(this.x - dx / this.zoom, this.y - dy / this.zoom)
   }
 
   screenToWorld(sx: number, sy: number): [number, number] {
@@ -193,11 +208,6 @@ export class Camera {
 
   worldToScreen(wx: number, wy: number): [number, number] {
     return [(wx - this.x) * this.zoom, (wy - this.y) * this.zoom]
-  }
-
-  /** Keeps the map edges inside the viewport. The zoom always covers it, so no bands can show. */
-  private clamp(): void {
-    ;[this.x, this.y] = this.clamped(this.x, this.y)
   }
 
   private clamped(x: number, y: number): [number, number] {

@@ -133,7 +133,11 @@ export function attachCameraInput(
       zooming = false
       onZoomEnd?.()
     }
-    if (tap && tap.id === e.pointerId && performance.now() - tap.time <= TAP_MAX_MS) {
+    if (
+      e.type === 'pointerup' &&
+      tap?.id === e.pointerId &&
+      performance.now() - tap.time <= TAP_MAX_MS
+    ) {
       onTap?.(tap.x, tap.y)
     }
     tap = null
@@ -170,6 +174,11 @@ export function attachCameraInput(
   return () => {
     stopLongPress()
     clearTimeout(wheelEnd)
+    for (const id of pointers.keys()) {
+      if (element.hasPointerCapture?.(id)) element.releasePointerCapture(id)
+    }
+    pointers.clear()
+    tap = null
     element.removeEventListener('pointerdown', onPointerDown)
     element.removeEventListener('pointermove', onPointerMove)
     element.removeEventListener('pointerup', onPointerUp)
