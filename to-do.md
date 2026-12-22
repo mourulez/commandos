@@ -61,7 +61,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 ### Terminado significa
 
-- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 1005 pasan y 2 se omiten; sin ella deben ser 1002 y 5 (calculado, sin medir).
+- `pnpm type-check`, `pnpm lint`, `pnpm test:unit --run` y `pnpm build` en verde. Punto de partida de los tests: con `COMMANDOS_ORIGINAL` definida, 1027 pasan y 4 se omiten; sin ella, sin medir.
 - Tests de las reglas y al menos uno con datos reales de una misión convertida.
 - Las misiones 1 y 2 siguen funcionando igual, salvo lo que cambie la tarea.
 - Comprobado en el navegador (`pnpm dev`, `?nivel=<n>&debug=1`).
@@ -124,17 +124,13 @@ Hecha en `75c3de7`. P0 · L · Modelo: Opus
 
 **Queda, P3:** `src/sim/world/doors.ts` solo existe porque `worldSmg.spec.ts` usa miembros privados de `World`. Se borra cuando se cambie ese test. Y una regla de ESLint que prohíba importar `@/sim/world/*` desde fuera de `src/sim`.
 
-### [ ] BASE-02 · Bus de ruidos y de eventos de misión
+### [x] BASE-02 · Bus de ruidos y de eventos de misión
 
-P0 · M · Depende de: BASE-01 · Modelo: Opus
+Hecha en `da0510a`. P0 · M · Modelo: Opus
 
-**Falta:** dos canales dentro de la simulación.
-- **Ruidos:** los emitidos en el tick, con tipo, código, punto, sector y quién lo hace. `ShotRecord.noise` ya existe en [src/sim/shot.ts](src/sim/shot.ts), pero nadie lo consume.
-- **Eventos:** los códigos de cuatro letras del MIS (`REXT`, `RINT`, `REAC`…), que emiten los sensores, los interruptores, las explosiones o las *triplines*, y que consumen las patrullas, las puertas y los objetivos. Incluye el `.EVENTO` de `acExplotaCasa`, que hoy no se lee (los puentes de la 0010 y la 0011: `EXP0`, `EXP1` y `EXP2`).
-
-**Original (obs.):** los ruidos los emiten `FUN_005da150` y `FUN_005da1f0`, y `FUN_005d8ff0` guarda hasta 128 por tick con su radio al cuadrado. Los eventos los reparte `FUN_00465300(tipo, info)` de `ClassIntendencia`.
-
-**Hecho cuando:** hay tests de emitir, consumir y vaciar en cada tick, en orden determinista. SOL-01, SOL-03 y FLU-01 se construyen encima.
+Los dos canales, con lo observado en el original, lo nuestro y lo que falta por emitir, están en [ruidos-eventos.md](docs/motor/ruidos-eventos.md).
+- **Ruidos** ([src/sim/noise.ts](src/sim/noise.ts)): cada uno se oye en su tick y en el siguiente. Ya suenan los tiros, el barril y la bomba. Se leen con `heardNoises(w)`.
+- **Eventos** ([src/sim/missionEvents.ts](src/sim/missionEvents.ts)): se reparten en el momento, sin cola. Ya avisan las muertes, lo que se destruye y el `.EVENTO` de `acExplotaCasa`. Se reciben con `eventConsumers`, que `createMissionWorld` aún no pasa. **Un consumidor recibe el aviso en mitad de la explosión: que solo apunte, y que evalúe una vez por tick.**
 
 ### [x] BASE-03 · Atlas de mapa de más de 2048 px de alto
 
@@ -282,7 +278,7 @@ Partir en tres entregas:
 P2 · M · Depende de: BASE-01 · Alicate: 0003 · Modelo: Sonnet, tras investigar. Piolet: 0002 y 0004
 
 **Falta:**
-- **Alicate:** tocar la alambrada marcada, ir, cortarla y abrir ese paso en el SEC y en el dibujo. `ClassAUAlicate`, vt `0x6dc5bc`, lector `41ffb0`, msg `420670`, tick `420400`; `.TIPOPOLYSEL 1`; `MSGA_CORTA_ALAMBRE` y `MSGA_HACE_CORTABLE`. La zona sale del `.POL` de la misión, que aún no se convierte.
+- **Alicate:** tocar la alambrada marcada, ir, cortarla y abrir ese paso en el SEC y en el dibujo. `ClassAUAlicate`, vt `0x6dc5bc`, lector `41ffb0`, msg `420670`, tick `420400`; `.TIPOPOLYSEL 1`; `MSGA_CORTA_ALAMBRE` y `MSGA_HACE_CORTABLE`. Manda el evento de tipo 8 antes de cortar (`4208fb`) y el código `SNAP` al cortar (`420432`). La zona sale del `.POL` de la misión, que aún no se convierte.
 - **Piolet:** escalar ya funciona tocando el muro. Se quita su botón de la pila de verbos (decidido por el usuario): el piolet no se enseña.
 
 **Hecho cuando:** en la 0003, el zapador corta la alambrada y todos pasan por el hueco. Nadie pasa antes.
@@ -389,7 +385,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 P0 · M · Depende de: BASE-02 · Modelo: Sonnet
 
-**Falta:** emitir los ruidos que ya ocurren (disparos, explosiones, voces, tictac, señuelo, motores con bocina) y repartirlos a quien los oye.
+**Falta:** emitir los ruidos que quedan y repartirlos a quien los oye. Los tiros, el barril y la bomba ya emiten los suyos (BASE-02); faltan los gritos de los soldados (`ALTO`, `QIEN`, `VMUE`, `ALRM`), las ráfagas (`MET0`), el nido, la lancha, el señuelo (`DCOY`) y el tictac (`TKTK`). El mismo ruido puede llegarle dos veces a un soldado, como en el original.
 
 **Original (obs.):**
 - Radios de la tabla `0x7712e0`:
@@ -439,8 +435,8 @@ P0 · L · Depende de: SOL-01 · Modelo: Opus
 
 **Original (obs.):**
 - **Sensores por zona:** `.SENSORES_SND_ZONA` (`ClassGestorPorZonas_Sonidos`, vt `0x6f3210`) y `.SENSORES_EXP_ZONA` (vt `0x6f31e0`), con `.ZONA`, `.MENSAJE` y `.RANGO`. Las zonas son áreas del SEC (`FUN_0060f8c0`). El rango es una máscara: ambiente 1, atención 2, peligro 4, todos 7 si falta (`60f630`).
-- **Sensores sueltos:** `acSensorSonido` (`.EVENT`, tick `529fa0`) y `acBuscaAyuda` (`.EVENTO`).
-- **Reparto:** `FUN_00465300` llega a `FUN_00465470`, que toca `SIRN` una sola vez por misión (`+0x2f4c`), a volumen 0,75 y bajando 0,0015 por tick (unos 25 s), y enciende el indicador (`FUN_00594880`). Después, `FUN_004650b0(evento)`:
+- **Sensores sueltos:** `acSensorSonido` (`.EVENT`, tick `529fa0`) y `acBuscaAyuda` (`.EVENTO`). Mandan el tipo 0: reparten su evento **sin tocar la sirena ni el indicador**. El `REXT` de la 2 es de estos.
+- **Reparto:** los sensores por zona mandan los tipos 5 (explosión) y 6 (ruido), y con ellos `FUN_00465300` llega a `FUN_00465470`, que toca `SIRN` una sola vez por misión (`+0x2f4c`), a volumen 0,75 y bajando 0,0015 por tick (unos 25 s), y enciende el indicador (`FUN_00594880`). Después, y también con el tipo 0, `FUN_004650b0(evento)`. En el port va en `emitEvent`, detrás de los consumidores:
   - a las patrullas con el evento en `EXITHOME_EVENTS`, `MSGA_ORDEN_PATROL_EXIT`;
   - a las que lo tienen en `REACT_EVENTS`, `MSGA_TRIGGER_REACT`;
   - a los elementos con `.REACTIVIDADES`, `MSGA_TRIGGER_REACT` (`acPatrulla`, en `517cd0`, cambia de ruta).
@@ -667,7 +663,8 @@ P0 · L · Depende de: BASE-02 · Modelo: Opus, tras investigar
 - `ClassIntendencia` (vt `0x6e0644`), con una subclase por misión para lo especial. Lector `FUN_004696e0`: `EXITPOINTS` (20 como mucho), `OBJETIVOS` (cada `.OBJETIVO` con `.VOLUMEN`, `.SOUNDID` y `.POSICION`), `VEHICULOHUIDA`, `RANGOSUPERACION`, `PUNTOHUIDA` y `PUNTUACIONES.PAR_TICKS`.
 - Tick `4683f0`, que llama a `4671c0` y a la evaluación `FUN_004656a0`. El resultado va a `FUN_00466870(código)`.
 - El código 1 es ganar. Los demás dan los textos `ALOL`, `NOOB`, `ALMU` (todos muertos, tras 100 ticks), `NOVE` (vehículo de huida perdido) y `AMUC` (aviso, una vez). Qué código corresponde a cada texto es, en parte, inferido.
-- Cuenta los muertos por bando en `466650`.
+- Cuenta los muertos por bando en `466650`. La energía perdida es el evento de tipo 9 (`5135c0`), que aún no se emite: hace falta si cuenta para la puntuación.
+- Los avisos de muerte y destrucción llegan por los eventos de BASE-02. Un objetivo puede ser una casa del MIS (`COMANDANCIA`, en la 0016), que avisa con su propio nombre al caer.
 
 **Hecho cuando:** hay tests de ganar y de cada forma de perder con los datos de la 1 y de la 2, y el motor emite el final por el bus.
 
@@ -1102,6 +1099,14 @@ P2 · M · Depende de: BASE-01 · Mapas 0012 0013, y 0019 por comprobar · Model
 **Falta:** `isCharacter` solo admite como padre un vehículo, así que quien empieza dentro de un edificio no se crea, y sin ningún aviso. En la 0013 faltan el boina verde (`CASA_INICIO`), el francotirador (`CASA_ARTIFIC`) y el preso (`CARCEL`), y en la 0012 el preso (`CARCELABIERTA`). En la 0019 los cinco comandos empiezan en `BARCA`: no se ha mirado si salen.
 
 **Hecho cuando:** todos los comandos de los 20 mapas están en su mundo, y el test común de BASE-04 lo comprueba.
+
+### [ ] MEC-32 · Eventos en los puntos de una ruta
+
+P2 · S · Depende de: BASE-02 · Muchos mapas; ni la 1 ni la 2 · Modelo: Sonnet, tras investigar
+
+**Falta:** el `.EVENTO` de los puntos de ruta de `acPatrulla` ([src/sim/patrol.ts](src/sim/patrol.ts)), que se manda al llegar a ellos.
+
+**Hecho cuando:** un test con datos reales de uno de esos mapas ve salir el evento al llegar a su punto.
 
 ---
 
