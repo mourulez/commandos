@@ -16,7 +16,7 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   acMuerte: 'no delayed death, invincibility, `.ENERGIA` or death shout (VEH-06)',
   AcPisar: 'no vehicle mode (`.VEHICLE`): no tyre tracks (VEH-03)',
   acDejarRastro: 'the disguised spy should leave no trail (VER-07)',
-  AcVigilar: null,
+  AcVigilar: 'other sights and warnings, and what occludes them (SOL-11)',
   AcDisparar: 'no muzzle flash of the rifle (VER-12)',
   AcBap1: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
   AcBanpe1: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
