@@ -486,7 +486,6 @@ export function resolveShot(sink: ShotSink, record: ShotRecord): void {
   else if (record.ping) sink.noise?.({ ...PING, by: record.shooter, at: record.to }, 'end')
   if (record.hit === null && record.missEffect)
     sink.effect(record.missEffect.anim, record.missEffect.sequence, record.to, record.puff)
-  if (record.noise)
-    sink.noise?.({ ...record.noise, by: record.shooter, at: record.from }, 'muzzle')
+  if (record.noise) sink.noise?.({ ...record.noise, by: record.shooter, at: record.from }, 'muzzle')
   if (record.sound) sink.sound({ ...record.sound, at: [record.from[0], record.from[1]] })
 }

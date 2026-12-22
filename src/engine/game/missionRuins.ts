@@ -3,7 +3,13 @@
 // and the elements of the MIS with acExplotaCasa or acExplotaEstatico. No Pixi: the tests run it on
 // the converted missions. docs/motor/explosiones.md.
 
-import { isMisEntry, misCode, misGet, type MisList, type MissionHouseExplosions } from '@/formats/mis'
+import {
+  isMisEntry,
+  misCode,
+  misGet,
+  type MisList,
+  type MissionHouseExplosions,
+} from '@/formats/mis'
 import type { MissionEntity } from '@/formats/entities'
 import type { VolPoly } from '@/formats/vol'
 import {
