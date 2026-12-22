@@ -12,13 +12,13 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | BASE-02 | implementador, Opus | `tarea/BASE-02` | `3f595b0` | 0 | Lanzado el 2026-12-22. Suyos: módulos nuevos de ruidos y eventos, `src/sim/world/impacts/`, `shot.ts`, `destructible.ts`, `missionRuins.ts` y sus campos en `internals.ts` y `world.ts`. Se integra antes que BASE-05 |
 | BASE-05 | implementador, Opus | `tarea/BASE-05` | `3f595b0` | 0 | Lanzado el 2026-12-22. Suyos: módulo nuevo del volcado, `patrol.ts`, `squad.ts`, `brain.ts` y su método en `world.ts`. Al integrar BASE-02, rebasarla y añadir los campos nuevos al volcado |
-| UI-08 | implementador, Sonnet | `tarea/UI-08` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22, pedido por el usuario. El PNG original ya está en `source-data/menus/background-wide.png`. Tras la revisión, enseñar la comparación al usuario: **no integrar sin su visto bueno** |
+| UI-08 | ninguno | `tarea/UI-08` | `2e3d869` | 0 | Terminada (`491c165`, copia `agent-a2584579736eb2a4f`) y revisada por el PM. Espera el visto bueno del usuario; si lo da, integrar |
 
 «Desde» es el commit del que sale la rama.
 
 ## Bloqueado o esperando al usuario
 
-Nada.
+- **UI-08:** el fondo del menú en WebP con calidad 100 (984 kB; el PNG, 5155 kB). Se le ha enseñado la comparación el 2026-12-22. La alternativa es calidad 95 (702 kB): otra vez el mismo comando con `-quality 95`.
 
 ## Hecho
 
