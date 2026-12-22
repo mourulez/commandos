@@ -45,7 +45,7 @@ Regenera `assets/ui/` entero con los gráficos de la interfaz, comunes a todas l
 
 ## `pnpm convert:audio`
 
-Codex y Claude Code siguen el mismo procedimiento. El agente que añade o sustituye un WAV se encarga de registrarlo, restaurarlo y probarlo en su rama. Los cambios de volumen o del momento de reproducción de un sonido ya incluido no requieren regenerar los WAV.
+Quien añade o sustituye un WAV se encarga de registrarlo, restaurarlo y probarlo en su rama. Los cambios de volumen o del momento de reproducción de un sonido ya incluido no requieren regenerar los WAV.
 
 ### 1. Registrar el sonido
 

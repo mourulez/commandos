@@ -93,9 +93,20 @@ Los tests van junto al código, en carpetas `__tests__/` (convención de `create
 - `RotateDeviceOverlay` tapa la app en `(orientation: portrait) and (pointer: coarse)`: es el respaldo para donde no funciona el bloqueo de orientación.
 - Sin PWA, sin manifest, sin service worker.
 
+## Menús (decisiones de producto)
+
+- **Inicio:** Nueva partida (misión 1), Cargar partida, Opciones. **Pausa:** Continuar, Guardar partida, Cargar partida, Opciones, Reiniciar nivel, Menú principal. En ese orden. Guardar y cargar se ven atenuados e inactivos: aún no hay partidas guardadas.
+- Reiniciar y salir piden confirmación, con «Cancelar» preseleccionado. Continuar sigue con el mismo motor; reiniciar conserva el nivel; salir al inicio quita `nivel` de la URL.
+- **Opciones:** solo Música y Sonidos (voces y efectos juntos, a propósito), ON/OFF. Se guardan en `localStorage`, como la preferencia de pantalla completa.
+- **Pantalla completa:** al empezar o continuar se pide si el jugador la prefiere (por defecto, solo en táctil). Si el navegador la deniega, la partida sigue y no se vuelve a pedir; reiniciar no la fuerza.
+- **Teclado:** P o Esc abren la pausa, las flechas y Enter recorren y activan las opciones, y Esc vuelve atrás recuperando el foco.
+- **Aspecto:** texto centrado en Saira Stencil One sobre el fondo del logotipo, sin cajas. Las letras se rasterizan con antialiasing a la resolución lógica del juego y se amplían con la misma escala que la cámara (`MenuText.vue`, `menuGrid.ts`, `src/bridge/pixelScale.ts`): no hagas otro renderizador. En 800 × 360 cada opción de la pausa mide 44 px CSS de alto.
+- La versión, abajo a la derecha, es `0.xxx`, con el número de commits (`vite.config.ts`); por eso el despliegue clona el historial entero.
+- Sin probar en un móvil físico: cambiar de aplicación y bloquear el teléfono durante la partida.
+
 ## Al añadir o actualizar audio
 
-Claude Code debe seguir la [guía de audio compartida con Codex](tools/README.md#pnpm-convertaudio). Si una tarea añade o sustituye un WAV, registra su uso, ejecuta `pnpm convert:audio` en la rama de trabajo y verifica la duración y los canales con `COMMANDOS_ORIGINAL` definido. Aplica el mismo procedimiento si incorporas WAV sin procesar de otra rama.
+Sigue la [guía de audio](tools/README.md#pnpm-convertaudio). Si una tarea añade o sustituye un WAV, registra su uso, ejecuta `pnpm convert:audio` en la rama de trabajo y verifica la duración y los canales con `COMMANDOS_ORIGINAL` definido (`C:\dev\commandos\source-data\original`; sin ella, los tests que comparan con los originales se omiten). Aplica el mismo procedimiento si incorporas WAV sin procesar de otra rama.
 
 El juego usa el perfil **Restaurada** de `tools/audio-processing.ts`. Genera los WAV de `assets/audio/` desde los originales de `source-data/`. Evita copiar WAV a mano, volver a filtrar los ya restaurados o aplicar los perfiles alternativos del comparador.
 
