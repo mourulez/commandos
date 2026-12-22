@@ -4,7 +4,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** A, en marcha
-- **Siguiente paso:** BASE-04 vuelve a su implementador para lo que le falta del «Hecho cuando»; después, revisarla e integrarla. BASE-01 sigue en marcha. El usuario ha pedido solo BASE-01, 03 y 04: no lanzar otras sin que lo diga.
+- **Siguiente paso:** cuando BASE-04 vuelva de su implementador, revisarla e integrarla; lo mismo con BASE-01. **En cuanto BASE-01 esté integrada, lanzar BASE-02 y BASE-05** (las dos con Opus), pedidas por el usuario el 2026-12-22. Antes, repartir los ficheros entre las dos según el mapa de módulos que dé BASE-01: BASE-05 vuelca todo el estado y BASE-02 añade estado nuevo. Después de BASE-01 a 05 acaba la fase A: parar y pedir el visto bueno.
 
 ## Encargos abiertos
 
