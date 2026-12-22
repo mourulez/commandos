@@ -10,8 +10,9 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| BASE-02 | implementador, Opus | `tarea/BASE-02` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22. Suyos: módulos nuevos de ruidos y eventos, `src/sim/world/impacts/`, `shot.ts`, `destructible.ts`, `missionRuins.ts` y sus campos en `internals.ts` y `world.ts`. Se integra antes que BASE-05 |
-| BASE-05 | implementador, Opus | `tarea/BASE-05` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22. Suyos: módulo nuevo del volcado, `patrol.ts`, `squad.ts`, `brain.ts` y su método en `world.ts`. Al integrar BASE-02, rebasarla y añadir los campos nuevos al volcado |
+| BASE-02 | implementador, Opus | `tarea/BASE-02` | `3f595b0` | 0 | Lanzado el 2026-12-22. Suyos: módulos nuevos de ruidos y eventos, `src/sim/world/impacts/`, `shot.ts`, `destructible.ts`, `missionRuins.ts` y sus campos en `internals.ts` y `world.ts`. Se integra antes que BASE-05 |
+| BASE-05 | implementador, Opus | `tarea/BASE-05` | `3f595b0` | 0 | Lanzado el 2026-12-22. Suyos: módulo nuevo del volcado, `patrol.ts`, `squad.ts`, `brain.ts` y su método en `world.ts`. Al integrar BASE-02, rebasarla y añadir los campos nuevos al volcado |
+| UI-08 | implementador, Sonnet | `tarea/UI-08` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-22, pedido por el usuario. El PNG original ya está en `source-data/menus/background-wide.png`. Tras la revisión, enseñar la comparación al usuario: **no integrar sin su visto bueno** |
 
 «Desde» es el commit del que sale la rama.
 
