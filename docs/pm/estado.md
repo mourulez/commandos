@@ -4,12 +4,15 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** integrar BASE-05, que es lo último de la fase A. Después, contar al usuario qué hay y **seguir con la fase B sin esperar su visto bueno** (lo dio el 2026-12-22). Al terminar la B, parar. Lo que en la B sea decisión suya se sigue preguntando.
+- **Siguiente paso:** llevar SOL-01, FLU-01 (investigación) y FLU-03 hasta integrarlas. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04 y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
+| SOL-01 | implementador, Sonnet | `tarea/SOL-01` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-23. Suyos: `src/sim/hearing.ts`, `src/sim/world/soldiers/`, `verbs/decoy.ts`, `verbs/bomb.ts`, `verbs/guns.ts` y la capa de depuración |
+| FLU-01 | investigador, Opus | `investiga/FLU-01` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-23. Escribe `docs/motor/mision.md`. Es el único agente con el ejecutable a fondo. Después se encarga la programación, con Opus |
+| FLU-03 | implementador, Sonnet | `tarea/FLU-03` | el commit que apunta este encargo | 0 | Lanzado el 2026-12-23. Suyos: `tools/`, `src/formats/` y `assets/missions/` |
 | UI-08 | ninguno | `tarea/UI-08` | `2e3d869` | 0 | Terminada (`491c165`, copia `agent-a2584579736eb2a4f`) y revisada por el PM. Espera el visto bueno del usuario; si lo da, integrar |
 
 «Desde» es el commit del que sale la rama.
