@@ -1,6 +1,6 @@
 # Los soldados: calma, alerta y disparo
 
-Qué hacen los soldados alemanes: en calma (fumar, barrer con la vista) y lo que hace su cerebro con lo que ven (girarse, gritar, disparar, ir a mirar un cuerpo o una pisada). Qué ven está en [vision.md](vision.md#la-detección-observado); cómo disparan, en [disparo.md](disparo.md). El oído, la alarma general y las patrullas en alerta quedan para más adelante. Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+Qué hacen los soldados alemanes: en calma (fumar, barrer con la vista) y lo que hace su cerebro con lo que ven (girarse, gritar, disparar, ir a mirar un cuerpo o una pisada) y con lo que oyen. Qué ven está en [vision.md](vision.md#la-detección-observado); qué se oye y a qué distancia, en [ruidos-eventos.md](ruidos-eventos.md); cómo disparan, en [disparo.md](disparo.md). La alarma general y las patrullas en alerta quedan para más adelante. Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **Observado** = lo hace el código (se cita la dirección). **Inferido** = se deduce y falta comprobarlo.
 
@@ -85,6 +85,7 @@ En 0x13 y 0x14 no atiende nada.
 - **`ENEMIGO_VISTO`** → `FUN_004dc370` (abajo).
 - **`PISADA_VISTA`**: con evento < 3, la apunta (`+0x138`, posición, sector, ángulo de su dueño al dejarla); si no, como pendiente (`+0x214`) con su **propietario** (`+0x230`). Solo llegan las que deja pasar la tabla del vigía (`FUN_0050e230`, [vision.md](vision.md#la-detección-observado)): las que son nuevas para ella.
 - **`MSGA_IMPACTO`**: alerta = NERV·20 y `+0xd8` = 1 (le han dado). `MSGA_ARGG`: estado 0x13.
+- **`MSGA_SONIDO_PELIGRO`** (y `_PANICO`) y **`MSGA_SONIDO_ATENCION`**: abajo, §[Los ruidos](#los-ruidos). `MSGA_SONIDO_AMBIENTE` no lo atiende.
 
 ### La alerta
 
@@ -136,6 +137,52 @@ Salir de cualquier estado pone antes `+0xd8` = 0.
 - **9, media vuelta**: el contador baja y el evaluador; si no actúa y llega a 0, `MOTOR_SETANG(ángulo + 180)` y **4**.
 - **6**: además, `SETANGCABEZA(0)` cada tick, con su carisma (600; 400 el `BANPE1`).
 
+### Los ruidos
+
+**Al oírlo** (`FUN_004dd910`). El oído manda un mensaje por cada ruido y tick ([ruidos-eventos.md §1.1](ruidos-eventos.md#11-los-ruidos-obs)); si llegan varios, se queda el último.
+
+- **Peligro** (`0x4ddfe1`), con su espera `+0x5c` ≤ 0: `+0x120` = 1; el punto donde se oye (`+0x128..+0x130`) y su sector (`+0x134`); `+0x1d4` = 0; quién lo ha hecho (`+0x1f4`), si su código es de los que recuerda, o 0; y todo eso queda además **pendiente** (`+0x204` = 1, `+0x208..+0x210`, sector `+0x228`).
+- **Peligro en el estado 7** (`0x4de082`), también durante la espera: **alerta = NERV·20**. El que apuntaba a un comando quieto empieza a disparar. En los demás estados (tampoco en calma) un ruido no toca la alerta.
+- **Atención** (`0x4de0f0`), con su espera `+0x60` ≤ 0, si no es suyo y su punto no es `+0x160`: `+0x124` = 1 y los mismos campos, sin dejar nada pendiente. `+0x160` es **el sitio del señuelo que ya ha visto**: se escribe en `0x4ddb65`, cuando con el evento 4 ve un elemento con el bit `0x100` justo en el punto del ruido; con `+0x15c`, en 0xa pasa a 8 con 400 ticks mirándolo (`0x4e11be`).
+- **De quién se acuerda** (`FUN_004d9c10`): `PIPA`, `FUSL`, `MET0`, `MET1`, `METL`, `METT`, `ALRM`, `VMUE`, `ALTO`, `ATAK`, `LADR` y `QUIE`. Este último es una errata del original: el código de la voz es `QIEN`, así que no pregunta por un «¿quién va?».
+
+**Al atenderlo** (`FUN_004dafe0`, el evaluador):
+
+1. Actúa si ha oído una atención y el evento es **< 4**, o un peligro y el evento es **≤ 4**, o un peligro con el evento **7 y `+0xd8`** (le han dado, o está escaneando: 8, 9 y 0xc lo ponen al entrar).
+2. **La espera**: `+0x60` = 15 si ha oído una atención, `+0x5c` = 15 si un peligro. `FUN_004dc990` las baja 1 por tick, después de la máquina: un ruido que dura se atiende como mucho cada 15 ticks, y cada tipo tiene la suya.
+3. Si se acuerda de quién lo ha hecho y el evento es ≤ 4, **le pregunta dónde está su objetivo** (`MSGA_DONDE_ESTA_TU_OBJETIVO`). Si contesta, ese es el punto; si es otro, `+0x1d4` = 1.
+4. **m21**, con evento 4 y `+0x204` = 0:
+   - `AcBap` (`FUN_004db180`): **8, 100 ticks, girado hacia él**. No va. Al acabar, calma (4), que lo gira a su ángulo.
+   - `AcBap2` (`FUN_004e0f60`): **investigar** (0xa o, sin ruta, 8 con 100 ticks). Al llegar, los cuatro lados y 0x12.
+
+**Quién contesta** a `MSGA_DONDE_ESTA_TU_OBJETIVO`:
+
+| Quién | Qué |
+| --- | --- |
+| `AcBap`, `AcBap2` (`0x4de225`, tabla en `0x4de43c`) | en 6, 7 y 0xf, donde vio por última vez al enemigo más cercano (`+0x94`); en 8 y 0xa, el cadáver que ha visto (`+0x114`, con `+0xdc`); en 0x10, a donde apuntó (`+0xfc`). En los demás, nada |
+| el artillero (`FUN_00511550`) | `+0xd4`: el último objetivo o el último cadáver que vio (`0x5116c2`). El nido (`FUN_00514320`) se lo pasa a quien lo usa |
+| la lancha (`FUN_004f81c0`) | el último enemigo que vio |
+| otros | el tanque, el búnker, el cañonero, el perro, `AcPilotaje` (se lo pasa a otro), la patrulla (`FUN_005445c0`) y el sargento (`FUN_005511a0`) |
+
+Los comandos no contestan: a su disparo se va a donde se oyó.
+
+**Lo que resulta en cada estado:**
+
+| Estado | Con un ruido |
+| --- | --- |
+| 4 (calma, fumando o en ruta) y 0x12 | lo atiende. Salir de 4 deja de fumar y para la patrulla |
+| 6, 7, 0xf (con enemigo) | no hay evaluador. El peligro queda pendiente y, en 7, sube la alerta |
+| 8, 9, 0xa, 0xc, 0x10, 0x11 por un cadáver o una pisada (eventos 3 y 2) | lo atiende |
+| los mismos, por otro ruido (evento 4) | solo un peligro, pasada la espera: empieza otra vez hacia el nuevo |
+| 8 y 0xc por un enemigo perdido (evento 7) | solo un peligro (`+0xd8` = 1) |
+| 0xa y 0x10 por un enemigo perdido (evento 7) | nada, salvo que le den: el peligro queda pendiente |
+
+**El pendiente** se recoge **al acabar los cuatro lados** (`0x4e13e7`): evento 0, la pisada pendiente y después `+0x208` como si lo acabara de oír (`+0x128`, `+0x120` = 1, `FUN_004dafe0`). Si actúa, no pasa a 0x12. `+0x204` = 0 de todas formas. `AcBap` no pasa por 0xc: lo guarda y nunca lo usa.
+
+**Tocar a quien lo ha hecho es llegar** (`FUN_004dfd00`, `0x4dfef3`): `MSGA_COLISION_DINAMICA` con él, en 0xa, con evento 4 y `+0x1d4` = 0.
+
+`.DELANTEMURO` (`+0x84`; con él, `AcBap` solo atiende los ruidos a 90° o menos de su ángulo) y `.PERSIGUESONIDO` (`+0x298`; a 0, `AcBap2` se queda en 8) no están en ningún dato del juego: valen siempre 0 y 1.
+
 ### Cadáveres y pisadas
 
 - **m16 de AcBap2** (`FUN_004e0fc0`): con un cadáver apuntado y evento < 3 → **evento 3** e investigar su punto (`FUN_004e0cd0`).
@@ -146,9 +193,9 @@ Salir de cualquier estado pone antes `+0xd8` = 0.
 - **m20 de AcBap** (`0x4d9f60`): con una pisada apuntada (si no está ya en 0x11, solo con evento < 2) → evento 2, sale del estado, 25 ticks, `+0xe8` = 1, **0x11** y `+0x214` = 0.
 - **0x11, buscando pisadas** (`AcBap`): el contador baja. Con `+0xe8`, la cabeza mira a la pisada (`SETANGCABEZA`); al llegar a 0, `VIGILAR_ON`, se para, **el cuerpo se gira hacia ella**, `+0xe8` = 0 y `+0x88` (100) ticks más. Sin `+0xe8` y por debajo de 1, **4**. Después, el evaluador: una pisada nueva vuelve a empezar.
 - **m18 de AcBap** (`0x4d9f10`) es 8 con `+0x88`; m19 devuelve 0.
-- **El buscador** (`AcBuscador`, `FUN_004e00b0`): `MSGA_BUSCADOR_IRA` al punto; si no hay ruta, `MSGA_BUSCADOR_STOP` y no queda nada en marcha. La máquina (`FUN_004e10a0`) mira al empezar cada tick sus banderas: «ha llegado» (`[0]`) solo con algo en marcha que avisa de que ha llegado.
-- **En 0xa** (el evaluador primero), **al llegar**: con evento 2 y `+0x2bc` = 0, **sigue el rastro** (`FUN_004e0e00`): `+0x2bc` = 1, el punto a 50 de donde está en la dirección de la pisada (`+0x14c`, el ángulo de su dueño; `cos`/`sin` en grados) y **0xa** hacia él; sin ruta, 8 con 100 ticks mirando a ese punto y, como sigue sin nada en marcha, **0xc**. Si no, **0xc**. (Con evento 4, el sonido: no modelado.)
-- **0xc, cuatro lados** (`0x4e1376`): al entrar, `+0x2c4` = 0, 30 ticks, `VIGILAR_ON`, `+0xd8` = 1 y, con evento 7, se gira hacia `+0x10c`. Cada tick: el evaluador y **el contador baja aunque actúe**; si no actúa: **en nieve** (el tipo del sector del bicho `& 2`), con una pisada pendiente **del último enemigo que vio** (`+0x230` == `+0x1e4`), la coge (`FUN_004df660`). Con el contador por debajo de 1, mientras `+0x2c4` < 3, **ángulo = el que tiene + T[`+0x2c4`]** (`0x4e14aa`), con la tabla de `0x769154`: **0, 180, 90, 180** (`float`), y 30 ticks más: mira delante, detrás y a un lado. Después: evento 0, la pendiente si hay (`FUN_004df660`), el sonido pendiente (`+0x204`, no modelado) y **0x12**. Lo de la pendiente no corta el tick: si coger la pisada coincide con el final del contador, el giro o el 0x12 van detrás. Salir de 0xc: **`ALRM`** («¡alarma!», `FUN_004d9e00`, tipo 3) si había visto un muerto.
+- **El buscador** (`AcBuscador`, `FUN_004e00b0`): `MSGA_BUSCADOR_IRA` al punto; si no hay ruta, o **su longitud pasa de 20 veces la línea recta** (inf.: lo que compara es el `+0x5c` del seguidor), `MSGA_BUSCADOR_STOP` y no queda nada en marcha. **Va a mirar a 3** (`.VELDEJARPATRULLA`, `+0x2b4`) y **vuelve a 1,5** (`.VELVOLVERPATRULLA`, `+0x2b8`): los valores del constructor (`FUN_004e0430`), porque ningún dato del juego trae esas claves. Desde 3, pide la animación `CORRE`: el soldado va corriendo y vuelve andando. La máquina (`FUN_004e10a0`) mira al empezar cada tick sus banderas: «ha llegado» (`[0]`) solo con algo en marcha que avisa de que ha llegado.
+- **En 0xa** (el evaluador primero), **al llegar**: con evento 2 y `+0x2bc` = 0, **sigue el rastro** (`FUN_004e0e00`): `+0x2bc` = 1, el punto a 50 de donde está en la dirección de la pisada (`+0x14c`, el ángulo de su dueño; `cos`/`sin` en grados) y **0xa** hacia él; sin ruta, 8 con 100 ticks mirando a ese punto y, como sigue sin nada en marcha, **0xc**. Si no, **0xc**.
+- **0xc, cuatro lados** (`0x4e1376`): al entrar, `+0x2c4` = 0, 30 ticks, `VIGILAR_ON`, `+0xd8` = 1 y, con evento 7, se gira hacia `+0x10c`. Cada tick: el evaluador y **el contador baja aunque actúe**; si no actúa: **en nieve** (el tipo del sector del bicho `& 2`), con una pisada pendiente **del último enemigo que vio** (`+0x230` == `+0x1e4`), la coge (`FUN_004df660`). Con el contador por debajo de 1, mientras `+0x2c4` < 3, **ángulo = el que tiene + T[`+0x2c4`]** (`0x4e14aa`), con la tabla de `0x769154`: **0, 180, 90, 180** (`float`), y 30 ticks más: mira delante, detrás y a un lado. Después: evento 0, la pendiente si hay (`FUN_004df660`), el ruido pendiente (`+0x204`, §[Los ruidos](#los-ruidos)) y, si este no actúa, **0x12**. Lo de la pendiente no corta el tick: si coger la pisada coincide con el final del contador, el giro o el 0x12 van detrás. Salir de 0xc: **`ALRM`** («¡alarma!», `FUN_004d9e00`, tipo 3) si había visto un muerto.
 - **0x12** (al entrar): el método 25 deja el punto en `+0x28c`, evento 0, `VIGILAR_ON`, el buscador hacia él, `FUN_004db360(0)`, `FUN_004db4c0(0)` y `+0x2b0` = 1. Cada tick, el evaluador y, si no actúa y ha llegado, **4** (o 0x12 otra vez si la bandera `[1]` del buscador está puesta). Sin ruta, el buscador nunca avisa: se queda en 0x12 hasta que el evaluador actúe. Sin patrulla que conteste a `GETNEXTPOINT`, `+0x28c` sigue como estaba, (0, 0, 0) desde el constructor (`0x4e0430`): **va hacia el origen del mapa**. En las dos misiones todos los `AcBap2` llevan `acPatrulla`.
 - Las pisadas lógicas que ve son las de [pisadas.md §6](pisadas.md#6-rastro-lógico-acdejarrastro-y-acpisada).
 
@@ -173,7 +220,10 @@ Inf.: el `ALRM` es solo la voz; no se ha visto que encienda la alarma general.
 [brain.ts](../../src/sim/brain.ts), el cerebro de `AcBap1`, `AcBanpe1`, `AcBap2` y `AcBanpe2` (`entityBrain` en [entities.ts](../../src/formats/entities.ts): el tipo, `bap1`, `banpe1`, `bap2` o `banpe2`, y NERV, mínimo 1; los soldados de las patrullas no tienen cerebro). `isBap2` separa lo de `AcBap2`; `BANPE1` y `BANPE2` fuman:
 
 - `BRAIN_STATE` y `BRAIN_EVENT` con los números del original; `BrainState` con los campos que se usan; la alerta en la unidad (`Unit.alert`), que `World.step` baja 1 por tick y que `World.impact` sube con `brainHit`.
-- `perceive` es lo que apunta (lo visto del tick, ya clasificado por `classify`); `stepBrain`, el tick (la máquina, con el evaluador dentro de los estados que lo llaman, y después la velocidad de la patrulla y la alerta por `+0xcc`). El mundo le da lo que necesita con un `BrainHost` (girarse, pararse, andar con el A* de las órdenes, ir recto con `goTo`, el punto de su patrulla con `patrolPoint`, que contesta `Behaviour.nextPoint`, si pisa nieve con `onSnow`, decir un sonido). Se modelan los estados 3, 4, 6, 7, 8, 9, 0xa, 0xc, 0xf, 0x10, 0x11, 0x12 y 0x13, y los eventos 2, 3 y 7. Entrar y salir de un estado son `enter` y `exit` (lo de `AcBap2` y después lo común, como el original). Perder el objetivo es `loseTarget` (`FUN_004dc030` y el método 14 de cada uno). `perceive` olvida cada tick lo que olvida el método 10. Seguir el rastro es `followFootprint` (`FUN_004e0e00`); coger la pendiente, `takePending` (`FUN_004df660`); el centinela, `keepPost` (`FUN_004de720`). El punto de vuelta (`returnPoint`, `+0x28c`) lo da el método 25 al entrar en 0x12; `away` es `+0x2b0`. `entityBrain` lee también `.CARISMA` (600 si falta).
+- `perceive` es lo que apunta (lo visto del tick, ya clasificado por `classify`); `stepBrain`, el tick (la máquina, con el evaluador dentro de los estados que lo llaman, y después la velocidad de la patrulla y la alerta por `+0xcc`). El mundo le da lo que necesita con un `BrainHost` (girarse, pararse, andar con el A* de las órdenes, ir recto con `goTo`, el punto de su patrulla con `patrolPoint`, que contesta `Behaviour.nextPoint`, si pisa nieve con `onSnow`, decir un sonido). Se modelan los estados 3, 4, 6, 7, 8, 9, 0xa, 0xc, 0xf, 0x10, 0x11, 0x12 y 0x13, y los eventos 2, 3, 4 y 7. Entrar y salir de un estado son `enter` y `exit` (lo de `AcBap2` y después lo común, como el original). Perder el objetivo es `loseTarget` (`FUN_004dc030` y el método 14 de cada uno). `perceive` olvida cada tick lo que olvida el método 10. Seguir el rastro es `followFootprint` (`FUN_004e0e00`); coger la pendiente, `takePending` (`FUN_004df660`); el centinela, `keepPost` (`FUN_004de720`). El punto de vuelta (`returnPoint`, `+0x28c`) lo da el método 25 al entrar en 0x12; `away` es `+0x2b0`. `entityBrain` lee también `.CARISMA` (600 si falta).
+- **Los ruidos**: `perceive` recibe también lo oído (`Unit.heard`) y `hearNoise` lo apunta; `attendNoise` es `FUN_004dafe0` con los dos m21; `takePendingNoise`, el pendiente al final de 0xc; `reachedMaker`, tocar a quien lo hizo; `whereIsTarget`, lo que contesta a `MSGA_DONDE_ESTA_TU_OBJETIVO`. En [world/soldiers/soldiers.ts](../../src/sim/world/soldiers/soldiers.ts), `targetOf` pregunta a un soldado, al artillero (también por su nido) o a la lancha. El estado nuevo (`dangerHeard`, `dangerWait`, `noise`, `noiseBy`, `pendingNoise`…) se guarda ([guardado.md](guardado.md), formato 3).
+- El oído es lo último del tick: el cerebro atiende un ruido en el tick siguiente al que se hace.
+- Ir a mirar es la ruta de una orden de andar, a `LEAVE_SPEED` (3, corriendo) o `RETURN_SPEED` (1,5); una ruta de más de 20 veces la recta (`MAX_DETOUR`) no es ruta.
 - En `see` ([vision.md](vision.md)), para cada soldado vivo: la vista, `perceive` y `stepBrain`; después, las armas ([disparo.md §2](disparo.md#2-lo-que-hace-el-port)). Fuera del estado 4, el comportamiento (patrulla, ruta) no corre: está en pausa; con alerta > NERV, la patrulla va a 2,5 (`Unit.patrolSpeed`).
 - `AcVigilar`: `fixWatch` (`MSGA_FIJAR_VISTA`, con el nombre y el punto del último enemigo más cercano, `lastSeen`), `sweepOverride` (`SET_ANGULO_BARRIDO`, que `RESTAURAR_ANGULO_BARRIDO` quita) y `watchOn` (`VIGILAR_ON`), en [watch.ts](../../src/sim/watch.ts) ([vision.md](vision.md#el-barrido-de-la-cabeza-acvigilar-observado)).
 - Las voces (`ALTO`, `CAFU`, `QIEN`, `VMUE`, `ALRM`) y los tiros (`FUSL`, `MET0`) salen con `takeSounds`, a 0,75 en el sitio del soldado, como efectos ([effects.ts](../../src/audio/effects.ts)).
@@ -186,19 +236,20 @@ Supuestos:
 - Cómo pinta el gráfico la petición (bucle de la secuencia y vuelta a `REPOSO` desde el principio).
 - **Nuestro:** sin mensajes. La vista, el vigía, el cerebro y el arma van uno detrás de otro, en el tick del mundo, después de que se muevan todos.
 - **Nuestro:** sin objetivo apuntado, la última posición a la que apuntó es la suya.
-- **Nuestro:** el `VMUE` sin mirar `flags & 0x60` del propio bicho; ir a mirar es la misma ruta que una orden de andar (no `AcBuscador`), y el buscador «ha llegado» cuando, con una ruta, el camino se acaba; sin la bandera `[1]` del buscador (volver a 0x12 al llegar).
+- **Nuestro:** el `VMUE` sin mirar `flags & 0x60` del propio bicho; la longitud de la ruta se mide por los puntos del embudo; el buscador «ha llegado» cuando, con una ruta, el camino se acaba; sin la bandera `[1]` del buscador (volver a 0x12 al llegar).
 - **Nuestro:** `ENEMIGO_PERDIDODEVISTA` no se manda: el cerebro no lo atiende (ni `FUN_004dd910` ni el método 4 de `AcBap2`, `FUN_004dfd00`). `FUN_004db360(0)` y `FUN_004db4c0(0)` al entrar en 0x12 no se hacen.
+- **Nuestro:** la lancha contesta con el objetivo que tiene, no con el último que vio. Tocar un nido no cuenta como tocar a quien ha hecho el ruido: solo un personaje.
 - Se copian tres rarezas del original: la vista fija mira a (0, 0, 0) los tres ticks en que no ve al fijado (`FUN_0053c1d0` recibe el punto vacío); la tabla de pisadas del vigía compara y escribe la entrada siguiente a la del dueño; y un `AcBap2` sin patrulla vuelve hacia (0, 0, 0).
-- Sin los compañeros (`FUN_004dc140`), el detenido, el controlador de la barrera del `BANPE1_BARRERISTA` ni el sonido (m21). Las patrullas ven (su `Unit.sight`) pero no reaccionan; en el original lo hacen con otra máquina, sin este cerebro ([patrullas-reaccion.md](patrullas-reaccion.md)).
+- Sin los compañeros (`FUN_004dc140`), el detenido, el controlador de la barrera del `BANPE1_BARRERISTA` ni el señuelo visto (`+0x160` y `+0x15c`, `VER-09`): mientras está encendido, un `AcBap2` que lo oye va, escanea, se vuelve y va otra vez. Las patrullas ven (su `Unit.sight`) pero no reaccionan; en el original lo hacen con otra máquina, sin este cerebro ([patrullas-reaccion.md](patrullas-reaccion.md)).
 
 ## Abierto
 
 - Quién recorre la lista de peticiones de animación del bicho (`+0x190`) y qué significa `+0x250 = 2`.
 - El valor inicial del contador compartido (se supone 0) y si algo más lo usa.
 - `FUN_004dad90`, `FUN_004dc800` y `FUN_004db360`.
-- `.SIGUEHUELLAS`, `FUN_004db4c0` y la bandera `[1]` del buscador; qué compara `FUN_004e00b0` con `+0x2b8`.
+- `.SIGUEHUELLAS`, `FUN_004db4c0` y la bandera `[1]` del buscador.
 - Los compañeros (`FUN_004dc140`: cada 250 ticks, 62 con alerta, se gira hacia un `COMPANERO` y escanea 50).
-- El detenido (`bicho+0x180`, `FUN_004dc210`, `MSGA_DETENIDO_SETMODE`), el oído (`ClassOido01`) y la alarma general (`ClassIntendencia`, `MSG_ALARMA`).
+- El detenido (`bicho+0x180`, `FUN_004dc210`, `MSGA_DETENIDO_SETMODE`) y la alarma general (`ClassIntendencia`, `MSG_ALARMA`).
 
 ## Direcciones
 
@@ -221,6 +272,9 @@ Supuestos:
 | AcBap2: entrar / salir / método 10 | `0x4e07f0` / `0x4e0590` / `0x4df6e0` |
 | Método 10 (olvidar lo del tick) / enemigo muerto o detenido / centinela | `FUN_004d9b90` / `FUN_004dad00` / `FUN_004de720` |
 | AcBap2: m16 / m20 / investigar | `FUN_004e0fc0` / `FUN_004e1020` / `FUN_004e0cd0` (`FUN_004e00b0`) |
+| Ruidos: peligro / alerta en 7 / atención / de quién se acuerda | `0x4ddfe1` / `0x4de082` / `0x4de0f0` / `FUN_004d9c10` |
+| Ruidos: atenderlos / m21 de AcBap / de AcBap2 / el pendiente / tocar a quien lo hizo | `FUN_004dafe0` / `FUN_004db180` / `FUN_004e0f60` / `0x4e13e7` / `0x4dfef3` |
+| `MSGA_DONDE_ESTA_TU_OBJETIVO` en el cerebro | `0x4de225` (tabla `0x4de43c`) |
 | Cuatro lados: la máquina / el giro / la tabla | `0x4e1376` / `0x4e14aa` / `0x769154` (0, 180, 90, 180) |
 | AcBap2: seguir el rastro / coger la pendiente / el buscador | `FUN_004e0e00` / `FUN_004df660` / `FUN_004e00b0` |
 | Método 25: AcBap2 / AcBanpe2; `GETNEXTPOINT` de `acPatrulla` | `0x4df700` / `0x4d9710`; `FUN_00517cd0` |

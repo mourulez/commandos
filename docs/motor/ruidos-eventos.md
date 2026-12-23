@@ -5,7 +5,7 @@ Dos canales de la simulación por los que lo que pasa en el mundo llega a quien 
 - **los ruidos**: lo que oyen los soldados. No es lo que suena para el jugador, que va por `World.sounds`;
 - **los eventos de la misión**: lo que le importa al guion y a los objetivos (un comando muerto, un edificio destruido, un código de cuatro letras del MIS).
 
-Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia está en §1.1 y §2.1; las reacciones son de `SOL-02` y siguientes; los objetivos, en [mision.md](mision.md); los sensores y la sirena, de `SOL-03`.
+Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia está en §1.1 y §2.1; la reacción de los soldados sueltos, en [soldados.md](soldados.md#los-ruidos); la de las patrullas, el artillero y la lancha, de `SOL-04`, `SOL-09` y `SOL-10`; los objetivos, en [mision.md](mision.md); los sensores y la sirena, de `SOL-03`.
 
 **obs.** = leído en `Commandos.exe`; **inf.** = deducido; **nuestro** = decidido aquí.
 
@@ -74,6 +74,8 @@ El **tic-tac no es un ruido**. La bomba tiene en `+0x12c` un objeto con `#TKTK` 
 | Ladrido (`0x518b90`, `0x519090`) | `LADR`, tipo 2 |
 | Bocina (`0x51ca00`) | tipo 1 |
 
+`MSGA_DONDE_ESTA_TU_OBJETIVO` es la otra mitad: quien oye un arma o un grito le pregunta a quien lo ha hecho dónde está su objetivo ([soldados.md](soldados.md#los-ruidos)).
+
 El `PING` lo hacen la pistola de los comandos y la bala del nido con un comando en él (`FUN_005d3c70`); el fusil, la pistola de los soldados y las dos metralletas, no. Las casas (`FUN_00500df0`) y los vehículos (`FUN_00500ca0`) que revientan suenan pero **no hacen ruido**.
 
 ### 1.2 Los eventos (obs.)
@@ -135,7 +137,7 @@ for (const noise of unit.heard ?? []) {
 }
 ```
 
-Un ruido de una vez está dos ticks seguidos en `heard`; uno que dura, todos. Nadie reacciona todavía.
+Un ruido de una vez está dos ticks seguidos en `heard`; uno que dura, todos: quien reacciona lleva su propia espera. Lo hacen los soldados sueltos (`hearNoise` y `attendNoise` en [brain.ts](../../src/sim/brain.ts), [soldados.md](soldados.md#los-ruidos)); el artillero del nido y las patrullas oyen, pero aún no reaccionan.
 
 Con `?debug=1`, la capa «Ruidos y quién los oye» (`noiseMarks.ts` y `noiseOverlay.ts`) pinta el círculo de cada ruido (achatado como el suelo), su código y quién lo hace, y una línea a cada oyente, durante 40 ticks.
 
