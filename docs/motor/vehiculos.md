@@ -441,7 +441,7 @@ Supuestos y diferencias:
 
 ## Pendiente
 
-1. Lo demás de la lancha: el oído (no oye los tiros), `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
+1. Lo demás de la lancha: el oído (su MAC no declara `.OIDO`), `.TILES 2` del gráfico (el sprite partido en dos para el orden de dibujado) y la clave `.PUERTA` de los puntos de su ruta.
 2. El casco contra los CHOQ y los demás bichos (fases 8 y `0x10` con un polígono): la lancha no lo hace; el camión, con nuestra aproximación (arriba).
 3. Los otros motores de vehículo (`MotorTanque`…). Del camión, lo que falta está [arriba](#en-el-port-el-camión).
 4. La balsa: la mochila del vehículo, la mano sobre ella y el rebote sin piloto.

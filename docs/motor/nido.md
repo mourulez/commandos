@@ -50,7 +50,7 @@ Método y herramientas en [docs/formatos/ejecutable.md](../formatos/ejecutable.m
 - **Tomar el arma.** Con la plaza libre, el conductor la toca (la misma orden `use` que con un vehículo, y la misma marca), va, sube y queda sentado en `CANONERO`; disparando, `CANONERODISPARA`. Su pila es solo el verbo **nuestro** `NIDO` (id −4, rango 0, inmediato, de `auUsarVehiculo`; icono **nuestro**: `METR0000` de `METRBASE` con el conductor y el arma, `MTRS0003` y `METR0004`): bajar a su lado. Mientras está sentado, cada toque en el mapa es `MSGA_TORRETA_APUNTA`: al personaje o al objeto tocado (a sus pies) o al suelo; el nido gira y suelta una ráfaga. Con un comando, el nido no tiene `GIRO`. Los demás comandos seleccionados van al punto.
 - **Al artillero se le puede tocar** aunque vaya en un vehículo (el nido lo mete en la lista de selección): se le dispara, y el boina verde o el marine lo acuchillan por la espalda.
 
-**No está**: el `BUNKER` (ninguna de las dos misiones lo usa: el nido se pinta siempre), `AUTOMATICO` (ninguno lo es), `ARCO_RAFAGA`, el oído (no oye los tiros), el arresto, la alarma general (el «¡alarma!» es solo la voz) y otro alemán que vuelva a sentarse en el nido.
+**No está**: el `BUNKER` (ninguna de las dos misiones lo usa: el nido se pinta siempre), `AUTOMATICO` (ninguno lo es), `ARCO_RAFAGA`, reaccionar a lo que oye (lo oye, [ruidos-eventos.md](ruidos-eventos.md)), el arresto, la alarma general (el «¡alarma!» es solo la voz) y otro alemán que vuelva a sentarse en el nido.
 
 ### En el código
 

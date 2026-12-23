@@ -177,7 +177,7 @@ Dos piezas: la acción del comando, `ClassAUManejaSegnuelo` (vtable `0x6dd82c`),
 - `MSG_SEGNUELO_ONOFF`: si no está en la lista del mundo (bit 4 de `entidad+0x38`), entra (`FUN_006195e0`), `+0x28` = 1 (encendido), `+0x2c` = 1 y su sonido suena (`FUN_005d9840(1)`); si está, sale (`FUN_006197b0`), `+0x28` = 0 y el sonido se apaga;
 - `MSGA_SALIDADECONTENEDOR`: si estaba en la lista, sale y se apaga; `MSGA_ENTRADAENCONTENEDOR`: apaga el sonido;
 - `MSG_ACTUASOBRE` (la mano lo toca): manda `MSG_SOY_UN_SEGNUELO` a quien lo toca;
-- su tick (`FUN_00528700`): encendido, lleva el sonido a su posición (`FUN_005da490`); además baja `+0x30` hasta 0 y luego `+0x2c` hasta 0, que vuelve a `+0x34` = `.INTERVALOSND` (30). Quién lee esos contadores no se ha visto; al leer el MIS apunta `bicho+0x218` a su `+0x28` (encendido). Será para el oído de los soldados (**inf.**).
+- su tick (`FUN_00528700`): encendido, lleva el sonido a su posición (`FUN_005da490`); además baja `+0x30` hasta 0 y luego `+0x2c` hasta 0, que vuelve a `+0x34` = `.INTERVALOSND` (30). Quién lee esos contadores no se ha visto; al leer el MIS apunta `bicho+0x218` a su `+0x28` (encendido). El oído no los usa: lee el ruido que dura ([ruidos-eventos.md §1.1](ruidos-eventos.md#11-los-ruidos-obs)).
 
 **La mano** (`ClassAUCoger`, tick `FUN_004253e0`, estado en `+0x160`):
 
@@ -445,7 +445,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **Objetos del mundo** ([src/sim/objects.ts](../../src/sim/objects.ts)): `World.objects`, con quién los lleva (`holder`, el contenedor), si se ven (`shown`, `bicho+0x120`), si están encendidos (`on`), su orden de soltado (`dropped`) y su sonido. Llevado, va con su comando y no se dibuja. El motor los saca de los `.ELEMENTOS` de los comandos hechos con la macro `SEGNUELO` (`missionObjects`); en MAPA0000, `SEGNUELOUNO`, del boina verde.
 - **`AuManejaSegnuelo`** (`Unit.decoys`: sus señuelos, `+0x44` y `+0x34`): los tres verbos la empiezan con su subcomando (`SEGNUELO` → `SUELTA`, `ACTSENUELOOFF` → `ACTIVA`, `ACTSENUELOON` → `DESACTIVA`) y siguen los estados 2, 3, 4 y 5 de §1.10 en el mismo orden y con los mismos ticks: soltado de frente, el señuelo aparece en el tick siguiente a la orden; en otra dirección, cuando el comando ya mira hacia él (gira 45° por tick). Soltar y recoger paran la marcha; el interruptor no. Mientras suelta, la pila es solo `SEGNUELO` y los toques en el mapa no hacen nada.
 - **Dónde cae:** las 16 direcciones de `FUN_00431430`. Cabe si el sector es transitable, está a menos de 20 de altura y el cilindro no toca paredes (**supuesto**: la comprobación de la física del original no se ha leído entera). Los obstáculos CHOQ y los personajes no cuentan: el señuelo llama a `FUN_00559ed0` con su último argumento a 0 (§1.11).
-- **Encendido**, suena `DCOY` (`SEGNUELO.WAV`) en bucle en su sitio, con el volumen según la distancia, como el del buzo. Los contadores de `.INTERVALOSND` no se modelan: nadie oye todavía.
+- **Encendido**, suena `DCOY` (`SEGNUELO.WAV`) en bucle en su sitio, con el volumen según la distancia, como el del buzo. Además hace el ruido `DCOY` que oyen los soldados ([ruidos-eventos.md §2.4](ruidos-eventos.md#24-nuestro)).
 - **La mano sobre un señuelo:** con la mano armada, el toque elige el objeto que haya debajo (por el rectángulo de su sprite, [navegacion.md](navegacion.md#qué-hay-bajo-el-toque-observado)). El comando dice `MV` y anda hacia él (**inf.**: el "ir a" de `auCoger` va al sitio del objeto) hasta tenerlo al alcance, se gira (±5° o 4 ticks) y, si es su señuelo, su `AuManejaSegnuelo` lo recoge y dice `NM`; otro comando se queda a su lado. Si la marcha termina sin llegar, la mano lo deja (**nuestro**). Un toque en el mapa mientras anda la cancela y lo manda andar (**nuestro**: no se ha leído qué hace su método 4 con el toque).
 - Se dibuja con la misma vista que los personajes (`LiveUnitView`) y se ordena con ellos por su volumen de 10 × 5.
 
@@ -552,7 +552,7 @@ Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los ve
 - El cuchillo: qué hace en el estado 2 (andando a un punto con el cuchillo en la mano) y si el original deja apuñalar a un compañero o a un vehículo (no filtra).
 - Los cuerpos: qué contesta `acMuerte` a `MSG_ACTUASOBRE` (`FUN_0053eba0`; el toque sin verbo sobre un cuerpo), registrarlos sin `AuGarfio` y el espía (`MUERT-ED`, `ESPIADES`).
 - Qué hace la mano con un toque en el mapa mientras anda (su método 4, `0x4248a0`) y cómo termina su "ir a" sin llegar (`FUN_0041e4e0`).
-- Quién lee los contadores del señuelo (`+0x2c`, `+0x30`, `.INTERVALOSND`) y su lista del mundo (bit 4 de `entidad+0x38`): será el oído de los soldados.
+- Quién lee los contadores del señuelo (`+0x2c`, `+0x30`, `.INTERVALOSND`) y su lista del mundo (bit 4 de `entidad+0x38`). El oído no: lee su ruido que dura ([ruidos-eventos.md §1.1](ruidos-eventos.md#11-los-ruidos-obs)).
 - El camino exacto del interfaz cuando se toca el verbo en marcha (`+0xf84` en `FUN_005dfeb0`), y qué acción es la 35, a la que no se le pasan los toques.
 - La transparencia en el agua (el parámetro `sector+0x24 >> 1` y qué es `bicho+0x220`): no se aplica.
 - Qué listas son `+0x260` y `+0x218` (camuflarse y bucear sacan de ellas al comando) y qué número del gráfico dobla el buceo (`bicho+0x140 → +0x4c → +8`).

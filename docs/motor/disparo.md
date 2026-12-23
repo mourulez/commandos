@@ -455,7 +455,7 @@ Pura, para todas las armas:
 - **`aimShot`** con `sees` (los soldados): viéndolo, alcanza sin trazar; sin verlo, la línea acorta y no alcanza a nadie. Sin `sees` (la pistola de los comandos), como antes.
 - **`RIFLE_SHOT`** (sin alcance, `range: null`; tipo 0, potencia 30; `FUSL`; `RIFLE_SOUND` a 0,75; `DISPFALL`) y **`SOLDIER_PISTOL_SHOT`** (igual con `PIPA`).
 - **`bulletShot`**: la bala de la metralleta de los soldados, a los pies del blanco con la línea hasta su alto (`height`), y su polvo `{ 30, tipo 0, bando 2, una vez }`. **`commandoBullet`**: la del comando, hasta el punto de la ráfaga, sin elemento, con el ruido `MET1` y su polvo `{ 100, tipo 0, cualquiera, una vez }`. `SMG` = `{ RANGE: 400, COOLDOWN: 10, ROUNDS: 5, SPREAD: 20 }`.
-- **`resolveShot(sink, record)`**: los cuatro pasos de `FUN_005d18b0`; el efecto del fallo lleva el `puff`. Los ruidos (pasos 1 y 3) van al canal de [ruidos-eventos.md](ruidos-eventos.md); nadie los oye todavía.
+- **`resolveShot(sink, record)`**: los cuatro pasos de `FUN_005d18b0`; el efecto del fallo lleva el `puff`. Los ruidos (pasos 1 y 3) van al canal de [ruidos-eventos.md](ruidos-eventos.md); quién los oye está allí.
 
 ### 2.2 La acción (`PISTOLA` y `METRALLETA` en [src/sim/world/verbs/guns.ts](../../src/sim/world/verbs/guns.ts))
 

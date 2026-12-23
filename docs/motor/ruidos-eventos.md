@@ -5,7 +5,7 @@ Dos canales de la simulación por los que lo que pasa en el mundo llega a quien 
 - **los ruidos**: lo que oyen los soldados. No es lo que suena para el jugador, que va por `World.sounds`;
 - **los eventos de la misión**: lo que le importa al guion y a los objetivos (un comando muerto, un edificio destruido, un código de cuatro letras del MIS).
 
-Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia es de `SOL-01`; las reacciones, de `SOL-02` y siguientes; los objetivos, de `FLU-01`; los sensores y la sirena, de `SOL-03`.
+Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia está en §1.1 y §2.1; las reacciones son de `SOL-02` y siguientes; los objetivos, de `FLU-01`; los sensores y la sirena, de `SOL-03`.
 
 **obs.** = leído en `Commandos.exe`; **inf.** = deducido; **nuestro** = decidido aquí.
 
@@ -45,11 +45,22 @@ El global `[0x7812b4]` tiene dos listas: la de los que se hacen una vez (`+0`, 1
 1. pasa cada ruido, primero los de una vez y luego los que duran, a los sensores de sonido de las zonas (`ClassGestorPorZonas_Sonidos`, `[0x7812b8]+0x1480`);
 2. envejece los de una vez (`FUN_005d8cd0`): les suma 1 y quita los que pasan de 1, del último al primero, con el último de la lista en el hueco.
 
-Así que **un ruido vive en su tick y en el siguiente**. Quien escucha una vez por tick lo oye seguro: una vez si su turno iba antes que el ruido, dos si iba después.
+Así que **un ruido vive en su tick y en el siguiente**. Quien escucha una vez por tick lo oye seguro: una vez si su turno iba antes que el ruido, dos si iba después. Los órganos hacen su tick dentro del de su bicho (`FUN_0055c0a0`), después de sus acciones, y los bichos en la misma fase de acciones.
 
-**Los que duran** empiezan y acaban con `FUN_005d9840(1 / 0)` (`FUN_005d92c0`, `FUN_005d9370`); empezar uno que ya está no hace nada. Los usan el señuelo (`FUN_005289d0`: tipo 2, `DCOY`, donde estaba al encenderlo), las ráfagas (`FUN_005cfdf0` / `FUN_005cfda0`) y el nido.
+**Los que duran** empiezan y acaban con `FUN_005d9840(1 / 0)` (`FUN_005d92c0`, `FUN_005d9370`); empezar uno que ya está no hace nada. La lista guarda **punteros** al registro, así que el que lo lleva puede moverlo: `FUN_005da490` copia en él la posición y el sector de quien lo hace, y lo llaman cada tick el señuelo encendido y la ráfaga.
 
-**El oído** (`ClassOido01`, `FUN_005b5530` → `FUN_005d9d20` → `FUN_005b5360`) recorre los de una vez y después los que duran, se salta los propios y, según el tipo, manda `MSGA_SONIDO_AMBIENTE`, `_ATENCION` o `_PELIGRO`.
+| Quién | Registro |
+| --- | --- |
+| Señuelo (`FUN_005289d0`, al encender y apagar; también lo para `MSGA_ENTRADAENCONTENEDOR`) | tipo 2, `DCOY` |
+| Ráfaga de un comando (`ClassAUDisparar`, `0x426fa3`) | tipo 3, `MET0` |
+| Torreta (`0x5343b0`) | tipo 3; `LANCHA` → `METL`, `TANQUE` → `METT`, `NORMAL` → `MET0`, `PESADA` → `MET1` |
+| Nido (constructor `0x514a80`, `+0x128`; empieza y para en `0x514e80`, con su sonido) | tipo 3, `MET1` |
+
+El **tic-tac no es un ruido**. La bomba tiene en `+0x12c` un objeto con `#TKTK` (`0x4e4a80`), pero lo crea `FUN_005d8b20`, que hace solo un sonido (lo mueve `FUN_005d7300` y lo enciende `FUN_005d8570`); no hay otra referencia a `#TKTK`. El señuelo, además de su ruido que dura, baja cada tick los contadores de `.INTERVALOSND` (`FUN_00528700`, `+0x2c` y `+0x30`), que no se ha visto que nadie lea.
+
+**El oído** (`ClassOido01`, `FUN_005b5530` → `FUN_005d9d20` → `FUN_005b5360`) recorre los de una vez y después los que duran, se salta los propios y, según el tipo, manda `MSGA_SONIDO_AMBIENTE`, `_ATENCION` o `_PELIGRO`. Oye el ruido cuya distancia **en planta** es **estrictamente** menor que su radio (`FUN_005d9a00`, `FUN_005d9ae0`): justo a esa distancia, no. Su lector (`0x5b50f0`) no lee claves: el `.UMBRAL` del MIS no entra por él.
+
+**Quién tiene oído** (`.OIDO [ Oido01 [ ] ]` en los datos): las macros `BAP1`, `BAP2`, `BAP2MET`, `BAPDIANA`, `BANPE1`, `BANPE2`, `BUNKER`, `CANYON`, `NIDOMET` (el artillero, no el nido), `PERRO`, `TORRE` y `BARREAUT` (`.UMBRAL 10`); en la misión 2, `BAP1_MURO` (`.UMBRAL 20`) y la casa `CASA_CARCEL` (`.UMBRAL 1`). Los soldados de las patrullas no vienen del MIS: el código les pone motor, `Oido01 .UMBRAL 20` y vista (`FUN_00468da0` → `FUN_004672f0` → `FUN_00466e20`). Ni los comandos ni la lancha tienen.
 
 **Quién los hace** (`FUN_005da680(tipo, código, bicho, volumen)` hace a la vez el ruido y el sonido):
 
@@ -58,7 +69,7 @@ Así que **un ruido vive en su tick y en el siguiente**. Quien escucha una vez p
 | Un disparo (`FUN_005d18b0`) | el del arma, tipo 3, en el origen y con el sector del tirador; si falla y el registro lo pide (`+0x30`), `PING`, tipo 3, en el final. El `PING` va antes |
 | Barril (`0x4e42f0`), bomba (`0x4e5480`), granada (`0x508200`) | `XPLO`, tipo 3 |
 | Gasolina (`0x507fe0`) | `XPLO`, tipo 1 |
-| Los gritos del cerebro (`0x4d9ca0`, `0x4d9e00`, `0x4d9e40`, `0x4d9e70`) | `ALTO`, `QIEN` y `VMUE`, tipo 2; `ALRM`, tipo 3 |
+| Los gritos del cerebro (`0x4d9ca0`, `0x4d9e00`, `0x4d9e40`, `0x4d9e70`) y los del artillero del nido (`0x510f4d`, `0x5112a0`, `0x5112da`) | `ALTO`, `QIEN` y `VMUE`, tipo 2; `ALRM`, tipo 3. Cargar el fusil (`CAFU`) no está en la tabla |
 | Ráfaga de la metralleta de un soldado (`0x4fd270`) | `MET0`, tipo 3 |
 | Ladrido (`0x518b90`, `0x519090`) | `LADR`, tipo 2 |
 | Bocina (`0x51ca00`) | tipo 1 |
@@ -103,9 +114,31 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 - **Escuchar:** `heardNoises(w)`, en el orden del original. Quien escucha salta los suyos (`by`) y mira el radio.
 - **Vaciar:** `ageNoises`, al final de `World.step`, cuando todos han actuado.
 
-**Emiten ya:** los tiros (el del arma y el `PING`, en `resolveShot`) y el barril y la bomba (`XPLO`, en `blowUp`).
+**Emiten ya:**
 
-**Faltan** (`SOL-01`, donde se oigan): los gritos de los soldados; las ráfagas (`MET0`), el nido y la lancha; el señuelo (`DCOY`) y el tic-tac (`TKTK`), que duran; y los ladridos y la bocina, que aún no existen.
+| Ruido | Quién lo pone |
+| --- | --- |
+| el del arma y el `PING` | `resolveShot` |
+| `XPLO` | el barril y la bomba (`blowUp`) |
+| `ALTO`, `QIEN`, `VMUE`, `ALRM` | los gritos de los soldados y del artillero (`addVoice`, en `world/soldiers/soldiers.ts` y `nests.ts`) |
+| `MET0` de una vez | la ráfaga de un soldado (`soldiers.ts`) |
+| `MET0`, `MET1`, `METL` que duran | la ráfaga de un comando (`guns.ts`), el nido (`nests.ts`) y la lancha (`patrolBoat.ts`): mientras dura su sonido, donde esté quien lo hace (`holdNoise`) |
+| `DCOY` | el señuelo encendido (`beatDecoys`, `world/verbs/decoy.ts`; §2.4) |
+| `TKTK` que dura | la bomba mientras hace tic-tac (`holdTickTocks`, `world/verbs/bomb.ts`; §2.4) |
+
+Los que duran, `DCOY` y `TKTK` se ponen en `stepEars` (`world/soldiers/ears.ts`), al final del tick, cuando todos se han movido. **Faltan** `LADR` y `CLXN` (no hay perros ni bocinas) y los demás códigos de lo que aún no existe.
+
+**El oído** ([hearing.ts](../../src/sim/hearing.ts)): `NOISE_RADIUS`, `canHear` (no es suyo y la distancia en planta es menor que el radio) y `hear`, que da copias de lo oído en el orden de `heardNoises`. `Unit.heard` es `null` en quien no tiene oído (`UnitInit.ears`: el `.OIDO` del MIS y los soldados de patrulla, `missionWorld.ts`) y, en los demás, lo oído en el último tick: `{ kind, code, by, at, sector }`. `stepEars` lo rehace después de `see` y antes de `ageNoises`; quien reacciona lo lee en el tick siguiente:
+
+```ts
+for (const noise of unit.heard ?? []) {
+  if (noise.kind !== NOISE.ambient) react(unit, noise)
+}
+```
+
+Un ruido de una vez está dos ticks seguidos en `heard`; uno que dura, todos. Nadie reacciona todavía.
+
+Con `?debug=1`, la capa «Ruidos y quién los oye» (`noiseMarks.ts` y `noiseOverlay.ts`) pinta el círculo de cada ruido (achatado como el suelo), su código y quién lo hace, y una línea a cada oyente, durante 40 ticks.
 
 ### 2.2 Los eventos ([missionEvents.ts](../../src/sim/missionEvents.ts), [world/events.ts](../../src/sim/world/events.ts))
 
@@ -127,11 +160,17 @@ Lo hace `World.dump` ([guardado.md](guardado.md)).
 | --- | --- |
 | `noises` | sí: los del último tick aún se oyen en el siguiente |
 | `lastingNoises` | sí |
+| `Unit.heard` | sí: lo lee el tick siguiente |
+| el contador `beat` del señuelo | sí (formato 2 del guardado) |
 | `events` | no: ya se han repartido y se vacían al empezar el tick |
 | `eventConsumers` | no: es configuración |
 
 ### 2.4 Nuestro
 
+- El oído es una sola pasada al final del tick: cada oyente recibe cada ruido de una vez en los dos ticks; el original, una o dos según el turno.
+- **El señuelo** hace `DCOY` de una vez al encenderlo y después cada `.INTERVALOSND` ticks (30). El original hace un `DCOY` **que dura** mientras está encendido (§1.1). Para seguirlo, `beatDecoys` usaría `holdNoise`.
+- **La bomba** hace `TKTK` (atención, que dura) mientras hace tic-tac. El original **no hace ese ruido** (§1.1). Para seguirlo, se quita `holdTickTocks`.
+- Un muerto y un cuerpo que alguien lleva no oyen, como no ven. El que va en un vehículo o está en una casa sí.
 - El punto A del ruido no se guarda: no se ha visto quién lo lea.
 - Un ruido que dura se reconoce por quién lo hace y su código; el original, por su registro.
 - El evento de código lleva quién lo manda (`from`); el original solo lo da en los cables.
@@ -143,4 +182,5 @@ Lo hace `World.dump` ([guardado.md](guardado.md)).
 - Si alguien lee el punto A del ruido: no se han mirado todos los lectores.
 - El tercer argumento de `FUN_00465300` y el bit `0x400` en la muerte de un comando.
 - Qué clase derivada atiende el tipo 8, y qué le contesta al alicate.
-- `.UMBRAL` de los sensores (`SOL-03`).
+- `.UMBRAL` de los sensores y del oído: no se aplica (`SOL-03`).
+- La casa `CASA_CARCEL` tiene oído en el MIS: no está conectado (no es un personaje; va con los sensores, `SOL-03`).
