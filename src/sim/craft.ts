@@ -63,6 +63,10 @@ export interface CraftParams {
    * (`+0x2c` = 1) it keeps the last passenger's.
    */
   givesSideBack: boolean
+  /** `.ATROPELLA` (`+0x40`): it runs over what it hits fast enough (`runsOver`). */
+  runsOver: boolean
+  /** `.FUERZA` (`+0x4c`): the power of that impact. */
+  force: number
   seats: readonly SeatParams[]
   /**
    * It has acVehDescubierto (the raft): its passengers are drawn on their seats and the soldiers
@@ -134,6 +138,26 @@ export function shareImpact(c: CraftState, power: number): { unit: string; power
   return inside
     .filter((id) => id !== c.pilot || inside.length === 1)
     .map((unit) => ({ unit, power: each }))
+}
+
+/**
+ * acPilotaje's MSGA_COLISION_DINAMICA (FUN_0051de00, `0x51e56f`), which it only heeds in the
+ * vehicle's own search of contacts: whether it runs over what it touches. With `.ATROPELLA`, when
+ * its step of the tick `(vx, vy)` goes along the contact's normal `(nx, ny)`, of any length, as
+ * far as the middle of `.NORMALVEL` and `.FASTVEL` or farther, either way: as well backwards as
+ * forwards, and whoever drives. A truck does it at a run (10 against 7.5), not at 5.
+ */
+export function runsOver(
+  c: Pick<CraftParams, 'runsOver' | 'normalSpeed' | 'fastSpeed'>,
+  vx: number,
+  vy: number,
+  nx: number,
+  ny: number,
+): boolean {
+  const length = Math.hypot(nx, ny)
+  // On the very spot (1/100, `0x6ddec0`), the game leaves the normal as it is: next to nothing.
+  if (!c.runsOver || length <= 0.01) return false
+  return Math.abs(vx * nx + vy * ny) / length >= (c.fastSpeed + c.normalSpeed) * 0.5
 }
 
 /**

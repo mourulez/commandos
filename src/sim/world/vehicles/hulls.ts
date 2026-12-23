@@ -44,6 +44,8 @@ function hullAt({ hull }: VehicleParams, at: Pose): Point[] | null {
 export interface VehicleBody extends Body {
   /** The route follower's name for it (`Obstacle.id`). */
   id: string
+  /** The object it is; null, the patrol boat, which has no acPilotaje and runs over nobody. */
+  object: WorldObject | null
   /** Its hull where it is; null, a cylinder of `radius` (the raft). */
   polygon: Point[] | null
   /** Its simulator's (`sim+0xc`). */
@@ -74,9 +76,16 @@ const PRIORITY: Record<VehicleKind, number> = { boat: 4, raft: 2, car: 2 }
  */
 export function vehicleBodies(w: Sim): VehicleBody[] {
   const out: VehicleBody[] = []
-  const add = (id: string, b: Body & Pose, v: VehicleState, still: boolean) =>
+  const add = (
+    id: string,
+    object: WorldObject | null,
+    b: Body & Pose,
+    v: VehicleState,
+    still: boolean,
+  ) =>
     out.push({
       id,
+      object,
       bumped: v.kind === 'raft' ? 0.5 : 1,
       x: b.x,
       y: b.y,
@@ -92,9 +101,9 @@ export function vehicleBodies(w: Sim): VehicleBody[] {
   for (const o of w.objects) {
     if (!o.craft || o.nest) continue
     const wreck = wrecked(o)
-    if (drivable(o) || (wreck && o.shown)) add(`obj:${o.id}`, o, o.craft.vehicle, wreck)
+    if (drivable(o) || (wreck && o.shown)) add(`obj:${o.id}`, o, o, o.craft.vehicle, wreck)
   }
-  for (const u of w.units) if (u.vehicle && inPhysics(u)) add(`unit:${u.id}`, u, u.vehicle, false)
+  for (const u of w.units) if (u.vehicle && inPhysics(u)) add(`unit:${u.id}`, null, u, u.vehicle, false)
   return out
 }
 

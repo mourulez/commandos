@@ -30,6 +30,8 @@ const craft = (motor: VehicleParams): CraftParams => ({
   sharesImpact: false,
   takesSide: false,
   givesSideBack: false,
+  runsOver: motor.kind !== 'raft',
+  force: motor.kind === 'raft' ? 0 : 150,
   open: false,
   motor,
 })

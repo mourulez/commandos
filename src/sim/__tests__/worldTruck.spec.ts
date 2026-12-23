@@ -42,6 +42,8 @@ const TRUCK: CraftParams = {
   sharesImpact: false,
   takesSide: false,
   givesSideBack: false,
+  runsOver: true,
+  force: 150,
   open: false,
   motor: {
     kind: 'car',

@@ -512,6 +512,10 @@ export interface EntityPilotage {
   takesSide: boolean
   /** `.NOSIGUECHIVANDO` not 0 (`+0x2c` = 0): empty, it goes back to its own side. */
   givesSideBack: boolean
+  /** `.ATROPELLA` (`+0x40`, default 1): it runs over what it hits fast enough. */
+  runsOver: boolean
+  /** `.FUERZA` (`+0x4c`, default 0): the power of running over somebody. */
+  force: number
   seats: EntitySeat[]
 }
 
@@ -566,6 +570,8 @@ export function entityPilotage(entity: MissionEntity): EntityPilotage | null {
     sharesImpact: (asNumber(misGet(p, 'REPARTEIMPACTO')) ?? 0) !== 0,
     takesSide: (asNumber(misGet(p, 'CHIVABANDO')) ?? 0) !== 0,
     givesSideBack: (asNumber(misGet(p, 'NOSIGUECHIVANDO')) ?? 0) !== 0,
+    runsOver: (asNumber(misGet(p, 'ATROPELLA')) ?? 1) !== 0,
+    force: asNumber(misGet(p, 'FUERZA')) ?? 0,
     seats,
   }
 }

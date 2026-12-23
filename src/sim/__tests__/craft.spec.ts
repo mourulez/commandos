@@ -32,6 +32,8 @@ const ZODIAC: CraftParams = {
   sharesImpact: true,
   takesSide: true,
   givesSideBack: false,
+  runsOver: false,
+  force: 0,
   open: true,
   motor: { kind: 'raft', maxSpeed: 4, radius: 30, hull: [], sequence: 'ANDAR', sound: 'REMA' },
 }

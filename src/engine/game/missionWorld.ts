@@ -142,6 +142,8 @@ function craftOf(entity: MissionEntity): CraftParams | null {
     sharesImpact: pilotage.sharesImpact,
     takesSide: pilotage.takesSide,
     givesSideBack: pilotage.givesSideBack,
+    runsOver: pilotage.runsOver,
+    force: pilotage.force,
     seats: pilotage.seats.map((s) => ({
       entry: s.entry,
       drawn: s.drawn,
@@ -174,6 +176,8 @@ function nestCraft(entity: MissionEntity): CraftParams | null {
     sharesImpact: false,
     takesSide: true,
     givesSideBack: true,
+    runsOver: false,
+    force: 0,
     seats: [{ entry: [0, 0, 0], drawn: open, animation: 'CANONERO', angle: 0, exitAngle: null }],
     open,
     motor: {

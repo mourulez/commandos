@@ -1,6 +1,8 @@
 // The second pass of the physics: the characters against each other, the barrels, the traps and the
 // vehicles.
 
+import { runsOver } from '../../craft'
+import { IMPACT } from '../../explosion'
 import type { Point } from '../../nav/navMesh'
 import { deflect, type ShapeContact } from '../../nav/obstacles'
 import { springTrap, type WorldObject } from '../../objects'
@@ -11,7 +13,7 @@ import { impact } from '../impacts/impact'
 import type { Sim } from '../internals'
 import { type Listed, physicsList } from '../physicsList'
 import type { Unit } from '../unit'
-import { touchVehicle } from '../vehicles/hulls'
+import { touchVehicle, type VehicleBody } from '../vehicles/hulls'
 import { gotoContact } from './gotoMotor'
 import { physicsRandom } from './physics'
 import { bumped } from './route'
@@ -68,7 +70,7 @@ export function touchOthers(w: Sim, walkers: readonly Unit[]): void {
   const list = physicsList(w)
   for (const body of list) {
     if (body.kind === 'unit') characterContacts(w, body.unit, list, pedestrians, springs)
-    else if (body.kind === 'vehicle') vehicleContacts(body, list, pedestrians)
+    else if (body.kind === 'vehicle') vehicleContacts(w, body, list, pedestrians)
   }
   // The armed traps that were touched (FUN_004f35d0), in the objects' order.
   for (const o of w.objects) {
@@ -128,15 +130,17 @@ function characterContacts(
 
 /**
  * A vehicle's own contacts: the first solid one it touches ends them, whatever its bumper
- * answers (never 0: 1, the truck's and the boat's; 3, the raft's). If it is a pedestrian that
- * stands, it is asked to step aside across the vehicle's step (`0x43fa2d` → its method 22,
+ * answers (never 0: 1, the truck's and the boat's; 3, the raft's). First of all, if it goes into a
+ * character fast enough, it runs it over (`runOver`), on each tick they touch. Then, if it is a
+ * pedestrian that stands, it is asked to step aside across the vehicle's step (`0x43fa2d` → its method 22,
  * `makeWay`); a barrel's or a trap's method 22 does nothing (0x435270). As `makeWay` does nothing
  * if something longer was asked already, a character that comes before the vehicle in the list, and
  * so has had its shove, is taken along by it, and one that comes after slips off its face.
- * NOT DONE (docs/motor/atropellos.md): what it runs over; what it does to itself; the contacts
+ * NOT DONE (docs/motor/atropellos.md): the objects it runs over; what it does to itself; the contacts
  * between vehicles; the raft's step corrected round what it touches (its answer 3).
  */
 function vehicleContacts(
+  w: Sim,
   { id, vehicle: v }: Extract<Listed, { kind: 'vehicle' }>,
   list: readonly Listed[],
   pedestrians: ReadonlySet<Unit>,
@@ -144,7 +148,9 @@ function vehicleContacts(
   for (const [place, other] of list.entries()) {
     if (other.kind === 'vehicle') continue
     const o = other.kind === 'unit' ? other.unit : other.object
-    if (!touchVehicle(o, v)) continue
+    const contact = touchVehicle(o, v)
+    if (!contact) continue
+    if (other.kind === 'unit') runOver(w, other.unit, v, contact)
     if (other.kind === 'unit' && pedestrians.has(other.unit)) {
       // OURS: which is the elder, by their places in the list (see `tie`).
       const elder = list.findIndex((b) => b.id === id) < place
@@ -153,6 +159,17 @@ function vehicleContacts(
     }
     return
   }
+}
+
+/**
+ * What the vehicle's acPilotaje does with the contact (`runsOver`): MSGA_IMPACTO of type 3,
+ * ATROPELLO, with its `.FUERZA`, from it. Whoever it is: of its own side, crouching, climbing or
+ * already falling. Its step is the one of the first pass, before its bumper takes any of it.
+ */
+function runOver(w: Sim, u: Unit, v: VehicleBody, contact: ShapeContact): void {
+  const c = v.object?.craft
+  if (!c || !runsOver(c, v.vx, v.vy, ...outwards(contact, u, v))) return
+  impact(w, u, { type: IMPACT.runOver, power: c.force, from: v.object!.id })
 }
 
 /**

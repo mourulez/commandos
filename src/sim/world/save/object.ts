@@ -34,6 +34,8 @@ const craft = part<CraftState>({
   sharesImpact: MISSION,
   takesSide: MISSION,
   givesSideBack: MISSION,
+  runsOver: MISSION,
+  force: MISSION,
   seats: MISSION,
   open: MISSION,
   motor: MISSION,
