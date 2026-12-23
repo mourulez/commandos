@@ -74,7 +74,7 @@ Supuestos:
 
 - El giro al `.ANGULO` es una orden `face`: el personaje se queda quieto y gira 45° por tick como mucho (lo que hace el simulador con el paso de solo giro de `MSGO_MOTOR_SETANG`).
 - El enlace por nombre (`.CONT`) se hace con el camión y el búnker de MAPA0001 ([vehiculos.md](vehiculos.md#el-camión-de-mapa0001-piloto-ruta-cont-y-casa-observado)): en el subestado 5 el soldado va en línea recta al punto de entrada (el del vehículo, `World.linkEntry`; el `XYZENTRADA` de la casa) y entra al llegar a menos de 200. Dentro de una casa no se pinta, no choca y no deja pisadas.
-- No se hacen los eventos ni los mensajes de la IA.
+- Con un código de la misión, un elemento con `.REACTIVIDADES` cambia de ruta por el nombre, en un punto con `.ENLAZAR` o esperando con `.ESPERAEVENTO` ([alarma.md §1.6](alarma.md#16-el-cambio-de-ruta-de-acpatrulla-obs)). No se hacen el `.EVENTO` de un punto ni los mensajes de la IA.
 
 ## Patrullas de grupo (`.PATRULLAS`, observado)
 

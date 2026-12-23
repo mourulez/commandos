@@ -5,7 +5,7 @@ Dos canales de la simulación por los que lo que pasa en el mundo llega a quien 
 - **los ruidos**: lo que oyen los soldados. No es lo que suena para el jugador, que va por `World.sounds`;
 - **los eventos de la misión**: lo que le importa al guion y a los objetivos (un comando muerto, un edificio destruido, un código de cuatro letras del MIS).
 
-Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia está en §1.1 y §2.1; la reacción de los soldados sueltos, en [soldados.md](soldados.md#los-ruidos); la de las patrullas, el artillero y la lancha, de `SOL-04`, `SOL-09` y `SOL-10`; los objetivos, en [mision.md](mision.md); los sensores y la sirena, de `SOL-03`.
+Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia está en §1.1 y §2.1; la reacción de los soldados sueltos, en [soldados.md](soldados.md#los-ruidos); la de las patrullas, el artillero y la lancha, de `SOL-04`, `SOL-09` y `SOL-10`; los objetivos, en [mision.md](mision.md); los sensores, la sirena y a quién le llega cada código, en [alarma.md](alarma.md).
 
 **obs.** = leído en `Commandos.exe`; **inf.** = deducido; **nuestro** = decidido aquí.
 
@@ -58,7 +58,7 @@ Así que **un ruido vive en su tick y en el siguiente**. Quien escucha una vez p
 
 El **tic-tac no es un ruido**. La bomba tiene en `+0x12c` un objeto con `#TKTK` (`0x4e4a80`), pero lo crea `FUN_005d8b20`, que hace solo un sonido (lo mueve `FUN_005d7300` y lo enciende `FUN_005d8570`); no hay otra referencia a `#TKTK`. El señuelo, además de su ruido que dura, baja cada tick el contador de `.INTERVALOSND` (`FUN_00528700`, `+0x2c` y `+0x30`): no se ha visto que nadie lo lea.
 
-**El oído** (`ClassOido01`, `FUN_005b5530` → `FUN_005d9d20` → `FUN_005b5360`) recorre los de una vez y después los que duran, se salta los propios y, según el tipo, manda `MSGA_SONIDO_AMBIENTE`, `_ATENCION` o `_PELIGRO`. Oye el ruido cuya distancia **en planta** es **estrictamente** menor que su radio (`FUN_005d9a00`, `FUN_005d9ae0`): justo a esa distancia, no. Su lector (`0x5b50f0`) no lee claves: el `.UMBRAL` del MIS no entra por él.
+**El oído** (`ClassOido01`, `FUN_005b5530` → `FUN_005d9d20` → `FUN_005b5360`) recorre los de una vez y después los que duran, se salta los propios y, según el tipo, manda `MSGA_SONIDO_AMBIENTE`, `_ATENCION` o `_PELIGRO`. Oye el ruido cuya distancia **en planta** es **estrictamente** menor que su radio (`FUN_005d9a00`, `FUN_005d9ae0`): justo a esa distancia, no. Su lector (`0x5b50f0`) no lee claves, y el `.UMBRAL` del MIS no lo usa nadie en el juego ([alarma.md §1.7](alarma.md#17-el-umbral-del-oído-obs)).
 
 **Quién tiene oído** (`.OIDO [ Oido01 [ ] ]` en los datos): las macros `BAP1`, `BAP2`, `BAP2MET`, `BAPDIANA`, `BANPE1`, `BANPE2`, `BUNKER`, `CANYON`, `NIDOMET` (el artillero, no el nido), `PERRO`, `TORRE` y `BARREAUT` (`.UMBRAL 10`); en la misión 2, `BAP1_MURO` (`.UMBRAL 20`) y la casa `CASA_CARCEL` (`.UMBRAL 1`). Los soldados de las patrullas no vienen del MIS: el código les pone motor, `Oido01 .UMBRAL 20` y vista (`FUN_00468da0` → `FUN_004672f0` → `FUN_00466e20`). Ni los comandos ni la lancha tienen.
 
@@ -148,12 +148,13 @@ Con `?debug=1`, la capa «Ruidos y quién los oye» (`noiseMarks.ts` y `noiseOve
 
 - **Emitir:** `emitEvent(w, evento)` dentro de la simulación y `world.emitEvent(evento)` desde fuera de sus módulos.
 - **La misión** es la primera que los recibe: marca sus listas y cuenta (`tellMission`, [mision.md §9](mision.md#9-en-el-port)). Lo que decide sale en el tick siguiente.
+- **La sirena** va antes, si el código viene de una zona; **el reparto** a las patrullas y a los elementos (`dealCode`), después de los consumidores ([alarma.md §2](alarma.md#2-en-el-port)).
 - **Consumir:** `WorldOptions.eventConsumers`, funciones `(evento, mundo) => void` que se llaman en el momento y en su orden, como en el original. Son configuración, no estado: se vuelven a dar al rehacer el mundo. Lo que cuenten va en el estado del mundo.
 - `World.events` tiene los del último tick, para mirarlos desde fuera; se vacía al empezar el siguiente.
 
-**Emiten ya:** la muerte de un personaje; el impacto a un aliado (`impact`); las casas del MIS que caen (`houseFalls`: `ALBERGUE01` con `CASA01A`), y las casas, los árboles, los elementos y los vehículos que caen (`.EVENTO`, `dead` y `destroyed`). El `.EVENTO` lo lee `missionRuins.ts` con `misCode`: `EXP0`, `EXP1` y `EXP2` de los puentes de `MAPA0010` y `MAPA0011`. En `MAPA0000` y `MAPA0001` ninguno lo tiene.
+**Emiten ya:** los sensores de zona y los sueltos (`world/sensors.ts`); la muerte de un personaje; el impacto a un aliado (`impact`); las casas del MIS que caen (`houseFalls`: `ALBERGUE01` con `CASA01A`), y las casas, los árboles, los elementos y los vehículos que caen (`.EVENTO`, `dead` y `destroyed`). El `.EVENTO` lo lee `missionRuins.ts` con `misCode`: `EXP0`, `EXP1` y `EXP2` de los puentes de `MAPA0010` y `MAPA0011`. En `MAPA0000` y `MAPA0001` ninguno lo tiene.
 
-**Faltan:** el `.EVENTO` de los puntos de ruta (`FUN_005177e0`, va en `patrol.ts`); los cables y los sensores, con la sirena (`SOL-03`), y el reparto a las patrullas y a los elementos, que va en `emitEvent` después de los consumidores; `.EVENTOCTILES` (solo en `MAPA0006`, `MEC-20`) y el alicate (8, `VER-08`).
+**Faltan:** el `.EVENTO` de los puntos de ruta (`FUN_005177e0`, va en `patrol.ts`); los cables (7); `.EVENTOCTILES` (solo en `MAPA0006`, `MEC-20`) y el alicate (8, `VER-08`).
 
 ### 2.3 Qué hay que guardar
 
@@ -182,5 +183,3 @@ Lo hace `World.dump` ([guardado.md](guardado.md)).
 - Si alguien lee el punto A del ruido: no se han mirado todos los lectores.
 - El tercer argumento de `FUN_00465300` y el bit `0x400` en la muerte de un comando.
 - Qué clase derivada atiende el tipo 8, y qué le contesta al alicate.
-- `.UMBRAL` de los sensores y del oído: no se aplica (`SOL-03`).
-- La casa `CASA_CARCEL` tiene oído en el MIS: no está conectado (no es un personaje; va con los sensores, `SOL-03`).

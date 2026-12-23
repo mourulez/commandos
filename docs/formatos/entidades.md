@@ -18,7 +18,7 @@ Ejemplo: `BARRIL1` → `.MACRO BARRIL` → `BARRIL.MAC` trae `.GRAPH [ .ANIM BAR
 
 ## `entities.json`
 
-Una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las patrullas van al final):
+`sensors` tiene los sensores de zona del MIS, `sounds` (`.SENSORES_SND_ZONA`) y `explosions` (`.SENSORES_EXP_ZONA`), cada uno con su `zone` y su `code`, sin el `.RANGO`, que el juego no lee ([alarma.md](../motor/alarma.md#11-los-sensores-de-zona-obs)). `entities` tiene una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las patrullas van al final):
 
 | Campo | De dónde sale |
 | --- | --- |
@@ -33,7 +33,7 @@ Una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las p
 | `collision`, `collisionRadius` | `.VOLCOLISION` (`CILINDRO` con `.R .H`, o `POLY` con `.H .VERT`). Radio por defecto: 10 |
 | `actions` | `.ACCIONES`: nombre y parámetros |
 | `formation` | en las patrullas: índice (0 el cabo), formación (`NCOLUMNS`, `FORMX`, `FORMY`) y `combat`, cómo pelean: `DISPARARCABO`, `DISPARARSOLDADO`, `NSOLDIERSATTACK`, `TOLERANCIA`, `DISTANCIA`, `TIEMPORECARGA`, `NONSTOP`, `JAIL` y `HOME` (null si no hay ningún elemento que se llame así) y los `.EXITPOINTS` de la `.INTENDENCIAINFO` de la misión (los mismos en todas; 20 como mucho), con sus [valores por defecto](../motor/patrullas-reaccion.md#12-las-claves-del-mis); null en los elementos |
-| `routes` | rutas de patrulla: las de su `acPatrulla` (`.PATRULLA`) o, en el cabo de una patrulla, su `.RUTADEF` ([patrullas.md](../motor/patrullas.md)) |
+| `routes` | rutas de patrulla: las de su `acPatrulla` (`.PATRULLA`) o, en el cabo de una patrulla, su `.RUTADEF`; un punto con `.ENLAZAR` lleva `chain` ([patrullas.md](../motor/patrullas.md)) |
 | `organs` | `.ORGANOS`, tal cual |
 | `parent`, `carried` | hijos de un `.ELEMENTOS` anidado |
 | `positionAssumed` | `true` si la posición es una suposición nuestra |

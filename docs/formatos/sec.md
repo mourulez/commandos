@@ -21,7 +21,7 @@ nConexiones × (sector sector)
 
 - MAPA0000: 841 vértices, 552 sectores, 0 puentes, 1 área (`CAMP`, sin sectores) y 0 conexiones.
 - `z = kx·x + ky·y + bz` es el plano del sector. El juego calcula así la Z de una entidad sobre su sector (mensaje de depuración `SECTOR: Z=%g …`, ver [ejecutable.md](ejecutable.md)). Guarda los coeficientes en otro orden, así que el código no basta para fijar cuál va con x; lo fijan los datos: en los 18 SEC con sectores inclinados, `kx·x + ky·y` da muchos menos saltos de Z en los vértices compartidos que la fórmula con x e y cruzadas (374 116 frente a 828 729 en total). Los saltos que quedan son escalones reales entre plataformas.
-- **Las referencias de las áreas a sus sectores son pares**, no índices sueltos. Como el área de MAPA0000 está vacía, no se notaba; en los demás mapas, leerlas como índices sueltos desalinea el resto del fichero. Con pares, los 23 SEC se leen enteros.
+- **Las referencias de las áreas a sus sectores son pares**, no índices sueltos. Como el área de MAPA0000 está vacía, no se notaba (y el sensor de la alarma de esa misión no salta nunca, [alarma.md](../motor/alarma.md#18-los-datos-de-las-misiones-1-y-2)); en los demás mapas, leerlas como índices sueltos desalinea el resto del fichero. Con pares, los 23 SEC se leen enteros. El primer número dice de qué lista es el índice: 0, de `sectores`; mayor que 0, de `sectoresPuente` (`FUN_00611f40`, observado).
 
 ### Tipo
 
@@ -62,6 +62,5 @@ Capa "Navmesh SEC": cada sector proyectado ([projection.ts](../../src/engine/map
 
 ## Abierto
 
-- El primer número de cada par de área: en los mapas del juego vale 0 o 1. Hipótesis: 0 = índice en `sectores`, 1 = índice en `sectoresPuente`.
 - El formato de las conexiones (solo hay 3 en todo el juego).
 - `altura` y `offset` de cada sector, y los bits 128 y 256. Pistas en el ejecutable: hay una cadena `NOCAMINABLE` junto a los nombres de flags (no se usa en el mensaje de depuración) y claves `ALTURASECTORABIERTA` / `ALTURASECTORCERRADA`.

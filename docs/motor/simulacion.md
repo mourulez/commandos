@@ -68,7 +68,7 @@ Los comportamientos (`Behaviour`, las acciones del juego que mueven a un persona
 6. El frame es `trunc(pos / longitud · nFrames)`, con la longitud `a` (distancia) o `b` (ticks) de la secuencia, como el original ([animation.ts](../../src/sim/animation.ts)).
 7. **Pisadas:** cada unidad con `AcPisar` deja, como mucho, una marca, y después envejecen las de todos los pools ([pisadas.md](pisadas.md)).
 8. **Agua:** avanza un paso la ondulación del mar ([agua.md](agua.md)). Como va en el tick, se para en pausa y va a la velocidad de depuración.
-9. **Ruidos:** después de la vista y de las acciones, envejecen: los de este tick aún se oyen en el siguiente ([ruidos-eventos.md](ruidos-eventos.md)).
+9. **Ruidos:** después de la vista y de las acciones, los oyen los soldados y los sensores de la alarma ([alarma.md](alarma.md#2-en-el-port)) y envejecen: los de este tick aún se oyen en el siguiente ([ruidos-eventos.md](ruidos-eventos.md)).
 
 Como en el original, una orden de correr se ignora mientras está agachado, y una orden a menos de 2 unidades no hace nada.
 
