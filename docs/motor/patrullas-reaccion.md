@@ -488,7 +488,7 @@ La marcha en calma sale de esas mismas reglas (squad.ts). Al empezar, los soldad
 - Los **blancos en vehículos** (modo 4) **y en casas** (modo 5), el aviso al chocar con un comando y `PASO` son de SOL-04.7: hoy, un comando que se mete en una casa o en el camión es uno que se pierde de vista.
 - La **tolerancia** está en los datos, pero no se usa: en una patrulla que no detiene, un blanco no pasa ni un tick vigilado.
 - Los gritos del cabo son también ruidos y se oyen ([ruidos-eventos.md](ruidos-eventos.md)); las patrullas no oyen nada aún (SOL-04.5).
-- **Una patrulla se puede quedar atascada**, como en el original: contra `BARRIL5` de la 0000, al volver a su ruta por ese lado; el cabo solo, si el último sitio donde vio a un comando ha quedado bajo el camión, y uno que va recto entre un tronco y una pared. De lo demás salen, por el buscador o dando la vuelta a la ruta: [obstaculos-choq.md](obstaculos-choq.md#los-atascos-que-quedan).
+- **Una patrulla se puede quedar atascada**, como en el original: contra `BARRIL5` de la 0000, al volver a su ruta por ese lado; el cabo solo, si el último sitio donde vio a un comando ha quedado bajo un camión sin nadie dentro (con comandos dentro el original lo ataca, y aquí también se atasca hasta SOL-04.7), y uno que va recto entre un tronco y una pared. De lo demás salen, por el buscador o dando la vuelta a la ruta: [obstaculos-choq.md](obstaculos-choq.md#los-atascos-que-quedan).
 
 ### 4.4 Lo que falta por entregas
 

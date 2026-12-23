@@ -512,14 +512,15 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
 
 ### Los atascos que quedan
 
-Con las reglas leídas, el original se atasca también en estos tres casos (deducido; no visto en el juego). No tienen salida nuestra.
+Con las reglas leídas, el original se atasca también en el 1 y en el 3 (deducido; no visto en el juego). El 2, con comandos dentro del camión, es **nuestro**, hasta SOL-04.7. Ninguno tiene una salida inventada.
 
 1. **`BARRIL5`** de la 0000 ([arriba](#salidas-de-un-atasco-observado)): alrededor de (533, 242).
 2. **El último sitio donde el cabo solo vio a un comando está bajo el camión o pegado a él.** Pasa cuando el comando se subió al camión o este acabó aparcado encima. En `0x11` el blanco se olvida solo al llegar, y `ANDAR_CRISIS` no hace nada. `AcpAndar` encuentra una ruta (el A\* no ve el camión), el seguidor toca el casco, y su rejilla no arranca porque la celda de la meta no está libre: hace falta que su centro quede a más de 14,75 del casco (`FUN_00489f40`, en `FUN_00487dc0`). La orden acaba, vuelve la crisis y 10 ticks después lo intenta otra vez, sin fin, hasta que alguien se deje ver o el camión se vaya. Al soldado que va a por el blanco (modo 6) le puede pasar igual: también lo da por perdido solo al llegar, o con `ANDAR_CRISIS`; no se ha visto en la prueba.
+   - **Con el camión neutral** (nadie ha subido), al original le pasa igual (deducido).
+   - **Con un comando dentro, no** (observado): la patrulla ve los vehículos enemigos. El camión de la 0000 es `NEUTRAL` y al cargar lleva `FL_VIS_OBJETO` (`0x5ab5b5`), que la máscara de los soldados deja ver; con un comando dentro es del bando 2, y el vigía manda `MSGA_VEHICENEMIGO_VISTO` (`0x53c3a3`–`0x53c458`). El cabo (`FUN_005511a0`, `0x551dea`) y el soldado (`0x544be7`) lo hacen blanco de modo 4, que se ataca sin aviso (`0x54f297`). El cabo solo va a por el más cercano entre los que ve en modo 3 o 4 y los perdidos en modo 3 (`FUN_005506d0`), y si lo ve él, se para y dispara (`FUN_0054ba70`). En el port, los blancos de modo 4 son de SOL-04.7.
 3. **Entre un tronco y una pared a menos de 20 de él**, en línea recta. Para elegir el lado, el motor prueba si el cuerpo cabe en `centro ± ρ·(cos φ, −sin φ)`, que no son los puntos de los lados ([arriba](#el-motor-de-los-soldados-rodea-lo-que-toca-motorandante-observado)), así que puede mandarlo por el hueco estrecho. Ahí toca otra vez el mismo tronco, se rinde (`DESTINOINALCANZABLE`, que `AcpAndar` no atiende) y vuelve a empezar. Visto en la 0000 con el tronco de (1400, 3053) y la pared (1366,7, 3061,3)–(1395,4, 3028,1): se queda en (1400,3, 3037,8).
 
 ### El plan de VEH-08
-
 
 Cuatro partes, **hechas**: la 1 y la 2 en VEH-08.1; la 3 y la 4 en VEH-08.2. Los nombres del código, [arriba](#las-salidas-de-un-atasco-en-el-port).
 
@@ -548,16 +549,17 @@ El **camión de `MAPA0000`**, en su sitio (1140, 3005), a 220°: vértices (1105
 
 Con el prototipo, de las 6 semillas del camión, 4 acaban bien (73, 119, 143 y 145). Las otras dos son los ejemplos 1 (134: le falta la crisis de `AcpAndar`) y 6 (88: la inversión). Las dos de `BARRIL5` (25 y 130) se atascan igual.
 
-**En el port:** los seis ejemplos son tests (`missionHulls.spec.ts`, `walker.spec.ts`; las reglas de `AcpAndar`, en `walkOrder.spec.ts`). De las semillas, vuelven a su ruta 73, 88, 119, 134 y 145, y los soldados de 20 y 157, a su sitio. **La 143 no**: el cabo va solo a donde vio al comando antes de que subiera al camión, (1060, 2991,4), a 11 del vértice (1067,1, 2983) del casco. Es el atasco 2 de los que quedan. El prototipo la pasaba porque el comando había quedado en otro sitio.
+**En el port:** los seis ejemplos son tests (`missionHulls.spec.ts`, `walker.spec.ts`; las reglas de `AcpAndar`, en `walkOrder.spec.ts`). De las semillas, vuelven a su ruta 73, 88, 119, 134 y 145, y los soldados de 20 y 157, a su sitio. **La 143 no**: el cabo va solo a donde vio al comando antes de que subiera al camión, (1060, 2991,4), a 11 del vértice (1067,1, 2983) del casco. Es el atasco 2 de los que quedan, con el camión del bando 2 y el comando dentro, a 80,2 del cabo: en el original le dispararía si lo ve (sin comprobar que su cono llegue). El prototipo la pasaba porque el comando había quedado en otro sitio.
 
-De las 220 semillas de la prueba (la patrulla y un rato de comandos al azar, y 4000 ticks después), siguen atascadas 25, 53, 130, 133 y 205 (`BARRIL5`; en la 25, un soldado que va a por su blanco), 143 y 167 (el sitio bajo el camión) y 150 (el tronco y la pared). La 78, la 114 y la 220 no son atascos: siguen disparando a los comandos, a los que la prueba hace inmortales y deja a la vista.
+De las 220 semillas de la prueba (la patrulla y un rato de comandos al azar, y 4000 ticks después), siguen atascadas 25, 53, 130, 133 y 205 (`BARRIL5`; en la 25, un soldado que va a por su blanco), 143 y 167 (el sitio bajo el camión; las dos con comandos dentro, pendientes de SOL-04.7. En la 167 el camión está a 40–48 y de frente, y el cabo se queda en el modo 1, recto, no en la crisis) y 150 (el tronco y la pared). La 78, la 114 y la 220 no son atascos: siguen disparando a los comandos, a los que la prueba hace inmortales y deja a la vista.
 
 La capa de depuración "Obstáculos CHOQ" los pinta, y "Ruta y sectores del comando" enseña el camino de la rejilla mientras se recorre.
 
 ## Abierto
 
-- `FUN_00440270` con un punto y sin paso (el lado del rodeo de un círculo de los soldados). Leído: la fase 1 (`FUN_00439030`) recorre los sectores **desde el bicho hasta el punto**; la 2 (`FUN_00439350`) lo rechaza si queda más de 0,01 por debajo del suelo y el parachoques responde; la 4 y la `0x10` prueban en el punto. Falta el final de la 1 (qué pasa al cortar un borde) y, en el port, mirar ese recorrido, las alturas y a los peatones.
-- **En el juego:** que un soldado con el camión en medio de su ruta da media vuelta, que `BARRIL5` atasca a `PATR_NORTE` y que un cabo solo no se va del camión que ha tapado a su blanco.
+- `FUN_00440270` con un punto y sin paso (el lado del rodeo de un círculo de los soldados). Leído: la fase 1 (`FUN_00439030`) recorre los sectores **desde el bicho hasta el punto**; la 2 (`FUN_00439350`) lo rechaza si queda más de 0,01 por debajo del suelo y el parachoques responde; la 4 y la `0x10` prueban en el punto. En el final de la 1, ante una arista que no puede cruzar, lo rechaza (`0x4391dc`). En el port falta mirar ese recorrido, las alturas y a los peatones; no cambia ni la semilla 150 ni el ejemplo 5 (probado).
+- **En el juego:** que un soldado con el camión en medio de su ruta da media vuelta, que `BARRIL5` atasca a `PATR_NORTE` y que un cabo solo no se va del camión vacío que ha tapado a su blanco.
+- La marca `+0x10` del seguidor en el punto final (`0x48e3a5`, `0x48e51f`): el port la da siempre por activa; no se ha mirado si el original la apaga alguna vez.
 - El orden entre el contacto (la física) y el borrado de `AcBap+0x170` y de `AcpSargento+0x78`, al final de su tick: si la marca dura hasta el tick siguiente (en el port, sí).
 - La prioridad de `SimTanque`, `SimPasivo` y `SimRail`, y qué hace un vehículo que toca a otro, tras la respuesta de su parachoques ([arriba](#un-personaje-contra-un-vehículo-un-barril-o-un-nido-observado)).
 - Para qué usa el motor la lista de sectores tocados (`FUN_00440ff0`) y qué hace `FUN_005f0d80` con las aristas de bit `0x100`.
