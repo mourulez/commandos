@@ -156,7 +156,7 @@ Qué hace cada impacto está en [disparo.md](disparo.md), [muerte.md §1.2](muer
 
 - `.MUNMIRILLA` de `auDisparar`; **0 si falta** (tabla de armas, `+0x74`). `.MUNFUSIL`, que está al lado en muchos MIS, no lo lee nadie.
 - Con 0 el verbo no está en la pila. Se guarda solo al gastar la última (§1.4).
-- **Recargar:** `MSGA_RECARGA_ARMA` (`FUN_00427800`) suma las balas y vuelve a enseñar el verbo (`FUN_0055ef20(12)`), si tiene el arma. Lo manda la caja `CAJABALA` (`acRecarga .TOKENARMA MIRILLA`; en la 2, `.BALAS 3`, [objetos.md](objetos.md)). `MSGA_RECOGE_ARMA` da el arma a quien no la tenía.
+- **Recargar:** `MSGA_RECARGA_ARMA` (`FUN_00427800`) suma las balas y vuelve a enseñar el verbo (`FUN_0055ef20(12)`), si tiene el arma. Lo manda la caja `CAJABALA` (`acRecarga .TOKENARMA MIRILLA`, [objetos.md §2.4](objetos.md#24-las-cajas-de-munición)). **Solo la hay en `MAPA0002`** (`.BALAS 3`): en la segunda misión, `MAPA0001`, no se puede recargar. `MSGA_RECOGE_ARMA` da el arma a quien no la tenía.
 
 ### 1.7 Desde un vehículo
 
