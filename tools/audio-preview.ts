@@ -5,9 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   matchLevels,
-  measureDelay,
   originalAudio,
-  rate,
   readClip,
   root,
   runWithFFmpeg,
@@ -85,13 +83,11 @@ export function differenceGain(
 
 function preview(
   [group, file, title]: (typeof samples)[number],
-  delay: number,
   sources: ReturnType<typeof originalAudio>,
 ) {
-  const { original, frames, channels, bits, restored, experimental, process } = readClip(
+  const { original, frames, channels, bits, rate, restored, experimental, process } = readClip(
     group,
     sources.path(group, file),
-    delay,
   )
   const filters = treatments(group, restored, experimental)
   const tracks = [original, ...filters.slice(1).map(process)]
@@ -106,9 +102,7 @@ function preview(
 
 function main() {
   const sources = originalAudio()
-  const delay = measureDelay()
-  console.log('Retardo de afftdn:', delay, 'muestras')
-  const clips = samples.map((sample) => preview(sample, delay, sources))
+  const clips = samples.map((sample) => preview(sample, sources))
   const template = readFileSync(join(root, 'tools/audio-preview.html'), 'utf8')
   const font = readFileSync(join(root, 'assets/menus/SairaStencilOne-Regular.ttf'), 'base64')
   const output = join(root, 'audio-preview.local', 'index.html')

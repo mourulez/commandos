@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const portable = join(root, 'node_modules/.cache/audio-preview/ffmpeg.exe')
 const ffmpeg = process.env.FFMPEG_PATH || (existsSync(portable) ? portable : 'ffmpeg')
+/** The rate of the voices and effects; the failure music is twice this. */
 export const rate = 11025
+const rates = [rate, 2 * rate]
 
 const floors = { voices: -35, effects: -35, music: -43 }
 export type Group = keyof typeof floors
@@ -35,8 +37,9 @@ export function originalAudio(
     esa,
     path(group: Group, name: string) {
       const file = name.toUpperCase() + '.WAV'
+      // The music is in DATOS/MUSICA (menu, failures) or among the voices (the intros).
       const files =
-        group === 'effects' ? effects : group === 'music' && file === 'MENU.WAV' ? music : esa
+        group === 'effects' ? effects : group === 'music' && music.has(file) ? music : esa
       const path = files.get(file)
       if (!path) throw new Error(`Falta el original ${group}/${file} en ${data}`)
       return path
@@ -54,9 +57,15 @@ export function checkPcmWave(bytes: Uint8Array, name: string) {
   if (format !== 1) throw new Error(`${name}: format ${format}, expected PCM (1)`)
 }
 
-function denoise(reduction: number, noiseFloor: number, delay: number, frames: number) {
+function denoise(
+  reduction: number,
+  noiseFloor: number,
+  sampleRate: number,
+  delay: number,
+  frames: number,
+) {
   return [
-    'apad=pad_len=' + rate,
+    'apad=pad_len=' + sampleRate,
     `afftdn=nr=${reduction}:nf=${noiseFloor}:gs=4`,
     `atrim=start_sample=${delay}:end_sample=${delay + frames}`,
   ].join(',')
@@ -66,24 +75,24 @@ function render(input: string[], filter: string, data?: Buffer) {
   const pcm = execFileSync(
     ffmpeg,
     ['-v', 'error', ...input, '-af', filter, '-f', 'f32le', 'pipe:1'],
-    { input: data, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+    { input: data, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
   )
   return new Float32Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 4)
 }
 
 // Measure the filter delay on this FFmpeg build. Pad the tail BEFORE denoising so a short
 // clip (e.g. METRALL0) doesn't lose its last attack when we remove the latency.
-export function measureDelay() {
+export function measureDelay(sampleRate = rate) {
   const impulse = new Float32Array(5000)
   impulse[2000] = 1
   const result = render(
-    ['-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', 'pipe:0'],
+    ['-f', 'f32le', '-ar', String(sampleRate), '-ac', '1', '-i', 'pipe:0'],
     'afftdn=nr=5:nf=-49:gs=3',
     Buffer.from(impulse.buffer),
   )
   const peak = Math.max(...result)
   const delay = result.indexOf(peak) - 2000
-  if (!(peak > 0) || delay < 0 || delay >= rate / 10)
+  if (!(peak > 0) || delay < 0 || delay >= sampleRate / 10)
     throw new Error('Retardo inesperado de afftdn')
   return delay
 }
@@ -107,27 +116,33 @@ export function matchLevels(tracks: Float32Array[]) {
   return levels.map(({ rms }) => target / rms)
 }
 
-export function readClip(group: Group, path: string, delay: number) {
+const delays = new Map<number, number>()
+
+export function readClip(group: Group, path: string) {
   const wav = readFileSync(path)
   checkPcmWave(wav, path)
   const channels = wav.readUInt16LE(22)
   const bits = wav.readUInt16LE(34)
-  if (wav.readUInt32LE(24) !== rate || ![1, 2].includes(channels)) {
+  const sampleRate = wav.readUInt32LE(24)
+  if (!rates.includes(sampleRate) || ![1, 2].includes(channels)) {
     throw new Error('Formato inesperado en ' + path)
   }
+  let delay = delays.get(sampleRate)
+  if (delay === undefined) delays.set(sampleRate, (delay = measureDelay(sampleRate)))
 
   const input = ['-i', path]
   const original = render(input, 'anull')
   const frames = original.length / channels
   const floor = floors[group]
-  const restored = denoise(21, floor, delay, frames)
+  const restored = denoise(21, floor, sampleRate, delay, frames)
   return {
     original,
     frames,
     channels,
     bits,
+    rate: sampleRate,
     restored,
-    experimental: denoise(34, floor + 6, delay, frames),
+    experimental: denoise(34, floor + 6, sampleRate, delay, frames),
     process: (filter: string) => render(input, filter),
   }
 }

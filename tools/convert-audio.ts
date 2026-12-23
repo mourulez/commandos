@@ -5,15 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import { EFFECTS } from '../src/audio/effects.ts'
 import { linesOf, VOICES } from '../src/audio/voices.ts'
-import {
-  matchLevels,
-  measureDelay,
-  originalAudio,
-  rate,
-  readClip,
-  root,
-  runWithFFmpeg,
-} from './audio-processing.ts'
+import { matchLevels, originalAudio, readClip, root, runWithFFmpeg } from './audio-processing.ts'
 
 /** A line of a commando: its voice, its kind and its number. */
 export const VOICE_FILE = /^(GB|SN|MA|SA|DR|SP|PI|PR)(SE|MV|NM|IM|SD|DI)(\d\d)\.WAV$/i
@@ -21,11 +13,21 @@ export const VOICE_FILE = /^(GB|SN|MA|SA|DR|SP|PI|PR)(SE|MV|NM|IM|SD|DI)(\d\d)\.
 export const audioNames = {
   voices: Object.keys(VOICES).flatMap(linesOf),
   effects: [...new Set(Object.values(EFFECTS).map((effect) => effect.file))],
-  music: ['menu', 'TENS01', 'TENS02', 'TENS03', 'TENS04', 'TENS05'],
+  music: [
+    'menu',
+    'TENS01',
+    'TENS02',
+    'TENS03',
+    'TENS04',
+    'TENS05',
+    'FRACASO1',
+    'FRACASO2',
+    'FRACASO3',
+  ],
 }
 
 // Interleaved float PCM from FFmpeg, with the same gain applied to both channels.
-function pcm16(samples: Float32Array, channels: number, gain: number) {
+function pcm16(samples: Float32Array, rate: number, channels: number, gain: number) {
   const size = samples.length * 2
   const wav = Buffer.alloc(44 + size)
   wav.write('RIFF', 0)
@@ -55,15 +57,14 @@ function main() {
 
   const output = join(root, 'assets/audio')
   const groups = ['voices', 'effects', 'music'] as const
-  const delay = measureDelay()
   // Finish all filtering and validation before writing any assets.
   const files = new Map<string, Buffer>()
   for (const group of groups) {
     for (const name of audioNames[group]) {
-      const clip = readClip(group, sources.path(group, name), delay)
+      const clip = readClip(group, sources.path(group, name))
       const restored = clip.process(clip.restored)
       const gain = matchLevels([clip.original, restored])[1]!
-      files.set(join(group, name + '.wav'), pcm16(restored, clip.channels, gain))
+      files.set(join(group, name + '.wav'), pcm16(restored, clip.rate, clip.channels, gain))
     }
     console.log(group, audioNames[group].length)
   }

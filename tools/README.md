@@ -65,13 +65,13 @@ Quien añade o sustituye un WAV se encarga de registrarlo, restaurarlo y probarl
 
 ### 1. Registrar el sonido
 
-Localiza el WAV original en `source-data/original/DATOS/`. El conversor admite PCM sin comprimir a 11.025 Hz, mono o estéreo. Registra el nombre sin extensión y conecta la reproducción a la acción correspondiente.
+Localiza el WAV original en `source-data/original/DATOS/`. El conversor admite PCM sin comprimir a 11.025 o 22.050 Hz, mono o estéreo, y conserva la frecuencia del original. Registra el nombre sin extensión y conecta la reproducción a la acción correspondiente.
 
 | Tipo | Origen dentro de `DATOS/` | Dónde registrarlo |
 | --- | --- | --- |
 | Efecto | `RECURSOS/SONIDO/WAVE/` | Añade el código y el nombre del archivo a [EFFECTS](../src/audio/effects.ts). Por ejemplo, `PIPA` usa `file: 'PISTOLA'` para `PISTOLA.WAV`. |
 | Voz de comando | `RECURSOS/SONIDO/WAVE/ESA/` | Comprueba la tabla del juego y actualiza `TABLE` en [voices.ts](../src/audio/voices.ts), que genera `VOICES`. Las frases fuera de la tabla, como `SNMV04`, se omiten. |
-| Música | `MUSICA/menu.wav` para el menú y `RECURSOS/SONIDO/WAVE/ESA/TENS01.WAV` a `TENS05.WAV` para las misiones | Actualiza `audioNames.music` en [convert-audio.ts](convert-audio.ts) y la importación y reproducción en [music.ts](../src/components/music.ts). Si cambia la ubicación, adapta también `originalAudio` en [audio-processing.ts](audio-processing.ts). |
+| Música | `MUSICA/menu.wav` para el menú, `MUSICA/fracaso1.wav` a `fracaso3.wav` para los avisos y las derrotas, y `RECURSOS/SONIDO/WAVE/ESA/TENS01.WAV` a `TENS05.WAV` para las misiones | Actualiza `audioNames.music` en [convert-audio.ts](convert-audio.ts) y la importación y reproducción en [music.ts](../src/components/music.ts). Si cambia la ubicación, adapta también `originalAudio` en [audio-processing.ts](audio-processing.ts). |
 
 Actualiza las pruebas que fijan el catálogo cuando cambie la tabla original. [effects.spec.ts](../src/audio/__tests__/effects.spec.ts) comprueba cada asociación entre código y archivo, [voices.spec.ts](../src/audio/__tests__/voices.spec.ts) comprueba las frases y su número, y [GameMenu.spec.ts](../src/components/__tests__/GameMenu.spec.ts) verifica la secuencia musical.
 
