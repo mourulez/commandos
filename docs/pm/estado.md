@@ -11,7 +11,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | SOL-04.3 | implementador, Opus | `tarea/SOL-04.3` | `22a0783` | 0 | Encargada el 2026-12-23. Después, en serie: SOL-07.1, SOL-04.2 y SOL-07.2 (ficha de SOL-07). `SAVE_VERSION`, 6 |
-| FLU-02.2 | implementador, Sonnet (el de la 02.1, `a316f046749e4ed63`) | `tarea/FLU-02.2` | `4d37a3b` | 0 | Encargada el 2026-12-23, en la misma copia (`agent-a316f046749e4ed63`). Lleva también lo menor de la revisión de la 02.1. Antes de integrar, **enseñar capturas al usuario y esperar su visto bueno** |
+| FLU-02.2 | implementador, Sonnet (el de la 02.1, `a316f046749e4ed63`) | `tarea/FLU-02.2` | `4d37a3b` | 0 | Encargada el 2026-12-23, en la misma copia (`agent-a316f046749e4ed63`). Terminada (`fd29328`) y devuelta por el PM para cinco retoques de aspecto, sin contar como fallo. Después, revisor y capturas (`flu022/v2` del scratchpad) al usuario; decirle que los rótulos llevan tildes, y el original no. Al integrar: `CLAUDE.md` (pantalla de logros, clave `commandos.campaign`). Antes de integrar, **enseñar capturas al usuario y esperar su visto bueno** |
 | VEH-08 | investigador, Opus | `tarea/VEH-08` | `fea211a` | 0 | Encargada la investigación el 2026-12-23, en `docs/motor/obstaculos-choq.md`: rodear los cascos, `BARRIL5` y el soldado que no llega a formar. Las semillas de la prueba, en el scratchpad (`rev041`). Después, programarla (Opus) |
 
 «Desde» es el commit del que sale la rama.
