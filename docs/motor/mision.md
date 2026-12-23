@@ -2,7 +2,7 @@
 
 Cómo decide el original que una misión se gana o se pierde, qué enseña y qué puntúa. Lo lleva `ClassIntendencia` (`mundo+0x1454`, vtable `0x6e0644`), con una subclase por misión. Los eventos que le llegan (quién muere, qué cae) están en [ruidos-eventos.md §1.2](ruidos-eventos.md#12-los-eventos-obs); cómo arde lo que cae, en [explosiones.md](explosiones.md).
 
-La simulación ya lo hace ([§9](#9-en-el-port)); falta que el motor lo avise por el bus y las pantallas (`FLU-02`). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+La simulación ya lo hace ([§9](#9-en-el-port)); y el motor lo avisa por el bus; faltan las pantallas (`FLU-02`). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **obs.** = leído en `Commandos.exe` o en los datos; **inf.** = deducido. Los tiempos, en ticks (20 por segundo).
 
@@ -335,18 +335,19 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 | Buscar los nombres y el sector, marcar, contar y mirar quién vive y quién está dentro | [src/sim/world/mission.ts](../../src/sim/world/mission.ts) |
 | Las fórmulas (§6.2) | [src/sim/score.ts](../../src/sim/score.ts) |
 
-- **Entrada:** `goals` de `mission.json`, que escribe el conversor, por `createMissionWorld`. Sin él, `World.mission` es `null` y no se gana ni se pierde nada.
+- **Entrada:** `goals` de `mission.json`, que escribe el conversor; `mapViewer.ts` se lo da a la partida, y ella a `createMissionWorld`. Sin él, `World.mission` es `null` y no se gana ni se pierde nada.
 - **Salida:** `World.takeNotices()` da lo que se ha anunciado desde la última vez y lo olvida: `{ code, result, score }`. `result` es `won`, `lost` o `warning`; `won` y `lost` acaban la misión, y después no sale nada más. `score` lleva los ticks, `PAR_TICKS`, la energía perdida, cuántos comandos había y lo destruido de cada clase, con cuántos había.
+- **Por el bus** ([bus.ts](../../src/bridge/bus.ts)): la partida (`gameSession.ts`, con [missionReport.ts](../../src/engine/game/missionReport.ts)) manda dos eventos, y el store `game` guarda lo último de cada uno:
+  - `engine:mission`, un final o un aviso, una vez cada uno, al pintar el tick en que sale: `{ code, result, score, stars }`. `stars` son las estrellas de tiempo y de daños y los méritos de `score`. No para nada: la simulación sigue hasta que la interfaz la pause;
+  - `engine:objectives`, la lista en el orden del MIS, al empezar y cada vez que se cumple uno: `{ name, met }`. `met` es `marked`: empieza a arder o muere.
+- **El panel** (`?debug=1`) enseña los objetivos y el último final o aviso.
 - **Cuándo:** es lo primero de `World.step`. Los eventos `dead`, `destroyed` y `energy` (el 9, desde `impact`) solo marcan y cuentan, en `emitEvent`, antes que los consumidores.
 - **`vivos`** son los que no tienen `death` o aún están en `dying`: `die` los pasa a `falling` un tick después del impacto y, en ese mismo tick, los saca de su vehículo.
 - **«Terminado»:** lo que arde, con su `destroyed`; una persona, una casa del MIS que cae y lo demás, con su `dead` (**inf.**).
 - **`who`:** el objetivo se busca por el nombre del personaje (`PATR_0001`) o del elemento, y se guarda su id. Las casas y los árboles del VOL llevan el de su polígono, que es también el de sus eventos.
 - **Se guarda** todo menos lo que viene de la misión ([guardado.md](guardado.md)).
 
-**Falta:**
-
-- que la partida (`gameSession.ts`) le pase `goals` y emita los avisos por el bus;
-- los presos encerrados, que no son `vivos`: aún no existen.
+**Falta:** los presos encerrados, que no son `vivos`: aún no existen.
 
 **Nuestro:**
 
