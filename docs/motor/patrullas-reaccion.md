@@ -433,32 +433,47 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 
 ## 4. En el port
 
-Nada de esto está hecho: las patrullas ven (`Unit.sight`) pero no reaccionan.
+**Hecho:** las patrullas que no detienen ven a un comando, gritan, le disparan, lo persiguen, lo pierden, vuelven a formar y retoman la ruta. **Por hacer:** las que detienen (no reaccionan a nada), los cuerpos, las bajas y el sucesor, las pisadas, los ruidos y la alarma.
 
-### 4.1 Qué sirve y qué no
+### 4.1 Las piezas
 
-| Pieza | Para las patrullas |
+- [squad.ts](../../src/sim/squad.ts): la marcha, y la memoria del cabo y de cada soldado. `SQUAD_STATE` (0, 1, 2, 9 y `0x11`) y `SOLDIER_MODE` (0, 5, 6, 7 y 8) llevan los números del original.
+- [squadBrain.ts](../../src/sim/squadBrain.ts): el conflicto, puro. `stepSquad` corre en `see` ([seeing.ts](../../src/sim/world/soldiers/seeing.ts)) después de la vista y de los cerebros, y antes de las armas: lo que ha visto cada soldado, lo que ve el cabo, el tick del cabo y el de los soldados. Los mensajes son llamadas. Lo que pide al mundo es `SquadHost` ([soldiers.ts](../../src/sim/world/soldiers/soldiers.ts)); su `sound` dice las dos voces, `ALTO` y `ATAK`.
+- **La condición de las que detienen** está en un solo sitio, `arrests` (squadBrain.ts): sin `NONSTOP` y con cárcel. Con ella, `stepSquad` no hace nada.
+- Los datos, en `formation.combat` de `entities.json` ([entidades.md](../formatos/entidades.md)). `jail` ya viene resuelta: `null` si ningún elemento se llama así (la comparación es exacta, `FUN_004665a0`). El arma de cada uno, `entityGun`.
+- La memoria se guarda entera en la partida ([guardado.md](guardado.md)).
+
+### 4.2 Detalles leídos al programarlo (observado)
+
+- `MSGA_ORDEN_KILL_HOSTAGES` dice `ATAK` **una vez por blanco**, y cambia el modo **después** de repartir las órdenes del tick: por eso la primera orden lleva «disparar ya» = 0 aunque el blanco ya esté en modo 3 al acabar el tick.
+- El blanco que persigue el cabo: va **recto** si se vio hace 2 ticks o menos; si no, con el buscador. En `0x11`, `ANDAR_CRISIS` no hace nada (`FUN_0054e650`): un cabo solo que no puede llegar al último punto **se queda en conflicto** hasta que vuelva a ver a alguien.
+- El soldado va recto mientras no ha perdido la vista de su blanco (veces visto ≥ 1), y con el buscador después. `IRAPORALIADO` a uno que ya está en 6 cambia la orden, pero ni las veces visto ni la vuelta empiezan otra vez (`FUN_00543ef0`).
+- De 7 u 8 vuelve a 6 con las veces visto otra vez en 1: corre recto 4 ticks más y luego busca.
+- **Al reunirse, cada 10 ticks**, `FUN_00550c80` da cada sitio, por orden, al soldado más cercano de los que quedan (a igualdad, el primero), y marca a todos.
+
+### 4.3 Lo nuestro y lo que no está
+
+- **La marcha en calma no cambia.** El original pasa por el estado 1 siempre que el punto de la ruta está a más de 10, también al empezar (en la 0001, `PATR_ESTE` y `PATR_BUNKER`), y reparte los sitios por cercanía también en la primera reunión. En el port, las dos cosas solo después de un conflicto (`CorporalMemory.strayed`).
+- «Atacando» (`0x400`) es estar en 7 u 8, sin el cambio de retraso de §1.4; el cabo, tener el arma fuera. Nadie reacciona aún a ver a un alemán atacando.
+- **Muerto el cabo**, los soldados guardan el arma y se quedan donde están, hasta que haya sucesor. Con soldados muertos, el conflicto sigue con los que quedan, sin mirar alrededor.
+- El siguiente estado en calma es siempre 0.
+- Faltan también: los blancos en vehículos (modo 4) y en casas (modo 5) — un comando que se mete en una casa o en el camión es uno que se pierde de vista —, el aviso al chocar con un comando y `PASO`.
+- La **tolerancia** está en los datos, pero no se usa: en una patrulla que no detiene, un blanco no pasa ni un tick vigilado.
+- Lo que un soldado **en formación** hace al ver a su referencia (fijar la vista en ella, `FUN_005421a0`) no está: cambiaría hacia dónde miran en la marcha.
+
+### 4.4 Lo que falta por entregas
+
+| Pieza | Para qué |
 | --- | --- |
-| [seeing.ts](../../src/sim/world/soldiers/seeing.ts), [sight.ts](../../src/sim/sight.ts), [vision.ts](../../src/sim/vision.ts) | tal cual. `sightTargets` marca «atacando» desde `Unit.brain`: hay que añadirle el cabo y el soldado en 7 u 8 |
-| [watch.ts](../../src/sim/watch.ts) (`fixWatch`, `watchOn`, `watchSaw`) | tal cual. Falta `ENEMIGO_PERDIDODEVISTA`, que el soldado sí atiende |
-| [soldierGun.ts](../../src/sim/soldierGun.ts), `gunHost` | tal cual: `aimAt`, `fireOn`, `aimOff`, `fireOff`. Solo falta darles el arma de `DISPARARCABO` y `DISPARARSOLDADO` |
-| [patrol.ts](../../src/sim/patrol.ts) | tal cual, con pausa: `nextPoint` ya contesta el punto pendiente. Falta `PATRULLA_INVERT_ROUTE` |
-| [squad.ts](../../src/sim/squad.ts) | la formación y la media vuelta, tal cual; el cabo pasa de dos estados (`marching`) a los de §1.3 |
-| [brain.ts](../../src/sim/brain.ts) | **no sirve**: sin alerta, sin evaluador, sin `CAFU` ni `QIEN` y sin escaneos; aquí decide uno por todos. De él solo se aprovecha la forma de `BrainHost` |
+| `PATRULLA_INVERT_ROUTE` en [patrol.ts](../../src/sim/patrol.ts) | la marcha |
+| **El cabo no es siempre `members[0]`**: `squadBehaviours` lo toma como fijo, y tiene que poder cambiar (§3.3). El nuevo se lleva la memoria del cabo, la de la ruta y el vigía | el sucesor |
+| `HOME` y los `.EXITPOINTS` en `entities.json`; las bajas y `+0x48` en la memoria | cuerpos y bajas |
+| `+0xc8` y el destino en la memoria | los ruidos y «alemán atacando» |
+| `DETENIDO.WAV`, con la detención; `PASOS.WAV` (`PASO`), que no se convierte aún. Por la [guía de audio](../../tools/README.md#pnpm-convertaudio) | los sonidos |
 
-**Un módulo nuevo** en `src/sim` para el sargento y el patrullero, con un host como el del cerebro, que corra en `see` después de la vista y antes de las armas. Los mensajes se pueden hacer como llamadas: primero lo que ha visto cada soldado, luego el tick del cabo y luego el de los soldados.
+### 4.5 La detención, mientras no exista (SOL-07)
 
-### 4.2 Datos
-
-- **`entities.json`**: `formation` solo lleva índice, columnas y separaciones. Hacen falta `DISPARARCABO`, `DISPARARSOLDADO`, `NSOLDIERSATTACK`, `TOLERANCIA`, `DISTANCIA`, `TIEMPORECARGA`, `NONSTOP` y `JAIL`; para el último, `HOME` y los `.EXITPOINTS`. Con una clave repetida, la primera.
-- **`NONSTOP` efectivo** = `NONSTOP` o sin un elemento con el `.TOKEN` de `JAIL`.
-- **El cabo no es siempre `members[0]`**: `squadBehaviours` lo toma como fijo, y tiene que poder cambiar (§3.3). El nuevo se lleva la memoria del cabo, la de la ruta y el vigía.
-- **Estado que guardar** en `Behaviour.memory` ([guardado.md](guardado.md)): del cabo, estado, contador, blancos (elemento, modo, dos posiciones, ticks sin ver, tolerancia, cambio), soldado → blanco, desplazamiento y marcas, bajas, `+0x48`, `+0xc8` y destino; del soldado, modo, orden, veces visto y contador de la vuelta.
-- **Sonidos**: `ATAK` es otro código del mismo `ALTO.WAV`. `DETENIDO.WAV` solo hace falta con la detención. `PASOS.WAV` (`PASO`) no se convierte aún. Los nuevos, por la [guía de audio](../../tools/README.md#pnpm-convertaudio).
-
-### 4.3 La detención, mientras no exista (SOL-07)
-
-El conflicto de una patrulla que detiene da por hecho que el cabo va a por el comando. En la 0000 no hace falta: ninguna detiene. En la 0001 sí, y hay que elegir una regla **nuestra** hasta entonces:
+El conflicto de una patrulla que detiene da por hecho que el cabo va a por el comando. En la 0000 no hace falta: ninguna detiene. En la 0001 sí. **Ahora no reaccionan** (`arrests`); las otras reglas posibles hasta entonces:
 
 - **tratarlas como `NONSTOP`**: `ALTO` y disparan todos. Lo más sencillo, y más duro que el original;
 - **el conflicto sin el último paso**: rodean, apuntan y el cabo se acerca, pero no detiene; al comando quieto no le pasaría nada.

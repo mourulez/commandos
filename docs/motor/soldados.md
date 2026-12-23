@@ -240,7 +240,7 @@ Supuestos:
 - **Nuestro:** `ENEMIGO_PERDIDODEVISTA` no se manda: el cerebro no lo atiende (ni `FUN_004dd910` ni el método 4 de `AcBap2`, `FUN_004dfd00`). `FUN_004db360(0)` y `FUN_004db4c0(0)` al entrar en 0x12 no se hacen.
 - **Nuestro:** la lancha contesta con el objetivo que tiene, no con el último que vio. Tocar un nido no cuenta como tocar a quien ha hecho el ruido: solo un personaje.
 - Se copian tres rarezas del original: la vista fija mira a (0, 0, 0) los tres ticks en que no ve al fijado (`FUN_0053c1d0` recibe el punto vacío); la tabla de pisadas del vigía compara y escribe la entrada siguiente a la del dueño; y un `AcBap2` sin patrulla vuelve hacia (0, 0, 0).
-- Sin los compañeros (`FUN_004dc140`), el detenido, el controlador de la barrera del `BANPE1_BARRERISTA` ni el señuelo visto (`+0x160` y `+0x15c`, `VER-09`): mientras está encendido, un `AcBap2` que lo oye va, escanea, se vuelve y va otra vez. Las patrullas ven (su `Unit.sight`) pero no reaccionan; en el original lo hacen con otra máquina, sin este cerebro ([patrullas-reaccion.md](patrullas-reaccion.md)).
+- Sin los compañeros (`FUN_004dc140`), el detenido, el controlador de la barrera del `BANPE1_BARRERISTA` ni el señuelo visto (`+0x160` y `+0x15c`, `VER-09`): mientras está encendido, un `AcBap2` que lo oye va, escanea, se vuelve y va otra vez. Las patrullas reaccionan con otra máquina, sin este cerebro ([patrullas-reaccion.md](patrullas-reaccion.md#4-en-el-port)).
 
 ## Abierto
 
