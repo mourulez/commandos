@@ -11,7 +11,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | VEH-08.2 | implementador, Opus | `tarea/VEH-08.2` | el de este apunte | 0 | Terminada (`14e1af4`, copia `agent-a8a19c18ea06548b6`), `SAVE_VERSION` 9. En revisión desde el 2026-12-23. Quedan atascadas la 143, la 167 y la 150: el revisor comprueba si el original también |
-| UI-02 | implementador, Sonnet | `tarea/UI-02` | el de este apunte | 0 | Encargada el 2026-12-23: «Mapa y objetivos» en la pausa. Capturas para el visto bueno del usuario antes de integrar. Al integrar: `CLAUDE.md` («Menús», opciones de la pausa) |
+| UI-02 | implementador, Sonnet | `tarea/UI-02` | el de este apunte | 0 | Terminada (`e3acde2`, copia `agent-a415cb302e7b23c08`), con dos retoques del PM en marcha (hueco entre palabras y minimapa en WebP). Capturas enviadas al usuario el 2026-12-23: **falta su visto bueno**. Después, revisor. Al integrar: `CLAUDE.md` («Menús», opciones de la pausa y sus dos columnas en pantallas bajas; regla 8, `ui:map-positions` y `engine:map-positions`; «Estructura», `MapScreen.vue`) |
 | VER-01 | investigador, Opus | `tarea/VER-01` | el de este apunte | 0 | Encargada la investigación el 2026-12-23: la mirilla, en `docs/motor/mirilla.md`. Lo revisa el PM |
 
 «Desde» es el commit del que sale la rama.
