@@ -638,9 +638,24 @@ P0 · L · Depende de: BASE-02 · Modelo: Opus
 
 ### [ ] FLU-02 · Pantallas de final y siguiente misión
 
-P1 · M · Depende de: FLU-01 · Modelo: Sonnet
+P1 · L · Depende de: FLU-01, FLU-03 · Modelo: Sonnet
 
-**Falta:** la pantalla de victoria con la puntuación, la de derrota con «Reiniciar», los avisos que no acaban la partida y pasar a la siguiente según `NUMMISION`, que está en `DATOS/MISIONES/MISIONES.DAT`. Los textos, la música, las fórmulas de las estrellas y lo que enseña el original están en [mision.md](docs/motor/mision.md) §4 y §6: puntúan los daños sufridos y el tiempo; las bajas se enseñan, pero no puntúan. Con un texto en pantalla, la simulación está parada. Seguir las decisiones de menús de CLAUDE.md.
+Los textos, la música, las fórmulas y lo que enseña el original están en [mision.md](docs/motor/mision.md) §4 y §6. Con cualquiera de estas pantallas, la simulación está parada. Mandan las decisiones de menús de CLAUDE.md.
+
+- [ ] **FLU-02.1 · Avisos y derrota** (M). **Decidido por el usuario:**
+  - al morir el primer comando sale el aviso con el texto `IAMU` de `GLOBAL.STR` y dos opciones: continuar la misión o reiniciarla;
+  - los avisos llevan el título «JUEGO TERMINADO», como en el original, aunque la partida siga;
+  - los demás avisos se cierran y se sigue jugando. En la derrota, «Reiniciar nivel» y «Menú principal».
+  - Los textos de final de la 1 son los suyos, `MIOK` y `FAIL` (propuesta del PM; el usuario no la ha discutido).
+- [ ] **FLU-02.2 · Pantalla de logros** (M). Al ganar, como la del original pero adaptada. **Decidido por el usuario:** sobre el fondo estándar de los menús de inicio y de pausa, con los elementos y las condecoraciones del original, y **sin la clave** de la misión siguiente:
+  - bajas enemigas: soldados, vehículos y edificios destruidos, cada uno con su icono (casco, tanque y edificio);
+  - tiempo de misión, daño recibido y mérito de la misión, de 0 a 3 estrellas cada uno;
+  - mérito acumulado hacia el ascenso (0 a 5 estrellas), y el rango con su nombre y su insignia; si se asciende, se dice (`4ASC`, `PROM0000.RLE`);
+  - «Siguiente misión» (la del `NUMMISION` siguiente que esté importada, de `DATOS/MISIONES/MISIONES.DAT`), «Reiniciar nivel» y «Menú principal».
+  - **Los gráficos:** `RECURSOS/BMPS/SYSTEM/MISC/PUNT000.BMP` (344 × 480) es la mitad izquierda, con los iconos y los rótulos ya pintados; `PUNT001` a `PUNT011` (296 × 480), la derecha, con el uniforme, la insignia y el nombre de los 11 rangos, de cabo furriel a mariscal de campo. Se recortan los iconos y las insignias con `pnpm convert:ui`, para que no se vea el borde sobre nuestro fondo; los rótulos y los nombres se escriben con la letra de los menús. Los nombres que valen son los pintados, en castellano; los de `GLOBAL.STR` (`4000` a `4010`) mezclan inglés.
+  - El total de méritos se guarda en el navegador con el avance de la campaña (FLU-06 lo amplía).
+
+**Hecho cuando:** en la 1 y en la 2, cada final y cada aviso sale con su texto y su música, y la pantalla de logros da las estrellas de los ejemplos de `mision.md` §8.3 y cabe a 800 × 360 y en escritorio. El usuario da el visto bueno a la pantalla.
 
 ### [x] FLU-03 · Textos y objetivos de cada misión
 
@@ -1282,5 +1297,5 @@ Las listas de «Abierto» de cada documento de [docs/motor](docs/motor/) y [docs
 ### Decisiones que son del usuario
 
 - El visto bueno a las voces restauradas del briefing (UI-07) y a sus subtítulos traducidos (FLU-08).
-- El visto bueno al fondo del menú comprimido (UI-08).
+- El visto bueno a la pantalla de logros (FLU-02.2).
 - Git LFS para los assets (BASE-04). Por ahora no se activa; se revisa cuando entren los primeros mapas nuevos.
