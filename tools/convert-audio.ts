@@ -23,6 +23,9 @@ export const audioNames = {
     'FRACASO1',
     'FRACASO2',
     'FRACASO3',
+    'FELIZ1',
+    'FELIZ2',
+    'FELIZ3',
   ],
 }
 

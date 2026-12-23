@@ -27,8 +27,8 @@ it.each(groups)('ships exactly the restored %s WAVs as 16-bit PCM', (group) => {
     checkPcmWave(result, name)
     const channels = result.readUInt16LE(22)
     expect([1, 2]).toContain(channels)
-    // Each keeps the rate of its original: the failure music is at twice the rest.
-    expect(result.readUInt32LE(24)).toBe(name.startsWith('FRACASO') ? 2 * rate : rate)
+    // Each keeps the rate of its original: the music of the ends is at twice the rest.
+    expect(result.readUInt32LE(24)).toBe(/^(FRACASO|FELIZ)/.test(name) ? 2 * rate : rate)
     expect(result.readUInt16LE(32)).toBe(channels * 2)
     expect(result.readUInt16LE(34)).toBe(16)
     expect(dataLength(result)).toBeGreaterThan(0)

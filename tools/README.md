@@ -71,7 +71,7 @@ Localiza el WAV original en `source-data/original/DATOS/`. El conversor admite P
 | --- | --- | --- |
 | Efecto | `RECURSOS/SONIDO/WAVE/` | Añade el código y el nombre del archivo a [EFFECTS](../src/audio/effects.ts). Por ejemplo, `PIPA` usa `file: 'PISTOLA'` para `PISTOLA.WAV`. |
 | Voz de comando | `RECURSOS/SONIDO/WAVE/ESA/` | Comprueba la tabla del juego y actualiza `TABLE` en [voices.ts](../src/audio/voices.ts), que genera `VOICES`. Las frases fuera de la tabla, como `SNMV04`, se omiten. |
-| Música | `MUSICA/menu.wav` para el menú, `MUSICA/fracaso1.wav` a `fracaso3.wav` para los avisos y las derrotas, y `RECURSOS/SONIDO/WAVE/ESA/TENS01.WAV` a `TENS05.WAV` para las misiones | Actualiza `audioNames.music` en [convert-audio.ts](convert-audio.ts) y la importación y reproducción en [music.ts](../src/components/music.ts). Si cambia la ubicación, adapta también `originalAudio` en [audio-processing.ts](audio-processing.ts). |
+| Música | `MUSICA/menu.wav` para el menú, `MUSICA/fracaso1.wav` a `fracaso3.wav` para los avisos y las derrotas, `MUSICA/feliz1.wav` a `feliz3.wav` para la victoria, y `RECURSOS/SONIDO/WAVE/ESA/TENS01.WAV` a `TENS05.WAV` para las misiones | Actualiza `audioNames.music` en [convert-audio.ts](convert-audio.ts) y la importación y reproducción en [music.ts](../src/components/music.ts). Si cambia la ubicación, adapta también `originalAudio` en [audio-processing.ts](audio-processing.ts). |
 
 Actualiza las pruebas que fijan el catálogo cuando cambie la tabla original. [effects.spec.ts](../src/audio/__tests__/effects.spec.ts) comprueba cada asociación entre código y archivo, [voices.spec.ts](../src/audio/__tests__/voices.spec.ts) comprueba las frases y su número, y [GameMenu.spec.ts](../src/components/__tests__/GameMenu.spec.ts) verifica la secuencia musical.
 
@@ -91,7 +91,7 @@ El comando lee los originales, procesa todas las pistas en memoria y escribe los
 El juego usa el perfil **Restaurada (2)**. El conversor aplica automáticamente los ajustes de [audio-processing.ts](audio-processing.ts). Mantén esos parámetros al incorporar sonidos. El perfil **Remasterizada (3)** del [comparador](../README.md#comparar-el-audio-con-ffmpeg) añade ecualización y compresión solo para la prueba de escucha.
 
 - Reducción de ruido con `afftdn`, `nr=21`, `gs=4` y `nf=-35` para voces y efectos o `nf=-43` para música.
-- Compensación del retardo medido en FFmpeg y conservación de las muestras por canal, los canales y los 11.025 Hz.
+- Compensación del retardo medido en FFmpeg y conservación de las muestras por canal, los canales y la frecuencia de cada original (11.025 o 22.050 Hz).
 - Ajuste al nivel RMS del original con un límite de pico de 0,95 y la misma ganancia en ambos canales. Salida WAV PCM de 16 bits.
 
 ### 3. Verificar el resultado
