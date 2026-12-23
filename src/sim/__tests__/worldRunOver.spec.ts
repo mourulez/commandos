@@ -135,7 +135,7 @@ describe('a truck at a run', () => {
     const sounds: string[] = []
     for (let i = 0; i < 40; i++) {
       w.step()
-      sounds.push(...w.takeSounds().map((s) => s.code))
+      sounds.push(...w.takeSounds().map((s) => s.effect))
     }
     expect(sounds).toEqual([])
     const c = drives([beret(X + 105, 150, 'A')])
