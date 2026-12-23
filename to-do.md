@@ -102,7 +102,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 | Fase | Tareas | Resultado |
 | --- | --- | --- |
 | A. Base | BASE-01 a 05 | se puede trabajar en paralelo |
-| B. Cerrar los niveles 1 y 2 | VER-01, 02, 03 · SOL · NIV · VEH-01 · FLU-01, 02, 03, 04, 06, 08 · UI-01, 02, 04, 07, 08 | dos misiones que se ganan y se pierden, con sus menús y sus partidas guardadas |
+| B. Cerrar los niveles 1 y 2 | VER-01, 02, 03, 16 · SOL · NIV · VEH-01 · FLU-01, 02, 03, 04, 06, 08 · UI-01, 02, 04, 07, 08 | dos misiones que se ganan y se pierden, con sus menús y sus partidas guardadas |
 | C. Verbos restantes | VER-04 a 08 · MEC-01 (recogibles) | todos los comandos completos |
 | D. Primeros mapas nuevos | FLU-05, MEC-11, MEC-12 · MAP-0007; después, MEC-21, MEC-31 · MAP-0013 | dos mapas con pocas mecánicas nuevas prueban el proceso de importar |
 | E. Resto de mecánicas y mapas | cada MEC y, detrás, sus MAP | la campaña entera |
@@ -195,17 +195,21 @@ Hecha en `7ee4116`. P1 · L · Modelo: Opus
 
 ### [ ] VER-01 · Mirilla del francotirador
 
-P1 · L · Depende de: BASE-01 · Misiones 0001 0002 0004 0005 0007 0008 0009 0010 0013 0015 0016 0017 0019 0020 · Modelo: Opus, tras investigar
+P1 · L · Depende de: BASE-01 · Misiones 0001 0002 0004 0005 0007 0008 0009 0010 0013 0015 0016 0017 0019 0020 0026 · Modelo: Opus
 
-**Falta:**
-- apuntar: al armar el verbo, el toque lleva la mira y no camina; se apunta así (**nuestro**, decidido por el usuario): con el verbo armado, mantener el dedo sobre el mapa abre un círculo ampliado encima del dedo; arrastrar apunta, soltar dispara y llevar el dedo al botón del verbo cancela;
-- disparar: gasta una bala, mata de un tiro a quien esté bajo la mira y respeta la línea de tiro;
-- munición de `.MUNMIRILLA` y recarga con las cajas (MEC-01);
-- disparar desde la balsa, que lo permite.
+**Investigado:** [mirilla.md](docs/motor/mirilla.md). Es la tercera arma de `ClassAUDisparar`; lo costoso es la lente.
 
-**Original:** arma 2, alcance 1000, 10 ticks entre tiros, potencia 100, 1 bala por tiro (obs.). Verbo 12 y cursores `0x18` y `0x19`. Sonido `MIRI`, que no está en la tabla de ruidos: los soldados no lo oyen (obs.). Los emisores están en `0x5cf570`, `5d3070`, `5d3280`, `5d3470`, `5d3670`, `5d3850` y `5d3a70` (por leer). Mientras apunta, `bicho+0x58` del tirador pasa a la mitad (inf.: su altura de tiro). Clave `BPERMITIDOENVEHICULOS`.
+- [ ] **VER-01.1 · El rifle en la simulación** (M). §1.2, §1.4 a §1.6 y §3.2: alcance 1000, 100 de daño, 10 ticks, una bala por tiro, la media altura deducida (sin subir `SAVE_VERSION`), `MIRI` de `PENDING_EFFECTS` a `EFFECTS`. Con ella, para todas las armas: la máscara de blancos (ni muertos, ni balsa, ni señuelo, ni cepo, ni lancha), el enfriamiento, que hoy acaba un tick antes, y sacar un arma levanta al agachado. De paso, corregir `disparo.md` (§1.6 y §2), `navegacion.md` y `ejecutable.md` (`SELE` es `mundo+0x230`; `0x248` es `TIP`), `vehiculos.md` (la bandera `0x10` es `ARMA_ESTATICA`) y `ruidos-eventos.md` (el `PING`). *Hecho cuando:* pasan las pruebas 1 a 8, 10 y 12 de §3.5.
+- [ ] **VER-01.2 · La lente y el gesto** (M). Depende de VER-01.1. §1.3 y §3.1. Decidido por el usuario (**nuestro**): apoyar el dedo abre el círculo encima, arrastrar apunta, soltar dispara y llevar el dedo al botón del verbo cancela. Decidido por el PM: soltar dispara siempre, también tras un toque corto, como el clic del original; un segundo dedo cancela, y con dos dedos se mueve el mapa. Capturas para el usuario. *Hecho cuando:* pasan las pruebas 13 y 14, y en la 2 se mata a un soldado a más de 400 con el dedo.
+- [ ] **VER-01.3 · Desde la balsa** (S). Depende de VER-01.1. §1.7. *Hecho cuando:* pasa la prueba 11.
 
-**Hecho cuando:** en la 2, el francotirador mata a un soldado a más de 400 con un tiro, le quedan 4 balas de 5 y ningún otro soldado reacciona al sonido.
+### [ ] VER-16 · El camión corta la línea de tiro y la vista
+
+P1 · S · Depende de: VER-01.1 · Modelo: Opus
+
+**Falta:** los elementos con `.OCLU 1` (el camión de la 1 y de la 2) cortan la línea de todas las armas y tapan la vista de los soldados; hoy se dispara y se ve a través ([mirilla.md](docs/motor/mirilla.md) §1.4 y §3.2; [vision.md](docs/motor/vision.md)). Vale para los tiros de los comandos y de los soldados.
+
+**Hecho cuando:** pasa la prueba 9 de `mirilla.md` §3.5, y un comando detrás del camión no se ve desde el otro lado.
 
 ### [ ] VER-02 · Arpón del marine
 
@@ -405,7 +409,7 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
 - [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. También, que la patrulla conteste dónde está su objetivo (`targetOf`, SOL-02). La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
 - [ ] **SOL-04.6 · Alarma:** acudir con `REACT_EVENTS` (S, con SOL-03, tras investigar).
-- [ ] **SOL-04.7 · Blancos en vehículos y en casas** (M). Los modos 4 y 5 de los blancos y el 4 del soldado (*Target At Home*): hoy, el comando que se mete en el camión o en una casa es uno que se pierde de vista. También el aviso al chocar con un comando y el sonido `PASO`. Con SOL-06, que es lo mismo para los soldados sueltos. *Hecho cuando:* en la 1, un comando que se mete en una casa a la vista de la patrulla ya no está a salvo.
+- [ ] **SOL-04.7 · Blancos en vehículos y en casas** (M). Los modos 4 y 5 de los blancos y el 4 del soldado (*Target At Home*): hoy, el comando que se mete en el camión o en una casa es uno que se pierde de vista. También el aviso al chocar con un comando y el sonido `PASO`. Con SOL-06, que es lo mismo para los soldados sueltos. *Hecho cuando:* en la 1, un comando que se mete en una casa a la vista de la patrulla ya no está a salvo. Tampoco se quedan contra el camión las semillas 143 y 167 de VEH-08: la patrulla ve el camión con comandos dentro y le dispara ([obstaculos-choq.md](docs/motor/obstaculos-choq.md#los-atascos-que-quedan)).
 
 ### [ ] SOL-05 · Compañeros: ayudar y vigilarse
 
@@ -577,14 +581,14 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 Los motores nuevos (tanque, raíl, moto, submarino) están en MEC.
 
-### [ ] VEH-08 · Que los soldados rodeen los cascos y salgan de los atascos
+### [x] VEH-08 · Que los soldados rodeen los cascos y salgan de los atascos
 
 P0 · L · Modelo: Opus
 
 **Investigado:** [obstaculos-choq.md](docs/motor/obstaculos-choq.md), con el reparto en cuatro partes y seis ejemplos. `BARRIL5` de la 1 **también atasca a la patrulla en el original**: no se le pone salida.
 
 - [x] **VEH-08.1 · El casco y el empujón** (M). Hecha en `3da37e4`; las semillas 143 y 145 pasan a VEH-08.2. Al subir, 4 de 81 puntos junto al camión aparcado de la 2 aún fallan (antes, 5). Partes 1 y 2: los que andan tocan los cascos de verdad, el soldado rodea el que está parado, y todos se dejan empujar por lo de más prioridad. *Hecho cuando:* pasan los ejemplos 2, 3 y 4, y las semillas 73, 119, 143 y 145 vuelven a su ruta.
-- [ ] **VEH-08.2 · Las salidas** (M). Depende de VEH-08.1 y SOL-04.3. Partes 3 y 4: los fallos del motor, la ruta que se invierte y `AcpAndar` entero, con su buscador. También, el cabo solo sin camino a su salida: hoy cambia a otra o vuelve a la ruta, y el original reintenta la misma (`FUN_0054e650`, `0x54e887`; `goTo` de `squadBrain.ts` y su test). De paso, corregir lo que dicen de esto `patrullas-reaccion.md` (§1.6 y §4.3), `patrullas.md`, `soldados.md` y `vehiculos.md`. *Hecho cuando:* pasan los ejemplos 1, 5 y 6, las semillas 143 y 145 vuelven a su ruta, y en la 1 ninguna patrulla se queda parada en 3000 ticks con comandos al azar, salvo contra `BARRIL5`.
+- [x] **VEH-08.2 · Las salidas** (M). Hecha en `7538658`. De 220 semillas de la 1 quedan atascadas las 5 de `BARRIL5` y la 150 (entre un tronco y una pared), que según el código también se atascan en el original, y la 143 y la 167 (el cabo solo contra el camión con comandos dentro), que son nuestras: SOL-04.7. Los ejemplos 1, 5 y 6 son tests.
 
 ---
 
