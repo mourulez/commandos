@@ -144,4 +144,85 @@ No se ha visto ninguna regla de límites del mapa. Con un toque, a 5, y el cami�
 - **Balsa** (`.ATROPELLA 0`): solo empuja, y su parachoques (`0x45d7d0`) le deja el paso en la mitad. Un comando también la empuja **a ella**: el método 27 de `SimBalsa` (`FUN_0045d6c0`) acepta el empujón de una prioridad 1 si el otro es un comando (tipo 2).
 - **Lancha** con el que bucea: el buceador está en la lista y su altura se solapa con la del casco (4 desde z 0). Lo empuja y lo aparta como a los demás.
 
-**El que se usa no empuja (observado):** el empujón no se da si el método 22 del *bicho* que empuja devuelve 1. `ClassBicho` da siempre 0 (`0x556a60`); un comando (`FUN_0055ebe0`), 1 si quien pregunta es `[comando+0x36c]` (**inf.**: lo que está usando).
+**El que va a usarla no la empuja (observado):** no hay empujón si el que empuja es un personaje (tipo 1 o 2) y su método 22 de *bicho* da distinto de 0. `ClassBicho` da siempre 0 (`0x556a60`); un comando (`FUN_0055ebe0`), 1 si el empujado es `[comando+0x36c]` (**inf.**: lo que está usando, como la balsa a la que va a subir).
+
+## 4. Choques con lo demás
+
+### 4.1 Qué le pasa al vehículo (observado)
+
+El vehículo **no recibe daño por chocar**. Solo cambia su marcha, por el método 34 de su motor (`FUN_00458a80`; el del camión, `FUN_00455b80`):
+
+| El otro | Camión | Lancha |
+| --- | --- | --- |
+| Personaje (prioridad 1) | nada: sigue | nada |
+| Con simulador y prioridad 2 a 4 (barril, cepo, balsa, otro camión) | **pierde la inercia** (`+0xd0` = 1) | nada |
+| Sin simulador, prioridad 5 (barrera) | pierde la inercia y **se rinde**: su destino pasa a ser donde está (`+0x60`, `+0x9c` = 1) | se rinde |
+
+- Perder la inercia es poner a 0 el paso y el giro guardados del simulador al principio del siguiente tick de su motor (`FUN_00455e90`): el camión vuelve a arrancar de 0, a 0,3 de la velocidad pedida.
+- **Inf.**: con la orden del jugador en marcha, rendirse dura uno o dos ticks, porque `auUsarVehiculo` repite el `GOTO` mientras está a más de 17 del punto.
+- Contra las paredes del SEC, los árboles y las casas del VOL no hay contacto de esta pasada: son fases del paso ([vehiculos.md](vehiculos.md#el-casco-contra-las-paredes-observado)). Ni se rompen ni atropellan, se vaya a la velocidad que se vaya.
+
+**Entre vehículos y objetos también hay empujón (observado).** El método 27 de los demás simuladores (`FUN_00435230`: `SimAutoOrg`, `SimLancha`, `SimObjeto`, `SimEscalador`) acepta el de una prioridad **mayor o igual** que la suya; solo el peatón (`FUN_00460ab0`) la exige mayor. Un camión empuja un barril, y otro camión a él.
+
+### 4.2 Qué se rompe
+
+«Atropello» es con `d >= 7,5` ([§1.1](#11-la-regla)); «despacio», por debajo.
+
+| El otro | Atropello | Despacio |
+| --- | --- | --- |
+| **Barril** | el tipo 3 revienta cosas (`FUN_004d5e50`): **explota** en el tick siguiente, `EXPLOSIONMENOR` de radio 100. El camión tiene `.EXPLOSIONMENOR 1`: **revienta también** | lo empuja |
+| **Bomba activa** (`NOSOLIDO`) | explota (radio 200); el camión, con `.BOMBA 1`, también | la atraviesa |
+| **Barrera** (misión 2) | `AcExplotaTilesBarrera` (`FUN_005057e0`): **se rompe**. Sale de la física en el acto (`0x50557e`), sus teselas vuelan y a los 100 ticks desaparece | para al camión |
+| **Otro vehículo** con `acExplotaVeh` | explota (`.ATROPELLO 1`), salvo si el que choca tiene menos `.MASA` que él (`FUN_00506230`; `+0x224`, **inf.**: la masa) | se empujan |
+| **Balsa** | vacía, se pincha; con gente, el impacto se reparte entre ellos | la empuja |
+| **Nido** (`NOSOLIDO`) | pasa los 150 a su artillero: muere | nada: se atraviesa |
+| **Cepo** | nada por el atropello. El contacto **sí lo hace saltar** (abajo) | igual |
+| **Señuelo** | nada | se atraviesa |
+| **Casas del MIS** (`NOSOLIDO`) | nada en lo leído | se atraviesan |
+| **Radio, depósito** | no dan `.LISTAS`: no están en la física | igual |
+
+- **El cepo** (`FUN_004f35d0`) salta con cualquiera que no sea un comando (tipo 2) y tenga bando. El camión no es de tipo 2 y toma el bando de quien sube: **un camión conducido, también por un comando, hace saltar el cepo**. Le manda su impacto `0xe`, que no está en los `.IMPACTOS` del camión: no le pasa nada.
+- **El barril empujado** (`SimObjeto`, sin `.FIJO`): su paso se limita a dos radios (20) y en el suelo se frena con un factor 0,6 por tick. Bombas, cepo, señuelo y nido son `.FIJO`: no se mueven (`0x460050`).
+- **Un camión que ya arde** sigue en la física hasta que se apaga el fuego (`.TIEMPO` 200 ticks): `FUN_00506290` → `FUN_005018f0` lo saca en el paso 3 de `FUN_004ff6b0`. **Los restos no son sólidos**: se atraviesan.
+- **Las minas** (`ClassAcMina`, `0x511aa0`) no salen en la 1 ni en la 2; no se han estudiado.
+
+## 5. Lo que hacen los soldados
+
+- **Los que van a pie no se apartan ni gritan (observado).** Ninguna clase de soldado busca vehículos que vengan. Lo único es el paso de lado de [§3.2](#32-el-vehículo-aparta-al-que-está-quieto-observado), que es de la física.
+- **Un atropello no hace ruido (observado):** `FUN_00587990` solo manda el impacto. No hay sonido ni evento para los oídos.
+- **Lo que ven es un cuerpo:** después reaccionan como ante cualquier muerto ([soldados.md](soldados.md)).
+- **Al herido que no muere** le llega `MSGA_IMPACTO`, que lo alerta como un tiro.
+- **Los que reciben el contacto (observado):**
+  - una patrulla (`FUN_005445c0`): si lo que toca a uno de ellos es del bando aliado y no está muerto, es como verlo (`FUN_005421a0`). Vale para el camión que conduce un comando, que toma su bando;
+  - `AcBap2` y `AcBanpe2` (`FUN_004dfd00`) y el cabo (`FUN_005511a0`): solo si es justo aquel a quien persiguen.
+
+**El conductor sí mira (observado).** El camión lleva `Vista02`, un volumen por delante de unas 80 × 60 (misión 1, de x 50 a 125; misión 2, de 40 a 120). Por cada elemento que ve, `acPilotaje` (`FUN_0051d8a0`) calcula unas banderas y le manda `MSGA_ESPERA_OBSTACULO` al conductor:
+
+| Bit | Cuándo |
+| --- | --- |
+| 1 | la masa del vehículo es menor que la del otro |
+| 2 | el otro es del mismo bando que el vehículo |
+| 8 | el vehículo está en modo «detenido» (`bicho+0x180`; no se da en la 1 ni en la 2) |
+| 4 | alguno de los anteriores, y el otro está en la física y es sólido |
+
+`acPatrulla` (`0x518311`), si está en marcha (estado 5) y el bit 4 está puesto, **para el motor 2 ticks** (estado 6), y con el bit 1 toca además la bocina (`MSG_BOCINAZO`). Como se repite, espera mientras siga delante.
+
+- El conductor alemán de la 2 **espera a los alemanes** (mismo bando) y a la barrera (3000 de masa contra 500: con bocina).
+- **A los comandos no los espera**: pesan menos y son del otro bando. Les empuja a 5 por tick.
+- Conduciendo un comando no pasa nada: solo lo atienden `acPatrulla` y `AcBajaYMicciona`.
+
+## 6. Los datos de las misiones 1 y 2
+
+Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
+
+| Elemento | Datos | ¿Los lee el port? |
+| --- | --- | --- |
+| `CAMION` (1, `CAMION_V`) | `.FUERZA 150`, `.MASA 3000`, casco (70, ±30) a (−90, ±30) y alto 41, `.IMPACTOS [ .ATROPELLO 1 … ]`, `Vista02` | casco e `.IMPACTOS`, sí; `.FUERZA`, `.MASA` y la vista, no |
+| `CAMION` (2) | igual, con `.MASA 500` y `.NOSIGUECHIVANDO 1` | igual |
+| `BALSA` | `.ATROPELLA 0`, `.MASA 400`, cilindro (30, 40), `.REPARTEIMPACTO` | `.ATROPELLA`, no |
+| `LANCHA` (2) | sin `acPilotaje`; `.MASA 30000`, `.NOSOLIDO 0`, casco (240, ±40) a (−60, ±40), alto 4 | sí |
+| `BARRERA` (2) | `.MASA 3000`, casco (4, 8) a (−124, −4), alto 20, `CHOC` | no: es de `NIV-01` |
+| Barriles | `.MASA 200`, cilindro (10, 20), `MotorObjeto .EXPLOTA 1` | sí, pero no se mueven |
+| Cepo | `.FIJO 1`, cilindro (10, 5) | sí |
+
+`entityPilotage` (`src/formats/entities.ts`) ya lee `NORMALVEL` y `FASTVEL`; no lee `ATROPELLA` (por defecto 1) ni `FUERZA` (0).
