@@ -6,7 +6,7 @@
  * description}`), with the WAV of `DATOS/RECURSOS/SONIDO/WAVE/` they play. The volume is the
  * sound object's, which its owner sets (the simulation's `AttachedSound`). Attached in a loop, or
  * once (the barrel's, with no place; the explosion's, the trap's, the knife's, the shots' and the
- * soldiers' voices, at a place).
+ * soldiers' voices, at a place). The siren's loops with no place.
  */
 export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   /** "intfaz: buzo buceando": ClassAuBucear's sound. */
@@ -71,6 +71,8 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   VMUE: { file: 'MUERTO' },
   /** "¡alarma!": a soldier that has looked round a body (FUN_004d9e00). */
   ALRM: { file: 'VOZALARM' },
+  /** "máquina: sirena campamento": the general alarm's, in a loop while it lasts (FUN_00465470). */
+  SIRN: { file: 'SIRENA01' },
 }
 
 /** Farther than this from the listener, an attached sound is not heard (FUN_005d7ca0). */
