@@ -362,8 +362,8 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 | Comportamiento | Estado | Tarea |
 | --- | --- | --- |
 | Recorrer su ruta en formación | hecho | [patrol.ts](src/sim/patrol.ts), [squad.ts](src/sim/squad.ts) |
-| Ver | a medias: ven, pero no reaccionan | SOL-04 |
-| Atacar, perseguir, volver a formar | no | SOL-04 |
+| Ver | a medias: las de la 1 reaccionan; las que detienen, no | SOL-04.2 |
+| Atacar, perseguir, volver a formar | a medias: las que no detienen | SOL-04.2 |
 | Seguir pisadas (`SIGUEHUELLAS`) | no | SOL-04 |
 | Oír | no | SOL-04 |
 | Elegir otro cabo si muere | no | SOL-04 |
@@ -416,9 +416,9 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 
 **Investigado** lo común y las entregas 1 a 3: [patrullas-reaccion.md](docs/motor/patrullas-reaccion.md). Solo piensa el cabo: los soldados le cuentan lo que ven y él reparte órdenes. No es el cerebro de los soldados sueltos, y `brain.ts` no sirve. Hoy solo andan.
 
-- [ ] **SOL-04.1 · Ver y disparar** (L). La máquina del cabo y los modos del soldado, el conflicto de las patrullas que no detienen (`NONSTOP`, o sin cárcel, como las dos de la 1), perder al comando, volver a formar y retomar la ruta. Con las claves de combate en `entities.json`. *Hecho cuando:* en la 1, la patrulla norte ve a un comando, dispara, lo persigue, lo pierde, vuelve a formar y retoma la ruta.
-- [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Hasta entonces se quedan como hoy. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto.
-- [ ] **SOL-04.3 · Cuerpos y bajas** (M). El primer cuerpo que ven, mirar alrededor tras una baja (`LOOKBACK`, siempre activo), el cabo nuevo y el cabo que se queda solo y sale del mapa por un `.EXITPOINTS`. Con los `HOME` y `.EXITPOINTS` en los datos. *Hecho cuando:* pasan los ejemplos de §3.5; muerto el cabo, la patrulla sigue con otro.
+- [x] **SOL-04.1 · Ver y disparar.** Hecha en `fea211a`: [squadBrain.ts](src/sim/squadBrain.ts) y [squad.ts](src/sim/squad.ts). Las dos de la 1 atacan; pueden atascarse al volver (VEH-08).
+- [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Hasta entonces se quedan como hoy. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto. De paso: al acabar el conflicto, las órdenes de volver a formar salen un tick después que en el original.
+- [ ] **SOL-04.3 · Cuerpos y bajas** (M). El primer cuerpo que ven, mirar alrededor tras una baja (`LOOKBACK`, siempre activo), el cabo nuevo y el cabo que se queda solo y sale del mapa por un `.EXITPOINTS`. Con los `HOME` y `.EXITPOINTS` en los datos. *Hecho cuando:* pasan los ejemplos de §3.5; muerto el cabo, la patrulla sigue con otro, y el soldado que disparaba pierde la marca de «atacando» (hoy la conserva).
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
 - [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. También, que la patrulla conteste dónde está su objetivo (`targetOf`, SOL-02). La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
 - [ ] **SOL-04.6 · Alarma:** acudir con `REACT_EVENTS` (S, con SOL-03, tras investigar).
@@ -601,7 +601,7 @@ P0 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Falta:** que un alemán que choca con un camión o una barca lo rodee. Hoy empuja sin fin (**nuestro**, sin querer), y una patrulla que pierde de vista a un comando detrás del camión aparcado de la 1 se queda atascada para siempre: puede pasar jugando.
 
-**Original:** el método 34 de `MotorAndante` (`FUN_0044a370`, desde `FUN_00435af0`), que ya usan los barriles y los cepos ([obstaculos-choq.md](docs/motor/obstaculos-choq.md)). Por leer: la prioridad del simulador de un vehículo, y qué hace si está en marcha. De paso, el atasco contra `BARRIL5` de la 1, junto a una pared, cuando el cabo vuelve a su ruta: ver si el original también se atasca.
+**Original:** el método 34 de `MotorAndante` (`FUN_0044a370`, desde `FUN_00435af0`), que ya usan los barriles y los cepos ([obstaculos-choq.md](docs/motor/obstaculos-choq.md)). Por leer: la prioridad del simulador de un vehículo, y qué hace si está en marcha. De paso, el atasco contra `BARRIL5` de la 1, junto a una pared, cuando el cabo vuelve a su ruta: ver si el original también se atasca. Y el soldado que persiguió lejos: vuelve recto a su sitio, como en el original (`FUN_00540150`), se para a medio camino, quizá contra una pared, y el cabo sigue sin él. En la prueba al azar de SOL-04.1 en la 1, 10 de 160 partidas acabaron en uno de estos atascos.
 
 **Hecho cuando:** en la 1, `pat_cond0` rodea el camión y sigue al comando o vuelve a su ruta, y ninguna patrulla se queda parada en 3000 ticks con comandos colocados al azar.
 

@@ -4,7 +4,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** llevar SOL-04.1, FLU-02.2 y la investigación de SOL-07.1 hasta integrarlas. En el primer hueco, investigar VEH-08. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** llevar FLU-02.2 y las investigaciones de SOL-07.1 y VEH-08 hasta integrarlas, y programar las dos. En el primer hueco, SOL-04.3 o SOL-03. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
@@ -12,7 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | SOL-07.1 | investigador, Opus | `tarea/SOL-07.1` | `04739d5` | 0 | Encargada la investigación el 2026-12-23: la detención, en `docs/motor/detencion.md`. El documento lo revisa el PM. Después, programarla (Opus), y detrás SOL-04.2 |
 | FLU-02.2 | implementador, Sonnet (el de la 02.1, `a316f046749e4ed63`) | `tarea/FLU-02.2` | `4d37a3b` | 0 | Encargada el 2026-12-23, en la misma copia (`agent-a316f046749e4ed63`). Lleva también lo menor de la revisión de la 02.1. Antes de integrar, **enseñar capturas al usuario y esperar su visto bueno** |
-| SOL-04.1 | implementador, Opus | `tarea/SOL-04.1` | `bee25df` | 0 | Terminada y rebasada (`fc49025`, copia `agent-adaa575d7e9cc20bd`, `SAVE_VERSION` 5). En revisión desde el 2026-12-23. Al integrar: `CLAUDE.md` (las dos patrullas de la 1 atacan, persiguen y vuelven; las cuatro de la 2, todavía no) y la tabla «Patrullas» de `to-do.md` |
+| VEH-08 | investigador, Opus | `tarea/VEH-08` | `fea211a` | 0 | Encargada la investigación el 2026-12-23, en `docs/motor/obstaculos-choq.md`: rodear los cascos, `BARRIL5` y el soldado que no llega a formar. Las semillas de la prueba, en el scratchpad (`rev041`). Después, programarla (Opus) |
 
 «Desde» es el commit del que sale la rama.
 
@@ -26,6 +26,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| SOL-04.1 | `fea211a` | Las patrullas de la 1 atacan. Vuelta del PM para seguir al original en la salida; revisión: INTEGRAR a la primera. `SAVE_VERSION` 5 |
 | FLU-02.1 | `4d37a3b` | Avisos y derrota, con la música de fracaso. Revisión: INTEGRAR a la primera. Visto bueno del usuario |
 | SOL-02 | `04739d5` | Los soldados sueltos reaccionan a lo que oyen. Revisión: INTEGRAR a la primera. `SAVE_VERSION` 4. Su copia (`agent-a6e8e1268c1011363`) está por quitar |
 | FLU-01 | `fa42d2c` | Objetivos, finales y puntuación. Una revisión fallida: `vivos` se descontaba un tick antes que en el original |
@@ -35,4 +36,3 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 | BASE-05 | `7ee4116` | Guardar y restaurar el estado de la simulación. Revisión: INTEGRAR a la primera. **Fin de la fase A** |
 | BASE-02 | `da0510a` | Canales de ruidos y de eventos. Una revisión fallida (el emisor de la sirena, el aviso de la casa del MIS y un test). De aquí salió MEC-32 |
 | BASE-01 | `75c3de7` | `world.ts` partido en 52 módulos. Revisión: INTEGRAR a la primera, con 110 trazas idénticas |
-| BASE-04 | `f164217` | Lista de acciones, test común y conversión segura. Una revisión fallida (acciones parciales marcadas como completas); la corrección la revisó el PM. De aquí salió MEC-31 |
