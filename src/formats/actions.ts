@@ -18,14 +18,10 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   acDejarRastro: 'the disguised spy should leave no trail (VER-07)',
   AcVigilar: 'other sights and warnings, and what occludes them (SOL-11)',
   AcDisparar: 'no muzzle flash of the rifle (VER-12)',
-  AcBap1:
-    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
-  AcBanpe1:
-    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
-  AcBap2:
-    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
-  AcBanpe2:
-    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
+  AcBap1: 'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
+  AcBanpe1: 'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
+  AcBap2: 'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
+  AcBanpe2: 'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
   // Not read from the MIS: the walk is inside the brain (sim/brain.ts).
   AcBuscador:
     'only the walks of the brains of AcBap and AcBanpe; its flag [1] is open ' +
