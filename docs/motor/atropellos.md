@@ -237,7 +237,7 @@ Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
 
 ### 7.2 Reparto propuesto
 
-**VEH-01.1 · Que dejen de arrastrar.** Hecha, dentro de VEH-08.1; los números de §8 son tests (`worldHulls.spec.ts`). Sin daño.
+**VEH-01.1 · Que dejen de arrastrar.** Hecha, dentro de VEH-08.1; los números de §8, menos los de la lancha, son tests (`worldHulls.spec.ts`). Sin daño.
 
 - `touchOthers` recorre **una sola lista** con personajes, objetos y vehículos en el orden de la física (§3.3), y cada vehículo busca sus contactos con los demás.
 - Al tocar a un peatón sólido, `makeWay(o.sim, v.vx, v.vy, …)` con el paso del vehículo, y se acaban sus contactos del tick.
