@@ -417,7 +417,7 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 **Investigado** lo común y las entregas 1 a 3: [patrullas-reaccion.md](docs/motor/patrullas-reaccion.md). Solo piensa el cabo: los soldados le cuentan lo que ven y él reparte órdenes. No es el cerebro de los soldados sueltos, y `brain.ts` no sirve. Hoy solo andan.
 
 - [x] **SOL-04.1 · Ver y disparar.** Hecha en `fea211a`: [squadBrain.ts](src/sim/squadBrain.ts) y [squad.ts](src/sim/squad.ts). Las dos de la 1 atacan; pueden atascarse al volver (VEH-08).
-- [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Hasta entonces se quedan como hoy. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto. De paso: al acabar el conflicto, las órdenes de volver a formar salen un tick después que en el original.
+- [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Se quedan como hoy hasta la SOL-07.2, que quita el corte; los tests lo prueban sin él. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto. De paso: al acabar el conflicto, las órdenes de volver a formar salen un tick después que en el original.
 - [ ] **SOL-04.3 · Cuerpos y bajas** (M). El primer cuerpo que ven, mirar alrededor tras una baja (`LOOKBACK`, siempre activo), el cabo nuevo y el cabo que se queda solo y sale del mapa por un `.EXITPOINTS`. Con los `HOME` y `.EXITPOINTS` en los datos. *Hecho cuando:* pasan los ejemplos de §3.5; muerto el cabo, la patrulla sigue con otro, y el soldado que disparaba pierde la marca de «atacando» (hoy la conserva).
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
 - [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. También, que la patrulla conteste dónde está su objetivo (`targetOf`, SOL-02). La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
@@ -445,17 +445,15 @@ P1 · M · Depende de: SOL-01 · Modelo: Opus, tras investigar
 
 ### [ ] SOL-07 · Arresto y cárcel
 
-P0 · L · Depende de: SOL-04.1; la segunda entrega, también de SOL-08 · Modelo: Opus, tras investigar
+P0 · L · Modelo: Opus
 
-La misión 2 la necesita para ser como el original (decidido por el usuario). En dos entregas:
-- [ ] **SOL-07.1 · La detención:** el comando detenido, sus modos, seguir al cabo, y soltarse con una orden del jugador. La usa SOL-04.2.
-- [ ] **SOL-07.2 · La cárcel:** llevarlo a ella, encerrarlo y que otro comando lo libere.
+La misión 2 la necesita para ser como el original (decidido por el usuario). **Investigado:** [detencion.md](docs/motor/detencion.md). Orden: SOL-04.3 → SOL-07.1 → SOL-04.2 → SOL-07.2. El corte `arrests` de `squadBrain.ts`, que deja quietas a las patrullas de la 2, **se quita en la última**: sin cárcel, la patrulla se quedaría parada en la puerta con el preso.
 
-**Falta:** que los soldados detengan a un comando en vez de matarlo, lo lleven a la cárcel, y que otro lo libere. Hoy `AcDetenido` solo aparece como nombre en [arbiter.ts](src/sim/arbiter.ts), aunque lo llevan los comandos de todas las misiones.
-
-**Original:** `ClassAcDetenido`, vt `0x6ecd74`, lector `4fbdd0`, tick `4fc050`, msg `4fcd20`. Modos Normal, Detenido, Hostil, Vigilado, Pasivo y No Hostil. Cambio de modo `4fc850`, orden de andar `4fcb40`, entrada en la cárcel `4fcc40`, no seguir `4fc090`. Estado en `bicho+0x180`. Voces `DETE` y `ATAK`. En el soldado, `FUN_004dad00` y `FUN_004dc210`. En el sargento, `54ac30`, `54ffa0`, `54a790` (soltar) y `54e4d0` (matar). La cárcel es `.JAIL` en la patrulla y `.CARCEL` en la casa (obs.). **Por leer:** cuándo arrestan y cuándo disparan.
-
-**Hecho cuando:** en la 2, `PATR_BUNKER` arresta y lleva al comando a `CARCEL_INT`, y otro puede sacarlo.
+- [ ] **SOL-07.1 · El comando detenido** (L). Depende de SOL-04.3. `custody.ts` y §2 a §5 del documento: modos, seguir al cabo, cancelar lo que hacía, soltarse con una orden, el Hostil de los soldados sueltos, quién no le hace caso, la pila y los grupos, y `DETENIDO.WAV`. Además:
+  - **la lancha y la balsa:** `*(bicho+0x180) == 2` es «detenido», no «va en un habitáculo», así que la lancha sí tomaría de blanco a los de la balsa. Comprobar si su vista se los da, y corregir `aboard` en [patrolBoat.ts](src/sim/patrolBoat.ts), `vehiculos.md` y `CLAUDE.md`;
+  - **documentos por corregir:** `patrullas-reaccion.md` (con blancos, la primera fila va a 75 y no a 30; un blanco en modo 5 se borra; herir a un soldado también ataca a los presos; al cambiar de cabo, el preso se queda parado; sobran §4.3 y la detención de §5), `pisadas.md` (los modos 1 y 2 son Vigilado y Detenido), `mision.md` (solo cuenta como capturado el encerrado) y `soldados.md` (`MSGA_ALTO` avisa en el retrato y no para al comando).
+  *Hecho cuando:* pasan en tests los ejemplos C, D y E del documento, con el comando detenido por el test.
+- [ ] **SOL-07.2 · La cárcel** (M). Depende de SOL-07.1 y SOL-04.2. §7 del documento: llevarlo, encerrarlo, que otro lo libere, que no haya cárcel o esté destruida, y la derrota con todos encerrados. Quita el corte. *Hecho cuando:* en la 2, `PATR_NORTE` detiene a un comando quieto y lo encierra en `CARCEL_EXT`, otro lo saca, y todos encerrados es la derrota 4.
 
 ### [ ] SOL-08 · Guarnición: patrullas en casa y refuerzos
 
@@ -1243,7 +1241,6 @@ Lo que hay que leer antes de programar. Quien lo resuelva lo escribe en `docs/mo
 | ¿Qué se puede elegir después de ganar o de perder (`FUN_00572940`)? | FLU-02 |
 | ¿Cómo busca el original la misión siguiente en `MISIONES.DAT`? | FLU-02 |
 | ¿Qué hace `REGENERATEPATROL`? | SOL-08 |
-| ¿Cuándo arrestan y cuándo disparan? | SOL-07 |
 | ¿Qué delata al espía y quién reconoce el disfraz? | VER-07 |
 | ¿Qué son los tiros de tipo 7 y 8 del arpón? | VER-02 |
 | ¿El detonador explota todas las cargas a la vez? | VER-05 |
