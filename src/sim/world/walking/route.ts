@@ -15,19 +15,12 @@ import type { Sim } from '../internals'
 import type { Unit } from '../unit'
 import { vehicleBodies } from '../vehicles/hulls'
 import { seekGoto } from './gotoMotor'
-import {
-  baseSpeed,
-  dropGoto,
-  endOrder,
-  freshFollower,
-  motorFailed,
-  type MotorStep,
-} from './motor'
+import { baseSpeed, dropGoto, endOrder, freshFollower, motorFailed, type MotorStep } from './motor'
 
 /**
  * A route to the point for the unit, as a walking order gives it. Without a route, or with the
  * goal already under its feet, the order ends. The goal's sector is the one the point lies in,
- * unless `sector` gives it (FUN_0048d910 takes it as an argument).
+ * unless `sector` gives it (FUN_0048d910 takes it as an argument). Returns whether there is one.
  */
 export function walkTo(
   w: Sim,
@@ -37,14 +30,14 @@ export function walkTo(
   run: boolean,
   speed?: number,
   sector?: number,
-): void {
+): boolean {
   dropGoto(u)
   const route = findPath(meshOf(w, u), [u.x, u.y], u.sector, [x, y], sector)
   // Without a route the game has already emptied the follower (FUN_0048d1c0): the previous
   // order is gone too.
   if (!route || Math.hypot(route.goal[0] - u.x, route.goal[1] - u.y) < ARRIVED_DISTANCE) {
     endOrder(u)
-    return
+    return route !== null
   }
   u.route = route
   u.destination = [route.goal[0], route.goal[1]]
@@ -56,6 +49,7 @@ export function walkTo(
   // The game only takes the run flag when the character is not crouched (FUN_0041e7d0).
   u.running = run && !u.crouched
   u.orderSpeed = speed ?? null
+  return true
 }
 
 /**

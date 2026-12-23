@@ -1,11 +1,26 @@
 // A `.PATRULLAS` patrol: a corporal walking the patrol's route and its soldiers keeping their
-// places behind him. The game's AcpSargento, AcpPatrullero and AcpAndar; see
-// docs/motor/patrullas.md. What it does about a commando is in squadBrain.ts.
+// places behind him. The game's AcpSargento and AcpPatrullero; see docs/motor/patrullas.md. How
+// they walk is walkOrder.ts's, and what they do about a commando, squadBrain.ts's.
 
 import type { EntityPatrolCombat, EntityRoute } from '@/formats/entities'
 import { patrolRoute, type RouteMemory } from './patrol'
 import { aimOff, fireOff } from './soldierGun'
 import { fixWatch, type Point3, watchOn } from './watch'
+import {
+  type Follow,
+  freshWalk,
+  type Place,
+  placePoint,
+  tickWalk,
+  walkFailed,
+  walkFollow,
+  walkGo,
+  type WalkHost,
+  type WalkMemory,
+  walkPause,
+  walkResume,
+  walkStop,
+} from './walkOrder'
 import type { Behaviour, Unit, World } from './world'
 
 export interface Formation {
@@ -27,12 +42,6 @@ const GATHER_TICKS = 80
 const REGROUP_TICKS = 10
 /** Farther than this from its point of the route, it goes back to it first (FUN_00547c10). */
 export const BACK_REACH = 10
-/** AcpAndar turns a soldier standing in place at most this much per tick (MSGO_MOTOR_SETDIR). */
-const TURN_STEP = 5
-/** AcpAndar's copy of its reference's facing follows it at most this much per tick (FUN_0053efe0). */
-const FOLLOW_TURN = 2
-/** A soldier in file that overtook its place stands this many ticks more (FUN_00540150, `+0x18`). */
-const FILE_WAIT = 5
 /** A turn of the corporal beyond this swaps the soldiers of each row (FUN_0054cd70). */
 const TURN_ROUND = 135
 /**
@@ -41,33 +50,8 @@ const TURN_ROUND = 135
  */
 const SAME_FACING = 1e-6
 
-const radians = (deg: number) => (deg * Math.PI) / 180
 /** Into [−180, 180). */
 const wrap180 = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
-const wrap360 = (deg: number) => ((deg % 360) + 360) % 360
-
-/** One soldier's place: who it is measured from, and how far to the right and behind. */
-export interface Place {
-  ref: string
-  across: number
-  along: number
-}
-
-/**
- * MSGA_ORDEN_MUEVETE as the soldier keeps it: AcpPatrullero (FUN_00543dc0) passes it on to AcpAndar
- * with MSGA_ANDAR_FOLLOW (FUN_0053fa50) and MSGA_ANDAR_SETVEL.
- */
-export interface Follow extends Place {
-  /**
-   * AcpAndar `+0x6c`: the facing the place is measured with. It starts as the reference's facing
-   * when the order comes and then follows it, FOLLOW_TURN degrees a tick at most.
-   */
-  angle: number
-  /** AcpAndar `+0x2c`: the corporal's speed when the order came, plus FOLLOW_SPEED_BONUS. */
-  speed: number
-  /** AcpAndar `+0x70`: in file behind another soldier (no offset across, not the corporal's). */
-  file: boolean
-}
 
 /** AcpSargento's states (`+0x28`): the ones of the port, with the game's numbers. */
 export const SQUAD_STATE = {
@@ -146,8 +130,8 @@ export interface CorporalMemory {
   /** `+0x18`: ticks in the state (walking, they start again after 120). */
   ticks: number
   targets: SquadTarget[]
-  /** The point off the route it walks to; null, none. */
-  goal: [number, number] | null
+  /** Its AcpAndar's: how it walks off the route. */
+  walk: WalkMemory
   /** `+0x80`, and the turn round under way (`+0x84`, `+0x7c`). */
   facing: number
   turning: boolean
@@ -173,7 +157,7 @@ export interface CorporalMemory {
   route: RouteMemory | null
 }
 
-/** What a soldier of a patrol keeps between ticks: AcpPatrullero's and AcpAndar's. */
+/** What a soldier of a patrol keeps between ticks: AcpPatrullero's. */
 export interface PlaceMemory {
   kind: 'place'
   /** The corporal's record of it: a new order for it (bit 0 of `+0x13c`). */
@@ -192,14 +176,8 @@ export interface PlaceMemory {
   seen: number
   /** Ticks of its turn on the spot, looking for its target; 0, not turning. */
   spin: number
-  /** The point it walks to for its target; null, none. */
-  goal: [number, number] | null
-  /** The last order it got; null before the first. */
-  follow: Follow | null
-  /** AcpAndar `+0x30`: ticks at its place. */
-  inPlace: number
-  /** AcpAndar `+0x18`: ticks a soldier in file still stands. */
-  wait: number
+  /** Its AcpAndar's. */
+  walk: WalkMemory
 }
 
 /**
@@ -224,31 +202,6 @@ export function formationPlace(
     }
   if (i < columns) return { ref: members[0]!, across, along: Math.trunc(f.formY) }
   return { ref: members[1 + i - columns]!, across: 0, along: Math.trunc(f.formY) }
-}
-
-/**
- * The place's point, `across` to the right of the reference and `along` behind it, measured with
- * `angle`: the reference's facing for the corporal (FUN_00550140), AcpAndar's own copy of it for
- * the soldier (FUN_0053efe0).
- */
-export function placePoint(ref: Unit, place: Place, angle = ref.angle): [number, number] {
-  const a = radians(angle)
-  const b = radians(angle + 90)
-  return [
-    ref.x + Math.cos(b) * place.across - Math.cos(a) * place.along,
-    ref.y + Math.sin(b) * place.across - Math.sin(a) * place.along,
-  ]
-}
-
-/**
- * FUN_0053efe0: AcpAndar's copy of its reference's facing, one tick on: FOLLOW_TURN degrees
- * towards it the short way round, or the facing itself once it is nearer than that.
- */
-export function chaseFacing(copy: number, facing: number): number {
-  const behind = wrap180(facing - copy)
-  if (behind >= FOLLOW_TURN) return wrap360(copy + FOLLOW_TURN)
-  if (behind <= -FOLLOW_TURN) return wrap360(copy - FOLLOW_TURN)
-  return facing
 }
 
 /**
@@ -300,9 +253,11 @@ function stateSpeed(squad: Squad, state: number): number {
 /**
  * FUN_00547c10: another state. Every soldier gets a new order, and no turn is under way. On his
  * route (2) he goes first, state 1, to the point he was going to if it is more than BACK_REACH away
- * (MSGA_PATRULLA_GETNEXTPOINT): after a conflict, and at the start too.
+ * (MSGA_PATRULLA_GETNEXTPOINT): after a conflict, and at the start too. Its AcpAndar gets its order
+ * here, once: to that point or to his destination (MSGA_ANDAR_IRA), to stand (MSGA_ANDAR_STOP), or
+ * none, on the route and gathering (MSGA_ANDAR_PAUSE).
  */
-export function changeState(squad: Squad, to: number, corporal: Unit): void {
+export function changeState(squad: Squad, to: number, corporal: Unit, host: WalkHost): void {
   const m = squad.memory
   const point = to === SQUAD_STATE.route ? squad.nextPoint?.() : null
   const far = point && Math.hypot(point[0] - corporal.x, point[1] - corporal.y) > BACK_REACH
@@ -310,12 +265,27 @@ export function changeState(squad: Squad, to: number, corporal: Unit): void {
   m.state = state
   m.ticks = 0
   m.changed = true
-  m.goal = null
+  sendWalk(m, corporal, far ? point : null, host)
   m.facing = corporal.angle
   m.turning = false
   m.speed = stateSpeed(squad, state)
+  m.walk.speed = m.speed
   for (const s of squad.soldiers.values()) s.flagged = true
 }
+
+/** What FUN_00547c10 sends to his AcpAndar, with `back` the point of the route he goes back to. */
+function sendWalk(m: CorporalMemory, u: Unit, back: Point3 | null, host: WalkHost): void {
+  if (m.state === SQUAD_STATE.gather || m.state === SQUAD_STATE.route) {
+    walkPause(m.walk, u, host)
+    return
+  }
+  walkResume(m.walk)
+  const to = m.state === SQUAD_STATE.back ? back : marches(m.state) ? m.destination : null
+  if (to) walkGo(m.walk, u, to, false, host)
+  else walkStop(m.walk, u, host)
+}
+
+const marches = (state: number) => state === SQUAD_STATE.going || state === SQUAD_STATE.leaving
 
 /** The end of FUN_00552740: the order flags come down, but in the tick of a change of state. */
 export function endTick(squad: Squad): void {
@@ -363,24 +333,24 @@ const placeNow = (squad: Squad, i: number, initial: boolean) =>
  */
 export function sendPlace(
   squad: Squad,
-  unit: Units,
   id: string,
   i: number,
   initial: boolean,
+  host: WalkHost,
 ): void {
   const place = placeNow(squad, i, initial)
-  const ref = unit(place.ref)
-  const u = unit(id)
+  const ref = host.unit(place.ref)
+  const u = host.unit(id)
   if (!ref || !u) return
   const s = squad.soldiers.get(id)!
-  s.follow = {
+  const follow: Follow = {
     ...place,
     angle: ref.angle,
-    speed: FOLLOW_SPEED_BONUS + squad.memory.speed,
     file: place.across === 0 && place.ref !== squad.corporal,
   }
+  walkFollow(s.walk, u, follow, FOLLOW_SPEED_BONUS + squad.memory.speed, host)
   leaveMode(s)
-  Object.assign(s, { mode: SOLDIER_MODE.follow, seen: 0, spin: 0, goal: null })
+  Object.assign(s, { mode: SOLDIER_MODE.follow, seen: 0, spin: 0 })
   weaponAway(u)
   if (!u.watch) return
   watchOn(u.watch)
@@ -435,7 +405,7 @@ export function regroup(squad: Squad, unit: Units): void {
  *   carries the place, the reference's facing then, and the speed: the corporal's (`+0x64`) plus
  *   0.5. The corporal's is the last leg's on the route (MSGA_ROUTE_CHANGED), 1.25 before and off
  *   it; the soldier keeps the one of its order until the next.
- * - **Soldier** (AcpAndar, FUN_00540150): every tick its copy of the reference's facing turns
+ * - **Soldier** (AcpAndar, walkOrder.ts): every tick its copy of the reference's facing turns
  *   towards the reference's, 2° at most, and the place is measured with it: when the corporal
  *   turns a corner, the places swing round slowly instead of jumping. With `d` the distance to
  *   the place and `s` the order's speed, its speed is `s`, plus `(d − 2)/5` beyond 2. While that
@@ -456,7 +426,8 @@ export function regroup(squad: Squad, unit: Units): void {
  * - **A conflict** and **looking about** are squadBrain.ts's: the corporal's, and the soldiers' in
  *   modes 6 to 8.
  *
- * ASSUMPTION: the motor goes straight to the place.
+ * With a wall or a CHOQ volume in the way of its place it goes there along a route, and with its motor
+ * against something it cannot go round, too (`tickWalk`).
  */
 export function squadBehaviours(
   members: readonly string[],
@@ -482,7 +453,7 @@ export function squadBehaviours(
     state: SQUAD_STATE.gather,
     ticks: 0,
     targets: [],
-    goal: null,
+    walk: freshWalk(),
     facing: 0,
     turning: false,
     turnFrom: 0,
@@ -508,10 +479,7 @@ export function squadBehaviours(
         order: null,
         seen: 0,
         spin: 0,
-        goal: null,
-        follow: null,
-        inPlace: 0,
-        wait: 0,
+        walk: freshWalk(),
       },
     ]),
   )
@@ -535,7 +503,7 @@ export function squadBehaviours(
   /** The MSGA_ORDEN_MUEVETE loop of FUN_00550f60 and FUN_0054cd70. */
   const sendOrders = (world: World, initial: boolean) => {
     state.order.forEach((id, i) => {
-      if (memories.get(id)!.flagged) sendPlace(squad, (of) => world.unit(of), id, i, initial)
+      if (memories.get(id)!.flagged) sendPlace(squad, id, i, initial, world.walkHost())
     })
   }
 
@@ -559,7 +527,8 @@ export function squadBehaviours(
         const p = placeOf(world, i, true)
         return !s || !p || Math.hypot(s.x - p.point[0], s.y - p.point[1]) < GATHERED
       })
-      if (gathered || state.ticks > GATHER_TICKS) changeState(squad, SQUAD_STATE.route, u)
+      if (gathered || state.ticks > GATHER_TICKS)
+        changeState(squad, SQUAD_STATE.route, u, world.walkHost())
       sendOrders(world, true)
       endTick(squad)
       return
@@ -597,58 +566,19 @@ export function squadBehaviours(
     endTick(squad)
   }
 
-  const stop = (u: Unit, world: World) => {
-    if (u.path.length > 0) world.order({ type: 'stop', unit: u.id })
-  }
-  const keepPlace = (memory: PlaceMemory, u: Unit, world: World) => {
-    if (memory.mode !== SOLDIER_MODE.follow) return
-    const f = memory.follow
-    const ref = f && world.unit(f.ref)
-    if (!f || !ref) return
-    // FUN_0053efe0: the copy of the reference's facing, and the place measured with it.
-    f.angle = chaseFacing(f.angle, ref.angle)
-    const [px, py] = placePoint(ref, f, f.angle)
-    const d = Math.hypot(px - u.x, py - u.y)
-    if (f.file) {
-      const toPlace = (Math.atan2(py - u.y, px - u.x) * 180) / Math.PI
-      const off = wrap180(toPlace - ref.angle)
-      const dr = Math.hypot(ref.x - u.x, ref.y - u.y)
-      const ahead = off > 90 || off < -90 || (dr < d && dr < f.along)
-      if (ahead || memory.wait !== 0) {
-        memory.wait = ahead ? FILE_WAIT : memory.wait - 1
-        stop(u, world)
-        return
-      }
-    }
-    let v = f.speed
-    if (d > 2) v += (d - 2) / 5
-    if (v < d) {
-      v = Math.min(v, 2 * f.speed)
-      const run = v > (d >= 10 ? 2.8 : 14)
-      world.order({ type: 'moveTo', unit: u.id, x: px, y: py, run, speed: v, direct: true })
-      memory.inPlace = 0
-      return
-    }
-    if (memory.inPlace <= 5) {
-      memory.inPlace++
-      return
-    }
-    stop(u, world)
-    const turn = wrap180(f.angle - u.angle)
-    const step = Math.abs(turn) < TURN_STEP ? turn : Math.sign(turn) * TURN_STEP
-    u.angle = wrap360(u.angle + step)
-    u.heading = u.angle
-  }
+  /** Its AcpAndar's; the corporal's is one, whoever he is. */
+  const walkOf = (id: string) => (id === state.corporal ? state.walk : memories.get(id)!.walk)
 
   return members.map((id) => ({
     memory: memories.get(id) ?? state,
     squad,
     tick(u, world) {
       if (id === state.corporal) lead(u, world)
-      else keepPlace(memories.get(id)!, u, world)
+      tickWalk(walkOf(id), u, world.walkHost())
     },
-    motorFailed() {
+    motorFailed(failure) {
       if (id === state.corporal) state.blocked = true
+      walkFailed(walkOf(id), failure)
     },
   }))
 }

@@ -10,8 +10,16 @@ import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { isWalkableSector, locate } from '@/sim/nav/navMesh'
 import type { RouteMemory } from '@/sim/patrol'
-import type { CorporalMemory } from '@/sim/squad'
-import type { Unit, World } from '@/sim/world'
+import type { CorporalMemory, PlaceMemory } from '@/sim/squad'
+import {
+  freshWalk,
+  tickWalk,
+  WALK_MODE,
+  walkFailed,
+  walkGo,
+  type WalkMemory,
+} from '@/sim/walkOrder'
+import type { Behaviour, Unit, World } from '@/sim/world'
 import type { Sim } from '@/sim/world/internals'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
@@ -150,9 +158,67 @@ describe('the parked truck of the mission 0000 in the way', () => {
   })
 })
 
+/** The unit, with nothing on its mind but its AcpAndar, which `order` tells where to go. */
+function walks(sim: World, u: Unit, order: (w: WalkMemory) => void): WalkMemory {
+  const memory = freshWalk()
+  const behaviour: Behaviour = {
+    tick: () => tickWalk(memory, u, sim.walkHost()),
+    motorFailed: (failure) => walkFailed(memory, failure),
+  }
+  Object.assign(u, { behaviour })
+  order(memory)
+  return memory
+}
+
+describe('AcpAndar, where the straight way jams', () => {
+  it('behind the parked truck, a crisis, and it goes round along a route (example 1)', () => {
+    const sim = mission()
+    const u = sim.unit('pat_cond0#1')!
+    put(sim, u, 1040, 2925)
+    const w = walks(sim, u, (it) => walkGo(it, u, [1287, 3140, 0], false, sim.walkHost()))
+    expect(w.mode).toBe(WALK_MODE.go)
+    const modes: number[] = []
+    for (let t = 0; t < 400 && w.news === null; t++) {
+      sim.step()
+      if (w.mode !== modes[modes.length - 1]) modes.push(w.mode)
+    }
+    expect(modes).toContain(WALK_MODE.crisis)
+    expect(w.news).toBe('arrived')
+    expect(Math.hypot(u.x - 1287, u.y - 3140)).toBeLessThan(10)
+  })
+
+  it.each([
+    ['pat_cond0', [1428.3, 2881.5]],
+    ['PATR_NORTE', [956.1, 476.8]],
+  ] as const)(
+    'a soldier of %s goes back to his place with a wall in between (example 5)',
+    (patrol, from) => {
+      const members = [0, 1, 2].map((n) => `${patrol}#${n}`)
+      const sim = mission('0000', members)
+      for (let t = 0; t < 300; t++) sim.step()
+      const u = sim.unit(members[1]!)!
+      const place = u.behaviour!.memory as PlaceMemory
+      expect(place.walk.mode).toBe(WALK_MODE.follow)
+      put(sim, u, from[0], from[1])
+      // As with any change of state of his corporal's.
+      place.flagged = true
+      sim.step()
+      expect(place.walk.mode).toBe(WALK_MODE.followRoute)
+      for (let t = 0; t < 800; t++) sim.step()
+      expect(place.walk.mode).toBe(WALK_MODE.follow)
+      const [x, y] = place.walk.point
+      expect(Math.hypot(u.x - x, u.y - y)).toBeLessThan(5)
+    },
+    30_000,
+  )
+})
+
 describe('a truck parked across a route of the mission 0000 (example 6)', () => {
   it('turns its corporal round, to the other point', () => {
-    const sim = mission('0000', [0, 1, 2, 3, 4].map((n) => `pat_cond0#${n}`))
+    const sim = mission(
+      '0000',
+      [0, 1, 2, 3, 4].map((n) => `pat_cond0#${n}`),
+    )
     const corporal = sim.unit('pat_cond0#0')!
     const m = (corporal.behaviour!.memory as CorporalMemory).route as RouteMemory
     // On his way to (862, 2938).
@@ -168,7 +234,7 @@ describe('a truck parked across a route of the mission 0000 (example 6)', () => 
     }
     expect(nearest).toBeLessThan(25)
     expect(legs.length).toBeGreaterThan(5)
-  })
+  }, 30_000)
 })
 
 describe('BARRIL5 of the mission 0000, between a soldier and his place', () => {

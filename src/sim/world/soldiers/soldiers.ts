@@ -33,7 +33,8 @@ import { setSequence } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
 import { walkTo } from '../walking/route'
-import { pathLength, shout } from './patrols'
+import { shout } from './patrols'
+import { pathLength } from './walkHost'
 
 /**
  * The soldiers' brains take what they have seen in this tick and heard in the last one

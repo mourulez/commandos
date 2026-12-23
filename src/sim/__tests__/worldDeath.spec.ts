@@ -217,6 +217,6 @@ describe('death in a patrol', () => {
     expect(s1.behaviour!.squad!.corporal).toBe('S1')
     expect(s1.x).toBeGreaterThan(c.x + 80)
     expect(Math.hypot(s2.x - s1.x, s2.y - s1.y)).toBeLessThan(40)
-    expect(s2.behaviour!.squad!.soldiers.get('S2')!.follow!.ref).toBe('S1')
+    expect(s2.behaviour!.squad!.soldiers.get('S2')!.walk.follow!.ref).toBe('S1')
   })
 })

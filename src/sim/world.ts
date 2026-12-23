@@ -26,6 +26,7 @@ import { SoldierBrains } from './soldiers'
 import type { PlayedSound } from './sound'
 import type { TrailPrint } from './trail'
 import type { VerbTarget } from './verbAction'
+import type { WalkHost } from './walkOrder'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import type { Said } from './world/actions'
 import { bindActions, createUnit } from './world/createUnit'
@@ -51,6 +52,7 @@ import { stepSensors } from './world/sensors'
 import { atGun } from './world/soldiers/nests'
 import { stepEars } from './world/soldiers/ears'
 import { replaceCorporals } from './world/soldiers/patrols'
+import { walkHost } from './world/soldiers/walkHost'
 import { see, sightReport, sightTargets, turnHeads } from './world/soldiers/seeing'
 import { dumpWorld, restoreWorld, type WorldSave } from './world/save/world'
 import type { Unit, UnitInit } from './world/unit'
@@ -360,6 +362,11 @@ class WorldCore extends WorldDoors implements WorldState {
   /** Queues an order for the next tick. */
   command(command: Command): void {
     this.queue.push(command)
+  }
+
+  /** What the patrols' way of walking asks of it (walkOrder.ts). */
+  walkHost(): WalkHost {
+    return walkHost(this)
   }
 
   /** An order from a behaviour, during the tick: it takes effect at once. */

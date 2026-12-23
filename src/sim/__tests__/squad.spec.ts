@@ -6,15 +6,14 @@ import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
 import {
-  chaseFacing,
   type CorporalMemory,
   formationPlace,
-  placePoint,
   type PlaceMemory,
   SQUAD_STATE,
   squadBehaviours,
   swapRows,
 } from '../squad'
+import { chaseFacing, placePoint } from '../walkOrder'
 import { World, type Unit } from '../world'
 
 const SEQUENCES: Record<string, SequenceInfo> = {
@@ -148,7 +147,9 @@ describe('A patrol', () => {
     expect(m.order).toEqual(['S1', 'S2'])
     w.step()
     expect(m.order).toEqual(['S2', 'S1'])
-    expect((w.unit('S2')!.behaviour!.memory as PlaceMemory).follow).toMatchObject({ across: -20 })
+    expect((w.unit('S2')!.behaviour!.memory as PlaceMemory).walk.follow).toMatchObject({
+      across: -20,
+    })
   })
 
   it('goes first to its point of the route, from more than 10 away; at 10 it just goes on', () => {

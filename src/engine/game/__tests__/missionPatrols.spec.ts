@@ -173,7 +173,7 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     }
     expect(corporal.stepDistance).toBeCloseTo(3, 1)
     for (const s of soldiers) {
-      expect(soldierOf(s).follow!.speed).toBe(1.75)
+      expect(soldierOf(s).walk.speed).toBe(1.75)
       expect(s.stepDistance).toBeCloseTo(3.5, 1)
       expect(soldierOf(s).mode).toBe(SOLDIER_MODE.going)
     }
@@ -248,7 +248,11 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     })
     until(() => corporalOf(corporal).state === SQUAD_STATE.route)
     // The one left walks right behind him, in a column.
-    expect(soldierOf(soldiers[1]!).follow).toMatchObject({ ref: corporal.id, across: 0, along: 30 })
+    expect(soldierOf(soldiers[1]!).walk.follow).toMatchObject({
+      ref: corporal.id,
+      across: 0,
+      along: 30,
+    })
     expect(voices(sim)).toEqual([])
   })
 
@@ -380,22 +384,22 @@ it('the patrols of 0001 arrest: with a commando in front of them, they go on as 
  * march by accident. It is the game's from the start: gathering, the places go to whoever is
  * nearest every 10 ticks; their soldiers push the corporal more than 10 away from his first point,
  * and he goes back to it before his route (state 1); and the first orders are at 1.75 (1.25 plus
- * 0.5), not at the leg's speed. Up to commit 54791d9 none of the three was done, and they were
- * elsewhere.
+ * 0.5), not at the leg's speed. And back at that point, AcpAndar tells him, and he is on his route
+ * the next tick (VEH-08.2).
  */
 const MARCH: Record<string, Record<number, Record<string, [number, number]>>> = {
   '0000': {
     1000: {
-      'PATR_NORTE#0': [200.275, 491.095],
-      'PATR_NORTE#1': [175.684, 461.358],
-      'PATR_NORTE#2': [215.258, 455.535],
+      'PATR_NORTE#0': [200.494, 492.579],
+      'PATR_NORTE#1': [175.903, 462.842],
+      'PATR_NORTE#2': [215.477, 457.019],
       'pat_cond0#0': [1170.661, 3172.742],
       'pat_cond0#1': [1145.337, 3156.777],
     },
     3000: {
-      'PATR_NORTE#0': [227.496, 242.144],
-      'PATR_NORTE#1': [242.903, 205.218],
-      'PATR_NORTE#2': [265.68, 237.407],
+      'PATR_NORTE#0': [226.314, 243.067],
+      'PATR_NORTE#1': [241.465, 206.023],
+      'PATR_NORTE#2': [264.488, 238.318],
       'pat_cond0#0': [1169.706, 3172.016],
       'pat_cond0#1': [1145.336, 3156.777],
     },
@@ -403,31 +407,31 @@ const MARCH: Record<string, Record<number, Record<string, [number, number]>>> = 
   '0001': {
     1000: {
       'PATR_NORTE#0': [806.577, 179.213],
-      'PATR_NORTE#1': [812.781, 139.82],
+      'PATR_NORTE#1': [812.1, 140.659],
       'PATR_NORTE#2': [842.899, 166.185],
-      'PATR_ESTE#0': [1755.894, 1273.211],
-      'PATR_ESTE#1': [1760.117, 1305.94],
-      'PATR_ESTE#2': [1764.34, 1338.668],
-      'PATR_ESTE#3': [1768.563, 1371.397],
-      'PATR_BUNKER#0': [1072.891, 851.409],
-      'PATR_BUNKER#1': [1070.511, 889.888],
-      'PATR_BUNKER#2': [1106.362, 871.323],
-      'PATR_BUNKER#3': [1054.478, 922.678],
-      'PATR_BUNKER#4': [1112.14, 905.189],
+      'PATR_ESTE#0': [1755.702, 1271.723],
+      'PATR_ESTE#1': [1759.925, 1304.452],
+      'PATR_ESTE#2': [1764.148, 1337.181],
+      'PATR_ESTE#3': [1768.371, 1369.909],
+      'PATR_BUNKER#0': [1070.8, 849.257],
+      'PATR_BUNKER#1': [1071.003, 887.627],
+      'PATR_BUNKER#2': [1105.436, 866.94],
+      'PATR_BUNKER#3': [1059.917, 920.535],
+      'PATR_BUNKER#4': [1112.257, 900.729],
     },
     3000: {
       'PATR_NORTE#0': [549.707, 43.582],
       'PATR_NORTE#1': [514.228, 28.407],
       'PATR_NORTE#2': [519.837, 68.012],
-      'PATR_ESTE#0': [1692.592, 460.545],
-      'PATR_ESTE#1': [1666.317, 480.285],
-      'PATR_ESTE#2': [1650.957, 509.575],
-      'PATR_ESTE#3': [1658.83, 541.823],
-      'PATR_BUNKER#0': [877.29, 845.996],
-      'PATR_BUNKER#1': [887.214, 808.706],
-      'PATR_BUNKER#2': [848.824, 819.943],
-      'PATR_BUNKER#3': [877.943, 777.035],
-      'PATR_BUNKER#4': [839.554, 788.272],
+      'PATR_ESTE#0': [1693.992, 460.006],
+      'PATR_ESTE#1': [1667.083, 478.918],
+      'PATR_ESTE#2': [1651.098, 507.97],
+      'PATR_ESTE#3': [1657.418, 540.473],
+      'PATR_BUNKER#0': [878.975, 851.754],
+      'PATR_BUNKER#1': [888.899, 814.464],
+      'PATR_BUNKER#2': [850.51, 825.702],
+      'PATR_BUNKER#3': [879.629, 782.793],
+      'PATR_BUNKER#4': [841.24, 794.031],
     },
   },
 }

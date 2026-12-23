@@ -24,15 +24,19 @@ import {
   type TargetOrder,
   weaponAway,
 } from './squad'
+import {
+  takeNews,
+  walkGo,
+  type WalkHost,
+  walkInherited,
+  type WalkNews,
+  walkStop,
+} from './walkOrder'
 import { fixWatch, type Point3, watchOn } from './watch'
 import type { Unit } from './world'
 
 /** The targets a corporal keeps, at most. */
 const MAX_TARGETS = 10
-/** AcpAndar goes to a point at this many times its speed (FUN_005409b0). */
-const GO_FACTOR = 2
-/** Its speed before any order (FUN_0053f4b0). */
-const ANDAR_SPEED = 2.5
 /** Near enough to its target to aim without the order to (FUN_00541dd0). */
 const AIM_REACH = 150
 /** So near its point round the target, or the target's last place, it is there. */
@@ -43,8 +47,6 @@ const SPIN_TICKS = 40
 /** Unseen for more ticks than these, the target is given up: by the corporal and by a soldier. */
 const CORPORAL_GIVES_UP = 2
 const SOLDIER_GIVES_UP = 3
-/** With no way to its point, the corporal tries again every so many ticks (AcpAndar, `+0x18`). */
-const RETRY_TICKS = 10
 /** Looking about (state 7), the corporal turns this much a tick, once round (FUN_0054d1b0). */
 const LOOK_STEP = 4.5
 const LOOK_TICKS = 80
@@ -52,29 +54,9 @@ const LOOK_TICKS = 80
 const BODY = { none: 0, seen: 1, told: 2 } as const
 
 /** What the patrols ask of the world. */
-export interface SquadHost {
-  unit(id: string): Unit | undefined
+export interface SquadHost extends WalkHost {
   /** What the unit sees in this tick. */
   sees(u: Unit): readonly SightTarget[]
-  /** MSGA_ANDAR_STOP: it stands. */
-  stop(u: Unit): void
-  /** MSGO_MOTOR_SETDIR: it stands turning to `angle`. */
-  face(u: Unit, angle: number): void
-  /**
-   * MSGA_ANDAR_IRA (FUN_00540ed0), every tick: straight to the point if `direct` or if the way is
-   * free on the SEC; otherwise along a route. `again`: the point is the last tick's, and the route
-   * to it goes on. `far` (MSGA_ANDAR_FARGOTO), a route just found is more than 10 times as long as
-   * the straight way; `none` (MSGA_ANDAR_CRISIS), there is no route, or it has ended.
-   */
-  walk(
-    u: Unit,
-    to: readonly [number, number],
-    direct: boolean,
-    speed: number,
-    again: boolean,
-  ): 'walking' | 'far' | 'none'
-  /** Whether the straight way to the point is free on the SEC (FUN_005b3ab0). */
-  clear(u: Unit, to: Point3): boolean
   /** MSGA_BUSCADOR_IRA: whether the searcher finds a route to the point. */
   reaches(u: Unit, to: Point3): boolean
   /** FUN_00547670: it is off the map for good. */
@@ -126,7 +108,7 @@ export function stepSquad(squad: Squad, host: SquadHost): void {
   const corporal = host.unit(squad.corporal)
   if (!corporal || corporal.gone) return
   if (passive(squad)) {
-    if (squad.memory.state === SQUAD_STATE.back && !corporal.death) goBack(squad, corporal, host)
+    if (!corporal.death) heed(squad, corporal, takeNews(squad.memory.walk), host)
     return
   }
   const m = squad.memory
@@ -229,8 +211,8 @@ function forget(squad: Squad, target: SquadTarget): void {
 function enter(squad: Squad, state: number, corporal: Unit, host: SquadHost) {
   const m = squad.memory
   if (m.state === state) return
-  changeState(squad, state, corporal)
   host.stop(corporal)
+  changeState(squad, state, corporal, host)
   weaponAway(corporal)
   if (corporal.watch) watchOn(corporal.watch)
   if (m.body !== BODY.seen) return
@@ -336,8 +318,7 @@ export function succeed(squad: Squad, host: SquadHost): void {
   }
   leaveFormation(squad, heir.id)
   m.corporal = heir.id
-  // Its AcpAndar's: he finds the way again from where he is.
-  m.goal = null
+  walkInherited(m.walk, heir, host)
   heir.watch = dead.watch
   dead.watch = null
   weaponAway(heir)
@@ -372,6 +353,8 @@ function review(corporal: Unit, targets: readonly SquadTarget[]): Review {
 /** FUN_00550eb0 and the tick of his state. */
 function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
   const m = squad.memory
+  const news = takeNews(m.walk)
+  const before = m.state
   const found = review(corporal, m.targets)
   if (m.targets.length > 0)
     enter(squad, m.order.length > 0 ? SQUAD_STATE.conflict : SQUAD_STATE.killing, corporal, host)
@@ -379,16 +362,16 @@ function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
     // The tick of state 0 is this one's too, its counter at 0 (FUN_00550f60).
     if (calmDown(squad, corporal, host) === SQUAD_STATE.gather) regroup(squad, host.unit)
   }
-  if (m.state === SQUAD_STATE.back) goBack(squad, corporal, host)
-  if (m.state === SQUAD_STATE.going || m.state === SQUAD_STATE.leaving) goTo(squad, corporal, host)
-  // Not in the tick he gets to the body in: MSGA_ANDAR_ARRIVED comes after his own.
-  else if (m.state === SQUAD_STATE.looking) lookAbout(squad, corporal, host)
+  // Not in the tick he gets to the body in: MSGA_ANDAR_IRA_ALCANZADO comes after his own.
+  if (m.state === SQUAD_STATE.looking) lookAbout(squad, corporal, host)
+  if (m.state === before) heed(squad, corporal, news, host)
   if (m.state !== SQUAD_STATE.conflict && m.state !== SQUAD_STATE.killing) return
   m.ticks++
   if (m.state === SQUAD_STATE.conflict) {
     allot(squad, corporal, host)
     sendOrders(squad, host)
     // MSGA_ORDEN_KILL_HOSTAGES (FUN_0054e4d0): a patrol that arrests nobody attacks who it sees.
+    // So does MSGA_ANDAR_CRISIS, with the one he was going for.
     if (found.watched) for (const t of m.targets) attackTarget(corporal, t, host)
   }
   attack(squad, corporal, found.attacked ?? found.watched, host)
@@ -396,40 +379,21 @@ function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
 }
 
 /**
- * State 1 (its MSGA_ANDAR_IRA): to the point of the route it was going to. There, and also every
- * time AcpAndar finds no way (MSGA_ANDAR_CRISIS), it asks for state 2 (FUN_0054e650), which takes it
- * to 1 again while it is far.
+ * MSGA_ANDAR_IRA_ALCANZADO and MSGA_ANDAR_CRISIS to him (FUN_0054e650). Back to the route (state 1),
+ * both ask for state 2, which is 1 again while he is far. At the body, or with no way to it, he looks
+ * about. Out of the map, that is the end of the patrol; with no way there, the next state in calm,
+ * and while it is this one still, his AcpAndar goes on trying the same way out.
  */
-function goBack(squad: Squad, corporal: Unit, host: SquadHost): void {
-  const m = squad.memory
-  const point = squad.nextPoint!()
-  if (distance(corporal, point[0], point[1]) < BACK_REACH) {
-    changeState(squad, SQUAD_STATE.route, corporal)
-    host.stop(corporal)
-    return
-  }
-  const way = goFor(m, corporal, point, false, GO_FACTOR * m.speed, host)
-  if (way === 'none' && m.ticks % RETRY_TICKS === 0) changeState(squad, SQUAD_STATE.route, corporal)
-}
-
-/**
- * The states 6 and 0xf (FUN_0054e650): to his destination, with the searcher if the straight way is
- * not free. At the body, or with no way to it, he looks about; out of the map, that is the end of
- * the patrol, and with no way there he tries another.
- */
-function goTo(squad: Squad, corporal: Unit, host: SquadHost): void {
-  const m = squad.memory
-  const to = m.destination!
-  const there = distance(corporal, to[0], to[1]) < BACK_REACH
-  const way = there ? 'there' : goFor(m, corporal, to, false, GO_FACTOR * m.speed, host)
-  if (m.state === SQUAD_STATE.going) {
-    if (way === 'there' || way === 'none') enter(squad, SQUAD_STATE.looking, corporal, host)
-  } else if (way === 'there') {
+function heed(squad: Squad, corporal: Unit, news: WalkNews | null, host: SquadHost): void {
+  if (news !== 'arrived' && news !== 'crisis') return
+  const { state } = squad.memory
+  if (state === SQUAD_STATE.back) enter(squad, SQUAD_STATE.route, corporal, host)
+  else if (state === SQUAD_STATE.going) enter(squad, SQUAD_STATE.looking, corporal, host)
+  else if (state !== SQUAD_STATE.leaving) return
+  else if (news === 'crisis') calmDown(squad, corporal, host)
+  else {
     host.stop(corporal)
     host.vanish(corporal)
-  } else if (way === 'none' && m.ticks % RETRY_TICKS === 0) {
-    m.goal = null
-    calmDown(squad, corporal, host)
   }
 }
 
@@ -441,7 +405,7 @@ function lookAbout(squad: Squad, corporal: Unit, host: SquadHost): void {
   const m = squad.memory
   m.ticks++
   m.order.forEach((id, i) => {
-    if (squad.soldiers.get(id)!.flagged) sendPlace(squad, host.unit, id, i, false)
+    if (squad.soldiers.get(id)!.flagged) sendPlace(squad, id, i, false, host)
   })
   host.face(corporal, corporal.angle + LOOK_STEP)
   if (m.ticks >= LOOK_TICKS) calmDown(squad, corporal, host)
@@ -522,7 +486,7 @@ function sendOrders(squad: Squad, host: SquadHost): void {
     const place = target ? 0 : spare++
     if (!s.flagged && !target?.changed) continue
     if (!target) {
-      sendPlace(squad, host.unit, id, place, true)
+      sendPlace(squad, id, place, true, host)
       continue
     }
     const attacked = target.mode === TARGET_MODE.attack
@@ -547,15 +511,14 @@ function sendOrders(squad: Squad, host: SquadHost): void {
 function attack(squad: Squad, u: Unit, target: SquadTarget | null, host: SquadHost): void {
   const m = squad.memory
   if (!target) {
-    host.stop(u)
+    walkStop(m.walk, u, host)
     weaponAway(u)
     return
   }
   const { id, at, unseen } = target
   if (host.sees(u).some((t) => t.id === id)) {
     if (u.watch) fixWatch(u.watch, id, at)
-    host.stop(u)
-    m.goal = null
+    walkStop(m.walk, u, host)
     if (!u.gun) return
     aimAt(u.gun, angleTo(u, at))
     fireOn(u.gun, id)
@@ -567,27 +530,11 @@ function attack(squad: Squad, u: Unit, target: SquadTarget | null, host: SquadHo
   weaponAway(u)
   if (distance(u, at[0], at[1]) < BACK_REACH) {
     if (unseen > CORPORAL_GIVES_UP) forget(squad, target)
-    else host.stop(u)
-    m.goal = null
+    else walkStop(m.walk, u, host)
     return
   }
   // MSGA_ANDAR_CRISIS does nothing here (FUN_0054e650): he keeps trying.
-  const way = goFor(m, u, at, unseen <= CORPORAL_GIVES_UP, GO_FACTOR * m.speed, host)
-  if (way === 'none' && m.ticks % RETRY_TICKS === 0) m.goal = null
-}
-
-/** MSGA_ANDAR_IRA to the point, keeping it as the goal of the walker when it takes a route. */
-function goFor(
-  walker: { goal: [number, number] | null },
-  u: Unit,
-  [x, y]: Point3,
-  direct: boolean,
-  speed: number,
-  host: SquadHost,
-): ReturnType<SquadHost['walk']> {
-  const again = walker.goal !== null && walker.goal[0] === x && walker.goal[1] === y
-  walker.goal = direct ? null : [x, y]
-  return host.walk(u, [x, y], direct, speed, again)
+  walkGo(m.walk, u, at, unseen <= CORPORAL_GIVES_UP, host)
 }
 
 // The soldiers.
@@ -599,7 +546,7 @@ function goFor(
  */
 function ownSight(u: Unit, s: PlaceMemory, seen: SightTarget): void {
   if (s.mode === SOLDIER_MODE.follow) {
-    if (seen.id === s.follow?.ref && seen.flags & FL.GERMAN_ATTACKING && u.watch)
+    if (seen.id === s.walk.follow?.ref && seen.flags & FL.GERMAN_ATTACKING && u.watch)
       fixWatch(u.watch, seen.id, [seen.x, seen.y, seen.z])
     return
   }
@@ -615,13 +562,12 @@ function setMode(u: Unit, s: PlaceMemory, mode: number, host: SquadHost): void {
   leaveMode(s)
   s.mode = mode
   s.spin = 0
-  s.goal = null
   if (mode === SOLDIER_MODE.aiming || mode === SOLDIER_MODE.firing) {
-    host.stop(u)
+    walkStop(s.walk, u, host)
     if (u.gun) fireOff(u.gun)
   } else weaponAway(u)
   if (mode === SOLDIER_MODE.idle) {
-    host.stop(u)
+    walkStop(s.walk, u, host)
     if (u.watch) watchOn(u.watch)
     return
   }
@@ -634,11 +580,14 @@ function setMode(u: Unit, s: PlaceMemory, mode: number, host: SquadHost): void {
 /** FUN_00545450: its modes 6 to 8. */
 function stepSoldier(squad: Squad, u: Unit, s: PlaceMemory, host: SquadHost): void {
   const o = s.order
+  // FUN_005440a0: only going for its target does it listen.
+  const news = takeNews(s.walk)
   if (s.mode < SOLDIER_MODE.going || !o) return
   // MSGA_ENEMIGO_PERDIDODEVISTA: its AcVigilar has let the target go.
   if (u.watch && !u.watch.fixed) s.seen = 0
   if (s.mode === SOLDIER_MODE.going) {
-    goForTarget(squad, u, s, o, host)
+    if (news === 'crisis' && !tryElsewhere(o, s)) lost(squad, u, s, o.target, host)
+    else goForTarget(squad, u, s, o, host)
     return
   }
   // FUN_00543ac0.
@@ -682,16 +631,23 @@ function goForTarget(squad: Squad, u: Unit, s: PlaceMemory, o: TargetOrder, host
     return
   } else if (distance(u, o.at[0], o.at[1]) < THERE) {
     s.spin = 1
-    host.stop(u)
+    walkStop(s.walk, u, host)
     return
   }
-  const speed = GO_FACTOR * (s.follow?.speed ?? ANDAR_SPEED)
-  const way = goFor(s, u, o.at, s.seen > 0, speed, host)
-  if (way === 'walking') return
-  // FUN_005440a0.
-  const tried = o.at[0] === o.by[0] && o.at[1] === o.by[1]
-  if (way === 'far' || (s.seen === 0 && !tried)) o.at = [...o.by]
-  else lost(squad, u, s, o.target, host)
+  walkGo(s.walk, u, o.at, s.seen > 0, host)
+  if (takeNews(s.walk) !== 'far') return
+  // MSGA_ANDAR_FARGOTO, to the corporal too (FUN_0054fb60): he attacks it.
+  const target = squad.memory.targets.find((t) => t.id === o.target)
+  const corporal = host.unit(squad.corporal)
+  if (target && corporal && !corporal.death) attackTarget(corporal, target, host)
+  o.at = [...o.by]
+}
+
+/** MSGA_ANDAR_CRISIS: with its target out of sight, where whoever saw it was, if it did not try. */
+function tryElsewhere(o: TargetOrder, s: PlaceMemory): boolean {
+  if (s.seen !== 0 || o.at.every((v, i) => v === o.by[i])) return false
+  o.at = [...o.by]
+  return true
 }
 
 /**

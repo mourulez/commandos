@@ -684,8 +684,7 @@ function seek(b: BrainState, u: Unit, x: number, y: number, speed: number, host:
  * AcBuscador's walk is over (its flag `[0]`): only with one on (`seek`). A failure of the motor ends
  * it too (FUN_004df890), even one the route follower would have got over.
  */
-const arrived = (b: BrainState, u: Unit): boolean =>
-  b.seeking && (u.path.length === 0 || b.blocked)
+const arrived = (b: BrainState, u: Unit): boolean => b.seeking && (u.path.length === 0 || b.blocked)
 
 /**
  * Its flag `[1]`, with the walk over: it did not get there. The motor failed, or the follower left

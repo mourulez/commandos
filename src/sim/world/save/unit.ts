@@ -17,7 +17,7 @@ import type { Sight } from '../../sight'
 import type { GunState } from '../../soldierGun'
 import type { SmokeClock, SmokerMemory } from '../../soldiers'
 import type { AttachedSound } from '../../sound'
-import type { CorporalMemory, Follow, PlaceMemory, SquadTarget, TargetOrder } from '../../squad'
+import type { CorporalMemory, PlaceMemory, SquadTarget, TargetOrder } from '../../squad'
 import type { TrailWalker } from '../../trail'
 import type { TurretState } from '../../turret'
 import type { Pose, VehicleState } from '../../vehicle'
@@ -26,6 +26,7 @@ import { type Kit, type KitAboard, VERB_IDS, type VerbSlot, type Weapon } from '
 import type { VisionState } from '../../vision'
 import type { WakeState } from '../../wake'
 import type { WalkerSim } from '../../walker'
+import type { Follow, WalkMemory } from '../../walkOrder'
 import type { LookoutState, PrintEntry, WatchState } from '../../watch'
 import type { DeathState } from '../impacts/death'
 import type { Behaviour, BehaviourMemory, Energy, Unit } from '../unit'
@@ -173,6 +174,21 @@ const routeMemory = part<RouteMemory>({
   inverted: flag,
 })
 const smokeClock = part<SmokeClock>({ countdown: num, smoking: flag, brains: MISSION })
+const walk = record<WalkMemory>({
+  mode: num,
+  before: num,
+  paused: flag,
+  direct: flag,
+  searching: flag,
+  wait: num,
+  checks: num,
+  inPlace: num,
+  speed: num,
+  point: triple,
+  follow: orNull(record<Follow>({ ref: text, across: num, along: num, angle: num, file: flag })),
+  route: orNull(triple),
+  news: orNull(oneOf('arrived', 'crisis', 'far')),
+})
 const memory = variant<BehaviourMemory, 'kind'>('kind', {
   route: routeMemory,
   corporal: part<CorporalMemory>({
@@ -193,7 +209,7 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
         changed: flag,
       }),
     ),
-    goal: orNull(pair),
+    walk,
     facing: num,
     turning: flag,
     turnFrom: num,
@@ -217,12 +233,7 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
     ),
     seen: num,
     spin: num,
-    goal: orNull(pair),
-    follow: orNull(
-      record<Follow>({ ref: text, across: num, along: num, angle: num, speed: num, file: flag }),
-    ),
-    inPlace: num,
-    wait: num,
+    walk,
   }),
   smoker: part<SmokerMemory>({
     kind: oneOf('smoker'),
