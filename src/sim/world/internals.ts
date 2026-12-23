@@ -1,5 +1,6 @@
 // The door between the World and the modules of this folder. Only types.
 
+import type { AlarmInit } from '../alarm'
 import type { WallFace } from '../climb'
 import type { EventConsumer } from '../missionEvents'
 import type { NavMesh } from '../nav/navMesh'
@@ -76,6 +77,10 @@ export interface WorldState {
   particlesMade: number
   /** Who takes the mission's events (`WorldOptions.eventConsumers`): configuration, not state. */
   readonly eventConsumers: readonly EventConsumer[]
+  /** The alarm's sensors and who its codes are for (`WorldOptions.alarm`): the mission's data. */
+  readonly alarm: AlarmInit
+  /** The elements whose acBuscaAyuda has sent its code: it is set to 0. */
+  readonly spentSensors: Set<string>
 
   /**
    * The commando's current action gives way to a new one (FUN_00560100, FUN_005de4d0: its methods

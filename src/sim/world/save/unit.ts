@@ -158,7 +158,7 @@ const trail = record<TrailWalker>({
 
 const routeMemory = part<RouteMemory>({
   kind: oneOf('route'),
-  state: oneOf('start', 'walking', 'arrived', 'done', 'stuck'),
+  state: oneOf('start', 'walking', 'arrived', 'done', 'stuck', 'waiting', 'leaving'),
   sub: num,
   index: num,
   previous: num,
@@ -167,6 +167,9 @@ const routeMemory = part<RouteMemory>({
   speed: num,
   entry: pair,
   house: flag,
+  route: num,
+  pending: orNull(num),
+  awaits: flag,
 })
 const smokeClock = part<SmokeClock>({ countdown: num, smoking: flag, brains: MISSION })
 const memory = variant<BehaviourMemory, 'kind'>('kind', {

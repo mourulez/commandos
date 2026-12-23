@@ -1,5 +1,6 @@
 // A save of the whole simulation (docs/motor/guardado.md): `World.dump` and `World.restore`.
 
+import type { Siren } from '../../alarm'
 import type { SoldierBrains } from '../../soldiers'
 import type { Debris } from '../../debris'
 import type { TileSwap } from '../../destructible'
@@ -59,7 +60,7 @@ export { SaveError } from './codec'
  * The version of the format. One more every time a save written before would not mean the same:
  * a field more or less, or one that means something else.
  */
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 
 /** Plain JSON: `JSON.stringify` and `JSON.parse` leave it as it is. */
 export interface WorldSave {
@@ -374,6 +375,9 @@ const world = part<Sim>({
   events: REBUILT,
   // Functions, that whoever makes the new world gives it again.
   eventConsumers: MISSION,
+  siren: part<Siren>({ ready: flag, sounding: flag, volume: num }),
+  alarm: MISSION,
+  spentSensors: texts,
   brains: part<SoldierBrains>({ waits: num, smoking: num }),
   houses: MISSION,
   fallenHouses: texts,

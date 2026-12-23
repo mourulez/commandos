@@ -2,6 +2,14 @@
 // their kits, the objects the world models, and the World built from them. No Pixi: the game
 // session draws it, and the tests run it on the converted missions.
 
+import {
+  entityReactivities,
+  entitySensors,
+  patrolEvents,
+  waitsForEvent,
+  type MissionSensors,
+  type ZoneSensor,
+} from '@/formats/alarm'
 import type { AnmFile } from '@/formats/anm'
 import {
   carriesAcDejarRastro,
@@ -29,6 +37,7 @@ import { misGet } from '@/formats/mis'
 import type { MissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolPoly } from '@/formats/vol'
+import type { AlarmInit, ZoneSensorInit } from '@/sim/alarm'
 import { frameAt, sequenceTable } from '@/sim/animation'
 import { COMMANDOS } from '@/sim/constants'
 import { DEFAULT_FOOTPRINT_CAPACITY, footprintGround, type GroundPolygon } from '@/sim/footprints'
@@ -449,8 +458,9 @@ export function missionCast(
  */
 function behaviourOf(entity: MissionEntity): Behaviour | undefined {
   const has = (name: string) => entity.actions.some((a) => a.name.toUpperCase() === name)
-  // acPatrulla walks its first route (`+0x28` starts at 0).
-  if (has('ACPATRULLA') && entity.routes[0]) return patrolRoute(entity.routes[0])
+  // acPatrulla starts with its first route (`+0x28` starts at 0); an event may give it another.
+  if (has('ACPATRULLA') && entity.routes[0])
+    return patrolRoute(entity.routes, undefined, waitsForEvent(entity))
   return undefined
 }
 
@@ -528,6 +538,53 @@ export interface MissionWorldInput {
   destructibles?: readonly DestructibleInit[]
   /** What the mission asks for (`mission.json`). Without it, nothing is won or lost. */
   goals?: MissionGoals
+  /** The zones' sensors (`entities.json`). Without them, no siren. */
+  sensors?: MissionSensors
+  /** Every entity: the ones that send a code of the alarm are not all characters. */
+  entities?: readonly MissionEntity[]
+}
+
+/**
+ * The sectors of a zone: the pairs of the first area of the SEC with its name, exactly
+ * (FUN_006106a0), of the sectors or, with a first number above 0, of the bridges
+ * (FUN_00611f40), which the navmesh has after them.
+ */
+function zoneSectors(sec: SecFile, zone: string): Set<number> {
+  const area = sec.areas.find((a) => a.name === zone)
+  return new Set(area?.sectors.map(([kind, i]) => (kind > 0 ? sec.sectors.length + i : i)))
+}
+
+/**
+ * The alarm of the mission (docs/motor/alarma.md): its sensors, and who its codes are for: the
+ * corporals of the patrols and the elements with `.REACTIVIDADES`, in the order of the MIS.
+ */
+export function missionAlarm(
+  sec: SecFile,
+  sensors: MissionSensors | undefined,
+  entities: readonly MissionEntity[],
+): AlarmInit {
+  const zones = (list: readonly ZoneSensor[] = []): ZoneSensorInit[] =>
+    list.map(({ zone, code }) => ({ zone, code, sectors: zoneSectors(sec, zone) }))
+  const elements = entities.filter((e) => e.origin === 'element')
+  return {
+    sounds: zones(sensors?.sounds),
+    explosions: zones(sensors?.explosions),
+    elements: elements.flatMap((e) =>
+      entitySensors(e).map(({ kind, code }) => ({
+        id: e.token,
+        kind,
+        code,
+        ear: hasEar(e) && e.position ? ([e.position[0], e.position[1]] as const) : null,
+      })),
+    ),
+    patrols: entities
+      .filter((e) => e.formation?.index === 0)
+      .map((e) => ({ corporal: e.token, ...patrolEvents(e) })),
+    reacting: elements.flatMap((e) => {
+      const codes = entityReactivities(e)
+      return codes.length > 0 ? [{ id: e.token, codes }] : []
+    }),
+  }
 }
 
 /** The console's warning when a goal is nothing in the world, naming it; null if all are there. */
@@ -615,6 +672,7 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
         goals: input.goals,
         commandos: input.commandos.map((c) => c.token),
       },
+      alarm: missionAlarm(input.sec, input.sensors, input.entities ?? characters),
       objects: input.objects.map((o) => {
         const anm = anims[o.anim]
         // A bomb or a barrel plays its explosion with EXPLOS1, a vehicle that blows up its flames

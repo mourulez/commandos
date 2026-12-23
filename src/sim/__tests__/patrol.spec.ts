@@ -198,4 +198,111 @@ describe('patrolRoute', () => {
     for (let i = 0; i < 20; i++) w.step()
     expect(p.x).toBe(x)
   })
+
+  describe('an event that changes the route (MSGA_TRIGGER_REACT)', () => {
+    const chain = { chain: 1 }
+    const calm: EntityRoute = {
+      name: 'CALM',
+      type: 'PINGPONG',
+      speed: 2,
+      points: [point(150, chain), point(250)],
+    }
+    const alarm: EntityRoute = {
+      name: 'RINT',
+      type: 'STOPPED',
+      speed: 4,
+      points: [point(650, { speed: 4, ...chain }), point(750, { speed: 4 })],
+    }
+    function told(routes: EntityRoute[], awaits = false) {
+      const legs: number[] = []
+      const behaviour = patrolRoute(routes, (speed) => legs.push(speed), awaits)
+      const w = new World(mesh(), [
+        { id: 'P', anim: 'ALEMAN2', x: 150, y: 50, angle: 0, sequences: SEQUENCES, behaviour },
+      ])
+      const p = w.unit('P')!
+      const tell = (code: string) => behaviour.react!(code, p, w)
+      return { w, p, m: behaviour.memory, tell, legs }
+    }
+    const steps = (w: World, n: number) => {
+      for (let i = 0; i < n; i++) w.step()
+    }
+
+    it('waits for a point with `.ENLAZAR`, and starts from its first point, at its speed', () => {
+      const { w, p, m, tell, legs } = told([calm, alarm])
+      steps(w, 10)
+      tell('rint')
+      expect(m).toMatchObject({ route: 0, pending: 1 })
+      // The next point, at 250, does not let it.
+      while (m.previous !== 1) w.step()
+      expect(m.route).toBe(0)
+      while (m.route === 0) w.step()
+      expect(Math.abs(p.x - 150)).toBeLessThan(5)
+      expect(m).toMatchObject({ pending: null, index: 0, state: 'walking' })
+      expect(legs[legs.length - 1]).toBe(4)
+      steps(w, 250)
+      expect(Math.abs(p.x - 750)).toBeLessThan(4)
+      expect(m.state).toBe('done')
+    })
+
+    it('ignores the route it walks and a name that is none', () => {
+      const { w, m, tell } = told([calm, alarm])
+      steps(w, 10)
+      tell('CALM')
+      tell('REXT')
+      expect(m.pending).toBeNull()
+    })
+
+    it('of two routes with the name, the last one', () => {
+      const { m, tell } = told([calm, alarm, { ...alarm, speed: 1 }])
+      tell('RINT')
+      expect(m.pending).toBe(2)
+    })
+
+    it('goes on from the end of a STOPPED route, and never from the end of an EXIT one', () => {
+      const end = (type: 'STOPPED' | 'EXIT') => {
+        const { w, m, tell } = told([{ ...calm, type, points: [point(150, chain)] }, alarm])
+        steps(w, 20)
+        expect(m.state).toBe('done')
+        tell('RINT')
+        steps(w, 5)
+        return m
+      }
+      expect(end('STOPPED')).toMatchObject({ route: 1, state: 'walking' })
+      expect(end('EXIT')).toMatchObject({ route: 0, pending: null, state: 'done' })
+    })
+
+    it('`.ESPERAEVENTO`: it does not set off until an event names a route, its own too', () => {
+      const { w, p, m, tell } = told([{ ...calm, points: [point(250)] }, alarm], true)
+      steps(w, 50)
+      expect([p.x, m.state]).toEqual([150, 'waiting'])
+      tell('CALM')
+      steps(w, 20)
+      expect(p.x).toBeGreaterThan(170)
+      expect(m.awaits).toBe(false)
+    })
+
+    it('comes out of the house it is in first', () => {
+      const { w, p, m, tell } = told([{ ...calm, type: 'LOOP', points: [point(150, chain)] }, alarm])
+      steps(w, 20)
+      const out: number[] = []
+      // The world lets it out at the third try.
+      Object.assign(p, { house: 'H' })
+      Object.defineProperty(w, 'linkLeave', {
+        value: () => {
+          out.push(w.tick)
+          if (out.length < 3) return false
+          p.house = null
+          return true
+        },
+      })
+      tell('RINT')
+      while (m.route === 0) w.step()
+      expect([m.state, m.countdown]).toEqual(['leaving', 24])
+      steps(w, 2)
+      expect(m.state).toBe('walking')
+      expect(out).toHaveLength(3)
+      steps(w, 5)
+      expect(p.x).toBeGreaterThan(155)
+    })
+  })
 })

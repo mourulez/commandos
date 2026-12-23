@@ -42,7 +42,7 @@ function load<T>(id: string, name: string): T {
 }
 
 function mission(id: string): World {
-  const entities = load<EntitiesFile>(id, 'entities').entities
+  const { entities, sensors } = load<EntitiesFile>(id, 'entities')
   const anims = load<Record<string, AnmFile>>(id, 'anims')
   const cast = missionCast(entities, anims, load<MissionInterface>(id, 'interface'))
   const info = load<{
@@ -64,6 +64,8 @@ function mission(id: string): World {
     water: info.water ?? undefined,
     destructibles: missionRuins(polygons, entities, info.houseExplosions),
     goals: info.goals,
+    sensors,
+    entities,
   }).sim
 }
 
@@ -321,6 +323,7 @@ const SCENES: Record<string, Scene> = {
       {
         'the green beret carries a body': (w) => carried(w, 'BAP2_INICIO_CENTRO', 'COMANDO'),
         'the truck comes with its driver': (w) => moving(w, 'CAMION'),
+        'the siren fades': (w) => w.siren.sounding && w.siren.volume < 0.75,
         'the patrol boat, stopped, shoots': (w) => {
           const { crew, turret } = w.unit('LANCHA')!
           return (

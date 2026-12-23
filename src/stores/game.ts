@@ -34,6 +34,9 @@ export const useGameStore = defineStore('game', () => {
   /** The mission the engine has loaded (`0000`); null while loading. */
   const missionId = ref<string | null>(null)
 
+  /** The alarm's indicator is lit. */
+  const alarm = ref(false)
+
   function dismissNotice() {
     notices.value.shift()
   }
@@ -62,6 +65,7 @@ export const useGameStore = defineStore('game', () => {
     mission.value = null
     notices.value = []
     missionId.value = null
+    alarm.value = false
     crouched.value = false
     bus.emit('ui:sim-speed', { multiplier: simSpeed.value })
   })
@@ -83,6 +87,9 @@ export const useGameStore = defineStore('game', () => {
     mission.value = report
     notices.value.push(report)
   })
+  bus.on('engine:alarm', (on) => {
+    alarm.value = on
+  })
   bus.on('engine:map-loaded', ({ mission: id }) => {
     missionId.value = id
   })
@@ -97,6 +104,7 @@ export const useGameStore = defineStore('game', () => {
     mission,
     notices,
     missionId,
+    alarm,
     dismissNotice,
     clearNotices,
     setSimSpeed,

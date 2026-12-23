@@ -2,6 +2,7 @@
 // shared randomness (each character has its own seeded generator, as in the game), no DOM.
 // Orders are queued and applied at the start of the next tick.
 
+import { type AlarmInit, createSiren, NO_ALARM, type Siren, stepSiren } from './alarm'
 import { isCalm } from './brain'
 import { climbableEdges, type WallFace } from './climb'
 import type { Debris } from './debris'
@@ -45,6 +46,7 @@ import { leaveFootprints, leaveTrails, makeWake, stepWakes } from './world/marks
 import { createMission, missingGoals, type MissionInit, stepWorldMission } from './world/mission'
 import { apply, type Command } from './world/orders'
 import { placeObject } from './world/placing'
+import { stepSensors } from './world/sensors'
 import { atGun } from './world/soldiers/nests'
 import { stepEars } from './world/soldiers/ears'
 import { replaceCorporals } from './world/soldiers/patrols'
@@ -145,6 +147,8 @@ export interface WorldOptions {
    * in the world (`World.missingGoals`), nothing is won or lost.
    */
   mission?: MissionInit
+  /** The alarm's sensors and who their codes are for (alarm.ts). None without it. */
+  alarm?: AlarmInit
 }
 
 /**
@@ -201,6 +205,8 @@ class WorldCore extends WorldDoors implements WorldState {
   readonly events: MissionEvent[] = []
   /** What the mission asks for and how it goes (mission.ts), or null without one. */
   readonly mission: MissionState | null
+  /** The mission's siren (alarm.ts): while it sounds, its indicator is lit. */
+  readonly siren: Siren = createSiren()
   /** The logical footprints the commandos have left (AcDejarRastro), oldest first. */
   readonly trail: TrailPrint[] = []
   /** What the soldiers' brains share. */
@@ -229,6 +235,8 @@ class WorldCore extends WorldDoors implements WorldState {
   readonly climbable: ReadonlySet<string>
   faces: WallFace[] | null = null
   readonly eventConsumers: readonly EventConsumer[]
+  readonly alarm: AlarmInit
+  readonly spentSensors = new Set<string>()
 
   constructor(
     readonly mesh: NavMesh,
@@ -241,6 +249,7 @@ class WorldCore extends WorldDoors implements WorldState {
     this.project = options.project ?? null
     this.snow = options.snow ?? true
     this.eventConsumers = options.eventConsumers ?? []
+    this.alarm = options.alarm ?? NO_ALARM
     this.climbable = climbableEdges(mesh)
     this.brains = options.brains ?? new SoldierBrains()
     this.choq = obstacles ?? []
@@ -369,6 +378,7 @@ class WorldCore extends WorldDoors implements WorldState {
     this.startTick()
     // The first of the actions (FUN_005977f0): it sees what the last tick left.
     stepWorldMission(this)
+    stepSiren(this.siren)
     expireFlashes(this)
     const queue = this.queue
     this.queue = []
@@ -413,6 +423,7 @@ class WorldCore extends WorldDoors implements WorldState {
     see(this)
     // Who hears what (hearing.ts).
     stepEars(this)
+    stepSensors(this)
     // The end of the actions (FUN_005977f0): after everyone has listened.
     ageNoises(this.noises)
     replaceCorporals(this)

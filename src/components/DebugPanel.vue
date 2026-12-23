@@ -196,6 +196,16 @@ function onDirection(event: Event) {
               {{ SHOTS[game.sim.lastShot.outcome] }} · tick {{ game.sim.lastShot.tick }}
             </dd>
           </template>
+          <dt>Alarma</dt>
+          <dd>{{ game.alarm ? 'encendida' : 'apagada' }}</dd>
+          <template v-if="game.sim.lastCode">
+            <dt>Último código</dt>
+            <dd>
+              {{ game.sim.lastCode.code }} de {{ game.sim.lastCode.from ?? '—' }} ·
+              {{ game.sim.lastCode.alarm ? 'con sirena' : 'sin sirena' }} · tick
+              {{ game.sim.lastCode.tick }}
+            </dd>
+          </template>
           <template v-if="game.objectives.length">
             <dt>Objetivos</dt>
             <dd>

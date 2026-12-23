@@ -15,6 +15,7 @@ import { EXPLOSION_SOUND } from '../../sound'
 import { inPhysics } from '../bodies'
 import { SHALLOW_WATER } from '../ground'
 import type { Sim } from '../internals'
+import { feelExplosion } from '../sensors'
 import { hullOf } from '../vehicles/hulls'
 import { impact } from './impact'
 import { hitRuin, hitVehicle, impactNest, impactRaft } from './objectImpacts'
@@ -71,10 +72,10 @@ export function blowUp(w: Sim, o: WorldObject): void {
  *   shares it out among those on board). Around it is `blastAround` (FUN_0043f300): by each
  *   one's volume, a cylinder of its radius and height. The grid only holds the physics' list
  *   (`inPhysics`): nobody in a vehicle, camouflaged, in a house, carried or a body.
+ * - the alarm's sensors of explosions feel it (`feelExplosion`), as FUN_00598140 starts.
  * - every house and tree (the explosion detectors, FUN_00598140) whose volume it touches
  *   (`blastTouches`) and reaches (`blastReachesVolume`) gets it too (`hitRuin`).
- * The push after it (FUN_005752c0) and the alarm's sensors of explosions (the world's `+0x147c`, which
- * FUN_00598140 tells before the detectors: SOL-03) are left out.
+ * The push after it (FUN_005752c0) is left out.
  */
 export function explode(w: Sim, blast: Blast): void {
   const around = (b: Body) => blastAround(blast, b)
@@ -100,6 +101,7 @@ export function explode(w: Sim, blast: Blast): void {
       else impactBarrel(other, blast.type)
     }
   }
+  feelExplosion(w, blast.sector)
   for (const d of w.destructibles)
     if (blastTouches(blast, d) && blastReachesVolume(w.mesh, blast, d))
       hitRuin(w, d, blast.type, blast.from)

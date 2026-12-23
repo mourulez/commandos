@@ -24,6 +24,7 @@ import {
 } from '@/bridge/bus'
 import { createSpeech } from '@/audio/speech'
 import type { AnmFile } from '@/formats/anm'
+import type { MissionSensors } from '@/formats/alarm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
 import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
@@ -205,6 +206,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       manifest.water ?? null,
       manifest.houseExplosions,
       manifest.goals,
+      entitiesFile.sensors,
     )
   }
 
@@ -220,6 +222,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     water: MissionWater | null,
     houseExplosions: MissionHouseExplosions | undefined,
     goals: MissionGoals | undefined,
+    sensors: MissionSensors,
   ) {
     const mapWidth = vol.mapWidth
     const mapHeight = vol.mapHeight
@@ -711,6 +714,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         houses,
         destructibles: missionRuins(vol.polys, entities, houseExplosions),
         goals,
+        sensors,
         volPolys: vol.polys,
         swapTiles,
         initial,

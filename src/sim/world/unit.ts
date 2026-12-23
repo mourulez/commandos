@@ -148,6 +148,15 @@ export interface Behaviour {
    * out by the ones that do not answer it.
    */
   nextPoint?(): [number, number, number]
+  /**
+   * MSGA_TRIGGER_REACT, in the middle of the tick, with a code of the mission it is given
+   * (`dealCode`): to an element with it in `.REACTIVIDADES`, whose acPatrulla changes its route
+   * (patrol.ts), or to the corporal of a patrol with it in `.REACT_EVENTS` (SOL-04.6). What it has
+   * no use for at that moment is lost.
+   */
+  react?(code: string, unit: Unit, world: World): void
+  /** MSGA_ORDEN_PATROL_EXIT, to the corporal of a patrol: come out of its house (SOL-08). */
+  exitHome?(unit: Unit, world: World): void
 }
 
 /** A character's energy (`bicho+0x1f0`) and its most (`bicho+0x1f4`), whole numbers. */

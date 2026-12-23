@@ -8,6 +8,7 @@ import type { Speech } from '@/audio/speech'
 import {
   SIM_SPEEDS,
   type Bus,
+  type CodeReport,
   type SimStatus,
   type SquadMember,
   type UnitStatus,
@@ -18,6 +19,7 @@ import {
 } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
 import { BODY_ON_BACK, type MissionEntity } from '@/formats/entities'
+import type { MissionSensors } from '@/formats/alarm'
 import type { MissionGoals } from '@/formats/mission'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
@@ -29,6 +31,7 @@ import { seatPose, type SeatParams } from '@/sim/craft'
 import { FLAME, type DestructibleInit, type TileSwap } from '@/sim/destructible'
 import { LADDER_DRAW_RADIUS } from '@/sim/ladder'
 import { CRATER, explosionSort, type ObjectInit, type WorldObject } from '@/sim/objects'
+import { SIREN_SOUND } from '@/sim/sound'
 import { shakeAmplitude, shakeOffset } from '@/sim/shake'
 import { turretFacing } from '@/sim/turret'
 import type { VerbAction } from '@/sim/verbAction'
@@ -140,6 +143,8 @@ export interface GameSessionContext {
   destructibles: readonly DestructibleInit[]
   /** What the mission asks for (`mission.json`). Without it, nothing wins or loses it. */
   goals?: MissionGoals
+  /** The zones' sensors of the alarm (`entities.json`). */
+  sensors?: MissionSensors
   /** The VOL polygons: where the flames of what burns are. */
   volPolys: readonly VolPoly[]
   /** Swaps the map's tiles for the ruins' (`.CAMBIATILES`) and bakes the map again. */
@@ -271,6 +276,8 @@ export function createGameSession(
   let lastSquadKey = ''
   let lastVerbsKey = ''
   let lastObjectivesKey = ''
+  let lastCode: CodeReport | null = null
+  let lastAlarm: boolean | null = null
   /**
    * The verb armed in each interface (the game's `ACTUALILUMINADO`): a commando's, by its token,
    * or the multiple one's (MULTIPLE). Changing the selection disarms it.
@@ -392,15 +399,20 @@ export function createGameSession(
       )
       for (const { effect, volume, at } of played)
         speech.effect(effect, volume, at && { dx: at[0] - lx, dy: at[1] - ly })
-      speech.attach(
-        [...state.sim.units, ...state.sim.objects, ...state.sim.destructibles].flatMap((u) => [
+      const { siren } = state.sim
+      speech.attach([
+        ...[...state.sim.units, ...state.sim.objects, ...state.sim.destructibles].flatMap((u) => [
           ...(u.sound ? [{ id: u.id, ...u.sound, dx: u.x - lx, dy: u.y - ly }] : []),
           // A turret's burst (the boat's METL), apart from its motor.
           ...('gunSound' in u && u.gunSound
             ? [{ id: `${u.id}:gun`, ...u.gunSound, dx: u.x - lx, dy: u.y - ly }]
             : []),
         ]),
-      )
+        // The siren has no place: as loud wherever the camera is.
+        ...(siren.sounding
+          ? [{ id: SIREN_SOUND, effect: SIREN_SOUND, volume: siren.volume, dx: 0, dy: 0 }]
+          : []),
+      ])
     }
     const water = state.sim.water
     // The game shows the texture as it is in the WAD until the first tick redraws it.
@@ -481,6 +493,7 @@ export function createGameSession(
     sendSquad(false)
     sendVerbs(false)
     sendObjectives(false)
+    sendAlarm(false)
     // The last thing: whoever hears it may stop the game.
     for (const notice of sim.takeNotices()) bus.emit('engine:mission', missionReport(notice))
   }
@@ -710,7 +723,7 @@ export function createGameSession(
     if (!state) return
     const { loop, sim } = state
     const now = performance.now()
-    const key = `${loop.paused}|${loop.speed}|${sim.lastShot?.tick}`
+    const key = `${loop.paused}|${loop.speed}|${sim.lastShot?.tick}|${lastCode?.tick}`
     if (!force && key === lastSimKey && now - lastSim < STATUS_INTERVAL_MS) return
     lastSim = now
     lastSimKey = key
@@ -719,8 +732,18 @@ export function createGameSession(
       paused: loop.paused,
       ticksPerSecond: TICKS_PER_SECOND * loop.speed,
       lastShot: sim.lastShot && { ...sim.lastShot },
+      lastCode: lastCode && { ...lastCode },
     }
     bus.emit('engine:sim-status', status)
+  }
+
+  /** The alarm's indicator: at the start, and again whenever it is lit or goes out. */
+  function sendAlarm(force: boolean) {
+    if (!state) return
+    const on = state.sim.siren.sounding
+    if (!force && on === lastAlarm) return
+    lastAlarm = on
+    bus.emit('engine:alarm', on)
   }
 
   /** The mission's objectives: at the start, and again whenever one is met. */
@@ -787,6 +810,9 @@ export function createGameSession(
       const loop = new FixedStepLoop(() => {
         sim.step()
         noises.record(sim)
+        for (const e of sim.events)
+          if (e.type === 'code')
+            lastCode = { tick: sim.tick, code: e.code, from: e.from, alarm: e.alarm }
       })
       loop.paused = settings.paused
       loop.speed = settings.speed
@@ -944,6 +970,7 @@ export function createGameSession(
       sendSquad(true)
       sendVerbs(true)
       sendObjectives(true)
+      sendAlarm(true)
       sendSim(true)
       sendStatus(true)
       sendWatched(true)

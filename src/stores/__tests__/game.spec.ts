@@ -92,6 +92,7 @@ describe('game store', () => {
       paused: false,
       ticksPerSecond: 20,
       lastShot: { tick: 10, shooter: 'BAP2', target: 'COMANDO', outcome: 'hit' },
+      lastCode: { tick: 11, code: 'RINT', from: 'CAMPAMENTO', alarm: true },
     }
     bus.emit('engine:sim-status', sim)
     expect(game.unit).toBeNull()
@@ -120,6 +121,15 @@ describe('game store', () => {
     bus.emit('engine:ready')
     expect(game.objectives).toEqual([])
     expect(game.mission).toBeNull()
+  })
+
+  it("keeps whether the alarm's indicator is lit, until a new engine", () => {
+    const game = useGameStore()
+    expect(game.alarm).toBe(false)
+    bus.emit('engine:alarm', true)
+    expect(game.alarm).toBe(true)
+    bus.emit('engine:ready')
+    expect(game.alarm).toBe(false)
   })
 
   it('keeps the watched soldier apart from the selected commando, until a new engine', () => {

@@ -136,6 +136,18 @@ export interface SimStatus {
   ticksPerSecond: number
   /** The last shot fired or refused, whoever fired it; null before the first. */
   lastShot: ShotReport | null
+  /** The last code sent to the mission; null before the first. */
+  lastCode: CodeReport | null
+}
+
+/** A code of the MIS sent to the mission, for the debug panel. Plain data. */
+export interface CodeReport {
+  tick: number
+  code: string
+  /** The zone or the element it comes from. */
+  from: string | null
+  /** From a zone's sensor: the ones that sound the siren. */
+  alarm: boolean
 }
 
 /** An objective of the mission, in the order of the MIS. Plain data. */
@@ -286,6 +298,11 @@ export type BridgeEvents = {
   'engine:objectives': ObjectiveStatus[]
   /** The mission is won or lost, or has a warning to give: once each, when it happens. */
   'engine:mission': MissionReport
+  /**
+   * The alarm's indicator is lit (`true`) or not: with the siren, once a mission, for 25 s. At the
+   * start, and again whenever it changes.
+   */
+  'engine:alarm': boolean
   /** The soldier the eye shows, while it exists, with or without a commando selected; or null. */
   'engine:watched': WatchedReport | null
   /** The commandos, in the order of their portraits; again whenever one of them changes. */

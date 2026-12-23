@@ -78,6 +78,12 @@ export const RIFLE_SOUND: AttachedSound = { effect: 'FUSL', volume: 0.75 }
 export const SMG_SOUND: AttachedSound = { effect: 'MET0', volume: 0.75 }
 
 /**
+ * The siren (`#SIRN`, FUN_005d8b20: only a sound, that no ear hears): SIRN (SIRENA01.WAV, "máquina:
+ * sirena campamento"), with no place, at the volume the mission gives it (`Siren.volume`).
+ */
+export const SIREN_SOUND = 'SIRN'
+
+/**
  * ClassAcNidoMetralleta's sound while it fires (AMETRALL.WAV, the heavy machine gun; its
  * constructor, FUN_00514a80, `MET1`). INFERRED: at 0.75, as the other attached ones.
  */
