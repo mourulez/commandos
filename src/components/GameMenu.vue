@@ -11,8 +11,17 @@ const props = defineProps<{
   autoPaused: boolean
   /** Back from «Jugar misión»: its option takes the focus again. */
   focusMissions?: boolean
+  /** Back from «Mapa y objetivos»: the same for its option. */
+  focusMap?: boolean
 }>()
-const emit = defineEmits<{ start: []; missions: []; resume: []; restart: []; leave: [] }>()
+const emit = defineEmits<{
+  start: []
+  missions: []
+  map: []
+  resume: []
+  restart: []
+  leave: []
+}>()
 const ui = useUiStore()
 const version =
   document.querySelector<HTMLMetaElement>('meta[name="game-version"]')?.content ?? '0.000'
@@ -37,11 +46,10 @@ function onEscape() {
 }
 
 onMounted(() => {
-  if (props.screen !== 'title') primary.value?.focus({ preventScroll: true })
-  else if (props.focusMissions)
-    actions.value
-      ?.querySelector<HTMLButtonElement>('[data-opens="missions"]')
-      ?.focus({ preventScroll: true })
+  const from = props.focusMap ? 'map' : props.focusMissions ? 'missions' : null
+  const option = from && actions.value?.querySelector<HTMLButtonElement>(`[data-opens="${from}"]`)
+  if (option) option.focus({ preventScroll: true })
+  else if (props.screen !== 'title') primary.value?.focus({ preventScroll: true })
 })
 
 const title = computed(() => {
@@ -140,6 +148,9 @@ const title = computed(() => {
         >
           <MenuText text="Continuar" :grid="grid" />
         </button>
+        <button v-if="screen === 'pause'" data-opens="map" type="button" @click="emit('map')">
+          <MenuText text="Mapa y objetivos" :grid="grid" />
+        </button>
         <button v-if="screen === 'pause'" type="button" disabled>
           <MenuText text="Guardar partida" :grid="grid" />
         </button>
@@ -209,10 +220,24 @@ h1 {
   margin: 0;
 }
 
-/* Reserve room for six independent 44px targets even at 800 × 360. */
+/* Room for seven independent 44px targets; on a short screen, in two columns (below). */
 .pause-actions {
   top: calc(50% - 211 * var(--px));
-  height: min(74%, max(264px, 510 * var(--px)));
+  height: min(74%, max(308px, 510 * var(--px)));
+}
+
+/* Seven 44px targets do not fit under the title: down the first column, then the second. */
+@media (max-height: 479px) {
+  .pause-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, max(44px, 94 * var(--px)));
+    grid-auto-columns: max-content;
+    justify-content: center;
+    align-content: center;
+    column-gap: calc(90 * var(--px));
+    width: 100%;
+  }
 }
 
 .menu:has(.pause-actions) h1 {

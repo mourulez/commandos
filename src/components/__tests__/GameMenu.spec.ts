@@ -450,6 +450,7 @@ describe('Game menus', () => {
         .map((button) => button.text()),
     ).toEqual([
       'Continuar',
+      'Mapa y objetivos',
       'Guardar partida',
       'Cargar partida',
       'Opciones',
@@ -569,6 +570,8 @@ describe('Game menus', () => {
     await loaded()
     await key('p')
     expect(document.activeElement?.textContent).toBe('Continuar')
+    await key('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Mapa y objetivos')
     await key('ArrowDown')
     expect(document.activeElement?.textContent).toBe('Opciones')
     await click('Reiniciar nivel')

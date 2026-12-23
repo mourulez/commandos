@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch 
 import { bus } from '@/bridge/bus'
 import DebugPanel from '@/components/DebugPanel.vue'
 import GameMenu from '@/components/GameMenu.vue'
+import MapScreen from '@/components/MapScreen.vue'
 import MissionCarousel from '@/components/MissionCarousel.vue'
 import MissionScreen from '@/components/MissionScreen.vue'
 import PixiCanvas from '@/components/PixiCanvas.vue'
@@ -32,6 +33,9 @@ const missions: Readonly<Record<string, string>> = score.campaign
 // A level URL remains a direct entry point for development. The engine resolves the mission.
 const session = ref(query.has('nivel') ? 1 : 0)
 const menuOpen = ref(false)
+/** «Mapa y objetivos», over the pause menu; and the menu is back from it (focus). */
+const mapOpen = ref(false)
+const fromMap = ref(false)
 const autoPaused = ref(false)
 /** «Jugar misión»: its list is in front of the title, or the title is back from it (focus). */
 const choosing = ref(false)
@@ -82,7 +86,8 @@ const screen = computed(() => {
   if (!session.value) return 'title'
   if (debug.mapStatus !== 'loaded') return debug.mapStatus
   if (notice.value) return 'notice'
-  return menuOpen.value ? 'pause' : null
+  if (!menuOpen.value) return null
+  return mapOpen.value ? 'map' : 'pause'
 })
 
 // Sync: the simulation must not run a single tick more behind the screen.
@@ -104,6 +109,7 @@ watch(
     }
     noticeKey.value++
     if (!previous) pausedBeforeNotice = menuOpen.value ? pausedBeforeMenu : ui.isPaused
+    closeMap()
     menuOpen.value = false
     autoPaused.value = false
     ui.pause()
@@ -112,7 +118,7 @@ watch(
 )
 
 watch(
-  () => screen.value === 'pause' || screen.value === 'notice',
+  () => screen.value === 'pause' || screen.value === 'map' || screen.value === 'notice',
   (open) => bus.emit('ui:pause-menu', open),
   { flush: 'sync' },
 )
@@ -182,6 +188,25 @@ function openMenu() {
   menuOpen.value = true
 }
 
+/** The map has an entry of its own in the history, so that the back gesture leaves it. */
+function openMap() {
+  history.pushState({ ...history.state, map: true }, '')
+  mapOpen.value = true
+}
+
+function closeMap() {
+  if (!mapOpen.value) return
+  leftMap()
+  if (history.state?.map) history.back()
+}
+
+/** Also what the back gesture does, the history already being where it should. */
+function leftMap() {
+  if (!mapOpen.value) return
+  mapOpen.value = false
+  fromMap.value = true
+}
+
 function autoPause() {
   // A mission screen already holds the game, and stays.
   if (!session.value || notice.value) return
@@ -230,6 +255,7 @@ onMounted(() => {
   window.addEventListener('blur', autoPause)
   window.addEventListener('pagehide', autoPause)
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('popstate', leftMap)
   onVisibilityChange()
 })
 
@@ -240,12 +266,14 @@ onUnmounted(() => {
   window.removeEventListener('blur', autoPause)
   window.removeEventListener('pagehide', autoPause)
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('popstate', leftMap)
 })
 
 async function resume() {
   if (document.hidden) return
   void restoreFullscreen()
   if (!pausedBeforeMenu) ui.resume()
+  fromMap.value = false
   autoPaused.value = false
   menuOpen.value = false
   await nextTick()
@@ -265,6 +293,8 @@ function endSession() {
   // Reset the UI without waking the outgoing engine or its audio.
   autoPaused.value = false
   menuOpen.value = false
+  closeMap()
+  fromMap.value = false
   ui.isPaused = false
   game.clearNotices()
   debug.mapStatus = 'loading'
@@ -345,12 +375,21 @@ function leaveMission() {
     @play="playMission"
     @back="closeList"
   />
+  <MapScreen
+    v-else-if="screen === 'map' && game.missionId"
+    :mission="game.missionId"
+    :texts="missionTexts(game.missionId)"
+    :objectives="game.objectives"
+    @back="closeMap"
+  />
   <GameMenu
-    v-else-if="screen && screen !== 'notice'"
+    v-else-if="screen && screen !== 'notice' && screen !== 'map'"
     :key="screen"
     :screen="screen"
     :auto-paused="autoPaused"
     :focus-missions="fromList"
+    :focus-map="fromMap"
+    @map="openMap"
     @start="start"
     @missions="openList"
     @resume="resume"
