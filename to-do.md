@@ -221,11 +221,11 @@ P1 · M · Depende de: BASE-01 · Misiones 0000 0001 0002 0003 0005 0010 0011 00
 
 P1 · M · Depende de: BASE-01 · Las 20 misiones · Modelo: Sonnet
 
-**Falta:** ir hasta el herido, curarlo y gastar un uso; curarse a uno mismo; negarse con quien está entero o muerto. `applyDose` ya existe en [src/sim/verbs.ts](src/sim/verbs.ts), sin usar.
+**Falta:** ir hasta el herido, curarlo y gastar un uso; curarse a uno mismo. Como el original: con quien está entero no gasta, a un alemán no lo cura y con un comando muerto gasta la dosis en balde. `applyDose` ya existe en [src/sim/verbs.ts](src/sim/verbs.ts), sin usar.
 
 **Original (obs.):** `ClassAUBotiquin`, vt `0x6dc72c`, lector `4218d0`, msg `421980`, tick `421d90`. Estados INACTIVA, EN CAMINO y ACTIVA. Animación `JERINGA`. `FUN_004215f0` suma 34 de energía. `.USOS` vale 6 si falta.
 
-**Hecho cuando:** el conductor cura a un compañero herido con su animación, la barra de energía sube 34 sin pasar del máximo y el contador baja de 6 a 5.
+**Hecho cuando:** el conductor cura a un compañero herido (sin animación: `JERINGA` no está en su ANM), la barra de energía sube 34 sin pasar del máximo y el contador baja de 6 a 5.
 
 ### [ ] VER-04 · Granada
 
