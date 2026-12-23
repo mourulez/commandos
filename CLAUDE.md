@@ -26,7 +26,7 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 - los comandos dejan en la nieve un rastro lógico que no se ve, y el soldado que ve una pisada cerca va hasta ella y sigue un poco en la dirección del rastro; escaneando en la nieve, va tras otra pisada del último comando que vio;
 - los comandos hablan como en el original al seleccionarlos solos, al mandarlos andar, al camuflarse o bucear, con el señuelo, con el cuchillo y los cuerpos, con la pistola y al escalar; los únicos efectos de sonido son el del buzo, el del señuelo encendido, el del motor de la lancha y del camión, el de los remos de la balsa, los de coger y soltar un barril, el tic-tac y la explosión de la bomba, del barril y del camión, el derrumbe y el fuego de las casas y el fuego del camión, el del cepo al saltar, el del disparo de pistola, el de la ráfaga de la metralleta del conductor, los del fusil y la metralleta de los soldados, el de la ametralladora del nido, el de la metralleta de la lancha, el del soldado acuchillado y el del herido, y las voces de los soldados («¡alto!», cargar el fusil, «¿quién va?», «¡un muerto!» y «¡alarma!»).
 
-Aún no hay oído (nadie oye los disparos, las explosiones ni el señuelo) ni alarma general (el «¡alarma!» es solo la voz), y las patrullas ven pero no reaccionan.
+Los soldados y los artilleros oyen los disparos, las explosiones, los gritos y el señuelo (`src/sim/hearing.ts`; con `?debug=1`, la capa «Ruidos y quién los oye»), pero todavía no reaccionan. Aún no hay alarma general (el «¡alarma!» es solo la voz), y las patrullas ven pero no reaccionan.
 
 ## Fidelidad al original
 

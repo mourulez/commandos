@@ -167,7 +167,7 @@ Hecha en `7ee4116`. P1 · L · Modelo: Opus
 | Verbo | Quién | Estado | Tareas |
 | --- | --- | --- | --- |
 | `AGACHARSE`, `LEVANTARSE` | todos | hecho; faltan detalles | VER-15 |
-| `PISTOLA` | todos | hecho; no se oye | VER-12, SOL-01 |
+| `PISTOLA` | todos | hecho | VER-12 |
 | `METRALLETA` | conductor | hecho; falta conseguirla en el mapa | VER-12, MEC-01 |
 | `CUCHILLO` | boina verde, marine | hecho; faltan detalles | VER-11 |
 | `MANO` | todos | a medias: faltan cuerpos, cajas, balsa y casas | VER-10 |
@@ -285,7 +285,7 @@ P2 · M · Depende de: BASE-01 · Alicate: 0003 · Modelo: Sonnet, tras investig
 
 P1 · M · Depende de: SOL-01, SOL-02 · Modelo: Sonnet
 
-**Falta:** el ruido `DCOY` (radio 300) cada `.INTERVALOSND` mientras está encendido, que los soldados vayan hacia él, y su reacción al verlo (`MSGA_SENUELO_VISTO`). Las patrullas tienen un estado propio para destruirlo (SOL-04).
+**Falta:** que los soldados reaccionen al ruido del señuelo encendido (`DCOY`, radio 300, que dura; SOL-01 ya lo hace), y su reacción al verlo (`MSGA_SENUELO_VISTO`). Las patrullas tienen un estado propio para destruirlo (SOL-04).
 
 **Hecho cuando:** en la 1, un soldado que está a menos de 300 deja su sitio o se gira al encenderlo, y uno a más de 300 no.
 
@@ -317,7 +317,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 P3 · S · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
-**Falta:** el reloj sobre la bomba (`.RELOJ`, `FUN_00592930`) y el ruido `TKTK` (radio 300), que los soldados oyen.
+**Falta:** el reloj sobre la bomba (`.RELOJ`, `FUN_00592930`). El tic-tac no es un ruido: los soldados no lo oyen.
 
 ### [ ] VER-14 · Detalles de la balsa
 
@@ -348,7 +348,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 | **Ver una pisada y seguir el rastro** | **hecho** | [trail.ts](src/sim/trail.ts) |
 | Volver a su puesto (centinelas), fumar | hecho | [watch.ts](src/sim/watch.ts), [soldiers.ts](src/sim/soldiers.ts) |
 | Gritar «¡alarma!» | **solo la voz**: no avisa a nadie | SOL-03 |
-| Oír disparos, explosiones, voces o el señuelo | no | SOL-01, SOL-02 |
+| Oír disparos, explosiones, voces o el señuelo | a medias: oyen, pero no reaccionan | SOL-02 |
 | Ayudar a un compañero que dispara | no | SOL-05 |
 | Vigilar al compañero (`COMPANERO`) | no | SOL-05 |
 | Entrar en una casa donde hay un comando | no | SOL-06 |
@@ -379,36 +379,11 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Sobre la «alarma naranja».** El original tiene una alarma general: la disparan los sensores de ruido y de explosión, suena la sirena `SIRN` una vez por misión, salen las patrullas de sus casas y la interfaz enseña un indicador de cuatro imágenes, `ALARMA00` a `ALARMA03` (obs.). Se supone que ese indicador es la «alarma naranja» (inf.: no se han mirado las imágenes en la partida). Es SOL-03. No tiene que ver con el cono naranja del port, que es nuestro y solo dice que ese soldado ve a un comando.
 
-### [ ] SOL-01 · Emisión de ruidos y oído
+### [x] SOL-01 · Emisión de ruidos y oído
 
-P0 · M · Depende de: BASE-02 · Modelo: Sonnet
+Hecha en `d370ea4`. P0 · M · Modelo: Sonnet
 
-**Falta:** emitir los ruidos que quedan y repartirlos a quien los oye. Los tiros, el barril y la bomba ya emiten los suyos (BASE-02); faltan los gritos de los soldados (`ALTO`, `QIEN`, `VMUE`, `ALRM`), las ráfagas (`MET0`), el nido, la lancha, el señuelo (`DCOY`) y el tictac (`TKTK`). El mismo ruido puede llegarle dos veces a un soldado, como en el original.
-
-**Original (obs.):**
-- Radios de la tabla `0x7712e0`:
-
-| Radio | Códigos |
-| --- | --- |
-| 1200 | `XPLO` `XGRA` `TNKS` |
-| 800 | `SIRN` `TELF` |
-| 600 | `PIPA` |
-| 500 | `MET1` `METL` `METT` |
-| 400 | `FUSL` `MET0` `DIS1` |
-| 300 | `ALRM` `DCOY` `TKTK` `SOLD` `ESPI` `LADR` `CLXN` `CLBA` `FTRN` |
-| 150 | `VMUE` `QIEN` |
-| 125 | `PING` |
-| 80 | `ALTO` `DETE` `ATAK` |
-| 0 | `MXPL` |
-
-- La prueba es un círculo en 2D, sin paredes (`FUN_005d9d20`, `5d9a00`, `5d9ae0`).
-- Los tipos son 1 ambiente, 2 atención y 3 peligro. `ClassOido01` (vt `0x6f5bec`, lector `5b50f0`, retorno `5b5360`) los convierte en `MSGA_SONIDO_AMBIENTE`, `MSGA_SONIDO_ATENCION` y `MSGA_SONIDO_PELIGRO`. Nadie oye sus propios ruidos.
-- `MIRI` y `CUCH` no están en la tabla: son silenciosos.
-- `.UMBRAL` se lee, pero no se ha visto que la prueba lo use (por leer).
-
-**Ficheros:** nuevo `src/sim/hearing.ts`.
-
-**Hecho cuando:** un test por cada radio, con un oyente justo dentro y otro justo fuera, y las capas de depuración enseñan los ruidos del tick.
+Quién hace cada ruido, su radio y quién lo oye está en [ruidos-eventos.md](docs/motor/ruidos-eventos.md); el código, en [hearing.ts](src/sim/hearing.ts). Lo que oye cada uno queda en `Unit.heard` en cada tick, y nadie reacciona todavía. Con `?debug=1`, la capa «Ruidos y quién los oye». El señuelo hace un ruido que dura, y el tic-tac de la bomba no es un ruido: como en el original.
 
 ### [ ] SOL-02 · Reacción de los soldados a lo que oyen
 
@@ -846,18 +821,9 @@ P1 · M · Depende de: nada · Modelo: Sonnet
 
 **Hecho cuando:** las voces de las misiones 1 y 2 están en `assets/audio/`, los tests de duración y canales pasan con `COMMANDOS_ORIGINAL` definida y el usuario ha dado el visto bueno a las muestras.
 
-### [ ] UI-08 · Comprimir el fondo del menú
+### [x] UI-08 · Comprimir el fondo del menú
 
-P1 · S · Depende de: nada · Modelo: Sonnet
-
-**Falta:** el fondo del menú, `assets/menus/background-wide.png` (2560 × 1024), pesa 5,2 MB y es de lo primero que se descarga. Hay que:
-
-- pasarlo a WebP, o a otro formato que abran todos los navegadores del juego, sin cambiar las medidas. Tope propuesto: 1 MB;
-- probar varias calidades y comparar cada una con el PNG, ampliadas: el fondo es oscuro y con grano, y ahí se notan antes los bloques y las bandas;
-- cambiar el fichero que carga [GameMenu.vue](src/components/GameMenu.vue) y el test que comprueba su nombre ([GameMenu.spec.ts](src/components/__tests__/GameMenu.spec.ts));
-- sacar el PNG de `assets/` y guardarlo en `source-data/menus/` de la carpeta principal, no en la copia del agente: es el de partida si hay que volver a comprimirlo.
-
-**Hecho cuando:** el menú de inicio y el de pausa se ven igual que antes a 800 × 360 y en escritorio, el fondo pesa menos del tope y el usuario ha dado el visto bueno a la comparación.
+Hecha en `b8f0c39`: WebP de calidad 100, 984 kB. El PNG de partida está en `source-data/menus/`, fuera de git.
 
 ---
 
@@ -1276,7 +1242,7 @@ Lo que hay que leer antes de programar. Quien lo resuelva lo escribe en `docs/mo
 | Pregunta | Bloquea |
 | --- | --- |
 | ¿La «alarma naranja» es el indicador `ALARMA00` a `ALARMA03`? ¿Cuándo se apaga? | UI-01 |
-| ¿Usa el oído `.UMBRAL`? | SOL-01 |
+| ¿Usa alguien el `.UMBRAL` del oído? Su lector no lo lee | SOL-03 |
 | ¿Qué significan `$n` y el primer número en los guiones del briefing? ¿El juego corre por detrás? | FLU-08 |
 | ¿Qué se puede elegir después de ganar o de perder (`FUN_00572940`)? | FLU-02 |
 | ¿Cómo busca el original la misión siguiente en `MISIONES.DAT`? | FLU-02 |
