@@ -242,8 +242,10 @@ const SCENES: Record<string, Scene> = {
           squadOf(w).targets.some((t) => t.unseen > 3) &&
           [1, 2].every((i) => placeOf(w, i).mode === SOLDIER_MODE.going && !placeOf(w, i).seen),
       },
-      { 'they form again': (w) => squadOf(w).state === SQUAD_STATE.gather && squadOf(w).strayed },
-      { 'they go back to the route': (w) => squadOf(w).state === SQUAD_STATE.back },
+      { 'they form again': (w) => w.tick > 400 && squadOf(w).state === SQUAD_STATE.gather },
+      {
+        'they go back to the route': (w) => w.tick > 400 && squadOf(w).state === SQUAD_STATE.back,
+      },
     ],
   },
   'level 2': {

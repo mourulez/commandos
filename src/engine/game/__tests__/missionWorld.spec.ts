@@ -1177,8 +1177,10 @@ describe('the machine-gun nests (NIDOMET)', () => {
     expect(driver.unlisted).toBe(false)
     expect(nest.craft!.side).toBe(2)
     expect(verbStack([driver.kit!]).map((e) => e.id)).toEqual(['NIDO'])
-    // The nearest soldier, PATR_NORTE#2, about 390 away: in the bullets' 400.
-    const soldier = sim.unit('PATR_NORTE#2')!
+    // The nearest soldier of PATR_NORTE, about 390 away: in the bullets' 400.
+    const [soldier] = [sim.unit('PATR_NORTE#1')!, sim.unit('PATR_NORTE#2')!].sort(
+      (a, b) => Math.hypot(a.x - nest.x, a.y - nest.y) - Math.hypot(b.x - nest.x, b.y - nest.y),
+    ) as [Unit, Unit]
     const poses = new Set<string>()
     // He does not stand still: his patrol goes for the driver.
     for (let burst = 0; burst < 10 && !soldier.death; burst++) {
@@ -1190,6 +1192,8 @@ describe('the machine-gun nests (NIDOMET)', () => {
     }
     expect(poses).toContain('CANONERODISPARA')
     expect(soldier.death).not.toBeNull()
+    // The last burst ends.
+    for (let t = 0; t < 15; t++) sim.step()
     expect(nest.nest!.state).toBe(0)
     sim.command({ type: 'verb', unit: 'CONDUC', verb: 'NIDO' })
     for (let t = 0; t < 10; t++) sim.step()

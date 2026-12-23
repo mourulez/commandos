@@ -5,7 +5,16 @@ import type { EntityRoute } from '@/formats/entities'
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
-import { chaseFacing, formationPlace, placePoint, squadBehaviours, swapRows } from '../squad'
+import {
+  chaseFacing,
+  type CorporalMemory,
+  formationPlace,
+  placePoint,
+  type PlaceMemory,
+  SQUAD_STATE,
+  squadBehaviours,
+  swapRows,
+} from '../squad'
 import { World, type Unit } from '../world'
 
 const SEQUENCES: Record<string, SequenceInfo> = {
@@ -128,6 +137,40 @@ describe('A patrol', () => {
     }
   })
 
+  it('gathering, each place goes to whoever is nearest every 10 ticks (FUN_00550c80)', () => {
+    // Each one on the other's side of the corporal, and behind him: they need not cross.
+    const { w } = squad([
+      [150, 590],
+      [150, 510],
+    ])
+    const m = w.unit('C')!.behaviour!.memory as CorporalMemory
+    for (let t = 0; t < 9; t++) w.step()
+    expect(m.order).toEqual(['S1', 'S2'])
+    w.step()
+    expect(m.order).toEqual(['S2', 'S1'])
+    expect((w.unit('S2')!.behaviour!.memory as PlaceMemory).follow).toMatchObject({ across: -20 })
+  })
+
+  it('goes first to its point of the route, from more than 10 away; at 10 it just goes on', () => {
+    const states = (x: number) => {
+      const { w } = squad([[x - 40, 550]], [x, 550])
+      const m = w.unit('C')!.behaviour!.memory as CorporalMemory
+      const seen = new Set<number>()
+      let speed = 0
+      for (let t = 0; t < 60; t++) {
+        w.step()
+        seen.add(m.state)
+        if (m.state === SQUAD_STATE.back) speed = Math.max(speed, w.unit('C')!.stepDistance)
+      }
+      return { seen: [...seen], speed }
+    }
+    // Off it he walks at twice 1.25, with AcpAndar.
+    const far = states(320)
+    expect(far.seen).toEqual([SQUAD_STATE.gather, SQUAD_STATE.back, SQUAD_STATE.route])
+    expect(far.speed).toBeCloseTo(2.5)
+    expect(states(260).seen).toEqual([SQUAD_STATE.gather, SQUAD_STATE.route])
+  })
+
   it('keeps the soldiers in file behind the corporal while it walks its route', () => {
     const { w, members } = squad([
       [220, 530],
@@ -155,10 +198,10 @@ describe('A patrol', () => {
     const s = w.unit('S1')!
     expect(s.sequence).toBe('CORRE')
     // The simulator speeds it up: 0.8, then 0.96 of the step asked (SimPeaton method 15).
-    expect(s.stepDistance).toBeCloseTo(0.96 * 4)
+    expect(s.stepDistance).toBeCloseTo(0.96 * 3.5)
     for (let i = 0; i < 4; i++) w.step()
-    // The follow speed is the corporal's (1.5, the speed of its leg) plus 0.5.
-    expect(s.stepDistance).toBeCloseTo(4)
+    // The follow speed is the corporal's (1.25 while they gather, FUN_0054ac80) plus 0.5.
+    expect(s.stepDistance).toBeCloseTo(3.5)
   })
 
   it('turns a corner without running: the places swing round 2° a tick (FUN_0053efe0)', () => {

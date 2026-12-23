@@ -252,6 +252,8 @@ describe('a patrol that arrests nobody', () => {
     expect(p.corporal).toMatchObject({ state: SQUAD_STATE.gather, targets: [], speed: 1.25 })
     expect(p.units[0]!.gun!.mode).toBe(GUN_MODE.none)
     expect(['S1', 'S2'].map((id) => p.soldier(id).target)).toEqual([null, null])
+    // In that very tick each place goes to whoever is nearest: S2, on the left, the first one.
+    expect(p.corporal.order).toEqual(['S2', 'S1'])
   })
 
   it('a soldier at his last place turns 40 ticks round, and the target is forgotten', () => {

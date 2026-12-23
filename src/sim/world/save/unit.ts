@@ -175,7 +175,6 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
     kind: oneOf('corporal'),
     state: num,
     ticks: num,
-    strayed: flag,
     targets: list(
       record<SquadTarget>({
         id: text,
@@ -192,6 +191,7 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
     turnFrom: num,
     changed: flag,
     speed: num,
+    legSpeed: num,
     order: list(text),
     route: orNull(routeMemory),
   }),

@@ -17,7 +17,7 @@ export interface Formation {
 
 /** A soldier's follow speed is the corporal's plus this (FUN_0054c570, the double at 0x6dcdb8). */
 const FOLLOW_SPEED_BONUS = 0.5
-/** The corporal's speed off the route (FUN_00546170, 0x6f0928), and with targets. */
+/** The corporal's speed off the route (FUN_00547c10, 0x6f0928), and with targets. */
 const CORPORAL_SPEED = 1.25
 const CONFLICT_SPEED = 1.5
 /** The corporal waits for the soldiers at the start until they are this close, or this long. */
@@ -131,11 +131,6 @@ export interface CorporalMemory {
   state: number
   /** `+0x18`: ticks in the state (walking, they start again after 120). */
   ticks: number
-  /**
-   * OURS: a conflict has taken it off its route, and it is not back on it yet. The game takes
-   * every patrol through state 1 when its point is more than 10 away, at the start too.
-   */
-  strayed: boolean
   targets: SquadTarget[]
   /** The point off the route it walks to; null, none. */
   goal: [number, number] | null
@@ -145,8 +140,14 @@ export interface CorporalMemory {
   turnFrom: number
   /** `+0x30` = 0: the tick of a change of state, when the order flags stay up. */
   changed: boolean
-  /** `+0x64`: the speed of the corporal's leg. */
+  /** `+0x64`: his speed, the one of his state (FUN_00546170). */
   speed: number
+  /**
+   * `+0x60`: his speed on the route, the last leg's (MSGA_ROUTE_CHANGED). CORPORAL_SPEED until he
+   * gets to the first point: acPatrulla announces the leg to it when it is read, and AcpSargento
+   * has not been made yet then (FUN_004684d0).
+   */
+  legSpeed: number
   /** The soldiers in formation order: FUN_00549430 swaps them within each row. */
   order: string[]
   /** Its acPatrulla's; null without a route. */
@@ -254,8 +255,6 @@ export interface Squad {
   readonly soldiers: ReadonlyMap<string, PlaceMemory>
   /** MSGA_PATRULLA_GETNEXTPOINT to its acPatrulla; null without a route. */
   readonly nextPoint: (() => [number, number, number]) | null
-  /** The speed of its first leg, until acPatrulla says another. */
-  readonly firstSpeed: number
 }
 
 type Units = (id: string) => Unit | undefined
@@ -264,7 +263,7 @@ type Units = (id: string) => Unit | undefined
 function stateSpeed(squad: Squad, state: number): number {
   switch (state) {
     case SQUAD_STATE.route:
-      return squad.memory.route?.speed || squad.firstSpeed
+      return squad.memory.legSpeed
     case SQUAD_STATE.conflict:
     case SQUAD_STATE.killing:
       return CONFLICT_SPEED
@@ -273,18 +272,23 @@ function stateSpeed(squad: Squad, state: number): number {
   }
 }
 
-/** FUN_00547c10: another state. Every soldier gets a new order, and no turn is under way. */
-export function changeState(squad: Squad, state: number, corporal: Unit): void {
+/**
+ * FUN_00547c10: another state. Every soldier gets a new order, and no turn is under way. On his
+ * route (2) he goes first, state 1, to the point he was going to if it is more than BACK_REACH away
+ * (MSGA_PATRULLA_GETNEXTPOINT): after a conflict, and at the start too.
+ */
+export function changeState(squad: Squad, to: number, corporal: Unit): void {
   const m = squad.memory
+  const point = to === SQUAD_STATE.route ? squad.nextPoint?.() : null
+  const far = point && Math.hypot(point[0] - corporal.x, point[1] - corporal.y) > BACK_REACH
+  const state = far ? SQUAD_STATE.back : to
   m.state = state
   m.ticks = 0
   m.changed = true
   m.goal = null
   m.facing = corporal.angle
   m.turning = false
-  if (state === SQUAD_STATE.conflict || state === SQUAD_STATE.killing) m.strayed = true
-  if (m.strayed) m.speed = stateSpeed(squad, state)
-  if (state === SQUAD_STATE.route) m.strayed = false
+  m.speed = stateSpeed(squad, state)
   for (const s of squad.soldiers.values()) s.flagged = true
 }
 
@@ -374,16 +378,20 @@ export function regroup(squad: Squad, unit: Units): void {
  * The behaviours of a patrol: `members[0]` is the corporal, the rest its soldiers in order.
  *
  * - **Corporal** (AcpSargento, FUN_00552740): in state 0 (FUN_00550f60) it stands until every
- *   soldier is within 2 of its starting place, or for 80 ticks, then walks the route with
- *   acPatrulla. Walking (FUN_0054cd70) it stops for the tick whenever a soldier of the first row
+ *   soldier is within 2 of its starting place, or for 80 ticks; every 10 ticks the places go to
+ *   whoever is nearest (FUN_00550c80). Then state 1 if the point of the route it was going to is
+ *   more than 10 away, a march to that point (squadBrain.ts walks it), and state 2, the route with
+ *   acPatrulla. So it does at the start, and back from a conflict. Walking (FUN_0054cd70) it stops for the tick whenever a soldier of the first row
  *   is farther than `formX + formY` from its place, but only in the first 30 ticks of every 120
  *   (FUN_00549380).
  * - **Orders** (MSGA_ORDEN_MUEVETE): the corporal sends each soldier its place only while the
  *   soldier's flag (bit 0 of `+0x13c`) is up: when it registers (FUN_005495f0), when the corporal
- *   changes state (FUN_00547c10, here when it sets off) and when the rows swap. The flags come down
+ *   changes state (FUN_00547c10), gathering when it shares out the places, and when the rows swap.
+ *   The flags come down
  *   at the end of the tick (FUN_00552740), except in the tick of a change of state. The order
- *   carries the place, the reference's facing then, and the speed: the corporal's (`+0x64`, the
- *   speed of its leg, MSGA_ROUTE_CHANGED) plus 0.5.
+ *   carries the place, the reference's facing then, and the speed: the corporal's (`+0x64`) plus
+ *   0.5. The corporal's is the last leg's on the route (MSGA_ROUTE_CHANGED), 1.25 before and off
+ *   it; the soldier keeps the one of its order until the next.
  * - **Soldier** (AcpAndar, FUN_00540150): every tick its copy of the reference's facing turns
  *   towards the reference's, 2° at most, and the place is measured with it: when the corporal
  *   turns a corner, the places swing round slowly instead of jumping. With `d` the distance to
@@ -403,16 +411,9 @@ export function regroup(squad: Squad, unit: Units): void {
  *   all get a new order, and nobody waits for it or walks behind it). The corporal dead, its
  *   soldiers stop where they are (OURS: the game sends MSG_DESORGANIZAR, and what the corporal's
  *   soldiers do with it has not been read). The dead's own behaviour no longer runs (`World`).
- * - **Back from a conflict** (squadBrain.ts, which has the corporal and the soldiers in modes 6
- *   to 8 while it lasts): state 0 again, now with the places going to whoever is nearest every 10
- *   ticks (FUN_00550c80; OURS: not at the start, where the soldiers are in their own already), then
- *   state 1 if the point of the route it was going to is more than 10 away, the same march to
- *   that point; and state 2, the route from there.
+ * - **A conflict** is squadBrain.ts's: the corporal's, and the soldiers' in modes 6 to 8.
  *
- * ASSUMPTIONS: the counter of the corporal (`+0x18`) starts again when it sets off, and so does
- * its remembered facing; before its first leg the corporal's speed is that of the leg to its
- * first point (acPatrulla sends it when it starts); the motor goes straight to the place;
- * LOOKBACK is not used.
+ * ASSUMPTIONS: the motor goes straight to the place; LOOKBACK is not used.
  */
 export function squadBehaviours(
   members: readonly string[],
@@ -423,22 +424,24 @@ export function squadBehaviours(
   const soldiers = members.slice(1)
   const walk = route
     ? patrolRoute(route, (speed) => {
+        // Not the leg to the first point: AcpSargento was not there to hear it (`legSpeed`).
+        if (walk!.memory.state === 'start') return
+        state.legSpeed = speed
         state.speed = speed
       })
     : null
-  const firstSpeed = route?.points[0]?.speed ?? CORPORAL_SPEED
   const state: CorporalMemory = {
     kind: 'corporal',
     state: SQUAD_STATE.gather,
     ticks: 0,
-    strayed: false,
     targets: [],
     goal: null,
     facing: 0,
     turning: false,
     turnFrom: 0,
     changed: true,
-    speed: firstSpeed,
+    speed: CORPORAL_SPEED,
+    legSpeed: CORPORAL_SPEED,
     order: [...soldiers],
     route: walk?.memory ?? null,
   }
@@ -470,7 +473,6 @@ export function squadBehaviours(
     memory: state,
     soldiers: memories,
     nextPoint: walk?.nextPoint ? () => walk.nextPoint!() : null,
-    firstSpeed,
   }
 
   const placeOf = (world: World, i: number, initial: boolean) => {
@@ -486,13 +488,6 @@ export function squadBehaviours(
     })
   }
 
-  /** From state 0 to 2, or to 1 with its point of the route too far. */
-  const setOff = (u: Unit) => {
-    const point = state.strayed ? squad.nextPoint?.() : undefined
-    const far = point && Math.hypot(point[0] - u.x, point[1] - u.y) > BACK_REACH
-    changeState(squad, far ? SQUAD_STATE.back : SQUAD_STATE.route, u)
-  }
-
   const corporal: Behaviour = {
     memory: state,
     squad,
@@ -504,13 +499,13 @@ export function squadBehaviours(
       state.ticks++
       if (state.state === SQUAD_STATE.gather) {
         u.held = true
-        if (state.strayed && state.ticks % REGROUP_TICKS === 0) regroup(squad, units)
+        if (state.ticks % REGROUP_TICKS === 0) regroup(squad, units)
         const gathered = state.order.every((id, i) => {
           const s = world.unit(id)
           const p = placeOf(world, i, true)
           return !s || !p || Math.hypot(s.x - p.point[0], s.y - p.point[1]) < GATHERED
         })
-        if (gathered || state.ticks > GATHER_TICKS) setOff(u)
+        if (gathered || state.ticks > GATHER_TICKS) changeState(squad, SQUAD_STATE.route, u)
         sendOrders(world, true)
         endTick(squad)
         return

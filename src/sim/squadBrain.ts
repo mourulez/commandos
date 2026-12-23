@@ -12,6 +12,7 @@ import {
   closeUp,
   endTick,
   type PlaceMemory,
+  regroup,
   sendPlace,
   SOLDIER_MODE,
   type Squad,
@@ -98,9 +99,12 @@ const distance = (u: Unit, x: number, y: number) => Math.hypot(x - u.x, y - u.y)
  * 3. the soldiers' ticks (FUN_00545450), but keeping their places.
  */
 export function stepSquad(squad: Squad, host: SquadHost): void {
-  if (!squad.combat || arrests(squad.combat)) return
   const corporal = host.unit(squad.corporal)
   if (!corporal) return
+  if (!squad.combat || arrests(squad.combat)) {
+    if (squad.memory.state === SQUAD_STATE.back && !corporal.death) goBack(squad, corporal, host)
+    return
+  }
   closeUp(squad, host.unit)
   if (corporal.death) {
     disband(squad, host)
@@ -231,8 +235,11 @@ function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
   const found = review(corporal, m.targets)
   if (m.targets.length > 0)
     enter(squad, m.order.length > 0 ? SQUAD_STATE.conflict : SQUAD_STATE.killing, corporal, host)
-  else if (m.state === SQUAD_STATE.conflict || m.state === SQUAD_STATE.killing)
+  else if (m.state === SQUAD_STATE.conflict || m.state === SQUAD_STATE.killing) {
     enter(squad, SQUAD_STATE.gather, corporal, host)
+    // The tick of state 0 is this one's too, its counter at 0 (FUN_00550f60).
+    regroup(squad, host.unit)
+  }
   if (m.state === SQUAD_STATE.back) goBack(squad, corporal, host)
   if (m.state !== SQUAD_STATE.conflict && m.state !== SQUAD_STATE.killing) return
   m.ticks++
@@ -246,7 +253,11 @@ function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
   endTick(squad)
 }
 
-/** State 1 (its MSGA_ANDAR_IRA): to the point of the route it was going to; there, state 2. */
+/**
+ * State 1 (its MSGA_ANDAR_IRA): to the point of the route it was going to. There, and also every
+ * time AcpAndar finds no way (MSGA_ANDAR_CRISIS), it asks for state 2 (FUN_0054e650), which takes it
+ * to 1 again while it is far.
+ */
 function goBack(squad: Squad, corporal: Unit, host: SquadHost): void {
   const m = squad.memory
   const point = squad.nextPoint!()
@@ -256,7 +267,7 @@ function goBack(squad: Squad, corporal: Unit, host: SquadHost): void {
     return
   }
   const way = goFor(m, corporal, point, false, GO_FACTOR * m.speed, host)
-  if (way === 'none' && m.ticks % RETRY_TICKS === 0) m.goal = null
+  if (way === 'none' && m.ticks % RETRY_TICKS === 0) changeState(squad, SQUAD_STATE.route, corporal)
 }
 
 /**

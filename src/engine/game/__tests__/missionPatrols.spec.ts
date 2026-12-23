@@ -157,14 +157,16 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     const pending = corporalOf(corporal).route!.index
     hide()
     run(10)
-    // The corporal at 3 a tick, the soldiers at 4, running, with their weapons away.
+    // The corporal at 3 a tick, the soldiers at twice the speed of their last order to follow (the
+    // first of the march, 1.75), running, with their weapons away.
     for (const u of [corporal, ...soldiers]) {
       expect(u.gun!.mode).toBe(GUN_MODE.none)
       expect(u.sequence).toBe('CORRE')
     }
     expect(corporal.stepDistance).toBeCloseTo(3, 1)
     for (const s of soldiers) {
-      expect(s.stepDistance).toBeCloseTo(4, 1)
+      expect(soldierOf(s).follow!.speed).toBe(1.75)
+      expect(s.stepDistance).toBeCloseTo(3.5, 1)
       expect(soldierOf(s).mode).toBe(SOLDIER_MODE.going)
     }
     until(() => corporalOf(corporal).targets.length === 0)
@@ -180,7 +182,6 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     const [x, y] = [431, 533]
     expect(Math.hypot(corporal.x - x, corporal.y - y)).toBeLessThan(10)
     expect(corporalOf(corporal).route!.index).toBe(pending)
-    expect(corporalOf(corporal).strayed).toBe(false)
     // And round it goes, at the speed of its legs.
     until(() => corporalOf(corporal).route!.index !== pending)
     run(100)
@@ -250,65 +251,97 @@ it('the patrols of 0001 arrest: with a commando in front of them, they go on as 
 })
 
 /**
- * Where the patrols were at some ticks before they reacted to anything (commit 24c7818), with no
- * commando on the map: in calm, their march is the same.
+ * Where the patrols are at some ticks, with no commando on the map, so that nothing changes their
+ * march by accident. It is the game's from the start: gathering, the places go to whoever is
+ * nearest every 10 ticks; their soldiers push the corporal more than 10 away from his first point,
+ * and he goes back to it before his route (state 1); and the first orders are at 1.75 (1.25 plus
+ * 0.5), not at the leg's speed. Up to commit 54791d9 none of the three was done, and they were
+ * elsewhere.
  */
 const MARCH: Record<string, Record<number, Record<string, [number, number]>>> = {
   '0000': {
     1000: {
-      'PATR_NORTE#0': [198.092, 476.255],
-      'PATR_NORTE#1': [173.501, 446.518],
-      'PATR_NORTE#2': [213.075, 440.695],
+      'PATR_NORTE#0': [200.275, 491.095],
+      'PATR_NORTE#1': [175.684, 461.358],
+      'PATR_NORTE#2': [215.258, 455.535],
       'pat_cond0#0': [1170.661, 3172.742],
       'pat_cond0#1': [1145.337, 3156.777],
     },
     3000: {
-      'PATR_NORTE#0': [239.323, 232.917],
-      'PATR_NORTE#1': [262.226, 201.432],
-      'PATR_NORTE#2': [277.008, 238.678],
-      'pat_cond0#0': [1168.559, 3171.144],
-      'pat_cond0#1': [1144.489, 3157.239],
+      'PATR_NORTE#0': [227.496, 242.144],
+      'PATR_NORTE#1': [242.903, 205.218],
+      'PATR_NORTE#2': [265.68, 237.407],
+      'pat_cond0#0': [1169.706, 3172.016],
+      'pat_cond0#1': [1145.336, 3156.777],
     },
   },
   '0001': {
     1000: {
-      'PATR_NORTE#0': [807.522, 178.048],
-      'PATR_NORTE#1': [843.844, 165.021],
-      'PATR_NORTE#2': [812.781, 139.82],
-      'PATR_ESTE#0': [1756.662, 1279.162],
-      'PATR_ESTE#1': [1760.885, 1311.89],
-      'PATR_ESTE#2': [1765.107, 1344.619],
-      'PATR_ESTE#3': [1769.33, 1377.348],
-      'PATR_BUNKER#0': [1082.297, 861.092],
-      'PATR_BUNKER#1': [1108.738, 889.829],
-      'PATR_BUNKER#2': [1069.235, 896.406],
-      'PATR_BUNKER#3': [1110.124, 923.607],
-      'PATR_BUNKER#4': [1052.164, 923.455],
+      'PATR_NORTE#0': [806.577, 179.213],
+      'PATR_NORTE#1': [812.781, 139.82],
+      'PATR_NORTE#2': [842.899, 166.185],
+      'PATR_ESTE#0': [1755.894, 1273.211],
+      'PATR_ESTE#1': [1760.117, 1305.94],
+      'PATR_ESTE#2': [1764.34, 1338.668],
+      'PATR_ESTE#3': [1768.563, 1371.397],
+      'PATR_BUNKER#0': [1072.891, 851.409],
+      'PATR_BUNKER#1': [1070.511, 889.888],
+      'PATR_BUNKER#2': [1106.362, 871.323],
+      'PATR_BUNKER#3': [1054.478, 922.678],
+      'PATR_BUNKER#4': [1112.14, 905.189],
     },
     3000: {
-      'PATR_NORTE#0': [548.222, 43.792],
-      'PATR_NORTE#1': [518.352, 68.222],
-      'PATR_NORTE#2': [512.743, 28.617],
-      'PATR_ESTE#0': [1686.993, 462.701],
-      'PATR_ESTE#1': [1663.549, 485.535],
-      'PATR_ESTE#2': [1652.285, 516.24],
-      'PATR_ESTE#3': [1662.052, 547.652],
-      'PATR_BUNKER#0': [873.076, 831.6],
-      'PATR_BUNKER#1': [844.61, 805.547],
-      'PATR_BUNKER#2': [883.0, 794.31],
-      'PATR_BUNKER#3': [835.34, 773.876],
-      'PATR_BUNKER#4': [873.729, 762.639],
+      'PATR_NORTE#0': [549.707, 43.582],
+      'PATR_NORTE#1': [514.228, 28.407],
+      'PATR_NORTE#2': [519.837, 68.012],
+      'PATR_ESTE#0': [1692.592, 460.545],
+      'PATR_ESTE#1': [1666.317, 480.285],
+      'PATR_ESTE#2': [1650.957, 509.575],
+      'PATR_ESTE#3': [1658.83, 541.823],
+      'PATR_BUNKER#0': [877.29, 845.996],
+      'PATR_BUNKER#1': [887.214, 808.706],
+      'PATR_BUNKER#2': [848.824, 819.943],
+      'PATR_BUNKER#3': [877.943, 777.035],
+      'PATR_BUNKER#4': [839.554, 788.272],
     },
   },
 }
 
-it.each(Object.entries(MARCH))('in calm the patrols of %s march as always', (id, ticks) => {
-  const { sim } = mission(id, true)
-  for (const [tick, places] of Object.entries(ticks)) {
-    while (sim.tick < Number(tick)) sim.step()
-    for (const [member, [x, y]] of Object.entries(places)) {
-      const u = sim.unit(member)!
-      expect([member, Math.hypot(u.x - x, u.y - y) < 0.01]).toEqual([member, true])
+it.each(Object.entries(MARCH))(
+  'in calm the patrols of %s march as they should',
+  (id, ticks) => {
+    const { sim } = mission(id, true)
+    for (const [tick, places] of Object.entries(ticks)) {
+      while (sim.tick < Number(tick)) sim.step()
+      for (const [member, [x, y]] of Object.entries(places)) {
+        const u = sim.unit(member)!
+        expect([member, Math.hypot(u.x - x, u.y - y) < 0.01]).toEqual([member, true])
+      }
     }
+  },
+  60_000,
+)
+
+/** The states each corporal goes through at the start, and when he changes his soldiers' places. */
+it.each(['0000', '0001'])('the patrols of %s gather, go to their point and then follow', (id) => {
+  const { sim } = mission(id)
+  const corporals = sim.units.filter((u) => u.id.endsWith('#0'))
+  const first = corporals.map((u) => u.behaviour!.squad!.nextPoint!())
+  const states = corporals.map(() => [SQUAD_STATE.gather as number])
+  for (let t = 0; t < 120; t++) {
+    sim.step()
+    corporals.forEach((u, i) => {
+      const { state, speed, ticks, route } = corporalOf(u)
+      if (state !== states[i]!.slice(-1)[0]) {
+        states[i]!.push(state)
+        const away = Math.hypot(u.x - first[i]![0], u.y - first[i]![1])
+        if (state === SQUAD_STATE.back) expect(away).toBeGreaterThan(10)
+        else expect(away).toBeLessThan(10)
+      }
+      // 1.25 until he gets to his first point and acPatrulla tells him another leg.
+      if (state !== SQUAD_STATE.route || (route!.index === 0 && ticks < 5)) expect(speed).toBe(1.25)
+    })
   }
+  for (const seen of states)
+    expect(seen).toEqual([SQUAD_STATE.gather, SQUAD_STATE.back, SQUAD_STATE.route])
 })
