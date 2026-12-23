@@ -90,7 +90,7 @@ Así, andando recto va a la velocidad del motor; al arrancar, a 0,8, 0,96, 0,992
 | Números | `float` de 32 bits | `double`: puede cambiar un empate exacto (una apertura de 0, una distancia igual) |
 | Sector del destino | el que pasa la interfaz (bajo el cursor) | el de la superficie dibujada bajo el dedo (`groundPick`, abajo); si no hay una transitable, `locate` con la altura del personaje |
 | Prueba de punto en sector al empujar el destino | `FUN_00610870` (cuadrantes) | punto en polígono convexo, bordes incluidos |
-| Orden de los contactos entre personajes | el de la rejilla de la física (`FUN_00583e70`) | por índice: primero los personajes, después los barriles y los cepos |
+| Orden de los contactos | cada uno busca los suyos en el orden de la lista de la física; a los demás los encuentra por la rejilla (`FUN_00583e70`) | la misma lista (`physicsOrder`); a los demás, en ese orden, sin celdas ([obstaculos-choq.md](obstaculos-choq.md#en-el-port)) |
 | Simulador del escalador | `SimPeaton`, con las máscaras del motor de escalar | **nuestro**: sin física, y el simulador queda en reposo |
 
 ## MAPA0000

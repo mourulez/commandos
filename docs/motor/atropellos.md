@@ -4,7 +4,7 @@ Qué pasa cuando un vehículo toca a algo: a quién mata, a quién solo empuja, 
 
 **Observado** = lo hace el código (se cita la dirección). **Inferido** = se deduce y falta comprobarlo. Las distancias son unidades del mapa y las velocidades, unidades por tick (50 ms).
 
-**En una frase:** el camión solo atropella **corriendo** (doble toque): si su paso del tick contra lo que toca es de **7,5 o más**, manda un `ATROPELLO` de 150. A la velocidad normal (5) no mata nunca, solo empuja; y a quien está quieto, el propio vehículo le hace **dar un paso de lado** en cada tick, que es lo que falta en el port.
+**En una frase:** el camión solo atropella **corriendo** (doble toque): si su paso del tick contra lo que toca es de **7,5 o más**, manda un `ATROPELLO` de 150. A la velocidad normal (5) no mata nunca, solo empuja; y a quien está quieto, el propio vehículo le hace **dar un paso de lado** en cada tick.
 
 ## 1. El atropello (observado)
 
@@ -95,7 +95,7 @@ La física recorre la lista `CHOC` y mueve a todo el que tiene simulador (`FUN_0
 
 ### 3.2 El vehículo aparta al que está quieto (observado)
 
-**Es lo que falta en el port.** Cada bicho con simulador busca sus propios contactos en la segunda pasada, **también los vehículos**. Con cada respuesta, `FUN_0043f4a0` llama al método 22 del simulador del otro (`SimPeaton`, `FUN_00461560`) con el paso del que busca. Si el otro no ha pedido moverse (`sim+0xa4` = 0):
+Cada bicho con simulador busca sus propios contactos en la segunda pasada, **también los vehículos**. Con cada respuesta, `FUN_0043f4a0` llama al método 22 del simulador del otro (`SimPeaton`, `FUN_00461560`) con el paso del que busca. Si el otro no ha pedido moverse (`sim+0xa4` = 0):
 
 ```
 k = 1 / (0,3·|v| + 1)
@@ -229,15 +229,15 @@ Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
 
 ## 7. En el port
 
-### 7.1 Cómo está (rama `tarea/VEH-08.1`)
+### 7.1 Cómo está
 
-`touchOthers` ([contacts.ts](../../src/sim/world/walking/contacts.ts)) solo busca los contactos de los personajes, con los vehículos al final. Los vehículos no buscan los suyos. Por eso nadie da el paso de lado (`makeWay` solo se llama entre peatones), nadie es atropellado y el contacto no afecta al vehículo. `worldHulls.spec.ts` («a truck under way») fija ese comportamiento: habrá que cambiarlo.
+`touchOthers` ([contacts.ts](../../src/sim/world/walking/contacts.ts)) recorre la lista de la física (`physicsOrder`, [physicsList.ts](../../src/sim/world/physicsList.ts)): cada personaje y cada vehículo busca sus contactos, y el vehículo pide el paso de lado (`vehicleContacts`). Aún nadie es atropellado y el contacto no afecta al vehículo.
 
 `impact`, `hitWreck`, los barriles y las bombas ya aceptan el tipo 3 (`IMPACT.runOver`): solo falta quien lo mande.
 
 ### 7.2 Reparto propuesto
 
-**VEH-01.1 · Que dejen de arrastrar** (pequeña, primero). Sin daño.
+**VEH-01.1 · Que dejen de arrastrar.** Hecha, dentro de VEH-08.1; los números de §8 son tests (`worldHulls.spec.ts`). Sin daño.
 
 - `touchOthers` recorre **una sola lista** con personajes, objetos y vehículos en el orden de la física (§3.3), y cada vehículo busca sus contactos con los demás.
 - Al tocar a un peatón sólido, `makeWay(o.sim, v.vx, v.vy, …)` con el paso del vehículo, y se acaban sus contactos del tick.
@@ -272,7 +272,7 @@ Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
 | `runsOver`, `force` | `CraftState` | `MISSION` |
 | Inercia perdida (`+0xd0`), pendiente para el tick siguiente | `VehicleState` | se guarda (.3) |
 
-Lo pedido por el paso de lado va en `sim.pushX` y `sim.pushY`, que ya existen, como `VehicleState.gaveUp` (rendido, `+0x9c`). Sube `SAVE_VERSION` en .1 y en .3.
+Lo pedido por el paso de lado va en `sim.pushX` y `sim.pushY`, que ya existen, como `VehicleState.gaveUp` (rendido, `+0x9c`). `SAVE_VERSION` subió a 8 con .1; sube otra vez en .3.
 
 ## 8. Números para los tests
 
