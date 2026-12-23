@@ -4,7 +4,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** llevar VEH-08.2 y VER-03 hasta integrarlas; después, en serie, SOL-07.1, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VEH-01.2 y 01.3. En los huecos que no choquen, UI-02 y UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** llevar VEH-08.2, VER-03 y UI-02 hasta integrarlas; después, en serie, SOL-07.1, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VEH-01.2 y 01.3. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
@@ -12,6 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | VEH-08.2 | implementador, Opus | `tarea/VEH-08.2` | el de este apunte | 0 | Encargada el 2026-12-23: salir de los atascos. La siguiente `SAVE_VERSION` es la 9 |
 | VER-03 | implementador, Sonnet | `tarea/VER-03` | el de este apunte | 0 | Encargada el 2026-12-23: el botiquín. Si cambia el guardado, su `SAVE_VERSION` se ajusta al integrar (VEH-08.2 toma la 9 si la necesita) |
+| UI-02 | implementador, Sonnet | `tarea/UI-02` | el de este apunte | 0 | Encargada el 2026-12-23: «Mapa y objetivos» en la pausa. Capturas para el visto bueno del usuario antes de integrar. Al integrar: `CLAUDE.md` («Menús», opciones de la pausa) |
 
 «Desde» es el commit del que sale la rama.
 
