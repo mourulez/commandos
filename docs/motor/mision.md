@@ -331,7 +331,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 
 **Hay que guardar**: lo marcado y lo terminado de cada lista, la máquina (encendida, estado, cuenta, código pendiente), `avisadoMuerto`, `avisadoVehiculo`, `rearmado`, `acabada`, los ticks jugados, la energía perdida, los destruidos por clase y, en la 1, el código retenido.
 
-**Por decidir** (sería **nuestro**): el texto del código 8, si `IAMU` o ninguno; si la 1 usa sus `FAIL` y `MIOK`; y si un aviso lleva el título «JUEGO TERMINADO», que despista porque la partida sigue.
+**Decidido por el usuario:** el código 8 enseña `IAMU` y deja continuar o reiniciar (**nuestro**: el texto del original no existe). En lo demás, como el original: la 1 usa `IOK2` y `ALOL`, no sus `FAIL` y `MIOK`, y los avisos llevan el título «JUEGO TERMINADO».
 
 ## 10. Abierto
 

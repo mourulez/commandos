@@ -449,7 +449,7 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 **Investigado** lo común y las entregas 1 a 3: [patrullas-reaccion.md](docs/motor/patrullas-reaccion.md). Solo piensa el cabo: los soldados le cuentan lo que ven y él reparte órdenes. No es el cerebro de los soldados sueltos, y `brain.ts` no sirve. Hoy solo andan.
 
 - [ ] **SOL-04.1 · Ver y disparar** (L). La máquina del cabo y los modos del soldado, el conflicto de las patrullas que no detienen (`NONSTOP`, o sin cárcel, como las dos de la 1), perder al comando, volver a formar y retomar la ruta. Con las claves de combate en `entities.json`. *Hecho cuando:* en la 1, la patrulla norte ve a un comando, dispara, lo persigue, lo pierde, vuelve a formar y retoma la ruta.
-- [ ] **SOL-04.2 · Rodear y apuntar** (M). El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. Hasta SOL-07 no hay detención: qué hacen mientras tanto lo decide el usuario. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001.
+- [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Hasta entonces se quedan como hoy. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto.
 - [ ] **SOL-04.3 · Cuerpos y bajas** (M). El primer cuerpo que ven, mirar alrededor tras una baja (`LOOKBACK`, siempre activo), el cabo nuevo y el cabo que se queda solo y sale del mapa por un `.EXITPOINTS`. Con los `HOME` y `.EXITPOINTS` en los datos. *Hecho cuando:* pasan los ejemplos de §3.5; muerto el cabo, la patrulla sigue con otro.
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
 - [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
@@ -476,7 +476,11 @@ P1 · M · Depende de: SOL-01 · Modelo: Opus, tras investigar
 
 ### [ ] SOL-07 · Arresto y cárcel
 
-P2 · L · Depende de: SOL-04 (entrega 1), SOL-08 · Modelo: Opus, tras investigar
+P0 · L · Depende de: SOL-04.1; la segunda entrega, también de SOL-08 · Modelo: Opus, tras investigar
+
+La misión 2 la necesita para ser como el original (decidido por el usuario). En dos entregas:
+- [ ] **SOL-07.1 · La detención:** el comando detenido, sus modos, seguir al cabo, y soltarse con una orden del jugador. La usa SOL-04.2.
+- [ ] **SOL-07.2 · La cárcel:** llevarlo a ella, encerrarlo y que otro comando lo libere.
 
 **Falta:** que los soldados detengan a un comando en vez de matarlo, lo lleven a la cárcel, y que otro lo libere. Hoy `AcDetenido` solo aparece como nombre en [arbiter.ts](src/sim/arbiter.ts), aunque lo llevan los comandos de todas las misiones.
 
@@ -646,7 +650,7 @@ Los textos, la música, las fórmulas y lo que enseña el original están en [mi
   - al morir el primer comando sale el aviso con el texto `IAMU` de `GLOBAL.STR` y dos opciones: continuar la misión o reiniciarla;
   - los avisos llevan el título «JUEGO TERMINADO», como en el original, aunque la partida siga;
   - los demás avisos se cierran y se sigue jugando. En la derrota, «Reiniciar nivel» y «Menú principal».
-  - Los textos de final de la 1 son los suyos, `MIOK` y `FAIL` (propuesta del PM; el usuario no la ha discutido).
+  - Los textos de final de la 1, los que enseña el original: `IOK2` y `ALOL`. No se usan sus `MIOK` y `FAIL`.
 - [ ] **FLU-02.2 · Pantalla de logros** (M). Al ganar, como la del original pero adaptada. **Decidido por el usuario:** sobre el fondo estándar de los menús de inicio y de pausa, con los elementos y las condecoraciones del original, y **sin la clave** de la misión siguiente:
   - bajas enemigas: soldados, vehículos y edificios destruidos, cada uno con su icono (casco, tanque y edificio);
   - tiempo de misión, daño recibido y mérito de la misión, de 0 a 3 estrellas cada uno;

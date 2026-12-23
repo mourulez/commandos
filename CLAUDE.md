@@ -28,6 +28,10 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 
 Aún no hay oído (nadie oye los disparos, las explosiones ni el señuelo) ni alarma general (el «¡alarma!» es solo la voz), y las patrullas ven pero no reaccionan.
 
+## Fidelidad al original
+
+**Ante la duda, el juego es idéntico al original** (decisión del usuario): reglas, tiempos, textos, voces y comportamiento. Las únicas excepciones son la experiencia de uso (tocar en lugar de ratón, menús, pantallas adaptadas al móvil) y lo que el usuario haya decidido expresamente, que se marca como **nuestro**. Si algo del original aún no se puede hacer porque falta otra pieza, no se inventa un sustituto: se adelanta esa pieza o se deja como estaba, y se apunta.
+
 ## Stack
 
 - Node `^22.18.0 || >=24.12.0`, pnpm.
