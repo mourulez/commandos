@@ -11,7 +11,7 @@ import { meshOf, slowedByWater } from '../ground'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
 import { vehicleAt } from '../vehicles/hulls'
-import { baseSpeed, endOrder, freshFollower, type MotorStep } from './motor'
+import { baseSpeed, endOrder, freshFollower, motorFailed, type MotorStep } from './motor'
 
 /**
  * MSGO_MOTOR_GOTO to the soldiers' motor (MotorAndante method 20, FUN_00448710), with
@@ -77,8 +77,7 @@ function going(u: Unit): boolean {
  *   objective, its back, or stays as it is (`+0x98`); a turn of 4° or more is made in place
  *   (state 2) and the order ends with no message; a smaller one (or a negative one: the game
  *   compares the turn, not its size) is not made, and the order ends with
- *   MSGA_MOTOR_DESTINOINALCANZABLE. OURS: both end the order alike (no listener tells them
- *   apart); only the point reached is kept (`GotoMotor.reached`).
+ *   MSGA_MOTOR_DESTINOINALCANZABLE (`motorFailed`).
  */
 export function seekGoto(w: Sim, u: Unit, motor: MotorStep): void {
   const m = u.goto
@@ -128,6 +127,7 @@ export function seekGoto(w: Sim, u: Unit, motor: MotorStep): void {
   const turn = wrap180(heading - u.angle) >= 4
   endOrder(u)
   if (turn) u.turnTo = ((heading % 360) + 360) % 360
+  else motorFailed(u, 'unreachable')
 }
 
 /** MSGA_MOTOR_PUNTOALCANZADO: the objective is reached; the motor stops (state 0). */
@@ -148,6 +148,7 @@ export function gotoStalled(u: Unit): void {
   }
   u.goto.intermediate = true
   endOrder(u)
+  motorFailed(u, 'unreachable')
 }
 
 /**
@@ -156,14 +157,15 @@ export function gotoStalled(u: Unit): void {
  * from the contacts' pass (SimPeaton method 21 → FUN_00435af0), for what is not under way. With
  * a GOTO under way (`+0x9c`, never along a route: `+0x74`), whatever it is doing, it plans the
  * go-round: round a circle or a vertex (`planCircle`), along an edge (`planEdge`, which may stop
- * the GOTO: state 0 and MSGA_MOTOR_CRISIS, which nobody here listens to); nothing with its centre
- * inside the other.
+ * the GOTO: state 0 and MSGA_MOTOR_CRISIS); nothing with its centre inside the other.
  */
 export function gotoContact(w: Sim, u: Unit, c: ShapeContact): void {
   const m = u.goto
   if (!going(u) || c.kind === 'inside') return
   if (c.kind === 'edge') {
-    if (planEdge(m, u, c.ax, c.ay, c.bx, c.by, c.nx, c.ny) === 'stop') endOrder(u)
+    if (planEdge(m, u, c.ax, c.ay, c.bx, c.by, c.nx, c.ny) !== 'stop') return
+    endOrder(u)
+    motorFailed(u, 'crisis')
     return
   }
   const r = c.kind === 'circle' ? c.radius : 0

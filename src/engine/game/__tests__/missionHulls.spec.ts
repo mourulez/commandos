@@ -1,5 +1,5 @@
 // The truck and the barrels of the first mission as solid bodies, simulated as the game session
-// does it (no Pixi): the examples 2 and 4 of docs/motor/obstaculos-choq.md.
+// does it (no Pixi): the examples of docs/motor/obstaculos-choq.md.
 
 import { describe, expect, it } from 'vitest'
 
@@ -9,6 +9,8 @@ import type { MissionInterface } from '@/formats/interface'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { isWalkableSector, locate } from '@/sim/nav/navMesh'
+import type { RouteMemory } from '@/sim/patrol'
+import type { CorporalMemory } from '@/sim/squad'
 import type { Unit, World } from '@/sim/world'
 import type { Sim } from '@/sim/world/internals'
 import { createMissionWorld, missionCast } from '../missionWorld'
@@ -145,6 +147,27 @@ describe('the parked truck of the mission 0000 in the way', () => {
     expect(outside(u)).toBeGreaterThan(u.radius)
     for (let t = 0; t < 40; t++) sim.step()
     expect([u.x, u.y]).toEqual(out)
+  })
+})
+
+describe('a truck parked across a route of the mission 0000 (example 6)', () => {
+  it('turns its corporal round, to the other point', () => {
+    const sim = mission('0000', [0, 1, 2, 3, 4].map((n) => `pat_cond0#${n}`))
+    const corporal = sim.unit('pat_cond0#0')!
+    const m = (corporal.behaviour!.memory as CorporalMemory).route as RouteMemory
+    // On his way to (862, 2938).
+    for (let t = 0; t < 2000 && !(m.index === 0 && m.step === -1); t++) sim.step()
+    for (let t = 0; t < 30; t++) sim.step()
+    Object.assign(sim.object('CAMION')!, { x: 1005, y: 3031, angle: 143.9 })
+    let nearest = Infinity
+    const legs: number[] = []
+    for (let t = 0; t < 3000; t++) {
+      sim.step()
+      nearest = Math.min(nearest, Math.hypot(corporal.x - 980.7, corporal.y - 3100.7))
+      if (m.index !== legs[legs.length - 1]) legs.push(m.index)
+    }
+    expect(nearest).toBeLessThan(25)
+    expect(legs.length).toBeGreaterThan(5)
   })
 })
 

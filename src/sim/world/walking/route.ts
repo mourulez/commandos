@@ -15,7 +15,14 @@ import type { Sim } from '../internals'
 import type { Unit } from '../unit'
 import { vehicleBodies } from '../vehicles/hulls'
 import { seekGoto } from './gotoMotor'
-import { baseSpeed, dropGoto, endOrder, freshFollower, type MotorStep } from './motor'
+import {
+  baseSpeed,
+  dropGoto,
+  endOrder,
+  freshFollower,
+  motorFailed,
+  type MotorStep,
+} from './motor'
 
 /**
  * A route to the point for the unit, as a walking order gives it. Without a route, or with the
@@ -259,6 +266,7 @@ export function unreachable(w: Sim, u: Unit): void {
   u.leg = -1
   u.follower.messages++
   if (u.grid || !u.route || !localSearch(w, u, null)) endOrder(u)
+  motorFailed(u, 'unreachable')
 }
 
 /**

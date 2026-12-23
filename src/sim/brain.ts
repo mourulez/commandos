@@ -14,6 +14,7 @@ import type { TrailPrint } from './trail'
 import { setHead, zoomIn, zoomOut } from './vision'
 import { fixWatch, watchOn as watchOnState, type Point3 } from './watch'
 import type { Unit } from './world'
+import { routeDone } from './world/walking/motor'
 
 /** The brain's states (`+0x24`), with their numbers and names in the game (FUN_004db7e0). */
 export const BRAIN_STATE = {
@@ -197,6 +198,8 @@ export interface BrainState {
   extended: boolean
   /** AcBuscador has a walk on (its flags `[4]`, `[5]`): only then does it report arriving. */
   seeking: boolean
+  /** `+0x170`: the motor has failed in this tick (FUN_004dd910, FUN_004df890). */
+  blocked: boolean
   /** `+0x178`, `+0x17c`: the sentry and its clock (FUN_004de720), the Banpe's. */
   readonly sentry: boolean
   sentryClock: number
@@ -272,6 +275,7 @@ export function createBrain(params: BrainParams, smoke: SmokeClock | null): Brai
     away: false,
     extended: false,
     seeking: false,
+    blocked: false,
     // FUN_004dbc20 leaves the clock at 0; the Banpe's constructors turn the sentry on.
     sentry: params.kind === 'banpe1' || params.kind === 'banpe2',
     sentryClock: 0,
@@ -333,6 +337,8 @@ export interface BrainHost {
   walkTo(u: Unit, x: number, y: number, speed: number): 'none' | 'there' | 'walking'
   /** MSGO_MOTOR_GOTO: straight to the point, with no route. */
   goTo(u: Unit, x: number, y: number): void
+  /** MSGA_PATRULLA_INVERT_ROUTE: the route its patrol walks, the other way. */
+  invertRoute(u: Unit): void
   /** MSGA_PATRULLA_GETNEXTPOINT: the point its patrol walks to; null with none to answer. */
   patrolPoint(u: Unit): Point3 | null
   /** The sector it stands on is snow (its type `& 2`). */
@@ -530,6 +536,8 @@ export function stepBrain(b: BrainState, u: Unit, host: BrainHost): void {
   if (b.seenCount > 2 && b.moving) u.alert = b.nerv * 20
   if (b.dangerWait > 0) b.dangerWait--
   if (b.attentionWait > 0) b.attentionWait--
+  // Method 10 (FUN_004d9b90).
+  b.blocked = false
 }
 
 /**
@@ -672,8 +680,18 @@ function seek(b: BrainState, u: Unit, x: number, y: number, speed: number, host:
   b.seeking = host.walkTo(u, x, y, speed) !== 'none'
 }
 
-/** AcBuscador's walk is over (its flag `[0]`): only with one on (`seek`). */
-const arrived = (b: BrainState, u: Unit): boolean => b.seeking && u.path.length === 0
+/**
+ * AcBuscador's walk is over (its flag `[0]`): only with one on (`seek`). A failure of the motor ends
+ * it too (FUN_004df890), even one the route follower would have got over.
+ */
+const arrived = (b: BrainState, u: Unit): boolean =>
+  b.seeking && (u.path.length === 0 || b.blocked)
+
+/**
+ * Its flag `[1]`, with the walk over: it did not get there. The motor failed, or the follower left
+ * it (MSGA_BUSCADOR_CRISIS_POR_SABOTAJE_EN_SECTOR).
+ */
+const gaveUp = (b: BrainState, u: Unit, [x, y]: Point3): boolean => b.blocked || !routeDone(u, x, y)
 
 /**
  * AcBap2's MSGA_COLISION_DINAMICA (FUN_004dfd00, `0x4dfef3`): walking to a noise, touching who made
@@ -959,6 +977,7 @@ function machine(b: BrainState, u: Unit, host: BrainHost): void {
       // smoke and the evaluator.
       keepPost(b, u, host)
       if (b.smoke && b.home) b.smoke.tick(u, b.home.angle)
+      if (b.blocked) host.invertRoute(u)
       evaluate(b, u, host)
       break
     case BRAIN_STATE.turning:
@@ -1048,9 +1067,10 @@ function machine(b: BrainState, u: Unit, host: BrainHost): void {
       break
     }
     case BRAIN_STATE.backToPatrol:
-      // Back at its patrol (OURS: AcBuscador's flag `[1]`, which sends it again, is left out).
+      // Back at its patrol, or sent there again (FUN_004e10a0).
       if (evaluate(b, u, host) || !arrived(b, u)) break
-      setState(b, u, BRAIN_STATE.patrolling, host)
+      if (gaveUp(b, u, b.returnPoint)) setState(b, u, BRAIN_STATE.backToPatrol, host)
+      else setState(b, u, BRAIN_STATE.patrolling, host)
       break
   }
 }

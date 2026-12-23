@@ -38,7 +38,7 @@ import type { GrappleCarry } from './verbs/grapple'
 import type { ItemHandler } from './verbs/item'
 import type { TrapHandler } from './verbs/trap'
 import type { UseAction } from './verbs/use'
-import type { FollowerMemory } from './walking/motor'
+import type { FollowerMemory, MotorFailure } from './walking/motor'
 
 /**
  * Whether the character is drawn half see-through: the parameter FUN_0055c370 gives its graphic
@@ -155,6 +155,13 @@ export interface Behaviour {
    * no use for at that moment is lost.
    */
   react?(code: string, unit: Unit, world: World): void
+  /** MSGA_MOTOR_CRISIS and MSGA_MOTOR_DESTINOINALCANZABLE, in the middle of the physics. */
+  motorFailed?(failure: MotorFailure): void
+  /**
+   * MSGA_PATRULLA_INVERT_ROUTE (FUN_00517cd0): the route it walks the other way, once a leg. Left
+   * out by the ones without a route.
+   */
+  invert?(unit: Unit, world: World): void
   /** MSGA_ORDEN_PATROL_EXIT, to the corporal of a patrol: come out of its house (SOL-08). */
   exitHome?(unit: Unit, world: World): void
 }

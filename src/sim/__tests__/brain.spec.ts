@@ -5,6 +5,7 @@ import { addNoise, NOISE, startNoise, type Noise, type NoiseCode, type NoiseKind
 import { patrolRoute } from '../patrol'
 import { visionCone } from '../vision'
 import { KNIFE_IMPACT, type World } from '../world'
+import { motorFailed } from '../world/walking/motor'
 import { beret, run, sentry, until, world, worldOn } from './fixtures'
 
 /** The effects played since the last call, by code. */
@@ -189,6 +190,37 @@ describe('bodies and footprints', () => {
     // Only the first body counts: it does not go again.
     run(w, 20)
     expect(s.brain!.state).toBe(BRAIN_STATE.patrolling)
+  })
+
+  it('a failure of the motor ends its walk: to the body, as if there; back, it sets out again', () => {
+    const w = world([posted('S', 850), unarmed('T', 450, 150, { angle: 0 })])
+    const s = w.unit('S')!
+    run(w, 3)
+    w.impact(w.unit('T')!, { ...KNIFE_IMPACT, from: null })
+    run(w, 40)
+    expect(s.brain!.state).toBe(BRAIN_STATE.scanWalking)
+    motorFailed(s, 'unreachable')
+    w.step()
+    expect(s.brain).toMatchObject({ state: BRAIN_STATE.scanFourSides, blocked: false })
+    until(w, () => s.brain!.state === BRAIN_STATE.backToPatrol, 1200)
+    run(w, 5)
+    motorFailed(s, 'crisis')
+    run(w, 5)
+    expect(s.brain!.state).toBe(BRAIN_STATE.backToPatrol)
+    expect(s.path.length).toBeGreaterThan(0)
+    until(w, () => s.brain!.state === BRAIN_STATE.patrolling, 600)
+    expect(Math.hypot(s.x - 850, s.y - 150)).toBeLessThan(3)
+  })
+
+  it('in calm, a failure of the motor turns its patrol round', () => {
+    const w = world([posted('S', 850)])
+    const s = w.unit('S')!
+    const inverted: string[] = []
+    Object.assign(s, { behaviour: { memory: null, tick() {}, invert: () => inverted.push(s.id) } })
+    run(w, 3)
+    motorFailed(s, 'unreachable')
+    run(w, 3)
+    expect(inverted).toEqual(['S'])
   })
 
   it('goes back to its post from a body lying on the edge between two sectors', () => {

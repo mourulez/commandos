@@ -154,6 +154,11 @@ export interface CorporalMemory {
   turnFrom: number
   /** `+0x30` = 0: the tick of a change of state, when the order flags stay up. */
   changed: boolean
+  /**
+   * `+0x78`: his motor has failed since his last tick (FUN_005511a0). On the route, he turns it
+   * round (FUN_0054cd70); in any other state it goes with the tick (FUN_00552740).
+   */
+  blocked: boolean
   /** `+0x64`: his speed, the one of his state (FUN_00546170). */
   speed: number
   /**
@@ -482,6 +487,7 @@ export function squadBehaviours(
     turning: false,
     turnFrom: 0,
     changed: true,
+    blocked: false,
     speed: CORPORAL_SPEED,
     legSpeed: CORPORAL_SPEED,
     order: [...soldiers],
@@ -535,6 +541,8 @@ export function squadBehaviours(
 
   const lead = (u: Unit, world: World) => {
     const units = (id: string) => world.unit(id)
+    const { blocked } = state
+    state.blocked = false
     // With targets, and looking about, all of it is squadBrain.ts's.
     if (
       state.state === SQUAD_STATE.looking ||
@@ -581,7 +589,10 @@ export function squadBehaviours(
       return formation.formX + formation.formY < far && state.ticks < 30
     })
     if (state.ticks > 120) state.ticks = 0
-    if (state.state === SQUAD_STATE.route) walk?.tick(u, world)
+    if (state.state === SQUAD_STATE.route) {
+      walk?.tick(u, world)
+      if (blocked) walk?.invert?.(u, world)
+    }
     if (lagging) u.held = true
     endTick(squad)
   }
@@ -635,6 +646,9 @@ export function squadBehaviours(
     tick(u, world) {
       if (id === state.corporal) lead(u, world)
       else keepPlace(memories.get(id)!, u, world)
+    },
+    motorFailed() {
+      if (id === state.corporal) state.blocked = true
     },
   }))
 }

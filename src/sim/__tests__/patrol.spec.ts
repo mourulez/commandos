@@ -5,8 +5,8 @@ import type { EntityRoute, RoutePoint } from '@/formats/entities'
 import type { SequenceInfo } from '../animation'
 import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
-import { patrolRoute } from '../patrol'
-import { World } from '../world'
+import { patrolRoute, type RouteMemory } from '../patrol'
+import { type Unit, World } from '../world'
 
 const SEQUENCES: Record<string, SequenceInfo> = {
   ANDAR: { name: 'ANDAR', frames: 8, directions: 8, distance: 33, duration: 0, loop: true },
@@ -74,6 +74,50 @@ function expectNear(actual: number[], expected: number[]) {
 }
 
 describe('patrolRoute', () => {
+  /** What it keeps, and MSGA_PATRULLA_INVERT_ROUTE to it. */
+  const inverting = (w: World, p: Unit) => ({
+    m: p.behaviour!.memory as RouteMemory,
+    invert: () => p.behaviour!.invert!(p, w),
+  })
+
+  it('walks a leg it cannot do back to the point it came from, once', () => {
+    const { w, p } = patrolling({
+      name: 'R',
+      type: 'LOOP',
+      speed: 2,
+      points: [point(150), point(350), point(550)],
+    })
+    const { m, invert } = inverting(w, p)
+    for (let i = 0; i < 150; i++) w.step()
+    expect(m).toMatchObject({ index: 2, step: 1, inverted: false })
+    invert()
+    expect(m).toMatchObject({ index: 1, step: -1, inverted: true, state: 'walking' })
+    // The way back is blocked too: it goes on against it.
+    invert()
+    expect(m).toMatchObject({ index: 1, step: -1 })
+    // On its point it may be turned round again, and goes on that way.
+    for (let i = 0; i < 100 && m.inverted; i++) w.step()
+    expect(m).toMatchObject({ index: 0, step: -1, inverted: false })
+    expect(Math.abs(p.x - 350)).toBeLessThan(6)
+  })
+
+  it('on a point it only changes the way it goes on', () => {
+    const { w, p } = patrolling({
+      name: 'R',
+      type: 'PINGPONG',
+      speed: 2,
+      points: [point(150), point(250, { wait: 20 }), point(550)],
+    })
+    const { m, invert } = inverting(w, p)
+    for (let i = 0; i < 100 && m.state !== 'arrived'; i++) w.step()
+    for (let i = 0; i < 3; i++) w.step()
+    expect(m).toMatchObject({ index: 1, state: 'arrived' })
+    invert()
+    expect(m).toMatchObject({ index: 1, state: 'arrived', step: -1 })
+    for (let i = 0; i < 30; i++) w.step()
+    expect(m).toMatchObject({ index: 0, state: 'walking' })
+  })
+
   it('goes there and back on a PINGPONG route, at the route speed', () => {
     const { w, p } = patrolling({
       name: 'R',

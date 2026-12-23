@@ -170,6 +170,7 @@ const routeMemory = part<RouteMemory>({
   route: num,
   pending: orNull(num),
   awaits: flag,
+  inverted: flag,
 })
 const smokeClock = part<SmokeClock>({ countdown: num, smoking: flag, brains: MISSION })
 const memory = variant<BehaviourMemory, 'kind'>('kind', {
@@ -197,6 +198,7 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
     turning: flag,
     turnFrom: num,
     changed: flag,
+    blocked: flag,
     speed: num,
     legSpeed: num,
     order: list(text),
@@ -301,6 +303,7 @@ const brain = part<BrainState>({
   away: flag,
   extended: flag,
   seeking: flag,
+  blocked: flag,
   sentry: MISSION,
   sentryClock: num,
   target: orNull(

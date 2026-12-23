@@ -75,6 +75,7 @@ function brainHost(w: Sim): BrainHost {
       return 'none'
     },
     goTo: (u, x, y) => w.order({ type: 'moveTo', unit: u.id, x, y, run: false, direct: true }),
+    invertRoute: (u) => u.behaviour?.invert?.(u, w),
     patrolPoint: (u) => u.behaviour?.nextPoint?.() ?? null,
     onSnow: (u) => ((w.mesh.sectors[u.sector]?.typeId ?? 0) & 2) !== 0,
     targetOf: (id) => targetOf(w, id),

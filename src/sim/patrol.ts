@@ -29,6 +29,8 @@ export interface RouteMemory {
   pending: number | null
   /** `+0x60`: `.ESPERAEVENTO`, until the first change of route. */
   awaits: boolean
+  /** `+0x64`: turned round on the way to its point (`invert`), until it gets to one. */
+  inverted: boolean
 }
 
 /** FUN_00516070: the ticks a link out asks to get out before the patrol gives up (`+0x4c` = 25). */
@@ -58,6 +60,11 @@ const LEAVE_TRIES = 25
  * route follower. The leg is over only when the motor reports that point reached
  * (MSGA_MOTOR_PUNTOALCANZADO, FUN_00517cd0); a motor that gave up gets the point again the next
  * tick.
+ *
+ * A leg it cannot walk is turned round (`invert`: MSGA_PATRULLA_INVERT_ROUTE, FUN_00517cd0): the
+ * other way and, walking, on to the next point that way, the one it came from; on a point, only
+ * from the next leg on. Once until it gets to a point: if the way back is blocked too, it goes on
+ * against it.
  *
  * An event changes the route (`react`: MSGA_TRIGGER_REACT with a code, FUN_00517cd0): it asks for
  * the one called so, in any case; the last of several; the one it walks only if it waits for an
@@ -90,6 +97,7 @@ export function patrolRoute(
     route: 0,
     pending: null,
     awaits,
+    inverted: false,
   }
 
   /**
@@ -283,6 +291,7 @@ export function patrolRoute(
         }
         // MSGA_MOTOR_PUNTOALCANZADO (FUN_00517cd0): state 4, and from sub-state 9 to 2.
         m.state = 'arrived'
+        m.inverted = false
         if (m.sub === 9) m.sub = 2
       }
       const stopped = m.state === 'done' && route().type === 'STOPPED'
@@ -302,6 +311,13 @@ export function patrolRoute(
         case 'arrived':
           atPoint(u, world)
       }
+    },
+    invert(u, world) {
+      if (m.inverted || (m.state !== 'walking' && m.state !== 'arrived')) return
+      if (!points()[m.index]) return
+      m.step = -m.step
+      m.inverted = true
+      if (m.state === 'walking') advance(u, world)
     },
     react(code) {
       // An EXIT route that is over listens no more.

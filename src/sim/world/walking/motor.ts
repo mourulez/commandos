@@ -65,6 +65,32 @@ export function endOrder(u: Unit): void {
   u.running = false
 }
 
+/**
+ * How the route follower's walk to (x, y) ended (FUN_0048d750): nearer than 10 to its end, it got
+ * there (MSGA_BUSCADOR_LLEGADA, FUN_004e85d0); farther, it was left
+ * (MSGA_BUSCADOR_CRISIS_POR_SABOTAJE_EN_SECTOR). The end of the route is not (x, y) when an order
+ * cannot end there (`findPath`).
+ */
+export function routeDone(u: Unit, x: number, y: number): boolean {
+  const near = (px: number, py: number) => (px - u.x) ** 2 + (py - u.y) ** 2 < 100
+  return near(x, y) || (u.route !== null && near(u.route.goal[0], u.route.goal[1]))
+}
+
+/**
+ * The motor could not take the body to its point: MSGA_MOTOR_CRISIS, an edge it cannot go along
+ * (`planEdge`), or MSGA_MOTOR_DESTINOINALCANZABLE.
+ */
+export type MotorFailure = 'crisis' | 'unreachable'
+
+/**
+ * That message, to who may have sent it there: the soldier's brain (FUN_004dd910, `+0x170`) and
+ * its patrol's actions. The route follower has its own (`unreachable`).
+ */
+export function motorFailed(u: Unit, failure: MotorFailure): void {
+  if (u.brain) u.brain.blocked = true
+  u.behaviour?.motorFailed?.(failure)
+}
+
 /** Another kind of order replaces the GOTO (the motor leaves state 3, sub-state 1). */
 export function dropGoto(u: Unit): void {
   u.goto.pending = false
