@@ -5,7 +5,7 @@
 import type { EntityPatrolCombat, EntityRoute } from '@/formats/entities'
 import { patrolRoute, type RouteMemory } from './patrol'
 import { aimOff, fireOff } from './soldierGun'
-import { type Point3, watchOn } from './watch'
+import { fixWatch, type Point3, watchOn } from './watch'
 import type { Behaviour, Unit, World } from './world'
 
 export interface Formation {
@@ -329,8 +329,10 @@ const placeNow = (squad: Squad, i: number, initial: boolean) =>
   formationPlace(i, [squad.corporal, ...squad.memory.order], squad.formation, initial)
 
 /**
- * MSGA_ORDEN_MUEVETE to the soldier `id`: place `i`. Coming from another mode, it leaves its
- * target alone (FUN_00542a80, mode 5): the weapon away and its watch free.
+ * MSGA_ORDEN_MUEVETE to the soldier `id` (FUN_00543dc0): place `i`. Every order makes it enter mode 5
+ * again, even from mode 5 (FUN_00542a80): the weapon away, and its eyes on its reference. The eyes do
+ * not see it unless it attacks (`sightTargets`), so that in a few ticks they go back to their sweep
+ * (`stepWatch`).
  */
 export function sendPlace(
   squad: Squad,
@@ -351,10 +353,11 @@ export function sendPlace(
     file: place.across === 0 && place.ref !== squad.corporal,
   }
   leaveMode(s)
-  if (s.mode === SOLDIER_MODE.follow) return
   Object.assign(s, { mode: SOLDIER_MODE.follow, seen: 0, spin: 0, goal: null })
   weaponAway(u)
-  if (u.watch) watchOn(u.watch)
+  if (!u.watch) return
+  watchOn(u.watch)
+  fixWatch(u.watch, ref.id, [ref.x, ref.y, ref.z])
 }
 
 /**

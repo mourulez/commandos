@@ -322,6 +322,21 @@ it.each(Object.entries(MARCH))(
   60_000,
 )
 
+it('in calm a soldier looks at the one it follows with each order, loses it and sweeps again', () => {
+  const { sim } = mission('0000')
+  const [corporal, soldier] = [sim.unit('PATR_NORTE#0')!, sim.unit('PATR_NORTE#1')!]
+  const fixed: boolean[] = []
+  while (corporalOf(corporal).state === SQUAD_STATE.gather) {
+    sim.step()
+    fixed.push(soldier.watch!.fixed)
+    if (soldier.watch!.fixed) expect(soldier.watch!.fixedOn).toBe('PATR_NORTE#0')
+    // He does not attack: nobody sees him.
+    expect(soldier.sight!.seen).not.toContain('PATR_NORTE#0')
+  }
+  // The orders of ticks 1 and 2, and of 10, 20...: each lasts until the fourth tick unseen.
+  expect(fixed.slice(0, 16).map(Number).join('')).toBe('1111100001111000')
+})
+
 /** The states each corporal goes through at the start, and when he changes his soldiers' places. */
 it.each(['0000', '0001'])('the patrols of %s gather, go to their point and then follow', (id) => {
   const { sim } = mission(id)

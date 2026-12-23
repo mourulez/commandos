@@ -117,9 +117,8 @@ export function stepSquad(squad: Squad, host: SquadHost): void {
   const soldiers = m.order.map((id) => ({ u: host.unit(id)!, s: squad.soldiers.get(id)! }))
   for (const { u, s } of soldiers)
     for (const seen of host.sees(u)) {
-      if (!commando(seen)) continue
-      report(squad, corporal, u, seen, host)
-      ownTarget(u, s, seen)
+      if (commando(seen)) report(squad, corporal, u, seen, host)
+      ownSight(u, s, seen)
     }
   for (const seen of host.sees(corporal))
     if (commando(seen)) report(squad, corporal, corporal, seen, host)
@@ -414,8 +413,17 @@ function goFor(
 
 // The soldiers.
 
-/** FUN_005421a0: it sees the target it goes for: where it is, and its eyes on it if it had lost it. */
-function ownTarget(u: Unit, s: PlaceMemory, seen: SightTarget): void {
+/**
+ * FUN_005421a0: what it does itself about what it sees. In formation, its eyes on its reference if
+ * that is what it sees: only while it attacks. Going for a target, where it is, and its eyes on it
+ * if it had lost it.
+ */
+function ownSight(u: Unit, s: PlaceMemory, seen: SightTarget): void {
+  if (s.mode === SOLDIER_MODE.follow) {
+    if (seen.id === s.follow?.ref && seen.flags & FL.GERMAN_ATTACKING && u.watch)
+      fixWatch(u.watch, seen.id, [seen.x, seen.y, seen.z])
+    return
+  }
   if (s.mode < SOLDIER_MODE.going || s.order?.target !== seen.id || seen.flags & FL.DEAD) return
   s.order.at = [seen.x, seen.y, seen.z]
   if (s.seen === 0 && u.watch) fixWatch(u.watch, seen.id, s.order.at)

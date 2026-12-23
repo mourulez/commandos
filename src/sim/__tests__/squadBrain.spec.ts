@@ -74,6 +74,7 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
     squad,
     corporal: squad.memory as CorporalMemory,
     soldier: (id: string) => squad.soldiers.get(id) as PlaceMemory,
+    sights,
     /** From now on `ids` see these commandos, and nobody else sees anything. */
     see(seers: string[], ...seen: [string, number, number][]) {
       sights.clear()
@@ -249,6 +250,28 @@ describe('a patrol that arrests nobody', () => {
     expect(s).toMatchObject({ mode: SOLDIER_MODE.follow, attacking: true })
     sendPlace(p.squad, unit, 'S1', 0, true)
     expect(s.attacking).toBe(false)
+  })
+
+  it('in formation its eyes go to its reference with each order, and whenever it sees it', () => {
+    const p = patrol(two)
+    const watch = p.units[1]!.watch!
+    const unit = (id: string) => p.units.find((u) => u.id === id)
+    sendPlace(p.squad, unit, 'S1', 0, true)
+    expect(watch).toMatchObject({ fixed: true, fixedOn: 'C', point: [0, 0, 0] })
+    p.units[0]!.x = 5
+    // Every order, and not only the first (FUN_00543dc0).
+    watch.fixed = false
+    sendPlace(p.squad, unit, 'S1', 0, true)
+    expect(watch).toMatchObject({ fixed: true, fixedOn: 'C', point: [5, 0, 0] })
+    // Let go, it is fixed again by seeing it, which it only does while it attacks.
+    watch.fixed = false
+    p.step()
+    expect(watch.fixed).toBe(false)
+    p.sights.set('S1', [{ ...commando(['C', 7, 0]), side: 1, flags: FL.GERMAN_ATTACKING }])
+    p.step()
+    expect(watch).toMatchObject({ fixed: true, fixedOn: 'C', point: [7, 0, 0] })
+    // And it is no commando to tell of.
+    expect(p.corporal.targets).toEqual([])
   })
 
   it('without leave to fire it aims only near, on its point, or with it 90 degrees away', () => {
