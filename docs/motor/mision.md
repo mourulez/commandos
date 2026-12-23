@@ -2,7 +2,7 @@
 
 Cómo decide el original que una misión se gana o se pierde, qué enseña y qué puntúa. Lo lleva `ClassIntendencia` (`mundo+0x1454`, vtable `0x6e0644`), con una subclase por misión. Los eventos que le llegan (quién muere, qué cae) están en [ruidos-eventos.md §1.2](ruidos-eventos.md#12-los-eventos-obs); cómo arde lo que cae, en [explosiones.md](explosiones.md).
 
-La simulación ya lo hace ([§9](#9-en-el-port)); y el motor lo avisa por el bus; faltan las pantallas (`FLU-02`). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+La simulación ya lo hace ([§9](#9-en-el-port)) y el motor lo avisa por el bus; faltan las pantallas (`FLU-02`). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **obs.** = leído en `Commandos.exe` o en los datos; **inf.** = deducido. Los tiempos, en ticks (20 por segundo).
 

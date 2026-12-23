@@ -94,7 +94,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 | Verbos | postura, pistola, metralleta, cuchillo, mano, señuelo, balsa, bomba, cepo, camuflaje, buzo, escalar | mirilla, arpón, botiquín, granada, cartucho y detonador, jeringuilla, insignia, uniforme, alicate |
 | Soldados sueltos | vista, persecución, disparo, cuerpos, pisadas, centinelas | oído, alarma general, compañeros, arresto, espía |
 | Patrullas | ruta y formación en calma | toda su reacción |
-| Objetivos y final de misión | nada | todo |
+| Objetivos y final de misión | las reglas, en la 1 y la 2 | las pantallas (FLU-02), el guion de los demás mapas |
 | Mapas de la campaña | 2 de 20 | 18 |
 
 ### Orden recomendado
@@ -607,15 +607,11 @@ Los motores nuevos (tanque, raíl, moto, submarino) están en MEC.
 
 ## 8. FLU: flujo de misión
 
-### [ ] FLU-01 · Objetivos, victoria y derrota
+### [x] FLU-01 · Objetivos, victoria y derrota
 
-P0 · L · Depende de: BASE-02 · Modelo: Opus
+Hecha en `fa42d2c`. P0 · L · Modelo: Opus
 
-**Investigado:** todo está en [mision.md](docs/motor/mision.md): qué se lee del MIS, la evaluación paso a paso, los ocho códigos de final con su texto, la puntuación, la tabla de los 20 mapas y ejemplos con números.
-
-**Falta:** leer los objetivos, el vehículo y el punto de huida, evaluarlos en cada tick antes que las acciones y avisar al resto del juego. Incluye la energía perdida (evento de tipo 9), el recuento para la puntuación y la retención del final de la 1.
-
-**Hecho cuando:** pasan como tests los ejemplos de `mision.md` §8.1 y §8.2 con los datos de la 1 y de la 2, y el motor emite el final y los avisos por el bus.
+Todo está en [mision.md](docs/motor/mision.md), también dónde está cada cosa en el port (§9). El motor avisa por el bus: `engine:mission`, una vez por cada final o aviso, con la puntuación y las estrellas, y `engine:objectives`, con los objetivos cumplidos. Los guarda el store `game`, y con `?debug=1` se ven en el panel.
 
 ### [ ] FLU-02 · Pantallas de final y siguiente misión
 
@@ -668,7 +664,7 @@ P1 · M · Depende de: BASE-04, FLU-03 · **Nuestro**, decidido por el usuario �
 
 P2 · M · Depende de: FLU-01 · Modelo: Sonnet
 
-**Falta:** el sistema para los comportamientos de `ClassIntendenciaNN`: un módulo por misión (`src/sim/missions/<id>.ts`) con ganchos de tick, de evento y de evaluación (el método 10 del original puede vetar el final). La lista de subclases, con sus direcciones, está en [mision.md §5](docs/motor/mision.md#5-las-subclases): al menos 12 cambian el final con código propio y 9 añaden objetivos que no están en el MIS. El guion de cada mapa se hace en su tarea MAP. La 0000 usa el suyo para la marca de la radio (`RADI0000.RLE`).
+**Falta:** completar el sistema para los comportamientos de `ClassIntendenciaNN`. Ya hay un módulo por misión (`src/sim/missions/<id>.ts`) con ganchos de tick y de evaluación (el método 10 del original puede vetar el final); faltan el de evento y añadir objetivos y vehículos a las listas. La lista de subclases, con sus direcciones, está en [mision.md §5](docs/motor/mision.md#5-las-subclases): al menos 12 cambian el final con código propio y 9 añaden objetivos que no están en el MIS. El guion de cada mapa se hace en su tarea MAP. La 0000 usa el suyo para la marca de la radio (`RADI0000.RLE`).
 
 ### [ ] FLU-06 · Guardar y cargar partidas en el navegador
 
@@ -765,7 +761,7 @@ P1 · M · Depende de: FLU-01, FLU-03 · **Nuestro**, decidido por el usuario: e
 **Falta:** una opción «Mapa y objetivos» en el menú de pausa, que abre una pantalla con tres cosas:
 
 - **El minimapa:** el mapa entero reducido, generado al convertir desde el propio mapa. El del original (`LIBRnnnn.RLE`, con `.MAP [ .SCALE .XY .BITMAP ]`) está dibujado a mano sobre la hoja del cuaderno y no se usa. Encima, los comandos, los objetivos y el punto de huida. Sin soldados: sería ayudar más que el original.
-- **Los objetivos:** la lista de FLU-03, con los cumplidos marcados según FLU-01.
+- **Los objetivos:** la lista de FLU-03, con los cumplidos marcados: están en `useGameStore().objectives` (FLU-01).
 - **Las pistas** de la misión, las de `MBnn.STR` que el original pone en el cuaderno («Puede ser útil robar un bote hinchable»). Son varias frases: tienen que poder desplazarse con el dedo sin tapar el minimapa ni los objetivos.
 
 Con el juego parado, como el resto de la pausa. Se vuelve a la pausa con el botón, con Esc o con el gesto de atrás.
