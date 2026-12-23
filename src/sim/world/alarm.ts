@@ -18,7 +18,8 @@ export function dealCode(w: Sim, event: MissionEvent): void {
   if (event.type !== 'code') return
   const { code } = event
   for (const { corporal, exitHome, react } of w.alarm.patrols) {
-    const u = w.unit(corporal)
+    // Whoever is the corporal now: his successor takes his place in the record too (FUN_004666c0).
+    const u = w.unit(w.unit(corporal)?.behaviour?.squad?.corporal ?? corporal)
     if (!u) continue
     if (exitHome.includes(code)) u.behaviour?.exitHome?.(u, w)
     if (react.includes(code)) u.behaviour?.react?.(code, u, w)

@@ -42,8 +42,8 @@ export interface SecSector {
 export interface SecArea {
   name: string
   /**
-   * Each sector reference is a pair `[kind, index]`. Every map seen has kind 0 (likely "normal
-   * sector, not bridge", so `index` points into `sectors`); the meaning of other values is open.
+   * Each sector reference is a pair `[kind, index]`: `index` points into `sectors` with kind 0, and
+   * into `bridgeSectors` with a kind above 0 (FUN_00611f40).
    */
   sectors: [number, number][]
 }

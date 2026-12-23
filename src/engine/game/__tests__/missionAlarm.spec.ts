@@ -83,7 +83,12 @@ function codes(w: World, ticks: number): Record<string, number> {
   return out
 }
 /** A big enough walkable sector, in the zone or out of it, far from the jail or near. */
-function sectorOf(w: World, camp: ReadonlySet<number>, inside: boolean, jail: (d: number) => boolean) {
+function sectorOf(
+  w: World,
+  camp: ReadonlySet<number>,
+  inside: boolean,
+  jail: (d: number) => boolean,
+) {
   const found = w.mesh.sectors.findIndex((s, i) => {
     if (!s.walkable || s.typeId !== 0 || camp.has(i) !== inside) return false
     const x = s.points.reduce((sum, p) => sum + p[0], 0) / s.points.length
@@ -157,14 +162,20 @@ describe('mission 2', () => {
 
   it('a shot out of it and far from the jail: nothing', () => {
     const w = mission('0001')
-    shootIn(w, sectorOf(w, camp, false, (d) => d > 1500))
+    shootIn(
+      w,
+      sectorOf(w, camp, false, (d) => d > 1500),
+    )
     expect(codes(w, 3)).toEqual({})
     expect(w.siren.ready).toBe(true)
   })
 
   it('a shot out of it that the jail hears, under 600 away: REXT, without the siren', () => {
     const w = mission('0001')
-    shootIn(w, sectorOf(w, camp, false, (d) => d > 100 && d < 500))
+    shootIn(
+      w,
+      sectorOf(w, camp, false, (d) => d > 100 && d < 500),
+    )
     const sent = codes(w, 3)
     expect(sent['REXT CASA_CARCEL']).toBeGreaterThanOrEqual(1)
     expect(sent['RINT CAMPAMENTO']).toBeUndefined()

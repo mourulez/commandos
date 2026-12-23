@@ -17,6 +17,7 @@ import { buildNavMesh } from '../nav/navMesh'
 import { gridSec } from '../nav/__tests__/fixtures'
 import { addNoise, NOISE, type NoiseCode, type NoiseKind, startNoise } from '../noise'
 import { impactBarrel } from '../objects'
+import type { Squad } from '../squad'
 import { type Behaviour, World, type UnitInit, type WorldOptions } from '../world'
 import { barrel, beret, run, soldier, SOLDIER_VISION } from './fixtures'
 
@@ -168,7 +169,7 @@ describe('the elements that send a code', () => {
     expect(codes(w)).toEqual([])
   })
 
-  it('it hears no more once its house has fallen; nor does one without an ear', () => {
+  it('hears no more once its house has fallen; nor does one without an ear', () => {
     const w = world({ elements: [{ ...jail, ear: null }] })
     addNoise(w.noises, noise(500))
     w.step()
@@ -256,6 +257,19 @@ describe('who the codes are for (FUN_004650b0)', () => {
     addNoise(w.noises, noise(150))
     w.step()
     expect(log).toEqual(['script code', 'exit P#0', 'react P#0 RINT', 'react E RINT'])
+  })
+
+  it("a patrol's corporal of now, not the one it started with (FUN_004666c0)", () => {
+    const log: string[] = []
+    const squad = { corporal: 'P#1' } as Squad
+    const w = world(
+      { patrols: [{ corporal: 'P#0', exitHome: ['RINT'], react: ['RINT'] }] },
+      ['P#0', 'P#1'].map((id, i) =>
+        soldier(id, 350 + 100 * i, 150, { behaviour: { ...listener(log), squad } }),
+      ),
+    )
+    w.emitEvent({ type: 'code', code: 'RINT', alarm: false, from: null })
+    expect(log).toEqual(['exit P#1', 'react P#1 RINT'])
   })
 
   it(`only the first ${MAX_REACTING} elements with .REACTIVIDADES`, () => {

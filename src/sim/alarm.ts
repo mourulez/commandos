@@ -24,8 +24,9 @@ export interface ElementSensorInit {
   ear: readonly [number, number] | null
 }
 
-/** A patrol the codes are for: its corporal is given its orders. */
+/** A patrol the codes are for: whoever is its corporal is given its orders. */
 export interface PatrolEventsInit {
+  /** Its first corporal. */
   corporal: string
   /** `.EXITHOME_EVENTS`. */
   exitHome: readonly string[]

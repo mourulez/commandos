@@ -282,7 +282,10 @@ describe('patrolRoute', () => {
     })
 
     it('comes out of the house it is in first', () => {
-      const { w, p, m, tell } = told([{ ...calm, type: 'LOOP', points: [point(150, chain)] }, alarm])
+      const { w, p, m, tell } = told([
+        { ...calm, type: 'LOOP', points: [point(150, chain)] },
+        alarm,
+      ])
       steps(w, 20)
       const out: number[] = []
       // The world lets it out at the third try.
