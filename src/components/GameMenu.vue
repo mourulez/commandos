@@ -9,8 +9,10 @@ import MenuText from './MenuText.vue'
 const props = defineProps<{
   screen: 'title' | 'pause' | 'loading' | 'error'
   autoPaused: boolean
+  /** Back from «Jugar misión»: its option takes the focus again. */
+  focusMissions?: boolean
 }>()
-const emit = defineEmits<{ start: []; resume: []; restart: []; leave: [] }>()
+const emit = defineEmits<{ start: []; missions: []; resume: []; restart: []; leave: [] }>()
 const ui = useUiStore()
 const version =
   document.querySelector<HTMLMetaElement>('meta[name="game-version"]')?.content ?? '0.000'
@@ -36,6 +38,10 @@ function onEscape() {
 
 onMounted(() => {
   if (props.screen !== 'title') primary.value?.focus({ preventScroll: true })
+  else if (props.focusMissions)
+    actions.value
+      ?.querySelector<HTMLButtonElement>('[data-opens="missions"]')
+      ?.focus({ preventScroll: true })
 })
 
 const title = computed(() => {
@@ -117,7 +123,21 @@ const title = computed(() => {
         >
           <MenuText text="Nueva partida" :grid="grid" />
         </button>
-        <button v-else ref="primary" data-primary type="button" @click="emit('resume')">
+        <button
+          v-if="screen === 'title'"
+          data-opens="missions"
+          type="button"
+          @click="emit('missions')"
+        >
+          <MenuText text="Jugar misión" :grid="grid" />
+        </button>
+        <button
+          v-if="screen !== 'title'"
+          ref="primary"
+          data-primary
+          type="button"
+          @click="emit('resume')"
+        >
           <MenuText text="Continuar" :grid="grid" />
         </button>
         <button v-if="screen === 'pause'" type="button" disabled>

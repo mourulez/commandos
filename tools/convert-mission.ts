@@ -102,10 +102,7 @@ function main(id: string | undefined) {
   })
 
   const briefingName = briefingImageName(files.introScript)
-  const briefing = cropBriefing(
-    readFileSync(findFile(BRIEFING_DIR, briefingName)),
-    briefingName,
-  )
+  const briefing = cropBriefing(readFileSync(findFile(BRIEFING_DIR, briefingName)), briefingName)
 
   // 2–3. Text formats.
   const vol = parseVol(readText(findFile(MISSIONS_DIR, files.volumes)))

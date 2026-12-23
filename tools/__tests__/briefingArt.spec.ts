@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { BRIEFING_CROP, briefingImageName, cropBriefing } from '../briefingArt'
-import { readBmp } from '../bmp'
+import { BRIEFING_CROP, briefingImageName, cropBriefing } from '../briefingArt.ts'
+import { readBmp } from '../bmp.ts'
 
 /** An 8-bit BMP with a grey palette; `data` is its pixel block as stored. */
 function bmp(width: number, height: number, compression: number, data: number[]): Uint8Array {
@@ -44,7 +44,7 @@ describe('the mission picture', () => {
 
   it('crops the rectangle without captions', () => {
     const { x, y } = BRIEFING_CROP
-    const data = new Array<number>(640 * 480).fill(0)
+    const data = Array.from({ length: 640 * 480 }, () => 0)
     // The file's rows go from the bottom up.
     data[(479 - y) * 640 + x] = 200
     const picture = cropBriefing(bmp(640, 480, 0, data), 'BR01_RE.BMP')

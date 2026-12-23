@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch 
 import { bus } from '@/bridge/bus'
 import DebugPanel from '@/components/DebugPanel.vue'
 import GameMenu from '@/components/GameMenu.vue'
+import MissionCarousel from '@/components/MissionCarousel.vue'
 import MissionScreen from '@/components/MissionScreen.vue'
 import PixiCanvas from '@/components/PixiCanvas.vue'
 import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
@@ -32,6 +33,12 @@ const missions: Readonly<Record<string, string>> = score.campaign
 const session = ref(query.has('nivel') ? 1 : 0)
 const menuOpen = ref(false)
 const autoPaused = ref(false)
+/** «Jugar misión»: its list in front of the title, and whether the running mission came from it. */
+const choosing = ref(false)
+const fromList = ref(false)
+const chosen = ref<number>()
+// Kept in the history entry too: reloading the page must not turn it into a campaign game.
+const loose = ref(query.has('nivel') && history.state?.loose === true)
 const hidden = ref(document.hidden)
 const burger = useTemplateRef<HTMLButtonElement>('burger')
 let pausedBeforeMenu = false
@@ -48,8 +55,8 @@ const missionNumber = computed(() =>
   Number(Object.keys(missions).find((n) => missions[n] === game.missionId) ?? 0),
 )
 /** The campaign's next mission can be played only once it is imported. */
-const hasNext = computed(() =>
-  TEXT_MISSIONS.includes(missions[String(missionNumber.value + 1)] ?? ''),
+const hasNext = computed(
+  () => !loose.value && TEXT_MISSIONS.includes(missions[String(missionNumber.value + 1)] ?? ''),
 )
 
 // Backgrounding a phone can drop Vite's socket. Vite waits for disconnect listeners
@@ -87,8 +94,13 @@ watch(
       return
     }
     // Here and not on the screen: it counts once, however many times the screen is painted.
-    if (current.result === 'won' && missionNumber.value)
-      victory.value = campaign.win(missionNumber.value, current.stars.merits)
+    // A mission played on its own shows its own merits and leaves the campaign as it was.
+    if (current.result === 'won' && missionNumber.value) {
+      const { merits } = current.stars
+      victory.value = loose.value
+        ? { before: merits, total: merits }
+        : campaign.win(missionNumber.value, merits)
+    }
     noticeKey.value++
     if (!previous) pausedBeforeNotice = menuOpen.value ? pausedBeforeMenu : ui.isPaused
     menuOpen.value = false
@@ -130,9 +142,36 @@ async function restoreFullscreen() {
   if (!(await enterFullscreen())) ui.prefersFullscreen = false
 }
 
+/** The URL names the level the engine loads; without one, the first. */
+function setLevel(level: number | null, alone = false) {
+  loose.value = alone
+  const url = new URL(location.href)
+  if (level === null) url.searchParams.delete('nivel')
+  else url.searchParams.set('nivel', String(level))
+  history.replaceState({ ...history.state, loose: alone }, '', url)
+}
+
 function start() {
   void restoreFullscreen()
+  fromList.value = false
   session.value = 1
+}
+
+function openList() {
+  fromList.value = false
+  choosing.value = true
+}
+
+function closeList() {
+  choosing.value = false
+  fromList.value = true
+}
+
+function playMission(number: number) {
+  choosing.value = false
+  chosen.value = number
+  setLevel(number, true)
+  start()
 }
 
 function openMenu() {
@@ -237,21 +276,23 @@ function restart() {
 
 /** The URL names the level, so restarting stays in it. */
 function nextMission() {
-  const url = new URL(location.href)
-  url.searchParams.set('nivel', String(missionNumber.value + 1))
-  history.replaceState(history.state, '', url)
+  setLevel(missionNumber.value + 1)
   restart()
 }
 
 function returnToTitle() {
   endSession()
   session.value = 0
-  // Leaving a development level must also restore the default mission for Nueva partida.
-  const url = new URL(location.href)
-  if (url.searchParams.has('nivel')) {
-    url.searchParams.delete('nivel')
-    history.replaceState(history.state, '', url)
-  }
+  // Leaving a level must also restore the default mission for Nueva partida.
+  setLevel(null)
+}
+
+/** From the end of a mission: one played on its own goes back to the list, on it. */
+function leaveMission() {
+  const alone = loose.value
+  if (alone && missionNumber.value) chosen.value = missionNumber.value
+  returnToTitle()
+  choosing.value = alone
 }
 </script>
 
@@ -285,7 +326,7 @@ function returnToTitle() {
       :has-next="hasNext"
       @next="nextMission"
       @restart="restart"
-      @leave="returnToTitle"
+      @leave="leaveMission"
     />
     <MissionScreen
       v-else
@@ -294,15 +335,23 @@ function returnToTitle() {
       :texts="missionTexts(game.missionId)"
       @resume="closeNotice"
       @restart="restart"
-      @leave="returnToTitle"
+      @leave="leaveMission"
     />
   </template>
+  <MissionCarousel
+    v-else-if="screen === 'title' && choosing"
+    :selected="chosen"
+    @play="playMission"
+    @back="closeList"
+  />
   <GameMenu
     v-else-if="screen && screen !== 'notice'"
     :key="screen"
     :screen="screen"
     :auto-paused="autoPaused"
+    :focus-missions="fromList"
     @start="start"
+    @missions="openList"
     @resume="resume"
     @restart="restart"
     @leave="returnToTitle"
