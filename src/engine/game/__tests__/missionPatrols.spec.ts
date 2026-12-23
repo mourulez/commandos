@@ -325,38 +325,47 @@ it.each(Object.entries(MARCH))(
 it('in calm a soldier looks at the one it follows with each order, loses it and sweeps again', () => {
   const { sim } = mission('0000')
   const [corporal, soldier] = [sim.unit('PATR_NORTE#0')!, sim.unit('PATR_NORTE#1')!]
-  const fixed: boolean[] = []
+  const on = new Set<string | null>()
+  const seen = new Set<string>()
+  let fixed = ''
   while (corporalOf(corporal).state === SQUAD_STATE.gather) {
     sim.step()
-    fixed.push(soldier.watch!.fixed)
-    if (soldier.watch!.fixed) expect(soldier.watch!.fixedOn).toBe('PATR_NORTE#0')
-    // He does not attack: nobody sees him.
-    expect(soldier.sight!.seen).not.toContain('PATR_NORTE#0')
+    const watch = soldier.watch!
+    fixed += Number(watch.fixed)
+    if (watch.fixed) on.add(watch.fixedOn)
+    for (const id of soldier.sight!.seen) seen.add(id)
   }
   // The orders of ticks 1 and 2, and of 10, 20...: each lasts until the fourth tick unseen.
-  expect(fixed.slice(0, 16).map(Number).join('')).toBe('1111100001111000')
+  expect(fixed.slice(0, 16)).toBe('1111100001111000')
+  expect([...on]).toEqual(['PATR_NORTE#0'])
+  // He does not attack: nobody sees him.
+  expect([...seen]).not.toContain('PATR_NORTE#0')
 })
 
-/** The states each corporal goes through at the start, and when he changes his soldiers' places. */
-it.each(['0000', '0001'])('the patrols of %s gather, go to their point and then follow', (id) => {
+/** The states each corporal goes through at the start, and how far from his first point. */
+it.each([
+  ['0000', 'PATR_NORTE'],
+  ['0000', 'pat_cond0'],
+  ['0001', 'PATR_NORTE'],
+  ['0001', 'PATR_ESTE'],
+  ['0001', 'PATR_BUNKER'],
+])('in %s, %s gathers, goes to its point and then follows its route', (id, patrol) => {
   const { sim } = mission(id)
-  const corporals = sim.units.filter((u) => u.id.endsWith('#0'))
-  const first = corporals.map((u) => u.behaviour!.squad!.nextPoint!())
-  const states = corporals.map(() => [SQUAD_STATE.gather as number])
-  for (let t = 0; t < 120; t++) {
-    sim.step()
-    corporals.forEach((u, i) => {
-      const { state, speed, ticks, route } = corporalOf(u)
-      if (state !== states[i]!.slice(-1)[0]) {
-        states[i]!.push(state)
-        const away = Math.hypot(u.x - first[i]![0], u.y - first[i]![1])
-        if (state === SQUAD_STATE.back) expect(away).toBeGreaterThan(10)
-        else expect(away).toBeLessThan(10)
-      }
-      // 1.25 until he gets to his first point and acPatrulla tells him another leg.
-      if (state !== SQUAD_STATE.route || (route!.index === 0 && ticks < 5)) expect(speed).toBe(1.25)
-    })
+  const corporal = sim.unit(`${patrol}#0`)!
+  const memory = corporalOf(corporal)
+  const [x, y] = corporal.behaviour!.squad!.nextPoint!()
+  const away = () => Math.hypot(corporal.x - x, corporal.y - y)
+  /** To his next state; his speed is 1.25 in all of them. */
+  const next = () => {
+    const was = memory.state
+    for (let t = 0; memory.state === was && t < 120; t++) sim.step()
+    return [memory.state, memory.speed]
   }
-  for (const seen of states)
-    expect(seen).toEqual([SQUAD_STATE.gather, SQUAD_STATE.back, SQUAD_STATE.route])
+  expect(next()).toEqual([SQUAD_STATE.back, 1.25])
+  expect(away()).toBeGreaterThan(10)
+  expect(next()).toEqual([SQUAD_STATE.route, 1.25])
+  expect(away()).toBeLessThan(10)
+  // At his first point, acPatrulla tells him the next leg, and its speed.
+  for (let t = 0; memory.route!.index === 0 && t < 20; t++) sim.step()
+  expect(memory).toMatchObject({ route: { index: 1 }, speed: 1.5 })
 })
