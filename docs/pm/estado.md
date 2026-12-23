@@ -4,7 +4,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** llevar FLU-02.2, SOL-04.3 y la investigación de VEH-08 hasta integrarlas; después, programar VEH-08 y SOL-07.1. En el primer hueco que no choque, SOL-03. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** llevar FLU-02.2, SOL-04.3 y VEH-08.1 hasta integrarlas; después, VEH-08.2 y SOL-07.1, en serie. En el primer hueco que no choque, SOL-03. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
@@ -12,7 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | SOL-04.3 | implementador, Opus | `tarea/SOL-04.3` | `22a0783` | 0 | Encargada el 2026-12-23. Después, en serie: SOL-07.1, SOL-04.2 y SOL-07.2 (ficha de SOL-07). `SAVE_VERSION`, 6 |
 | FLU-02.2 | implementador, Sonnet (el de la 02.1, `a316f046749e4ed63`) | `tarea/FLU-02.2` | `4d37a3b` | 0 | Encargada el 2026-12-23, en la misma copia (`agent-a316f046749e4ed63`). Terminada (`fd29328`) y devuelta por el PM para cinco retoques de aspecto, sin contar como fallo. Después, revisor y capturas (`flu022/v2` del scratchpad) al usuario; decirle que los rótulos llevan tildes, y el original no. Al integrar: `CLAUDE.md` (pantalla de logros, clave `commandos.campaign`). Antes de integrar, **enseñar capturas al usuario y esperar su visto bueno** |
-| VEH-08 | investigador, Opus | `tarea/VEH-08` | `fea211a` | 0 | Encargada la investigación el 2026-12-23, en `docs/motor/obstaculos-choq.md`: rodear los cascos, `BARRIL5` y el soldado que no llega a formar. Las semillas de la prueba, en el scratchpad (`rev041`). Después, programarla (Opus) |
+| VEH-08.1 | implementador, Opus | `tarea/VEH-08.1` | `4769b97` | 0 | Encargada el 2026-12-23. Después de ella y de SOL-04.3, la VEH-08.2, que va antes que SOL-07.1 (las dos tocan `squad.ts` y `squadBrain.ts`) |
 
 «Desde» es el commit del que sale la rama.
 

@@ -593,15 +593,14 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 Los motores nuevos (tanque, raíl, moto, submarino) están en MEC.
 
-### [ ] VEH-08 · Que los soldados rodeen los cascos
+### [ ] VEH-08 · Que los soldados rodeen los cascos y salgan de los atascos
 
-P0 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
+P0 · L · Modelo: Opus
 
-**Falta:** que un alemán que choca con un camión o una barca lo rodee. Hoy empuja sin fin (**nuestro**, sin querer), y una patrulla que pierde de vista a un comando detrás del camión aparcado de la 1 se queda atascada para siempre: puede pasar jugando.
+**Investigado:** [obstaculos-choq.md](docs/motor/obstaculos-choq.md), con el reparto en cuatro partes y seis ejemplos. `BARRIL5` de la 1 **también atasca a la patrulla en el original**: no se le pone salida.
 
-**Original:** el método 34 de `MotorAndante` (`FUN_0044a370`, desde `FUN_00435af0`), que ya usan los barriles y los cepos ([obstaculos-choq.md](docs/motor/obstaculos-choq.md)). Por leer: la prioridad del simulador de un vehículo, y qué hace si está en marcha. De paso, el atasco contra `BARRIL5` de la 1, junto a una pared, cuando el cabo vuelve a su ruta: ver si el original también se atasca. Y el soldado que persiguió lejos: vuelve recto a su sitio, como en el original (`FUN_00540150`), se para a medio camino, quizá contra una pared, y el cabo sigue sin él. En la prueba al azar de SOL-04.1 en la 1, 10 de 160 partidas acabaron en uno de estos atascos.
-
-**Hecho cuando:** en la 1, `pat_cond0` rodea el camión y sigue al comando o vuelve a su ruta, y ninguna patrulla se queda parada en 3000 ticks con comandos colocados al azar.
+- [ ] **VEH-08.1 · El casco y el empujón** (M). Partes 1 y 2: los que andan tocan los cascos de verdad, el soldado rodea el que está parado, y todos se dejan empujar por lo de más prioridad. *Hecho cuando:* pasan los ejemplos 2, 3 y 4, y las semillas 73, 119, 143 y 145 vuelven a su ruta.
+- [ ] **VEH-08.2 · Las salidas** (M). Depende de VEH-08.1 y SOL-04.3. Partes 3 y 4: los fallos del motor, la ruta que se invierte y `AcpAndar` entero, con su buscador. De paso, corregir lo que dicen de esto `patrullas-reaccion.md` (§1.6 y §4.3), `patrullas.md`, `soldados.md` y `vehiculos.md`. *Hecho cuando:* pasan los ejemplos 1, 5 y 6, y en la 1 ninguna patrulla se queda parada en 3000 ticks con comandos al azar, salvo contra `BARRIL5`.
 
 ---
 
