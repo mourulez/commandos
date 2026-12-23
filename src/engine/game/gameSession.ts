@@ -51,7 +51,7 @@ import { GroundMarkLayer } from './groundMarkLayer'
 import { groundPick } from './groundPick'
 import { LiveEffects } from './liveEffects'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
-import { missionReport, objectiveStatus } from './missionReport'
+import { mapPositions, missionReport, objectiveStatus } from './missionReport'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { NoiseOverlay } from './noiseOverlay'
 import { RouteOverlay } from './routeOverlay'
@@ -329,6 +329,14 @@ export function createGameSession(
   bus.on('ui:sim-step', onStep)
   bus.on('ui:verb', onVerb)
   bus.on('ui:select', onSelect)
+  const onMapPositions = () => {
+    if (!state) return
+    const { sim, commandos, context } = state
+    const { mapWidth, mapHeight } = context.camera
+    const ids = commandos.map((u) => u.id)
+    bus.emit('engine:map-positions', mapPositions(sim, ids, context.goals, mapWidth, mapHeight))
+  }
+  bus.on('ui:map-positions', onMapPositions)
 
   /** The interface the selection is in: the commando's, or the multiple one. */
   const interfaceKey = () => (state?.selected.length === 1 ? state.selected[0]! : MULTIPLE)
@@ -1236,6 +1244,7 @@ export function createGameSession(
       bus.off('ui:sim-step', onStep)
       bus.off('ui:verb', onVerb)
       bus.off('ui:select', onSelect)
+      bus.off('ui:map-positions', onMapPositions)
       if (!state) return
       app.ticker.remove(onTick)
       for (const view of [

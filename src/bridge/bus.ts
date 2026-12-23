@@ -158,6 +158,21 @@ export interface ObjectiveStatus {
   met: boolean
 }
 
+/**
+ * Where to mark things on the mission's minimap. In map pixels, of a map `width` × `height`: the
+ * interface only has to scale them.
+ */
+export interface MapPositions {
+  width: number
+  height: number
+  /** The living commandos, in the order of their portraits. */
+  commandos: { token: string; at: [number, number] }[]
+  /** The objectives that are somewhere, by their name in the MIS. */
+  objectives: { name: string; at: [number, number] }[]
+  /** The way out; null in a mission without one. */
+  exit: [number, number] | null
+}
+
 /** What is counted for the score, of each class. */
 export interface DestroyedCount {
   soldiers: number
@@ -262,6 +277,8 @@ export type BridgeEvents = {
   'ui:resume': void
   /** Freeze the camera only behind the menu. Debug pause still allows inspecting the map. */
   'ui:pause-menu': boolean
+  /** The map screen is opening: answered at once with `engine:map-positions`. */
+  'ui:map-positions': void
   /** Master switch for voices and effects, including loops already playing. */
   'ui:sounds': boolean
   'ui:debug-layer': { layer: DebugLayer; visible: boolean }
@@ -294,6 +311,8 @@ export type BridgeEvents = {
   /** The last selected commando; null with none selected (none alive). */
   'engine:unit-status': UnitStatus | null
   'engine:sim-status': SimStatus
+  /** The answer to `ui:map-positions`. */
+  'engine:map-positions': MapPositions
   /** The mission's objectives, at the start and whenever one is met; none in a map without them. */
   'engine:objectives': ObjectiveStatus[]
   /** The mission is won or lost, or has a warning to give: once each, when it happens. */
