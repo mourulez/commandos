@@ -69,7 +69,7 @@ El número es el de `+0x28`, leído en el propio volcado de depuración (`FUN_00
 
 | N.º | Nombre | Qué hace cada tick | Cómo acaba |
 | --- | --- | --- | --- |
-| 0 | Formar | parado, espera a los suyos (`FUN_00550f60`). Cada 10 ticks da cada sitio al soldado que lo tiene más cerca (`FUN_00550c80`) | todos a menos de 2, o 81 ticks → 2 |
+| 0 | Formar | parado, espera a los suyos (`FUN_00550f60`). Cada 10 ticks de su contador (el del principio, si llega aquí por un cambio de estado, vale 0) da cada sitio al soldado que lo tiene más cerca (`FUN_00550c80`) | todos a menos de 2, o 81 ticks → 2 |
 | 1 | Back To Patrol | va al punto de la ruta que le toca, con la formación (`FUN_0054cd70`) | llega → 2 |
 | 2 | Patrol | la ruta ([patrullas.md](patrullas.md)) | |
 | 3 | Siguiendo Pisadas | va a la pisada, con la formación | llega → siguiente en calma |
@@ -119,7 +119,9 @@ olvida quién ha visto a quién en este tick
 | 9, 0x11 | en pausa | parado | **1,5** |
 | 0x10 | en pausa | va a `HOME` | 1,5 |
 
-«Su punto» en 2 es el que devuelve `MSGA_PATRULLA_GETNEXTPOINT`: el punto al que iba cuando dejó la ruta. Así que **la ruta se retoma donde se dejó**, no desde el principio.
+«Su punto» en 2 es el que devuelve `MSGA_PATRULLA_GETNEXTPOINT`: el punto al que iba cuando dejó la ruta. Así que **la ruta se retoma donde se dejó**, no desde el principio. La regla de los 10 no pregunta de dónde viene: **vale también al empezar**, con el primer punto. En 1, tanto si llega como si no encuentra camino (`ANDAR_CRISIS`), pide otra vez el 2 (`FUN_0054e650`).
+
+«La del tramo» es `+0x60`, la última que ha dicho `MSGA_ROUTE_CHANGED`. **Hasta llegar al primer punto es 1,25**, la del constructor (`FUN_0054ac80`): `acPatrulla` anuncia ese tramo al leerse, y `AcpSargento` se crea después (`FUN_004684d0`), así que no lo oye.
 
 Después, siempre: contador a 0; rumbo de la media vuelta a cero; armas fuera (`APUNTAR_OFF`, `DISPARAR_OFF`) si las tenía; **todos los soldados con marca de orden nueva**; `VIGILAR_ON` (en 8, `FIJAR_VISTA`); y, si había dicho «¡un muerto!» y aún no «¡alarma!», lo dice ahora (§3.1).
 
@@ -155,7 +157,16 @@ Lo normal es **0 → 2 (o 1 → 2)**: volver a formar, volver al punto de la rut
 | 7 | Apuntando | parado, apunta | él solo, al llegar a tiro |
 | 8 | Atacando | parado, `DISPARAR_ON` al blanco | `MSGA_ORDEN_ATACARALIADO` |
 
-Pasar a cualquier modo de 0 a 6 guarda el arma. De 6 a 8, fija la vista en el blanco. El soldado deja de verse «atacando» (`0x400`) o empieza a verse según el modo que **deja** (7 u 8), así que la marca va un cambio por detrás.
+Pasar a cualquier modo de 0 a 6 guarda el arma. De 6 a 8, fija la vista en el blanco.
+
+**La marca de «atacando»** (`0x400`) la pone `FUN_00542a80` en cada cambio de modo, antes de apuntar el nuevo: `FUN_00541fd0(1)` si el modo que **deja** es 7 u 8, y `FUN_00541fd0(0)` si no. Va un cambio por detrás: de 6 a 7, sin marca; de 7 a 8, con ella; de 8 a 6, la conserva mientras corre; de 8 a 5, hasta la orden siguiente. Con la marca, el soldado:
+
+- entra en la lista que miran los ojos ([vision.md](vision.md#qué-acepta-fun_005b73a0)): los miembros de una patrulla no están en ella en calma (`FUN_004672f0` los crea en las otras tres), así que **sin atacar no los ve nadie**, ni entre ellos;
+- pierde el `0x400` de su máscara (`MSGO_VISTA_CLEARVIS`): el que ataca no ve a los alemanes que atacan.
+
+La del cabo es aparte (`FUN_00547990`, `+0x44`) y **no va con retraso**: cambia a la vez que saca o guarda el arma (`+0x40`).
+
+**Cada `MSGA_ORDEN_MUEVETE` vuelve a entrar en 5** (`FUN_00543dc0`: si ya estaba, pone antes el modo a 0): arma fuera, `VIGILAR_ON` y **`FIJAR_VISTA` en su referencia**, el cabo o el soldado de delante. Como en calma la referencia no está en la lista de los ojos, `AcVigilar` la mira ese tick, la da por perdida (tres ticks mirando al punto vacío (0, 0, 0)) y al cuarto vuelve al barrido desde donde tenga la cabeza. Si la ve, porque ataca, `FUN_005421a0` le vuelve a fijar la vista en ella en cada tick.
 
 ### 1.5 Los mensajes
 
@@ -184,7 +195,7 @@ Del cabo a cada soldado: `ORDEN_MUEVETE` (el sitio), `ORDEN_IRAPORALIADO`, `ORDE
 `MSGA_ANDAR_IRA(punto, directo)` (`FUN_00540ed0`, tick `FUN_005419b0`):
 
 - va en línea recta si `directo` o si la línea está libre en el SEC (`FUN_005b3ab0`); si no, con el buscador;
-- anda al **doble de su velocidad**: el cabo en conflicto (1,5), a **3** por tick; en los demás estados (1,25), a 2,5; el soldado, que tiene la de su última orden de sitio (0,5 + la del cabo; 2 con el cabo a 1,5), a **4**. Por encima de 2,8, con `CORRE`;
+- anda al **doble de su velocidad**: el cabo en conflicto (1,5), a **3** por tick; en los demás estados (1,25), a 2,5; el soldado, que tiene la de su última orden de sitio (0,5 + la del cabo; 2 con el cabo a 1,5), a **4**, o a 3,5 si aún va con la primera orden de la marcha (1,75). Por encima de 2,8, con `CORRE`;
 - llega a menos de **10** (`IRA_ALCANZADO`, `FUN_005409b0`). Al que repite la orden cada tick, como el soldado en 6, no se le para el motor, que acaba su último tramo (inferido: así llega a los 5 de §2.5). Si no puede, `ANDAR_CRISIS`, y lo reintenta cada 10 ticks.
 
 ## 2. Ver y atacar
@@ -439,7 +450,7 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 
 - [squad.ts](../../src/sim/squad.ts): la marcha, y la memoria del cabo y de cada soldado. `SQUAD_STATE` (0, 1, 2, 9 y `0x11`) y `SOLDIER_MODE` (0, 5, 6, 7 y 8) llevan los números del original.
 - [squadBrain.ts](../../src/sim/squadBrain.ts): el conflicto, puro. `stepSquad` corre en `see` ([seeing.ts](../../src/sim/world/soldiers/seeing.ts)) después de la vista y de los cerebros, y antes de las armas: lo que ha visto cada soldado, lo que ve el cabo, el tick del cabo y el de los soldados. Los mensajes son llamadas. Lo que pide al mundo es `SquadHost` ([soldiers.ts](../../src/sim/world/soldiers/soldiers.ts)); su `sound` dice las dos voces, `ALTO` y `ATAK`.
-- **La condición de las que detienen** está en un solo sitio, `arrests` (squadBrain.ts): sin `NONSTOP` y con cárcel. Con ella, `stepSquad` no hace nada.
+- **La condición de las que detienen** está en un solo sitio, `arrests` (squadBrain.ts): sin `NONSTOP` y con cárcel. Con ella, `stepSquad` solo lleva al cabo a su punto en el estado 1.
 - Los datos, en `formation.combat` de `entities.json` ([entidades.md](../formatos/entidades.md)). `jail` ya viene resuelta: `null` si ningún elemento se llama así (la comparación es exacta, `FUN_004665a0`). El arma de cada uno, `entityGun`.
 - La memoria se guarda entera en la partida ([guardado.md](guardado.md)).
 
@@ -449,18 +460,19 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 - El blanco que persigue el cabo: va **recto** si se vio hace 2 ticks o menos; si no, con el buscador. En `0x11`, `ANDAR_CRISIS` no hace nada (`FUN_0054e650`): un cabo solo que no puede llegar al último punto **se queda en conflicto** hasta que vuelva a ver a alguien.
 - El soldado va recto mientras no ha perdido la vista de su blanco (veces visto ≥ 1), y con el buscador después. `IRAPORALIADO` a uno que ya está en 6 cambia la orden, pero ni las veces visto ni la vuelta empiezan otra vez (`FUN_00543ef0`).
 - De 7 u 8 vuelve a 6 con las veces visto otra vez en 1: corre recto 4 ticks más y luego busca.
-- **Al reunirse, cada 10 ticks**, `FUN_00550c80` da cada sitio, por orden, al soldado más cercano de los que quedan (a igualdad, el primero), y marca a todos.
+- **Al reunirse, cada 10 ticks**, `FUN_00550c80` da cada sitio, por orden, al soldado más cercano de los que quedan (a igualdad, el primero), y marca a todos. Al volver de un conflicto, también en el mismo tick en que empieza a formar.
+
+La marcha en calma sale de esas mismas reglas (squad.ts). Al empezar, los soldados pasan por el cabo para ponerse detrás y lo empujan; en la 0000 y la 0001 siempre lo alejan más de 10 de su primer punto, así que todas las patrullas pasan por el estado 1 antes de seguir la ruta.
 
 ### 4.3 Lo nuestro y lo que no está
 
-- **La marcha en calma no cambia.** El original pasa por el estado 1 siempre que el punto de la ruta está a más de 10, también al empezar (en la 0001, `PATR_ESTE` y `PATR_BUNKER`), y reparte los sitios por cercanía también en la primera reunión. En el port, las dos cosas solo después de un conflicto (`CorporalMemory.strayed`).
-- «Atacando» (`0x400`) es estar en 7 u 8, sin el cambio de retraso de §1.4; el cabo, tener el arma fuera. Nadie reacciona aún a ver a un alemán atacando.
-- **Muerto el cabo**, los soldados guardan el arma y se quedan donde están, hasta que haya sucesor. Con soldados muertos, el conflicto sigue con los que quedan, sin mirar alrededor.
+- La **máscara** del que ataca (sin `0x400`, §1.4) y el elemento que se la salta (`vista+0x54`) no están: nada distingue aún el resultado, porque ver a un alemán atacando no hace nada en las patrullas (SOL-04.5), salvo la referencia, que se ve igual.
+- **Muerto el cabo**, los soldados guardan el arma y se quedan donde están, hasta que haya sucesor (SOL-04.3). Con soldados muertos, el conflicto sigue con los que quedan, sin mirar alrededor.
 - El siguiente estado en calma es siempre 0.
-- Faltan también: los blancos en vehículos (modo 4) y en casas (modo 5) — un comando que se mete en una casa o en el camión es uno que se pierde de vista —, el aviso al chocar con un comando y `PASO`.
+- Los **blancos en vehículos** (modo 4) **y en casas** (modo 5), el aviso al chocar con un comando y `PASO` son de SOL-04.7: hoy, un comando que se mete en una casa o en el camión es uno que se pierde de vista.
 - La **tolerancia** está en los datos, pero no se usa: en una patrulla que no detiene, un blanco no pasa ni un tick vigilado.
-- Lo que un soldado **en formación** hace al ver a su referencia (fijar la vista en ella, `FUN_005421a0`) no está: cambiaría hacia dónde miran en la marcha.
-- **Una patrulla se puede quedar atascada en línea recta.** Con la línea libre en el SEC, `AcpAndar` repite `MSGO_MOTOR_GOTO` cada tick y no atiende `DESTINOINALCANZABLE` (observado; `MSGA_MOTOR_CRISIS`, solo tras una crisis suya, `+0x54`), así que todo depende del rodeo del motor. Visto en pruebas al azar en la 0000: contra **el camión**, si el comando se perdió de vista detrás, el cabo y su soldado empujan sin fin y la patrulla no sale del conflicto, porque en el port el motor de los soldados no rodea los cascos ([obstaculos-choq.md](obstaculos-choq.md), es **nuestro**: el original usa el método 34, sin leer del todo); y contra `BARRIL5`, que está junto a una pared, si el cabo vuelve a su ruta por ese lado (ahí el rodeo es el del original, según lo leído).
+- Los gritos del cabo son también ruidos y se oyen ([ruidos-eventos.md](ruidos-eventos.md)); las patrullas no oyen nada aún (SOL-04.5).
+- **Una patrulla se puede quedar atascada en línea recta.** Con la línea libre en el SEC, `AcpAndar` repite `MSGO_MOTOR_GOTO` cada tick y no atiende `DESTINOINALCANZABLE` (observado; `MSGA_MOTOR_CRISIS`, solo tras una crisis suya, `+0x54`), así que todo depende del rodeo del motor. Visto en pruebas al azar en la 0000: contra **el camión**, si el comando se perdió de vista detrás, el cabo y su soldado empujan sin fin y la patrulla no sale del conflicto, porque en el port el motor de los soldados no rodea los cascos (**nuestro**, [obstaculos-choq.md](obstaculos-choq.md); es la tarea VEH-08); y contra `BARRIL5`, que está junto a una pared, si el cabo vuelve a su ruta por ese lado (ahí el rodeo es el del original, según lo leído).
 
 ### 4.4 Lo que falta por entregas
 
@@ -472,12 +484,9 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 | `+0xc8` y el destino en la memoria | los ruidos y «alemán atacando» |
 | `DETENIDO.WAV`, con la detención; `PASOS.WAV` (`PASO`), que no se convierte aún. Por la [guía de audio](../../tools/README.md#pnpm-convertaudio) | los sonidos |
 
-### 4.5 La detención, mientras no exista (SOL-07)
+### 4.5 Las que detienen (las cuatro de la 0001)
 
-El conflicto de una patrulla que detiene da por hecho que el cabo va a por el comando. En la 0000 no hace falta: ninguna detiene. En la 0001 sí. **Ahora no reaccionan** (`arrests`); las otras reglas posibles hasta entonces:
-
-- **tratarlas como `NONSTOP`**: `ALTO` y disparan todos. Lo más sencillo, y más duro que el original;
-- **el conflicto sin el último paso**: rodean, apuntan y el cabo se acerca, pero no detiene; al comando quieto no le pasaría nada.
+**Decidido por el usuario:** harán lo mismo que en el original, sin ninguna regla provisional. Su conflicto da por hecho que el cabo va a por el comando y lo detiene, así que **hasta SOL-07.1 (la detención) y SOL-04.2 siguen como están: no reaccionan a nada** (`arrests`). Su marcha sí es la de todas. En la 0000 ninguna detiene.
 
 ## 5. Abierto
 

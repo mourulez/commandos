@@ -122,7 +122,8 @@ La forma del cono (arriba) es solo lo que se dibuja. Lo que el soldado ve lo dec
 
 ### Qué acepta (`FUN_005b73a0`)
 
-- No es él mismo (`vista+0x54`) ni su vehículo (`bicho+0x138`).
+- No es su vehículo (`bicho+0x138`).
+- **El elemento apuntado en `vista+0x54` se salta la máscara** (lo pone `FUN_005f9d40`, con prioridad, y lo quita `FUN_005f9d60`): se ve sean cuales sean sus flags, si cumple lo demás. El soldado de una patrulla apunta ahí a su referencia en la formación ([patrullas-reaccion.md §1.4](patrullas-reaccion.md#14-los-modos-del-soldado)).
 - `flags & vista+0x5c` (la **máscara de visibles**) ≠ 0, o es oclusor. La de los soldados (`FUN_004da390`) es **`0x7fa`**: pisada, aliado, objeto, alemán muerto, aliado muerto, perro, señuelo, casa y alemán atacando. **No ve a los alemanes vivos que no atacan.**
 - **Alcance** (`FUN_005b6480`): distancia² horizontal < rango². **Agachado o buceando** (`flags & 0x810000`) o **pisada** (`flags & 2`): rango² × 0,25, solo la zona cerca (la mitad del rango).
 - **Ángulo** (`FUN_005b6530`): dentro de los dos bordes con un margen del radio del elemento (`+0x54`), y por delante.
