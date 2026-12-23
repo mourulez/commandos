@@ -21,12 +21,11 @@ describe('the data of the score screen', () => {
   })
 
   it('has its drawings, and every imported mission is a level of the campaign', () => {
-    const { icons, stars, promotion, uniforms, campaign } = score
+    const { icons, stars, uniforms, campaign } = score
     for (const image of [
       ...Object.values(icons),
       stars.mission,
       stars.merit,
-      promotion,
       ...uniforms,
     ])
       expect(readFileSync('assets/ui/' + image.file).length).toBeGreaterThan(0)

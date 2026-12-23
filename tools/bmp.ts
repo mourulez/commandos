@@ -1,7 +1,4 @@
-// The loose images of RECURSOS/BMPS/SYSTEM/MISC: 8-bit BMP files. The `.RLE` ones are BMPs too
-// (compression 4), whose pixels are stored as in the RLE images of a WAD.
-
-import { decodeWadImage } from '../src/formats/wad.ts'
+// The loose images of RECURSOS/BMPS/SYSTEM/MISC: uncompressed 8-bit BMP files.
 
 export interface Picture {
   width: number
@@ -24,34 +21,6 @@ export function readBmp(bytes: Uint8Array, name: string): Picture {
   for (let i = 0; i < 256 && 14 + header + 4 * i + 3 < offset; i++) {
     const at = 14 + header + 4 * i
     palette.set([bytes[at + 2]!, bytes[at + 1]!, bytes[at]!], 3 * i)
-  }
-  if (compression === 4) {
-    // No table of rows: each one starts where the one before it ends, from the top down.
-    const data = bytes.subarray(offset)
-    const rowOffsets = new Uint32Array(height)
-    for (let y = 0, i = 0; y < height; y++) {
-      rowOffsets[y] = i
-      for (let x = 0; x < width && i < data.length; ) {
-        const code = data[i]!
-        const run = code === 0xff || code === 0xfe
-        const length = run ? data[i + 1]! : code
-        x += length
-        i += code === 0xff ? 2 : (run ? 2 : 1) + length
-      }
-    }
-    const image = {
-      name,
-      kind: 'RLE' as const,
-      width,
-      height,
-      unknown1: 0,
-      unknown2: 0,
-      bpp,
-      paletteId: 0,
-      pixels: data,
-      rowOffsets,
-    }
-    return { width, height, rgba: decodeWadImage(image, palette) }
   }
   if (compression !== 0) throw new Error(`${name}: compression ${compression}`)
   const stride = (width + 3) & ~3

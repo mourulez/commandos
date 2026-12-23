@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The score screen (FUN_005741d0, docs/motor/mision.md §6.3), on the menus' backdrop and without
 // the next mission's password. Its labels and the names of the ranks are those painted on the
-// original's backgrounds.
+// original's backgrounds, with the accents they lack there (ours).
 
 import { computed, useTemplateRef, watch } from 'vue'
 
@@ -31,7 +31,7 @@ const RANKS = [
   'Sargento',
   'Sargento mayor',
   'Teniente',
-  'Capitan',
+  'Capitán',
   'Comandante',
   'Coronel',
   'Brigadier',
@@ -55,14 +55,14 @@ const losses = computed(() => {
   const { soldiers, vehicles, buildings } = props.report.score.destroyed
   return [
     { label: 'Soldados', count: soldiers, icon: art(score.icons.soldiers) },
-    { label: 'Vehiculos', count: vehicles, icon: art(score.icons.vehicles) },
+    { label: 'Vehículos', count: vehicles, icon: art(score.icons.vehicles) },
     { label: 'Edificios', count: buildings, icon: art(score.icons.buildings) },
   ]
 })
 const marks = computed(() => [
-  { label: 'Tiempo de mision', stars: props.report.stars.time, image: star },
+  { label: 'Tiempo de misión', stars: props.report.stars.time, image: star },
   { label: 'Daño recibido', stars: props.report.stars.damage, image: star },
-  { label: 'Merito de la mision', stars: props.report.stars.merits, image: merit },
+  { label: 'Mérito de la misión', stars: props.report.stars.merits, image: merit },
 ])
 const rank = computed(() => rankOf(props.campaign.total))
 const progress = computed(() => rankProgress(props.campaign.total))
@@ -85,7 +85,7 @@ watch(ready, () => primary.value?.focus({ preventScroll: true }), { flush: 'post
       <MissionMessage :text="missionMessage(texts, 'IOK2')" :grid="grid" :width="width" />
       <div class="columns">
         <div class="rows">
-          <p class="heading"><MenuText text="Perdidas enemigas" :grid="grid" :size="34" /></p>
+          <p class="heading"><MenuText text="Pérdidas enemigas" :grid="grid" :size="34" /></p>
           <div v-for="loss in losses" :key="loss.label" class="row loss">
             <span class="icon">
               <PixelImage v-bind="loss.icon" :scale="ART * grid.layout" alt="" />
@@ -104,17 +104,18 @@ watch(ready, () => primary.value?.focus({ preventScroll: true }), { flush: 'post
             <MenuText :text="mark.label" :grid="grid" :size="30" />
             <span class="value" role="img" :aria-label="`${mark.label}: ${mark.stars} de 3`">
               <PixelImage
-                v-for="n in mark.stars"
+                v-for="n in 3"
                 :key="n"
                 v-bind="mark.image"
+                :class="{ empty: n > mark.stars }"
                 :scale="ART * grid.layout"
                 alt=""
               />
             </span>
           </div>
           <div class="row mark">
-            <MenuText text="Merito" :grid="grid" :size="30" />
-            <span class="value progress" role="img" :aria-label="`Merito: ${progress} de 5`">
+            <MenuText text="Mérito" :grid="grid" :size="30" />
+            <span class="value progress" role="img" :aria-label="`Mérito: ${progress} de 5`">
               <PixelImage
                 v-for="n in 5"
                 :key="n"
@@ -127,13 +128,9 @@ watch(ready, () => primary.value?.focus({ preventScroll: true }), { flush: 'post
           </div>
         </div>
         <div class="rank">
-          <PixelImage
-            v-if="promoted"
-            class="promotion"
-            v-bind="art(score.promotion)"
-            :scale="2 * ART * grid.layout"
-            alt="Ascenso"
-          />
+          <p v-if="promoted" class="promotion">
+            <MenuText text="Ascendido a" :grid="grid" :size="34" />
+          </p>
           <p class="name"><MenuText :text="RANKS[rank]!" :grid="grid" :size="34" /></p>
           <PixelImage
             :key="rank"
@@ -234,8 +231,10 @@ p {
   border-top: max(1px, 2 * var(--px)) solid rgb(255 255 255 / 0.45);
 }
 
+/* A star not earned, faint as on the original's background. */
 .empty {
-  opacity: 0.2;
+  filter: grayscale(1);
+  opacity: 0.35;
 }
 
 .rank {
@@ -243,6 +242,10 @@ p {
   flex-direction: column;
   align-items: center;
   gap: calc(12 * var(--px));
+}
+
+.promotion {
+  display: flex;
 }
 
 .name {

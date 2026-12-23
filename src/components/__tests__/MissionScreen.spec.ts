@@ -304,12 +304,15 @@ describe('Mission screens', () => {
     expect(message(wrapper)).toEqual(['IOK2 uno', 'IOK2 dos'])
     expect(wrapper.findAll('.loss .value').map((v) => v.text())).toEqual(['7', '1', '2'])
     expect(wrapper.findAll('[role="img"]').map((v) => v.attributes('aria-label'))).toEqual([
-      'Tiempo de mision: 3 de 3',
+      'Tiempo de misión: 3 de 3',
       'Daño recibido: 3 de 3',
-      'Merito de la mision: 3 de 3',
-      'Merito: 3 de 5',
+      'Mérito de la misión: 3 de 3',
+      'Mérito: 3 de 5',
     ])
     expect(wrapper.get('.name').text()).toBe('Cabo furriel')
+    // Every row has its places, the ones not earned faint.
+    expect(wrapper.findAll('[role="img"]').map((v) => v.findAll('img').length)).toEqual([3, 3, 3, 5])
+    expect(wrapper.findAll('[role="img"] img.empty')).toHaveLength(2)
     expect(wrapper.find('.promotion').exists()).toBe(false)
     await wait()
     expect(options()).toEqual(['Siguiente misión', 'Reiniciar nivel', 'Menú principal'])
@@ -352,7 +355,7 @@ describe('Mission screens', () => {
     // 3 and 3 merits: the sixth gives the next rank. There is no third mission yet.
     expect(total()).toEqual({ 1: 3, 2: 6 })
     expect(wrapper.get('.name').text()).toBe('Cabo')
-    expect(wrapper.find('.promotion').exists()).toBe(true)
+    expect(wrapper.get('.promotion').text()).toBe('Ascendido a')
     expect(options()).toEqual(['Reiniciar nivel', 'Menú principal'])
     await click('Reiniciar nivel')
     expect(location.search).toBe('?nivel=2')

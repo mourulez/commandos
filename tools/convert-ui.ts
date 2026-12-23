@@ -11,7 +11,7 @@
 //   source-data/original/DATOS/RECURSOS/ELEM/CAMION.WAD  the truck, for our verb to get out of it
 //   source-data/original/DATOS/RECURSOS/BMPS/MAP/FASE0000.WAD  MAPA0000's house by the sentry
 //     box (CASA0000–CASA0003), for our verb to get out of a house
-//   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/MISC/PUNT000–PUNT011.BMP, PROM0000.RLE
+//   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/MISC/PUNT000–PUNT011.BMP
 //     the score screen: its icons and, for each rank, the uniform
 //   source-data/original/DATOS/MISIONES/MISIONES.DAT   the order of the campaign
 //   tools/verb-icons.json   how each verb's icon is made from its picture
@@ -25,7 +25,7 @@
 //   marco-verbo.png         the verb frame (50×48): the portrait frame's left half and its mirror
 //   verbs/<IT>-<w>.png      each verb's icon, w × w on black, one per density
 //   score.json              the score screen's images and the campaign's missions
-//   score/*.png             its icons, stars, promotion sign and uniforms
+//   score/*.png             its icons, stars and uniforms
 //   cursors/<C_…>.png       the cursors the map marks a tap with (CURSORS)
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -349,7 +349,6 @@ export interface ScoreManifest {
   icons: Record<keyof typeof ICONS, ScoreImage>
   /** ESTRELLA1.RLE, for time and damage, and ESTRELLA2.RLE, for merits (FUN_005741d0). */
   stars: { mission: ScoreImage; merit: ScoreImage }
-  promotion: ScoreImage
   /** One per rank, from 0 (PUNT001.BMP). */
   uniforms: ScoreImage[]
   /** The mission (`0000`) of each `.NUMMISION` of MISIONES.DAT. */
@@ -405,7 +404,6 @@ function scoreScreen(global: WadFile): number {
       buildings: save('buildings', figure(left, ICONS.buildings, TRACED.buildings)),
     },
     stars: { mission: star('star', 'ESTRELLA1.RLE'), merit: star('merit', 'ESTRELLA2.RLE') },
-    promotion: save('promotion', loose('PROM0000.RLE')),
     uniforms: Array.from({ length: 11 }, (_, rank) => {
       const name = `PUNT${String(rank + 1).padStart(3, '0')}.BMP`
       return save(`rank${rank}`, figure(loose(name), UNIFORM, SHOULDER, { right: 48, bottom: 56 }))

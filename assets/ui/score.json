@@ -28,11 +28,6 @@
       "height": 27
     }
   },
-  "promotion": {
-    "file": "score/promotion.png",
-    "width": 78,
-    "height": 15
-  },
   "uniforms": [
     {
       "file": "score/rank0.png",
