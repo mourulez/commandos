@@ -111,15 +111,16 @@ describe('resolveEntities', () => {
     expect(entities[3]!.position).toEqual([60, 20, 0])
   })
 
-  it('reads how a patrol fights: the first of a repeated key, and its jail only if it exists', () => {
+  it('reads how a patrol fights: the first of a repeated key, and its houses only if they exist', () => {
     const { entities } = resolveEntities(
       missionPhase(
         parseMis(
-          '.FASE0000 [ .ELEMENTOS [ [ .TOKEN CARCEL .BICHO [ .CLASS BICHO ] ] ] .PATRULLAS [ ' +
+          '.FASE0000 [ .INTENDENCIAINFO [ .EXITPOINTS [ [ 275 -45 0 ] [ 1121 3855 7 ] ] ] ' +
+            '.ELEMENTOS [ [ .TOKEN CARCEL .BICHO [ .CLASS BICHO ] ] ] .PATRULLAS [ ' +
             '[ .TOKEN P .NSOLDIERS 1 .DISPARARCABO PISTOLA .DISPARARCABO FUSIL ' +
             '.DISPARARSOLDADO METRALLETA .NSOLDIERSATTACK 2 .TOLERANCIA 40 .DISTANCIA 150 ' +
-            '.TIEMPORECARGA 9 .NONSTOP 1 .NONSTOP 0 .JAIL CARCEL ] ' +
-            '[ .TOKEN Q .NSOLDIERS 1 .JAIL carcel ] ] ]',
+            '.TIEMPORECARGA 9 .NONSTOP 1 .NONSTOP 0 .JAIL CARCEL .HOME CARCEL ] ' +
+            '[ .TOKEN Q .NSOLDIERS 1 .JAIL carcel .HOME CASA ] ] ]',
         ),
       )!,
       () => undefined,
@@ -134,13 +135,18 @@ describe('resolveEntities', () => {
       reload: 9,
       nonstop: true,
       jail: 'CARCEL',
+      home: 'CARCEL',
+      exitPoints: [
+        [275, -45, 0],
+        [1121, 3855, 7],
+      ],
     })
     expect(['P#0', 'P#1'].map((t) => entityGun(of(t)))).toEqual([
       { weapon: 2, reload: 9 },
       { weapon: 1, reload: 9 },
     ])
     // What the reader takes when the keys are missing (FUN_005bec90), and a jail with other case.
-    expect(of('Q#0').formation!.combat).toEqual({
+    expect(of('Q#0').formation!.combat).toMatchObject({
       corporalWeapon: 'FUSIL',
       soldierWeapon: 'FUSIL',
       soldiersAttack: 5,
@@ -149,6 +155,7 @@ describe('resolveEntities', () => {
       reload: 15,
       nonstop: false,
       jail: null,
+      home: null,
     })
     expect(entityGun(of('Q#0'))).toEqual({ weapon: 0, reload: 15 })
   })

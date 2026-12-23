@@ -248,7 +248,17 @@ export interface EntityPatrolCombat {
    * and then the patrol is as good as `.NONSTOP` (FUN_0054c430).
    */
   jail: string | null
+  /** `.HOME`, the same way: the house its reinforcements come out of. */
+  home: string | null
+  /**
+   * `.EXITPOINTS` of the mission's `.INTENDENCIAINFO`, the same for every patrol: where a corporal
+   * left alone leaves the map (FUN_00549f40). EXIT_POINTS at most.
+   */
+  exitPoints: [number, number, number][]
 }
+
+/** The ways out the intendencia keeps, at most. */
+const EXIT_POINTS = 20
 
 /** What AcDisparar reads (FUN_004fd360): the weapon (0 rifle, 1 submachine gun, 2 pistol) and its reload. */
 export interface EntityGun {
@@ -1058,6 +1068,18 @@ export function resolveEntities(
     for (const entry of elements) if (Array.isArray(entry)) addElement(entry, null)
   }
 
+  /** The name an element has, exactly; null if none has it (FUN_004665a0). */
+  const elementCalled = (name: string | null) =>
+    entities.some((e) => e.origin === 'element' && e.name === name) ? name : null
+  const intendencia = misGet(phase, 'INTENDENCIAINFO')
+  const exits = Array.isArray(intendencia) ? misGet(intendencia, 'EXITPOINTS') : undefined
+  const exitPoints = (Array.isArray(exits) ? exits : [])
+    .flatMap((point) => {
+      const at = Array.isArray(point) ? asPosition(point) : null
+      return at ? [at] : []
+    })
+    .slice(0, EXIT_POINTS)
+
   const patrols = misGet(phase, 'PATRULLAS')
   let patrolCount = 0
   if (Array.isArray(patrols)) {
@@ -1081,7 +1103,6 @@ export function resolveEntities(
       const columns = Math.max(1, int('NCOLUMNS', PATROL_DEFAULTS.columns))
       const formX = int('FORMX', PATROL_DEFAULTS.formX)
       const formY = int('FORMY', PATROL_DEFAULTS.formY)
-      const jail = asString(misGet(entry, 'JAIL'))
       const combat: EntityPatrolCombat = {
         corporalWeapon: asString(misGet(entry, 'DISPARARCABO')) ?? PATROL_DEFAULTS.weapon,
         soldierWeapon: asString(misGet(entry, 'DISPARARSOLDADO')) ?? PATROL_DEFAULTS.weapon,
@@ -1090,7 +1111,9 @@ export function resolveEntities(
         distance: int('DISTANCIA', PATROL_DEFAULTS.distance),
         reload: int('TIEMPORECARGA', PATROL_DEFAULTS.reload),
         nonstop: int('NONSTOP', 0) !== 0,
-        jail: entities.some((e) => e.origin === 'element' && e.name === jail) ? jail : null,
+        jail: elementCalled(asString(misGet(entry, 'JAIL'))),
+        home: elementCalled(asString(misGet(entry, 'HOME'))),
+        exitPoints,
       }
       const leader = asPosition(misGet(entry, 'XYZ'))
       // Without `.ANGULO` the reader leaves 0.

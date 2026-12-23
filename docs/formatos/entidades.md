@@ -32,7 +32,7 @@ Una entrada por entidad, en el orden del MIS (cada hija va tras su padre y las p
 | `graphics` | cada `.ANIM` de `.GRAPH`, con las poses preferidas y la `sequence` encontrada |
 | `collision`, `collisionRadius` | `.VOLCOLISION` (`CILINDRO` con `.R .H`, o `POLY` con `.H .VERT`). Radio por defecto: 10 |
 | `actions` | `.ACCIONES`: nombre y parámetros |
-| `formation` | en las patrullas: índice (0 el cabo), formación (`NCOLUMNS`, `FORMX`, `FORMY`) y `combat`, cómo pelean: `DISPARARCABO`, `DISPARARSOLDADO`, `NSOLDIERSATTACK`, `TOLERANCIA`, `DISTANCIA`, `TIEMPORECARGA`, `NONSTOP` y `JAIL` (null si no hay ningún elemento que se llame así), con sus [valores por defecto](../motor/patrullas-reaccion.md#12-las-claves-del-mis); null en los elementos |
+| `formation` | en las patrullas: índice (0 el cabo), formación (`NCOLUMNS`, `FORMX`, `FORMY`) y `combat`, cómo pelean: `DISPARARCABO`, `DISPARARSOLDADO`, `NSOLDIERSATTACK`, `TOLERANCIA`, `DISTANCIA`, `TIEMPORECARGA`, `NONSTOP`, `JAIL` y `HOME` (null si no hay ningún elemento que se llame así) y los `.EXITPOINTS` de la `.INTENDENCIAINFO` de la misión (los mismos en todas; 20 como mucho), con sus [valores por defecto](../motor/patrullas-reaccion.md#12-las-claves-del-mis); null en los elementos |
 | `routes` | rutas de patrulla: las de su `acPatrulla` (`.PATRULLA`) o, en el cabo de una patrulla, su `.RUTADEF` ([patrullas.md](../motor/patrullas.md)) |
 | `organs` | `.ORGANOS`, tal cual |
 | `parent`, `carried` | hijos de un `.ELEMENTOS` anidado |
