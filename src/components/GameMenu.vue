@@ -233,6 +233,7 @@ h1 {
     grid-auto-flow: column;
     grid-template-rows: repeat(4, max(44px, 94 * var(--px)));
     grid-auto-columns: max-content;
+    align-items: stretch;
     justify-content: center;
     align-content: center;
     column-gap: calc(90 * var(--px));
