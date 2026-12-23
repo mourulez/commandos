@@ -2,7 +2,7 @@
 
 `IT_MIRILLA` es la tercera arma de `ClassAUDisparar`, después de la pistola y la metralleta: el francotirador la desenfunda, el cursor pasa a ser una lente de aumento y cada clic es un tiro de 100 a menos de 1000. Desde la balsa dispara por otro código, sin desenfundar.
 
-Este documento dice solo lo que cambia con respecto a la pistola. Lo común está en [disparo.md §1](disparo.md) (estados, línea de tiro, registro del tiro), [verbos.md §1.3](verbos.md) (munición) y [verbos.md §2.8](verbos.md) (la pistola en el port). Método y herramientas, en [ejecutable.md](../formatos/ejecutable.md); todo se ha leído con `tools/re/exe.py`, sin decompilar.
+Este documento dice solo lo que cambia con respecto a la pistola. Lo común está en [disparo.md §1](disparo.md) (estados, línea de tiro, registro del tiro), [verbos.md §1.3](verbos.md#13-munición-obs) (munición) y [disparo.md §2](disparo.md#2-lo-que-hace-el-port) (las armas en el port). Método y herramientas, en [ejecutable.md](../formatos/ejecutable.md); todo se ha leído con `tools/re/exe.py`, sin decompilar.
 
 **Obs.** = lo hace el código o está en los datos (se cita la dirección). **Inf.** = deducido. **Nuestro** = decisión del port. Un tick son 50 ms. `bicho+0xNN` son campos del personaje; `+0xNN` sin más, de la acción.
 
@@ -114,7 +114,10 @@ Un toque (`FUN_00427800` → `FUN_00427200` a un elemento, tipo **3**; `FUN_0042
 
 **Quién lo oye.** `MIRI` no está en la tabla de radios (`0x7712e0`) y `FUN_005d8ff0` lo descarta: **el disparo no lo oye nadie**. El fallo sí se oye, donde cae: el `PING` llega a menos de 125 ([ruidos-eventos.md](ruidos-eventos.md)). Y a quien cae lo ven los demás, como a cualquier cuerpo.
 
-**Qué corta la línea** ([disparo.md §1.6](disparo.md)): el SEC, los obstáculos del CHOQ y los elementos con la bandera `0x800` (`OCLU` a 1 en el MIS). `FUN_005d0340` devuelve el elemento encontrado y `FUN_005d04d0` da la línea por cortada. En los datos **no hay ninguno con `OCLU 1` en las misiones 1 y 2**. **Los demás personajes no paran la bala ni la reciben**: pasa a través.
+**Qué corta la línea** ([disparo.md §1.6](disparo.md#16-la-línea-del-disparo-obs)): el SEC, los obstáculos del CHOQ y **los elementos con `.OCLU 1`** (bandera `0x800` de `bicho+0x228`, `0x5ab2a3`), salvo el tirador, su vehículo y el blanco. `FUN_005d0340` devuelve el elemento encontrado y `FUN_005d04d0` da la línea por cortada. La prueba (`FUN_0061e820`) es contra su `.VOLCOLISION`: corta si, en el punto por el que la línea entra en su planta, la altura está entre `z` y `z + .H`.
+
+- **En las misiones 1 y 2 lo tiene el camión** (`CAMION_V.MAC` y `CAMION.MAC`, `.H 41`): no se puede disparar a través de él, a nadie, con ninguna arma de esta clase. A él sí, porque entonces es el blanco. También lo tienen los demás vehículos de tierra, `CAJA`, `CANYON` y `VAGON`.
+- **Los demás personajes no paran la bala ni la reciben**: pasa a través.
 
 ### 1.5 A quién se le puede dar
 
@@ -128,9 +131,8 @@ Lo elige `ClassEngineJuego` (método 9, `FUN_00598430`): recorre la lista `SELE`
 | Bajo la mira | `+0x234` | ¿Es blanco? | Qué le hace un tiro de 100 |
 | --- | --- | --- | --- |
 | Soldado vivo | `acMuerte` `0x81`, `AcBap…` `0x183` | sí | muere: su energía es 100 |
-| Soldado cayendo | igual | sí | nada: gasta la bala |
-| **Cuerpo** de soldado | `0xc` | **no**: es suelo | polvo y `PING` |
-| Otro comando | (tipo 2) | sí | 100 de daño: muere si su energía no pasa de 100 ([comandos.md](comandos.md#energía-observado)) |
+| **Muriendo o muerto**, soldado o comando | — | **no**: es suelo | polvo y `PING` |
+| Otro comando vivo | (tipo 2) | sí | 100 de daño y `SD`; con la energía entera sobrevive (130 a 200, [comandos.md](comandos.md#energía-observado)) y con 100 o menos, muere |
 | Barril | `0xa5` | sí | estalla |
 | Bomba | `0xa1` | sí | estalla en el tick siguiente |
 | Camión | `acExplotaVeh` `0x81` | sí | uno de sus 30 tiros |
@@ -140,6 +142,8 @@ Lo elige `ClassEngineJuego` (método 9, `FUN_00598430`): recorre la lista `SELE`
 | Señuelo, cepo | `0x20` | **no** | — |
 | Lancha patrullera | 0 | **no** | — |
 | Casa | 4 | **no** | — |
+
+**Los muertos.** `acMuerte` los saca de `SELE` nada más empezar a morir (`0x512d5e`) y no los devuelve. El cuerpo pasa a otra lista (`motor+0x14c8`, `FUN_0059b210`), que solo miran las acciones de coger.
 
 **Los que van dentro de algo.** Al subir a un vehículo o entrar en una casa, el bicho sale de `SELE` (`FUN_005375c0`), y sin estar en ella no hay forma de apuntarle. La excepción es `vehículo+0x10 & 0x10`, que es **el tipo `ARMA_ESTATICA`**: el nido. Al sentarse un alemán, `FUN_00514190` lo mete en `SELE` y saca al nido. Así:
 
@@ -190,7 +194,7 @@ Las del francotirador son `SNNM01`–`03` y `SNIM01`–`04`.
 
 ## 2. Los datos
 
-Solo lo lleva el francotirador (`FRANCOT`), siempre con la pistola, `.CARISMA 200` y `.VOLCOLISION` de 40 de alto (41 en la 0008):
+Solo lo lleva el francotirador (`FRANCOT`), siempre con la pistola, `.CARISMA 200` y `.VOLCOLISION` de 40 de alto:
 
 | MIS | Balas | MIS | Balas | MIS | Balas |
 | --- | --- | --- | --- | --- | --- |
@@ -253,9 +257,11 @@ El gesto es **nuestro**, decidido por el usuario: con el verbo armado, mantener 
 - **Levantarse al sacar un arma:** `startGun` no lo hace hoy.
 - **A bordo:** en [running.ts](../../src/sim/world/verbs/running.ts), `mechanicOf` ya distingue el traje de buzo a bordo; hace falta otra mecánica para `MIRILLA` con `u.aboard`: `NM`, fase `hold`, sin `weapon`, y `aim` que dispara en el acto. [boarding.ts](../../src/sim/world/vehicles/boarding.ts) ya da el verbo si `canShoot`. `weaponBlocked` y `weaponReady` exigen hoy `action.weapon`: han de valer también aquí.
 
+- **El camión en la línea:** `shotLine` no mira elementos. Hay que añadirle los que tienen `.OCLU 1` (§1.4), con su planta girada y su altura. Sirve para todas las armas y también para la vista ([sight.ts](../../src/sim/sight.ts)), que hoy lo da por innecesario. Puede ir en una tarea aparte.
+
 **Motor**
 
-- [unitPick.ts](../../src/engine/game/unitPick.ts): `shotOrders` acepta hoy cuerpos y cualquier objeto. Le falta la máscara de §1.5: comandos, soldados sin cuerpo todavía, barriles, bombas, el camión y el nido; lo demás, un punto. Vale para todas las armas.
+- [unitPick.ts](../../src/engine/game/unitPick.ts): `shotOrders` acepta hoy cuerpos y cualquier objeto. Le falta la máscara de §1.5: comandos y soldados vivos (sin `death`), barriles, bombas, el camión y el nido; lo demás, un punto. Vale para todas las armas.
 - [cameraInput.ts](../../src/engine/map/cameraInput.ts): un modo de apuntar en el que un dedo no arrastra el mapa y avisa de abajo, mover, soltar y cancelar. Con él no hay pulsación larga.
 - Una capa nueva para la lente, en `hud` ([mapViewer.ts](../../src/engine/scenes/mapViewer.ts), coordenadas de pantalla): el mapa ampliado con la fórmula de §1.3, el rojo y la retícula. El modo de hacerlo en Pixi v8 (filtro propio o malla sobre una textura) está por elegir: consultar Context7. Si usa una `RenderTexture`, cuenta la regla 10 de `CLAUDE.md`.
 - [tapMarks.ts](../../src/engine/game/tapMarks.ts): `GUN_CURSORS` es un registro de todos los `GunVerb`; la mirilla no deja marca, porque la lente ya lo dice.
@@ -285,11 +291,12 @@ Con `MAPA0001`, `FRANCOT` (5 balas) o un mundo de prueba; T es el tick del tiro.
 6. **Altura:** de pie a z = 0, un desnivel de 30 junto al tirador deja pasar la pistola (sale de 40) y corta la mirilla (sale de 20), hacia un blanco lejano. Al guardarla vuelve a 40.
 7. **Agachado:** sacar el rifle lo levanta; guardarlo lo deja de pie.
 8. **En medio:** un segundo soldado en la línea no la corta ni recibe daño.
-9. **Blancos:** barril y bomba estallan; el camión cuenta 1 de 30; el artillero muere; sobre un cuerpo, un señuelo, la balsa o la lancha, el tiro va al suelo.
-10. **Balsa:** dos toques en ticks seguidos, dos tiros y dos balas; fuera de alcance, ni voz ni bala; sin media altura; en el camión el verbo no sale.
-11. **Guardar y cargar** en T+5: vuelve al estado 1 en el mismo tick que sin cargar.
-12. **El gesto:** arrastrar no mueve la cámara ni manda órdenes; soltar en el botón no gasta; un segundo dedo cancela.
-13. **La lente:** `d(10)` = 4,5, `d(20)` = 9,3 y `d(40)` = 28.
+9. **El camión en medio:** un soldado al otro lado del camión, en llano, no se puede alcanzar (`IM`, sin gastar); el camión, sí.
+10. **Blancos:** barril y bomba estallan; el camión cuenta 1 de 30; el artillero muere; sobre un cuerpo, un señuelo, la balsa o la lancha, el tiro va al suelo.
+11. **Balsa:** dos toques en ticks seguidos, dos tiros y dos balas; fuera de alcance, ni voz ni bala; sin media altura; en el camión el verbo no sale.
+12. **Guardar y cargar** en T+5: vuelve al estado 1 en el mismo tick que sin cargar.
+13. **El gesto:** arrastrar no mueve la cámara ni manda órdenes; soltar en el botón no gasta; un segundo dedo cancela.
+14. **La lente:** `d(10)` = 4,5, `d(20)` = 9,3 y `d(40)` = 28.
 
 ### 3.6 Cómo partirla
 
@@ -304,5 +311,4 @@ La parte de simulación es pequeña: casi todo es una fila más en tablas que ex
 - El gráfico exacto de la ventana de balas del interfaz (§1.3). El port no lo usa.
 - El suavizado interior de la lente, píxel a píxel. No cambia ninguna regla.
 - Con varios comandos seleccionados, a cuál excluye el selector de blancos: solo se ha leído que compara con un id (`motor+0x64`).
-- Si un cuerpo de comando sigue siendo blanco: el selector acepta a cualquier comando, pero no se ha comprobado si el cuerpo sale de `SELE`. El impacto no le hace nada.
 - Que la orden de remar siga mientras se dispara desde la balsa (§1.7) es inferido.
