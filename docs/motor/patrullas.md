@@ -1,6 +1,6 @@
 # Soldados con ruta (`acPatrulla`)
 
-Cómo recorre un soldado su ruta en el original: la acción `acPatrulla` de los `BAP2` (`.AcPatrulla [ acPatrulla [ .PATRULLA [ … ] ] ]` en el MIS). Las patrullas de grupo (`.PATRULLAS`) comparten el formato de ruta, pero las mueven otras clases (`AcpSargento`, `AcpPatrullero`); ver [entidades.md](../formatos/entidades.md#patrullas--confirmado-ejecutable). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+Cómo recorre un soldado su ruta en el original: la acción `acPatrulla` de los `BAP2` (`.AcPatrulla [ acPatrulla [ .PATRULLA [ … ] ] ]` en el MIS). Las patrullas de grupo (`.PATRULLAS`) comparten el formato de ruta, pero las mueven otras clases (`AcpSargento`, `AcpPatrullero`). Aquí está cómo marchan; **qué hacen al ver a un comando, un cuerpo o perder a uno de los suyos, en [patrullas-reaccion.md](patrullas-reaccion.md)**. Su creación, en [entidades.md](../formatos/entidades.md#patrullas--confirmado-ejecutable). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **Observado** = lo hace el código (se cita la dirección). **Inferido** = se deduce y falta comprobarlo.
 
@@ -108,7 +108,7 @@ Andando van **en fila**: cada soldado sigue al de delante de su columna. El punt
 - se baja al final del tick (`FUN_00552740`), salvo en el tick de un cambio de estado (`+0x30` = 0), así que la orden llega uno o dos ticks seguidos;
 - el tick en que acaba la reunión, `FUN_00550f60` cambia de estado y después manda todavía los sitios de salida; los de la marcha llegan el tick siguiente.
 
-El registro de la orden (`FUN_0054c570`, `0x780c10`) lleva referencia, derecha y detrás, y la **velocidad: `0,5 + velocidad del cabo`** (`+0x64`, el double 0,5 de `0x6dcdb8`). La velocidad del cabo es la de su tramo: la pone `MSGA_ROUTE_CHANGED` (`FUN_005476e0`, `+0x60` y `+0x64`), y al cambiar de estado `FUN_00547c10` la vuelve a fijar con `FUN_00546170` (el tramo, `+0x60`, al seguir la ruta; 1,25, `0x6f0928`, en los demás casos). El soldado (`AcpPatrullero`, `FUN_00543dc0`) guarda la referencia, derecha, detrás, el **rumbo que tiene la referencia en ese momento** y la marca "en fila" (`derecha = 0` y la referencia no es su cabo, `+0x4c`, que fija `MSGA_ORDEN_SETSARGENT`), y se lo pasa a `AcpAndar` con `MSGA_ANDAR_FOLLOW` (`FUN_0053fa50`, copia de 5 dwords a `+0x60`) y `MSGA_ANDAR_SETVEL`.
+El registro de la orden (`FUN_0054c570`, `0x780c10`) lleva referencia, derecha y detrás, y la **velocidad: `0,5 + velocidad del cabo`** (`+0x64`, el double 0,5 de `0x6dcdb8`). La velocidad del cabo es la de su tramo: la pone `MSGA_ROUTE_CHANGED` (`FUN_005476e0`, `+0x60` y `+0x64`), y al cambiar de estado `FUN_00547c10` la vuelve a fijar con `FUN_00546170` (el tramo, `+0x60`, al seguir la ruta; 1,5 en conflicto, matando o yendo a por refuerzos, y 1,25, `0x6f0928`, en los demás casos). El soldado (`AcpPatrullero`, `FUN_00543dc0`) guarda la referencia, derecha, detrás, el **rumbo que tiene la referencia en ese momento** y la marca "en fila" (`derecha = 0` y la referencia no es su cabo, `+0x4c`, que fija `MSGA_ORDEN_SETSARGENT`), y se lo pasa a `AcpAndar` con `MSGA_ANDAR_FOLLOW` (`FUN_0053fa50`, copia de 5 dwords a `+0x60`) y `MSGA_ANDAR_SETVEL`.
 
 **El soldado** (`AcpAndar`, `FUN_00540150`), con `d` la distancia a su sitio y `s` la velocidad de la orden:
 
@@ -130,7 +130,7 @@ El registro de la orden (`FUN_0054c570`, `0x780c10`) lleva referencia, derecha y
 
 [squad.ts](../../src/sim/squad.ts), `squadBehaviours`: el cabo con su `patrolRoute` y los estados de reunión y marcha; cada soldado con el seguimiento de `AcpAndar`. Las entidades llevan la formación en `formation` (ver [entidades.md](../formatos/entidades.md)). Lo que recuerdan el cabo, cada soldado y la ruta está en `Behaviour.memory`, con lo que se guarda en una partida ([guardado.md](guardado.md)). "Parar el motor un tick" es `Unit.held`: el personaje no se mueve ese tick y conserva su orden.
 
-Supuestos: el contador del cabo vuelve a 0 al echar a andar, y también el rumbo que recuerda; antes de su primer tramo la velocidad del cabo es la del tramo a su primer punto (el `acPatrulla` del juego lo manda al empezar); `NONSTOP`, `LOOKBACK` y las "vistas interesantes" (`+0x9c`, que alargan el sitio de la primera fila) no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5); dos rumbos cuentan como iguales a menos de 10⁻⁶° (el juego compara los `float` exactamente, y aquí el rumbo se recalcula en doubles en cada tick).
+Supuestos: el contador del cabo vuelve a 0 al echar a andar, y también el rumbo que recuerda; antes de su primer tramo la velocidad del cabo es la del tramo a su primer punto (el `acPatrulla` del juego lo manda al empezar); `NONSTOP`, `LOOKBACK` ([patrullas-reaccion.md](patrullas-reaccion.md#12-las-claves-del-mis)) y los blancos (`+0x9c`, que alargan el sitio de la primera fila) no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5); dos rumbos cuentan como iguales a menos de 10⁻⁶° (el juego compara los `float` exactamente, y aquí el rumbo se recalcula en doubles en cada tick).
 
 ### El motor de los alemanes (`MotorAndante`, observado)
 
@@ -140,7 +140,7 @@ Al doblar una esquina, el cabo tarda uno o dos ticks en girar, pero los sitios d
 
 ## Abierto
 
-- `NONSTOP`, `LOOKBACK` y el resto de estados de `AcpSargento`.
+- Lo que queda de los demás estados de `AcpSargento`: [patrullas-reaccion.md](patrullas-reaccion.md#5-abierto).
 - `MotorAndante` (vtable `0x6de47c`): velocidad (`+0x8c`), giro y frenada.
 - Si `MSGO_MOTOR_GOTO` repetido con el mismo punto rehace el rumbo del motor cada tick (el port lo rehace, como con el seguidor del comando).
 - El tipo de ruta por defecto sin `.TIPORUTA`.

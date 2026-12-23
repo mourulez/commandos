@@ -151,6 +151,20 @@ Detalle en [patrullas.md](../motor/patrullas.md).
 | Copia del rumbo de la referencia y su sitio | `FUN_0053efe0` | `AcpAndar+0x6c`, 2° por tick como mucho |
 | Media vuelta: reordenar las filas | `FUN_00549430` | al acabar un giro de más de 135° (`FUN_0054cd70`) |
 
+La reacción de las patrullas, en [patrullas-reaccion.md](../motor/patrullas-reaccion.md).
+
+| Qué | Dirección | Notas |
+| --- | --- | --- |
+| `.PATRULLAS`: lector / al sargento | `FUN_005bec90` / `FUN_0054c430` | sin `JAIL`, `NONSTOP`; `LOOKBACK` y `REGENERATE` siempre 1 |
+| `AcpSargento`: tick / mensajes / cambio de estado / nombres | `FUN_00552740` / `FUN_005511a0` / `FUN_00547c10` / `FUN_00546270` | estado `+0x28` (0 a `0x11`), 25 soldados desde `+0x128`, 10 blancos desde `+0x380` |
+| Blancos: repaso / ver a un comando / tolerancia / borrar | `FUN_005506d0` / `FUN_0054f140` / `FUN_0054cae0` / `FUN_005499d0` | modo en `+0xc` del registro: 0 preso, 1 vigilado, 2 apuntado, 3 atacar, 4 vehículo, 5 en casa |
+| Conflicto / reparto / ataca el cabo / todos a atacar | `FUN_0054d900` / `FUN_005467c0` / `FUN_0054ba70` / `FUN_0054e4d0` | |
+| Siguiente estado en calma / llegadas | `FUN_0054b6e0` / `FUN_0054e650` | |
+| Baja / sucesor del cabo / pasar las acciones | `FUN_0054aa40` / `FUN_0054c130` / `FUN_005eef40` | cola `mundo+0x14a8`, al final del tick (`FUN_0059b110`) |
+| `AcpPatrullero`: tick / mensajes / cambio de modo / nombres | `FUN_00545450` / `FUN_005445c0` / `FUN_00542a80` / `FUN_00542630` | nueve modos (`+0x28`) |
+| `AcpPatrullero`: ir a por él / ¿a tiro? / apuntar y atacar | `FUN_00543660` / `FUN_00541dd0` / `FUN_00543ac0` | a 150, o 250 con «disparar ya» |
+| `AcpAndar`: tick / mensajes / recto | `FUN_005419b0` / `FUN_00540ed0` / `FUN_005409b0` | al doble de su velocidad, llega a 10 |
+
 ### Vehículos (la lancha, la balsa y el camión)
 
 Detalle en [vehiculos.md](../motor/vehiculos.md).
