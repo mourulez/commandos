@@ -51,14 +51,14 @@ describe('the minimap', () => {
     const map = renderMinimap(vol, images)
 
     expect([map.width, map.height]).toEqual([4, 2])
-    expect(map.rgba.slice(0, 4)).toEqual([200, 100, 50, 255])
-    expect(map.rgba.slice(8, 12)).toEqual([0, 0, 0, 255])
+    expect(Array.from(map.rgba.slice(0, 4))).toEqual([200, 100, 50, 255])
+    expect(Array.from(map.rgba.slice(8, 12))).toEqual([0, 0, 0, 255])
   })
 
   it('reduces by averaging', () => {
     const source = picture(2, 2, [0, 0, 0, 255])
     source.rgba.set([200, 100, 40, 255])
 
-    expect([...reduce(source, 2).rgba]).toEqual([50, 25, 10, 255])
+    expect(Array.from(reduce(source, 2).rgba)).toEqual([50, 25, 10, 255])
   })
 })
