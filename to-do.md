@@ -621,11 +621,7 @@ P1 · L · Depende de: FLU-01, FLU-03 · Modelo: Sonnet
 
 Los textos, la música, las fórmulas y lo que enseña el original están en [mision.md](docs/motor/mision.md) §4 y §6. Con cualquiera de estas pantallas, la simulación está parada. Mandan las decisiones de menús de CLAUDE.md.
 
-- [ ] **FLU-02.1 · Avisos y derrota** (M). **Decidido por el usuario:**
-  - al morir el primer comando sale el aviso con el texto `IAMU` de `GLOBAL.STR` y dos opciones: continuar la misión o reiniciarla;
-  - los avisos llevan el título «JUEGO TERMINADO», como en el original, aunque la partida siga;
-  - los demás avisos se cierran y se sigue jugando. En la derrota, «Reiniciar nivel» y «Menú principal».
-  - Los textos de final de la 1, los que enseña el original: `IOK2` y `ALOL`. No se usan sus `MIOK` y `FAIL`.
+- [x] **FLU-02.1 · Avisos y derrota.** Hecha en `4d37a3b`: [mision.md](docs/motor/mision.md) §9 y «Menús» de CLAUDE.md.
 - [ ] **FLU-02.2 · Pantalla de logros** (M). Al ganar, como la del original pero adaptada. **Decidido por el usuario:** sobre el fondo estándar de los menús de inicio y de pausa, con los elementos y las condecoraciones del original, y **sin la clave** de la misión siguiente:
   - bajas enemigas: soldados, vehículos y edificios destruidos, cada uno con su icono (casco, tanque y edificio);
   - tiempo de misión, daño recibido y mérito de la misión, de 0 a 3 estrellas cada uno;
