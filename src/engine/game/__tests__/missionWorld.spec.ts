@@ -1119,6 +1119,8 @@ describe('the machine-gun nests (NIDOMET)', () => {
   it('level 1: a tap reaches the gunner at the nest: the knife from behind, or the pistol', () => {
     const knifed = mission('0000').sim
     const gunner = knifed.unit('ART_AMETRALLADORA')!
+    // PATR_NORTE sees him too, and fires.
+    knifed.unit('COMANDO')!.energy!.current = 1e6
     place(knifed, knifed.unit('COMANDO')!, 40, 660)
     knifed.command({
       type: 'verb',
@@ -1135,6 +1137,7 @@ describe('the machine-gun nests (NIDOMET)', () => {
 
     const shot = mission('0000').sim
     const target = shot.unit('ART_AMETRALLADORA')!
+    shot.unit('COMANDO')!.energy!.current = 1e6
     place(shot, shot.unit('COMANDO')!, 40, 660)
     shot.command({ type: 'verb', unit: 'COMANDO', verb: 'PISTOLA' })
     for (let t = 0; t < 5; t++) shot.step()
@@ -1165,6 +1168,8 @@ describe('the machine-gun nests (NIDOMET)', () => {
     expect(sim.canUse('CONDUC', 'AMETRALLADORA2')).toBe(true)
     expect(sim.canUse('COMANDO', 'AMETRALLADORA2')).toBe(false)
     expect(sim.canUse('LANCHERO', 'AMETRALLADORA2')).toBe(false)
+    // PATR_NORTE sees him too, and fires.
+    driver.energy!.current = 1e6
     place(sim, driver, 140, 640)
     sim.command({ type: 'use', unit: 'CONDUC', object: 'AMETRALLADORA2' })
     for (let t = 0; t < 200 && !driver.aboard; t++) sim.step()
@@ -1174,11 +1179,14 @@ describe('the machine-gun nests (NIDOMET)', () => {
     expect(verbStack([driver.kit!]).map((e) => e.id)).toEqual(['NIDO'])
     // The nearest soldier, PATR_NORTE#2, about 390 away: in the bullets' 400.
     const soldier = sim.unit('PATR_NORTE#2')!
-    sim.command({ type: 'moveTo', unit: 'CONDUC', x: soldier.x, y: soldier.y, run: false })
     const poses = new Set<string>()
-    for (let t = 0; t < 15; t++) {
-      sim.step()
-      poses.add(driver.pose?.name ?? '')
+    // He does not stand still: his patrol goes for the driver.
+    for (let burst = 0; burst < 10 && !soldier.death; burst++) {
+      sim.command({ type: 'moveTo', unit: 'CONDUC', x: soldier.x, y: soldier.y, run: false })
+      for (let t = 0; t < 15; t++) {
+        sim.step()
+        poses.add(driver.pose?.name ?? '')
+      }
     }
     expect(poses).toContain('CANONERODISPARA')
     expect(soldier.death).not.toBeNull()

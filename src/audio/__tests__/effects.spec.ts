@@ -26,6 +26,7 @@ describe('attached sounds', () => {
       MET1: { file: 'AMETRALL' },
       METL: { file: 'METRLANC' },
       ALTO: { file: 'ALTO' },
+      ATAK: { file: 'ALTO' },
       CAFU: { file: 'CARGAFUSI' },
       QIEN: { file: 'QUIENVA' },
       VMUE: { file: 'MUERTO' },

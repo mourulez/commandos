@@ -18,6 +18,7 @@ import { IMPACT } from '@/sim/explosion'
 import { locate } from '@/sim/nav/navMesh'
 import { impactBarrel, type WorldObject } from '@/sim/objects'
 import { CREW_STATE } from '@/sim/patrolBoat'
+import { type CorporalMemory, type PlaceMemory, SOLDIER_MODE, SQUAD_STATE } from '@/sim/squad'
 import type { Unit, World } from '@/sim/world'
 import { missionRuins } from '../missionRuins'
 import { createMissionWorld, missionCast } from '../missionWorld'
@@ -128,6 +129,9 @@ const burning = (w: World, id: string) =>
 const thinks = (w: World, id: string, state: keyof typeof BRAIN_STATE) =>
   w.unit(id)!.brain?.state === BRAIN_STATE[state]
 
+const squadOf = (w: World) => w.unit('PATR_NORTE#0')!.behaviour!.memory as CorporalMemory
+const placeOf = (w: World, i: number) => w.unit(`PATR_NORTE#${i}`)!.behaviour!.memory as PlaceMemory
+
 /** The sounds of the last tick, that the engine has not taken yet. */
 const unheard = (w: World) =>
   (w.dump().state as unknown as { world: { sounds: unknown[] } }).world.sounds.length
@@ -215,6 +219,33 @@ const SCENES: Record<string, Scene> = {
       },
     ],
   },
+  'level 1, a patrol fights': {
+    id: '0000',
+    start: strengthen,
+    script: {
+      // On its leg eastwards, the driver ahead of the corporal; and then nowhere near.
+      360: (w) => {
+        const { x, y } = w.unit('PATR_NORTE#0')!
+        stand(w, 'CONDUC', x + 90, y)
+      },
+      400: (w) => put(w, w.unit('CONDUC')!, 1000, 1500),
+    },
+    saves: [
+      {
+        'the corporal and his soldiers fire': (w) =>
+          squadOf(w).state === SQUAD_STATE.conflict &&
+          [0, 1, 2].every((i) => w.unit(`PATR_NORTE#${i}`)!.gun!.burst),
+        'a soldier goes by its orders': (w) => placeOf(w, 1).mode === SOLDIER_MODE.firing,
+      },
+      {
+        'they run to where he was': (w) =>
+          squadOf(w).targets.some((t) => t.unseen > 3) &&
+          [1, 2].every((i) => placeOf(w, i).mode === SOLDIER_MODE.going && !placeOf(w, i).seen),
+      },
+      { 'they form again': (w) => squadOf(w).state === SQUAD_STATE.gather && squadOf(w).strayed },
+      { 'they go back to the route': (w) => squadOf(w).state === SQUAD_STATE.back },
+    ],
+  },
   'level 2': {
     id: '0001',
     start: (w) => {
@@ -275,7 +306,8 @@ const SCENES: Record<string, Scene> = {
         'a patrol walks its route': (w) =>
           w.units.some((u) => {
             const memory = u.behaviour?.memory
-            return memory?.kind === 'corporal' && memory.marching && u.stepDistance > 0
+            const marches = memory?.kind === 'corporal' && memory.state === SQUAD_STATE.route
+            return marches && u.stepDistance > 0
           }),
       },
     ],
@@ -290,7 +322,7 @@ describe('a save in the middle of a mission', () => {
       start(w)
       const restored: { w: World; from: number }[] = []
       const left = [...saves]
-      const LAST = 340 + FOLLOWED
+      const LAST = 500 + FOLLOWED
       for (let t = 0; t < LAST && (left.length > 0 || restored.length > 0); t++) {
         for (const each of [w, ...restored.map((r) => r.w)]) {
           script[t]?.(each)

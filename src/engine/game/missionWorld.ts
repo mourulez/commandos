@@ -473,6 +473,7 @@ function squads(characters: readonly MissionEntity[]): Map<string, Behaviour> {
       members.map((m) => m.token),
       corporal.routes[0],
       corporal.formation!,
+      corporal.formation!.combat,
     )
     members.forEach((m, i) => out.set(m.token, behaviours[i]!))
   }

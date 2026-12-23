@@ -12,7 +12,8 @@ import type { Sim } from '../internals'
 import type { Unit } from '../unit'
 import { stepGunners, stepNestOf } from './nests'
 import { lookoutHost, stepCrewOf, stepTurretOf } from './patrolBoat'
-import { gunHost, stepBrains } from './soldiers'
+import { memberAttacking } from '../../squadBrain'
+import { gunHost, stepBrains, stepSquads } from './soldiers'
 
 /**
  * AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION: the
@@ -34,13 +35,15 @@ export function turnHeads(w: Sim): void {
  *    `Unit.sight`; a commando seen is flagged (FL_VISTOAUX), and its `seen` is that flag from
  *    the next tick on (FUN_0055c0a0);
  * 2. its brain takes what it saw (`perceive`) and has its tick (`stepBrain`);
- * 3. its weapon has its tick (soldierGun.ts).
+ * 3. the patrols act on what their members saw (`stepSquad`);
+ * 4. its weapon has its tick (soldierGun.ts).
  */
 export function see(w: Sim): void {
   const targets = sightTargets(w)
   const byId = new Map(targets.map((t) => [t.id, t]))
   const seenByGermans = look(w, targets)
   stepBrains(w, byId)
+  stepSquads(w, byId)
   // MSGO_MOTOR_SETANG to the nests in this tick: the motor turns to the one with the most
   // charisma (the gunner's acMetrallero over the nest's own AcNidoMetralleta).
   const turns = new Map<string, { angle: number; charisma: number }>()
@@ -92,8 +95,8 @@ function looks(u: Unit): boolean {
  * - the characters on the map (not the ones in a container, nor a commando out of that list,
  *   camouflaged or diving unseen, `unlisted`): a live commando is an ally (FL_VIS_ALIADO),
  *   crouched or diving (still seen when it dived); a
- *   live German is seen only attacking (FL_VIS_ALEMAN_ATACANDO, its brain in 7 or 0xf); the
- *   dying and the dead are FL_MUERTO, with FL_VIS_ALEMANMUERTO or FL_VIS_ALIADOMUERTO;
+ *   live German is seen only attacking (FL_VIS_ALEMAN_ATACANDO, its brain in 7 or 0xf, or a
+ *   patrol's member aiming or firing); the dying and the dead are FL_MUERTO, with FL_VIS_ALEMANMUERTO or FL_VIS_ALIADOMUERTO;
  * - the decoys that are on (FL_VIS_SENUELO), neutral;
  * - the logical footprints (FL_VIS_PISADA), neutral.
  */
@@ -107,7 +110,7 @@ export function sightTargets(w: Sim): SightTarget[] {
       flags = FL.ALLY
       if (u.crouched) flags |= FL.CROUCHED
       if (u.diving) flags |= FL.DIVING
-    } else if (u.brain?.attacking) flags = FL.GERMAN_ATTACKING
+    } else if (u.brain?.attacking || memberAttacking(u)) flags = FL.GERMAN_ATTACKING
     targets.push({
       id: u.id,
       x: u.x,

@@ -17,7 +17,7 @@ import type { Side, Sight } from '../sight'
 import type { GunParams, GunState } from '../soldierGun'
 import type { SmokerMemory } from '../soldiers'
 import type { AttachedSound } from '../sound'
-import type { CorporalMemory, PlaceMemory } from '../squad'
+import type { CorporalMemory, PlaceMemory, Squad } from '../squad'
 import type { TrailWalker } from '../trail'
 import type { TurretParams, TurretState } from '../turret'
 import type { VehicleParams, VehicleState } from '../vehicle'
@@ -141,6 +141,8 @@ export interface Behaviour {
    * would lose it, so one that does not say cannot be saved.
    */
   readonly memory?: BehaviourMemory | null
+  /** A patrol's corporal: his patrol, which acts on what it sees after the vision (squadBrain.ts). */
+  readonly squad?: Squad
   /**
    * MSGA_PATRULLA_GETNEXTPOINT: the point it walks to (acPatrulla's `+0x6c`, FUN_00517cd0); left
    * out by the ones that do not answer it.

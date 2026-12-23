@@ -17,7 +17,7 @@ import type { Sight } from '../../sight'
 import type { GunState } from '../../soldierGun'
 import type { SmokeClock, SmokerMemory } from '../../soldiers'
 import type { AttachedSound } from '../../sound'
-import type { CorporalMemory, Follow, PlaceMemory } from '../../squad'
+import type { CorporalMemory, Follow, PlaceMemory, SquadTarget, TargetOrder } from '../../squad'
 import type { TrailWalker } from '../../trail'
 import type { TurretState } from '../../turret'
 import type { Pose, VehicleState } from '../../vehicle'
@@ -173,8 +173,20 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
   route: routeMemory,
   corporal: part<CorporalMemory>({
     kind: oneOf('corporal'),
-    marching: flag,
+    state: num,
     ticks: num,
+    strayed: flag,
+    targets: list(
+      record<SquadTarget>({
+        id: text,
+        mode: num,
+        at: triple,
+        by: triple,
+        unseen: num,
+        changed: flag,
+      }),
+    ),
+    goal: orNull(pair),
     facing: num,
     turning: flag,
     turnFrom: num,
@@ -186,6 +198,16 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
   place: part<PlaceMemory>({
     kind: oneOf('place'),
     flagged: flag,
+    target: orNull(text),
+    offset: pair,
+    aiming: flag,
+    mode: num,
+    order: orNull(
+      record<TargetOrder>({ target: text, at: triple, by: triple, offset: pair, fireNow: flag }),
+    ),
+    seen: num,
+    spin: num,
+    goal: orNull(pair),
     follow: orNull(
       record<Follow>({ ref: text, across: num, along: num, angle: num, speed: num, file: flag }),
     ),

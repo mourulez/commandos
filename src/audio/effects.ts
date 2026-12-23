@@ -61,6 +61,8 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   METL: { file: 'METRLANC' },
   /** A German's "¡alto!": a soldier that sees a commando (FUN_004d9ca0). */
   ALTO: { file: 'ALTO' },
+  /** The same voice, of a patrol's corporal that sends his men to attack (FUN_0054c720). */
+  ATAK: { file: 'ALTO' },
   /** Loading the rifle: a soldier that takes aim, calm (state 7 of its brain). */
   CAFU: { file: 'CARGAFUSI' },
   /** "¿quién va?": a soldier that lost its enemy, after firing at the ground (FUN_004d9e40). */
