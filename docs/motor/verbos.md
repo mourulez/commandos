@@ -554,7 +554,7 @@ Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los ve
 
 **Nuestro:**
 
-- Sobre el cuerpo de un comando va, gasta la dosis y sigue muerto, como el original; pero el original le sube 34 de energía y aquí se queda en 0, que es como se sabe que está muerto. No se ve, salvo en que aquí el cuerpo nunca llega a «lleno» y admite más dosis.
+- Sobre el cuerpo de un comando va, gasta la dosis y sigue muerto, como el original; pero el original le sube 34 de energía y aquí se queda en 0, que es como se sabe que está muerto. Se nota en dos cosas: en el original la barra de su retrato sube, porque solo mira la energía (`FUN_0060c670`), y aquí el cuerpo nunca llega a «lleno» y admite más dosis.
 - Si al herido se lo llevan a cuestas o sale del mapa mientras va, lo deja.
 - En el original, ir a un punto o a un elemento (estado 2) no termina al llegar: el verbo sigue encendido y otro toque sobre un herido lo cura. Aquí se apaga, como el cuchillo.
 - El toque en el suelo mientras cura termina la acción en silencio y es una orden de andar normal.
