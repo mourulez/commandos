@@ -69,7 +69,7 @@ Localiza el WAV original en `source-data/original/DATOS/`. El conversor admite P
 
 | Tipo | Origen dentro de `DATOS/` | Dónde registrarlo |
 | --- | --- | --- |
-| Efecto | `RECURSOS/SONIDO/WAVE/` | Añade el código y el nombre del archivo a [EFFECTS](../src/audio/effects.ts). Por ejemplo, `PIPA` usa `file: 'PISTOLA'` para `PISTOLA.WAV`. |
+| Efecto | `RECURSOS/SONIDO/WAVE/` | Añade el código y el nombre del archivo a [EFFECTS](../src/audio/effects.ts). Por ejemplo, `PIPA` usa `file: 'PISTOLA'` para `PISTOLA.WAV`. Toda la tabla está ya convertida: lo que aún no suena está en `PENDING_EFFECTS`, y conectarlo es pasar su entrada a `EFFECTS`. |
 | Voz de comando | `RECURSOS/SONIDO/WAVE/ESA/` | Comprueba la tabla del juego y actualiza `TABLE` en [voices.ts](../src/audio/voices.ts), que genera `VOICES`. Las frases fuera de la tabla, como `SNMV04`, se omiten. |
 | Música | `MUSICA/menu.wav` para el menú, `MUSICA/fracaso1.wav` a `fracaso3.wav` para los avisos y las derrotas, `MUSICA/feliz1.wav` a `feliz3.wav` para la victoria, y `RECURSOS/SONIDO/WAVE/ESA/TENS01.WAV` a `TENS05.WAV` para las misiones | Actualiza `audioNames.music` en [convert-audio.ts](convert-audio.ts) y la importación y reproducción en [music.ts](../src/components/music.ts). Si cambia la ubicación, adapta también `originalAudio` en [audio-processing.ts](audio-processing.ts). |
 

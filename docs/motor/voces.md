@@ -92,6 +92,49 @@ Aquí: [src/audio/effects.ts](../../src/audio/effects.ts) (tabla y atenuación, 
 
 **Sonidos de una vez:** los del barril (`RABC`, `RABS`), la explosión de la bomba y del barril (`XPLO`), la de una casa al empezar a arder (`XCA0` `OLEAJE.WAV`, `XCA1` `DERRUMBE.WAV` o `XCA2` `MEGAEXPL.WAV`, por su tamaño; [explosiones.md](explosiones.md#18-qué-se-puede-destruir-en-un-mapa-obs)), el cepo (`SWCH`), los de los impactos: `CUCH` (`CUCHI.WAV`, el que muere acuchillado) y `HERI` (`HERIDO.WAV`, el soldado herido que no muere; suena con los tiros de pistola), los dos a 0,75 en el sitio del que lo recibe ([muerte.md](muerte.md)), y el disparo: `PIPA` (`PISTOLA.WAV`, «arma: disparo pistola»), a 0,75 en el sitio de quien dispara ([disparo.md](disparo.md#15-el-tiro-de-pistola-obs)). Con la pistola, el comando dice `NM` al desenfundar y al guardarla, e `IM` si el tiro no sale (fuera de alcance o sin línea). El fuego de una casa es un sonido unido a ella: `YAMA` (`LLAMAS.WAV`) en bucle mientras arde, que se apaga en sus 9 últimos ticks. La sirena de la alarma (`SIRN`, `SIRENA01.WAV`) también va en bucle, sin lugar, y baja de 0,75 a 0 en 25 s ([alarma.md §1.3](alarma.md#13-la-sirena-obs)).
 
+**Convertidos y sin conectar** (`PENDING_EFFECTS`; con los 27 de `EFFECTS`, las 63 entradas de la tabla). Están aparte para que ninguna misión los cargue: la tarea que conecte uno lo pasa a `EFFECTS`. «Nadie» quiere decir que no se ha encontrado su código como inmediato en `.text` ni como texto en `DATOS` (**inf.**). El volumen es el del sitio que lo pide (**obs.**; el de los disparos, el de `FUN_005d18b0`); el radio de los que además son ruido, en [ruidos-eventos.md](ruidos-eventos.md).
+
+| Código | WAV | Quién lo pide | Volumen |
+| --- | --- | --- | --- |
+| `MUER` | `MUERTO.WAV` | nadie lo pide en el código ni en los datos | — |
+| `DIS1` | `DISPARO1.WAV` | nadie | — |
+| `DETE` | `DETENIDO.WAV` | `FUN_0054c720`, `FUN_00550290` | 0,75 |
+| `ESPI` | `ESPIA.WAV` | `FUN_0052b400` | 0,75 |
+| `LADR` | `LADRIDO.WAV` | perros: `FUN_00518b90`, `FUN_00519090`, `FUN_0051ba30` | 0,75 |
+| `PASO` | `PASOS.WAV` | `FUN_0054b210`, unido | 0,75 |
+| `SOLD` | `SOLDAT.WAV` | `FUN_0042b720` | 0,75 |
+| `PASW` | `PASOSAGU.WAV` | `FUN_0041d220`, unido | 0,3 |
+| `SBAL` | `SOLTARLA.WAV` | nadie | — |
+| `ARGH` | `MUERTE.WAV` | nadie | — |
+| `TELF` | `TELEFONO.WAV` | `FUN_0050a4c0` | 0,75 |
+| `ELEC` | `ELECTRO.WAV` | `FUN_0056f830` | 0,75 |
+| `PRES` | `AGUAPRES.WAV` | `FUN_0046c750`, unido | 0,75 |
+| `APEL` | `APAGELEC.WAV` | `FUN_0046d850` | 0,75 |
+| `ELSH` | `ELECSHOK.WAV` | `FUN_0052a660` | 0,75 |
+| `ESCL` | `ESCLUSA.WAV` | `FUN_005234f0` y otras | 0,75 |
+| `HANG` | `HANGAR.WAV` | `FUN_00508ae0` | 0,75 |
+| `TREN` | `TREN.WAV` | `.WAV` del motor del tren (`MAPA0002`, `0010`, `0011`) | — |
+| `FTRN` | `FRENADA.WAV` | `FUN_004f5e20` | 0,75 |
+| `SMIS` | `SUBMISIL.WAV` | nadie | — |
+| `AUGI` | `AUTOGIR1.WAV` | `FUN_004d5a90` | 0,75 |
+| `AUG2` | `AUTOGIRO.WAV` | `FUN_004d5970`, unido | 0,75 |
+| `AVIO` | `AVION.WAV` | nadie | — |
+| `CLXN` | `BOCINA.WAV` | bocina (`.BOCINA`, `FUN_0051ca00`) | 0,75 |
+| `CLBA` | `BOCIBARC.WAV` | bocina (`.BOCINA` en `MAPA0005`) | 0,75 |
+| `CLTR` | `BOCITREN.WAV` | bocina (`.BOCINA` del tren) | 0,75 |
+| `MIRI` | `FRANCO.WAV` | disparo (`FUN_005d18b0`) | 0,75 |
+| `METT` | `TANQMETR.WAV` | torreta `TANQUE` (`FUN_005343b0`), en bucle | 0,75 |
+| `XGRA` | `EXPLOSI.WAV` | nadie (la granada usa `XPLO`) | — |
+| `TNKS` | `DISPARO5.WAV` | disparo (`FUN_005d18b0`) | 0,75 |
+| `MXPL` | `MEGAEXPL.WAV` | `FUN_00507160`, que solo lo carga | — |
+| `CHOR` | `CHORRO.WAV` | `FUN_00506f70`, unido | 0,75 |
+| `GRIL` | `GRILLOS.WAV` | nadie | — |
+| `BIRD` | `PAJARO0.WAV` | nadie | — |
+| `MBIR` | `PAJARO1.WAV` | nadie | — |
+| `WIND` | `VIENTO.WAV` | nadie | — |
+
+Los códigos `SBAR` («aliado: suelta barril») y `CBAR` («aliado: coge barril») son los que aquí se llaman `RABS` y `RABC`: esos dos nombres son el código leído como está en memoria, al revés. La tabla no tiene ninguna entrada `RABS` ni `RABC`, así que no hay nada más que convertir.
+
 ## Navegador (nuestro)
 
 - Los WAV se cargan tal cual (Vite los sirve como URL; los de menos de 4 KB van incrustados) y se decodifican con `decodeAudioData`. Al empezar la misión se cargan los de sus comandos. Una frase que aún no se ha cargado no suena, pero gasta el turno, como en el juego.
