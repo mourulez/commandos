@@ -180,7 +180,7 @@ describe('Game menus', () => {
         .get('.actions')
         .findAll('button')
         .map((b) => b.text()),
-    ).toEqual(['Nueva partida', 'Cargar partida', 'Opciones'])
+    ).toEqual(['Nueva partida', 'Jugar misión', 'Cargar partida', 'Opciones'])
     request.mockRejectedValueOnce(new Error('denied'))
     await click('Nueva partida')
     expect(request).toHaveBeenCalledTimes(1)
@@ -561,6 +561,8 @@ describe('Game menus', () => {
     expect(document.activeElement?.textContent).toBe('Música ON')
     await key('Escape')
     expect(document.activeElement?.textContent).toBe('Opciones')
+    await key('ArrowUp')
+    expect(document.activeElement?.textContent).toBe('Jugar misión')
     await key('ArrowUp')
     expect(document.activeElement?.textContent).toBe('Nueva partida')
     await click('Nueva partida')
