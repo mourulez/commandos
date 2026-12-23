@@ -155,6 +155,9 @@ function strengthen(w: World): void {
   for (const u of w.units) if (u.kit) u.energy!.current = 1e6
 }
 
+const shoot = (w: World, id: string) =>
+  w.impact(w.unit(id)!, { type: IMPACT.shot, power: 500, from: null })
+
 interface Scene {
   id: string
   /** Before the first tick. */
@@ -246,6 +249,27 @@ const SCENES: Record<string, Scene> = {
       {
         'they go back to the route': (w) => w.tick > 400 && squadOf(w).state === SQUAD_STATE.back,
       },
+    ],
+  },
+  'level 1, a patrol loses its men': {
+    id: '0000',
+    start: strengthen,
+    script: {
+      360: (w) => shoot(w, 'PATR_NORTE#0'),
+      // Whoever leads now is left alone.
+      700: (w) => shoot(w, squadOf(w).order[0]!),
+    },
+    saves: [
+      {
+        'another leads them to the body': (w) =>
+          squadOf(w).corporal !== 'PATR_NORTE#0' && squadOf(w).state === SQUAD_STATE.going,
+      },
+      {
+        'he looks about, alone': (w) =>
+          squadOf(w).casualties === 2 && squadOf(w).state === SQUAD_STATE.looking,
+      },
+      { 'he goes out of the map': (w) => squadOf(w).state === SQUAD_STATE.leaving },
+      { 'he is gone': (w) => w.unit(squadOf(w).corporal)!.gone },
     ],
   },
   'level 2': {

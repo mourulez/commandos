@@ -8,6 +8,7 @@ import { say } from '../actions'
 import { emitEvent } from '../events'
 import type { Sim } from '../internals'
 import { requestPose, SEQ } from '../poses'
+import { memberHurt } from '../soldiers/patrols'
 import type { Unit } from '../unit'
 
 /**
@@ -54,6 +55,7 @@ export function impact(w: Sim, u: Unit, hit: Impact): void {
   // AcBap's messages (FUN_004dd910): MSGA_IMPACTO alerts it.
   if (u.brain) brainHit(u.brain, u)
   if (u.gunner) gunnerHit(u.gunner)
+  memberHurt(w, u)
   const instant = INSTANT_DEATH.has(hit.type)
   if (instant || hit.power >= energy.current) {
     energy.current = 0

@@ -123,7 +123,7 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 | --- | --- |
 | el del arma y el `PING` | `resolveShot` |
 | `XPLO` | el barril y la bomba (`blowUp`) |
-| `ALTO`, `ATAK`, `QIEN`, `VMUE`, `ALRM` | los gritos de los soldados, del cabo de una patrulla (`ALTO` y `ATAK`) y del artillero (`addVoice`, en `world/soldiers/soldiers.ts` y `nests.ts`) |
+| `ALTO`, `ATAK`, `QIEN`, `VMUE`, `ALRM` | los gritos de los soldados, de las patrullas (`ALTO`, `ATAK` y `ALRM`, del cabo; `VMUE`, de quien ve el cuerpo) y del artillero (`addVoice`, en `world/soldiers/patrols.ts` y `nests.ts`) |
 | `MET0` de una vez | la ráfaga de un soldado (`soldiers.ts`) |
 | `MET0`, `MET1`, `METL` que duran | la ráfaga de un comando (`guns.ts`), el nido (`nests.ts`) y la lancha (`patrolBoat.ts`): mientras dura su sonido, donde esté quien lo hace (`holdNoise`) |
 | `DCOY` que dura | el señuelo encendido (`holdDecoys`, `world/verbs/decoy.ts`): desde que se enciende hasta que se apaga o se recoge. Al soltarlo sale apagado |

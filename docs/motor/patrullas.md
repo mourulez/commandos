@@ -130,7 +130,7 @@ El registro de la orden (`FUN_0054c570`, `0x780c10`) lleva referencia, derecha y
 
 [squad.ts](../../src/sim/squad.ts), `squadBehaviours`: el cabo con su `patrolRoute` y los estados de reunión, marcha y vuelta a la ruta (lo que hace con un blanco está en [patrullas-reaccion.md](patrullas-reaccion.md#4-en-el-port)); cada soldado con el seguimiento de `AcpAndar`. Las entidades llevan la formación en `formation` (ver [entidades.md](../formatos/entidades.md)). Lo que recuerdan el cabo, cada soldado y la ruta está en `Behaviour.memory`, con lo que se guarda en una partida ([guardado.md](guardado.md)). "Parar el motor un tick" es `Unit.held`: el personaje no se mueve ese tick y conserva su orden.
 
-Supuestos: `LOOKBACK` ([patrullas-reaccion.md](patrullas-reaccion.md#12-las-claves-del-mis)) y los blancos (`+0x9c`, que alargan el sitio de la primera fila) no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5); dos rumbos cuentan como iguales a menos de 10⁻⁶° (el juego compara los `float` exactamente, y aquí el rumbo se recalcula en doubles en cada tick).
+Supuestos: los blancos (`+0x9c`, que alargan el sitio de la primera fila) no se usan; el `.VEL [ ]` de las patrullas cuenta como si faltara (1,5); dos rumbos cuentan como iguales a menos de 10⁻⁶° (el juego compara los `float` exactamente, y aquí el rumbo se recalcula en doubles en cada tick).
 
 ### El motor de los alemanes (`MotorAndante`, observado)
 

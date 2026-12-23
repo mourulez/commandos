@@ -14,8 +14,17 @@ import {
   squadBehaviours,
   TARGET_MODE,
 } from '../squad'
-import { arrests, memberAttacking, type SquadHost, stepSquad } from '../squadBrain'
-import { createWatch } from '../watch'
+import {
+  arrests,
+  memberAttacking,
+  soldierDied,
+  soldierHurt,
+  type SquadHost,
+  stepSquad,
+  succeed,
+  wayOut,
+} from '../squadBrain'
+import { createWatch, type Point3 } from '../watch'
 import type { Unit } from '../world'
 
 const COMBAT: EntityPatrolCombat = {
@@ -27,6 +36,8 @@ const COMBAT: EntityPatrolCombat = {
   reload: 15,
   nonstop: true,
   jail: null,
+  home: null,
+  exitPoints: [],
 }
 
 /** A patrol at its places with nothing around it: who sees whom, and where each walks, is told. */
@@ -47,6 +58,8 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
         z: 0,
         angle: 0,
         death: null,
+        gone: false,
+        energy: { current: 100, max: 100 },
         behaviour: behaviours[i],
         gun: createGun({ weapon: 1, reload: 15 }, 1, { draw: 5, fire: 3 }),
         watch: createWatch({ sweep: 50, period: 50, elliptic: false }, id),
@@ -55,6 +68,7 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
   const sights = new Map<string, SightTarget[]>()
   const log: string[] = []
   let way: ReturnType<SquadHost['walk']> = 'walking'
+  let blocked: number[] = []
   const host: SquadHost = {
     unit: (id) => units.find((u) => u.id === id),
     sees: (u) => sights.get(u.id) ?? [],
@@ -65,6 +79,12 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
     walk: (u, [x, y], direct, speed) => {
       log.push(`${u.id} to ${x},${y}${direct ? ' straight' : ''} at ${speed}`)
       return direct ? 'walking' : way
+    },
+    // Neither way to the points whose x is told (`block`).
+    clear: (_, [x]) => !blocked.includes(x),
+    reaches: (_, [x]) => !blocked.includes(x),
+    vanish: (u) => {
+      u.gone = true
     },
     sound: (u, effect) => log.push(`${u.id} ${effect}`),
   }
@@ -82,11 +102,26 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
     },
     seeDead: (by: string, id: string) =>
       sights.set(by, [{ ...commando([id, 0, 0]), flags: FL.DEAD | FL.DEAD_ALLY }]),
+    seeBody: (by: string, id: string, x: number, y: number) =>
+      sights.set(by, [{ ...commando([id, x, y]), side: 1, flags: FL.DEAD | FL.DEAD_GERMAN }]),
     noWay: (is: typeof way) => (way = is),
+    block: (...x: number[]) => (blocked = x),
+    /** An impact that hurts it, or that kills it: the world falls it a tick later. */
+    hurt: (id: string) => soldierHurt(squad, id, host),
+    kill(id: string) {
+      const u = units.find((it) => it.id === id)!
+      soldierHurt(squad, id, host)
+      u.death = { phase: 'falling', ticks: 0, sequence: '', at: [u.x, u.y, 0] }
+      soldierDied(squad, id, host)
+    },
+    log,
     /** One tick; what was asked of the world in it. */
     step(ticks = 1) {
       log.length = 0
-      for (let t = 0; t < ticks; t++) stepSquad(squad, host)
+      for (let t = 0; t < ticks; t++) {
+        stepSquad(squad, host)
+        succeed(squad, host)
+      }
       return [...log]
     },
   }
@@ -366,20 +401,282 @@ describe('a patrol that arrests nobody', () => {
     expect(p.corporal.state).toBe(SQUAD_STATE.gather)
   })
 
-  it('goes on with the ones left when a soldier dies, and stands when the corporal does', () => {
+  it('goes on with the ones left when a soldier dies', () => {
     const p = patrol(two)
     p.see(['C', 'S1', 'S2'], ['A', 300, 0])
     p.step(4)
-    const dead = { phase: 'dying', ticks: 0, sequence: '', at: [0, 0, 0] }
-    Object.assign(p.units[1]!, { death: dead })
+    p.kill('S1')
     p.see(['C', 'S2'], ['A', 300, 0])
     p.step(2)
-    expect(p.corporal).toMatchObject({ state: SQUAD_STATE.conflict, order: ['S2'] })
+    expect(p.corporal).toMatchObject({
+      state: SQUAD_STATE.conflict,
+      order: ['S2'],
+      casualties: 1,
+      targets: [{ id: 'A', mode: TARGET_MODE.attack }],
+    })
     expect(p.soldier('S2').mode).toBe(SOLDIER_MODE.firing)
-    Object.assign(p.units[0]!, { death: dead })
-    p.step(2)
-    expect(p.corporal.targets).toEqual([])
-    expect(p.soldier('S2')).toMatchObject({ mode: SOLDIER_MODE.idle, target: null })
-    expect(p.units[2]!.gun!.mode).toBe(GUN_MODE.none)
+  })
+})
+
+describe('the casualties (FUN_005511a0)', () => {
+  const two: [number, number][] = [
+    [0, 0],
+    [30, 20],
+    [30, -20],
+  ]
+  /** A patrol on its route, which is not walked here. */
+  const calm = (places = two, combat: Partial<EntityPatrolCombat> = {}) => {
+    const p = patrol(places, combat)
+    Object.assign(p.corporal, { state: SQUAD_STATE.route, ticks: 5, legSpeed: 1.5 })
+    return p
+  }
+
+  it('a soldier hurt in calm: the corporal turns once round in 80 ticks, and they gather', () => {
+    const p = calm()
+    p.hurt('S2')
+    expect(p.corporal).toMatchObject({ state: SQUAD_STATE.looking, ticks: 0, casualties: 0 })
+    p.step()
+    expect(p.units[0]!.angle).toBe(4.5)
+    // The marching places, for each of them.
+    expect(p.soldier('S1').follow).toMatchObject({ ref: 'C', across: -20, along: 30 })
+    // Another one does not start it again.
+    p.hurt('S1')
+    p.step(78)
+    expect(p.corporal).toMatchObject({ state: SQUAD_STATE.looking, ticks: 79 })
+    p.step()
+    expect(p.units[0]!.angle).toBe(0)
+    expect(p.corporal).toMatchObject({ state: SQUAD_STATE.gather, ticks: 0 })
+    expect(p.log).not.toContain('C ALRM')
+  })
+
+  it('nothing for the corporal hurt', () => {
+    const p = calm()
+    p.hurt('C')
+    expect(p.corporal.state).toBe(SQUAD_STATE.route)
+  })
+
+  it('dead, the ones behind it move up a place', () => {
+    const p = calm([...two, [60, 20], [60, -20]])
+    p.kill('S2')
+    p.step()
+    expect(p.corporal).toMatchObject({
+      state: SQUAD_STATE.looking,
+      casualties: 1,
+      order: ['S1', 'S3', 'S4'],
+    })
+    expect(p.soldier('S3').follow).toMatchObject({ ref: 'C', across: 20 })
+    expect(p.soldier('S4').follow).toMatchObject({ ref: 'S1', across: 0 })
+  })
+
+  it('a patrol that arrests closes up, and does nothing else yet', () => {
+    const p = calm(two, { nonstop: false, jail: 'CARCEL' })
+    p.kill('S1')
+    p.seeBody('S2', 'S1', 30, 20)
+    expect(p.step(3)).toEqual([])
+    expect(p.corporal).toMatchObject({ state: SQUAD_STATE.route, casualties: 1, order: ['S2'] })
+  })
+
+  describe('a body (FUN_005509c0)', () => {
+    it('they go to it, whoever sees it says VMUE, and there he says ALRM and looks about', () => {
+      const p = calm()
+      p.seeBody('S1', 'B', 200, 0)
+      const first = p.step()
+      expect(first).toContain('S1 VMUE')
+      expect(first).toContain('C to 200,0 at 2.5')
+      expect(first).not.toContain('C ALRM')
+      expect(p.corporal).toMatchObject({ state: SQUAD_STATE.going, speed: 1.25 })
+      expect(p.step(5).filter((l) => / [A-Z]{4}$/.test(l))).toEqual([])
+      p.units[0]!.x = 191
+      expect(p.step()).toContain('C ALRM')
+      expect(p.corporal).toMatchObject({ state: SQUAD_STATE.looking, ticks: 0 })
+      p.step(80)
+      expect(p.corporal.state).toBe(SQUAD_STATE.gather)
+      // Only the first one, in the whole mission.
+      p.seeBody('S1', 'D', 0, 200)
+      expect(p.step()).toEqual([])
+      expect(p.corporal.state).toBe(SQUAD_STATE.gather)
+    })
+
+    it('with no way to it, he looks about where he is', () => {
+      const p = calm()
+      p.noWay('none')
+      p.seeBody('C', 'B', 200, 0)
+      const first = p.step()
+      expect(first.filter((l) => / [A-Z]{4}$/.test(l))).toEqual(['C VMUE', 'C ALRM'])
+      expect(p.corporal.state).toBe(SQUAD_STATE.looking)
+    })
+
+    it('seen while he looks about: VMUE then, and ALRM when he is done', () => {
+      const p = calm()
+      p.kill('S1')
+      p.step(10)
+      p.seeBody('S2', 'S1', 30, 20)
+      expect(p.step()).toContain('S2 VMUE')
+      p.step(68)
+      expect(p.corporal).toMatchObject({ state: SQUAD_STATE.looking, ticks: 79 })
+      expect(p.step()).toContain('C ALRM')
+      expect(p.corporal.state).toBe(SQUAD_STATE.gather)
+    })
+
+    it('in a conflict they do not go: VMUE, and ALRM when it is over', () => {
+      const p = calm()
+      p.see(['C'], ['A', 300, 0])
+      p.step(3)
+      p.seeBody('S1', 'B', 0, 200)
+      expect(p.step()).toContain('S1 VMUE')
+      expect(p.corporal).toMatchObject({ state: SQUAD_STATE.conflict, body: 1 })
+      p.see([])
+      p.seeDead('S1', 'A')
+      expect(p.step()).toContain('C ALRM')
+      expect(p.corporal).toMatchObject({ state: SQUAD_STATE.gather, body: 2 })
+    })
+  })
+
+  describe('the corporal dies (FUN_0054c130)', () => {
+    it('the first of the soldiers takes over, and the state goes on', () => {
+      const p = calm()
+      Object.assign(p.units[0]!.watch!, { clock: 33 })
+      p.kill('C')
+      expect(p.corporal.corporal).toBe('C')
+      p.step()
+      expect(p.squad.corporal).toBe('S1')
+      expect(p.corporal).toMatchObject({
+        state: SQUAD_STATE.route,
+        ticks: 5,
+        casualties: 1,
+        order: ['S2'],
+      })
+      // The dead one's AcVigilar goes with it.
+      expect(p.units[1]!.watch!.clock).toBe(33)
+      expect(p.units[0]!.watch).toBeNull()
+      expect(p.soldier('S2').flagged).toBe(true)
+    })
+
+    it('with more energy, another: 60 the first, 100 the second', () => {
+      const p = calm()
+      p.units[1]!.energy!.current = 60
+      p.kill('C')
+      p.step()
+      expect(p.corporal).toMatchObject({ corporal: 'S2', order: ['S1'], casualties: 1 })
+    })
+
+    it('in a conflict, his targets go on, and the ones that fired go on firing', () => {
+      const p = calm()
+      p.see(['C', 'S1', 'S2'], ['A', 300, 0])
+      p.step(4)
+      for (const id of ['S1', 'S2']) expect(p.soldier(id).mode).toBe(SOLDIER_MODE.firing)
+      p.kill('C')
+      p.see(['S1', 'S2'], ['A', 300, 0])
+      p.step()
+      expect(p.corporal).toMatchObject({
+        corporal: 'S1',
+        state: SQUAD_STATE.conflict,
+        targets: [{ id: 'A', mode: TARGET_MODE.attack }],
+      })
+      // His weapon goes away, and he takes it out again as the corporal; the other's stays out.
+      expect(p.units[1]!.gun!.mode).toBe(GUN_MODE.none)
+      expect(p.units[2]!.gun).toMatchObject({ mode: GUN_MODE.fire, target: 'A' })
+      const next = p.step()
+      expect(p.units[1]!.gun).toMatchObject({ mode: GUN_MODE.fire, target: 'A' })
+      expect(p.soldier('S2').mode).toBe(SOLDIER_MODE.firing)
+      expect(next.filter((l) => / A[LT]/.test(l))).toEqual([])
+    })
+
+    it('the marks of attacking: down with the second order in calm, and with his own weapon', () => {
+      const p = calm()
+      p.see(['C', 'S1', 'S2'], ['A', 300, 0])
+      p.step(4)
+      const marks = () => p.units.slice(1).map(memberAttacking)
+      expect(marks()).toEqual([true, true])
+      p.kill('C')
+      p.step()
+      // Nothing takes the successor's down at once (FUN_005eef40), nor the other's: it fires.
+      expect(marks()).toEqual([true, true])
+      p.see(['S1'], ['A', 300, 0])
+      p.step()
+      p.see([])
+      p.seeDead('S1', 'A')
+      p.step()
+      expect(p.corporal.state).toBe(SQUAD_STATE.gather)
+      expect(marks()).toEqual([false, true])
+      const unit = (id: string) => p.units.find((u) => u.id === id)
+      sendPlace(p.squad, unit, 'S2', 0, true)
+      sendPlace(p.squad, unit, 'S2', 0, true)
+      expect(marks()).toEqual([false, false])
+    })
+
+    it('with nobody left, the targets are forgotten and the patrol is over', () => {
+      const p = calm([[0, 0]])
+      p.see(['C'], ['A', 300, 0])
+      p.step()
+      p.kill('C')
+      p.see([])
+      expect(p.step(3)).toEqual([])
+      expect(p.corporal).toMatchObject({ corporal: 'C', targets: [] })
+      expect(p.units[0]!.watch).toBeNull()
+    })
+  })
+
+  describe('the last one (FUN_0054b6e0, FUN_00549f40)', () => {
+    const exits: Point3[] = [
+      [900, 0, 0],
+      [-300, 0, 0],
+      [0, 500, 0],
+    ]
+
+    it('after looking about, alone, he leaves by the nearest way out and is gone', () => {
+      const p = calm(two, { exitPoints: exits })
+      p.kill('S1')
+      p.step(80)
+      // With a soldier left he does not.
+      expect(p.corporal.state).toBe(SQUAD_STATE.gather)
+      p.kill('S2')
+      expect(p.step(80)).not.toContain('C to -300,0 at 2.5')
+      expect(p.corporal).toMatchObject({
+        state: SQUAD_STATE.leaving,
+        destination: [-300, 0, 0],
+        casualties: 2,
+        speed: 1.25,
+      })
+      expect(p.step()).toContain('C to -300,0 at 2.5')
+      p.units[0]!.x = -291
+      p.step()
+      expect(p.units[0]!.gone).toBe(true)
+      p.see(['C'], ['A', 300, 0])
+      expect(p.step(5)).toEqual([])
+    })
+
+    it('without ways out, he goes on with the route', () => {
+      const p = calm([two[0]!, two[1]!])
+      p.kill('S1')
+      p.step(80)
+      expect(p.corporal.state).toBe(SQUAD_STATE.gather)
+    })
+
+    it('a way that closes sends him to another, or back to the route', () => {
+      const p = calm([two[0]!, two[1]!], { exitPoints: exits })
+      p.kill('S1')
+      p.step(81)
+      p.noWay('none')
+      p.block(-300)
+      p.corporal.ticks = 10
+      p.step()
+      expect(p.corporal).toMatchObject({ state: SQUAD_STATE.leaving, destination: [0, 500, 0] })
+      p.block(-300, 0, 900)
+      p.step()
+      expect(p.corporal.state).toBe(SQUAD_STATE.gather)
+    })
+
+    it('the nearest with a free way counts before a nearer one with a route', () => {
+      const u = patrol([[0, 0]]).units[0]!
+      const to = (clear: number[], reaches: number[]) =>
+        wayOut(u, exits, {
+          clear: (_, [x]) => clear.includes(x),
+          reaches: (_, [x]) => reaches.includes(x),
+        })
+      expect(to([900, 0], [-300])).toEqual([0, 500, 0])
+      expect(to([], [900, -300, 0])).toEqual([-300, 0, 0])
+      expect(to([], [])).toBeNull()
+    })
   })
 })

@@ -1,5 +1,5 @@
-// The soldiers' brains, the patrols and the weapons (docs/motor/soldados.md,
-// docs/motor/patrullas-reaccion.md): what brain.ts, squadBrain.ts and soldierGun.ts ask of the World.
+// The soldiers' brains and the weapons (docs/motor/soldados.md): what brain.ts and soldierGun.ts ask
+// of the World. The patrols are in patrols.ts.
 
 import {
   type BrainHost,
@@ -10,8 +10,7 @@ import {
   whereIsTarget,
 } from '../../brain'
 import { ARRIVED_DISTANCE } from '../../constants'
-import { segmentWalkable } from '../../nav/navMesh'
-import { addNoise, addVoice, NOISE, noiseOf } from '../../noise'
+import { addNoise, NOISE, noiseOf } from '../../noise'
 import {
   aimShot,
   bulletShot,
@@ -26,16 +25,15 @@ import {
 import { classify, FL, type SightTarget } from '../../sight'
 import { GUN_SEQ, type GunHost, type GunState, WEAPON } from '../../soldierGun'
 import { SMG_SOUND } from '../../sound'
-import { type SquadHost, stepSquad } from '../../squadBrain'
 import { footprintNews } from '../../watch'
 import { inPhysics, touching } from '../bodies'
-import { meshOf } from '../ground'
 import { shotSink } from '../impacts/shots'
 import type { Sim } from '../internals'
 import { setSequence } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
 import { walkTo } from '../walking/route'
+import { pathLength, shout } from './patrols'
 
 /**
  * The soldiers' brains take what they have seen in this tick and heard in the last one
@@ -96,17 +94,6 @@ const RUN_FROM = 3
  */
 const MAX_DETOUR = 20
 
-function pathLength(u: Unit): number {
-  let [x, y] = [u.x, u.y]
-  let length = 0
-  for (const [px, py] of u.path) {
-    length += Math.hypot(px - x, py - y)
-    x = px
-    y = py
-  }
-  return length
-}
-
 /**
  * MSGA_DONDE_ESTA_TU_OBJETIVO to a character or an object: a soldier's brain (`whereIsTarget`); the
  * nest's gunner, where it last saw its target or a body (FUN_00511550), also when it is the nest
@@ -121,52 +108,6 @@ function targetOf(w: Sim, id: string): Spot | null {
   if (asked.brain) return whereIsTarget(asked.brain)
   const at = asked.gunner ? asked.gunner.seen : asked.crew?.target ? asked.crew.aim : null
   return at && { x: at[0], y: at[1], z: at[2], sector: -1 }
-}
-
-/** FUN_005da680: a soldier's voice or sound, and its noise if it makes one. */
-function shout(w: Sim, u: Unit, effect: string): void {
-  addVoice(w.noises, u, effect)
-  w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] })
-}
-
-/** The patrols act on what their members have seen (`stepSquad`). */
-export function stepSquads(w: Sim, byId: ReadonlyMap<string, SightTarget>): void {
-  const host = squadHost(w, byId)
-  for (const u of w.units) if (u.behaviour?.squad) stepSquad(u.behaviour.squad, host)
-}
-
-/** AcpAndar runs (CORRE) faster than this (the float 2.8 at 0x6f0254). */
-const RUN_ABOVE = 2.8
-/** A route this many times as long as the straight way is too far (FUN_0053f250). */
-const FAR_FACTOR = 10
-
-/** What the patrols ask of the world. */
-function squadHost(w: Sim, byId: ReadonlyMap<string, SightTarget>): SquadHost {
-  return {
-    unit: (id) => w.unit(id),
-    sees: (u) =>
-      (u.death ? [] : (u.sight?.seen ?? [])).flatMap((id) => {
-        const target = byId.get(id)
-        return target ? [target] : []
-      }),
-    stop: (u) => w.order({ type: 'stop', unit: u.id }),
-    face: (u, angle) => w.order({ type: 'face', unit: u.id, angle }),
-    walk: (u, [x, y], direct, speed, again) => {
-      const run = speed > RUN_ABOVE
-      if (direct || segmentWalkable(meshOf(w, u), [u.x, u.y], [x, y], u.z)) {
-        w.order({ type: 'moveTo', unit: u.id, x, y, run, speed, direct: true })
-        return 'walking'
-      }
-      if (again && u.path.length === 0) return 'none'
-      if (again && u.route) return 'walking'
-      u.turnTo = null
-      walkTo(w, u, x, y, run, speed)
-      if (u.path.length === 0) return 'none'
-      const straight = Math.hypot(x - u.x, y - u.y)
-      return pathLength(u) > FAR_FACTOR * straight ? 'far' : 'walking'
-    },
-    sound: (u, effect) => shout(w, u, effect),
-  }
 }
 
 /** What a soldier's weapon asks of the world. */

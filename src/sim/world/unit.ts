@@ -180,6 +180,12 @@ export interface Unit {
    */
   holder: string | null
   /**
+   * It has left the map (FUN_00547670), as a corporal left alone does: out of the lists of what
+   * acts, of the physics, of what is seen and of what is picked. The game still draws it, where it
+   * is: the ways out are outside the picture of the map.
+   */
+  gone: boolean
+  /**
    * Speed of the current order (u/tick) when it gives one (a patrol leg, a soldier catching up
    * with its place in the formation); null: WALK_SPEED, or the running speed on a run order.
    */

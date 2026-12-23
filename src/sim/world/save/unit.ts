@@ -173,6 +173,10 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
   route: routeMemory,
   corporal: part<CorporalMemory>({
     kind: oneOf('corporal'),
+    corporal: text,
+    casualties: num,
+    body: num,
+    destination: orNull(triple),
     state: num,
     ticks: num,
     targets: list(
@@ -623,6 +627,7 @@ const fields = part<Unit>({
   ),
   hurt: num,
   holder: orNull(text),
+  gone: flag,
   orderSpeed: orNull(num),
   held: flag,
   sequences: MISSION,

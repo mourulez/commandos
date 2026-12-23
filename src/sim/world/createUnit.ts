@@ -69,6 +69,7 @@ export function createUnit(w: Sim, init: UnitInit): Unit {
     death: null,
     hurt: 0,
     holder: null,
+    gone: false,
     orderSpeed: null,
     held: false,
     sequences: init.sequences,

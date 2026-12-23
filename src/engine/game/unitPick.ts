@@ -170,7 +170,8 @@ export function targetAt(
     mx,
     my,
     boxOf,
-    (u) => u.holder === null && (!u.aboard || u.gunner !== null) && !u.house && accept(u),
+    (u) =>
+      !u.gone && u.holder === null && (!u.aboard || u.gunner !== null) && !u.house && accept(u),
   )
 }
 

@@ -7,11 +7,12 @@ import type { Unit } from './unit'
 
 /**
  * Whether others bump into it: not a body (ClassAcMuerte takes it out of the physics' list,
- * FUN_00619940, once it is one) and not in a container. A camouflaged one is out of that list
- * too (`inPhysics`).
+ * FUN_00619940, once it is one), not in a container and not `gone`. A camouflaged one is out of that
+ * list too (`inPhysics`).
  */
 export function isSolid(u: Unit): boolean {
-  return u.holder === null && u.aboard === null && u.house === null && u.death?.phase !== 'body'
+  if (u.gone || u.holder !== null) return false
+  return u.aboard === null && u.house === null && u.death?.phase !== 'body'
 }
 
 /**

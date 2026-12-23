@@ -19,6 +19,7 @@ import {
   SQUAD_STATE,
   TARGET_MODE,
 } from '@/sim/squad'
+import { memberAttacking } from '@/sim/squadBrain'
 import type { Unit, World } from '@/sim/world'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
@@ -34,12 +35,17 @@ function load<T>(id: string, name: string): T {
 
 /**
  * The mission with only its patrols and the green beret, where nobody sees him; or `calm`, all of
- * it but the commandos.
+ * it but the commandos. `uncut`: the patrols that arrest react too (`arrests`), which the game does
+ * not do yet, as if they arrested nobody.
  */
-function mission(id: string, calm = false) {
+function mission(id: string, { calm = false, uncut = false } = {}) {
   const anims = load<Record<string, AnmFile>>(id, 'anims')
   const cast = missionCast(
-    load<EntitiesFile>(id, 'entities').entities,
+    load<EntitiesFile>(id, 'entities').entities.map((e) =>
+      uncut && e.formation
+        ? { ...e, formation: { ...e.formation, combat: { ...e.formation.combat, nonstop: true } } }
+        : e,
+    ),
     anims,
     load<MissionInterface>(id, 'interface'),
   )
@@ -69,7 +75,9 @@ const voices = (sim: World) =>
   sim
     .takeSounds()
     .map((s) => s.effect)
-    .filter((e) => e === 'ALTO' || e === 'ATAK')
+    .filter((e) => ['ALTO', 'ATAK', 'VMUE', 'ALRM'].includes(e))
+const kill = (sim: World, u: Unit) =>
+  sim.impact(u, { type: IMPACT.shot, power: 500, from: 'COMANDO' })
 
 describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', () => {
   let sim: World
@@ -189,44 +197,158 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     expect(voices(sim)).toEqual(['ALTO', 'ATAK'])
   })
 
-  it('goes on without a soldier; the corporal alone attacks at once, and follows his route', () => {
+  it('goes on without a soldier; the corporal alone attacks at once, and leaves the map', () => {
     face()
     run(20)
-    const kill = (u: Unit) => sim.impact(u, { type: IMPACT.shot, power: 500, from: 'COMANDO' })
-    kill(soldiers[0]!)
+    kill(sim, soldiers[0]!)
     run(20)
     expect(soldiers[0]!.death).not.toBeNull()
     expect(corporalOf(corporal)).toMatchObject({
       state: SQUAD_STATE.conflict,
       order: ['PATR_NORTE#2'],
+      casualties: 1,
     })
     expect(soldiers[1]!.gun!.mode).toBe(GUN_MODE.fire)
-    kill(soldiers[1]!)
+    kill(sim, soldiers[1]!)
     run(5)
     expect(corporalOf(corporal).state).toBe(SQUAD_STATE.killing)
     expect(corporal.gun!.mode).toBe(GUN_MODE.fire)
     hide()
-    until(() => corporalOf(corporal).state === SQUAD_STATE.route)
+    until(() => corporalOf(corporal).state === SQUAD_STATE.leaving)
     voices(sim)
+    run(30)
     face()
     until(() => corporalOf(corporal).state === SQUAD_STATE.killing)
-    expect(voices(sim)).toEqual(['ALTO', 'ATAK'])
+    expect(voices(sim)).toEqual(expect.arrayContaining(['ALTO', 'ATAK']))
     hide()
-    until(() => corporalOf(corporal).state === SQUAD_STATE.route)
+    until(() => corporalOf(corporal).state === SQUAD_STATE.leaving)
   })
 
-  it('stands without its corporal, with the weapons away', () => {
+  it('a soldier shot by nobody they see: they look about, find the body and go on', () => {
+    kill(sim, soldiers[0]!)
+    expect(corporalOf(corporal).state).toBe(SQUAD_STATE.looking)
+    const angle = corporal.angle
+    const heard: string[] = []
+    let ticks = 0
+    while (corporalOf(corporal).state === SQUAD_STATE.looking) {
+      sim.step()
+      heard.push(...voices(sim))
+      ticks++
+    }
+    expect(ticks).toBe(80)
+    expect(Math.abs(((corporal.angle - angle + 540) % 360) - 180)).toBeLessThan(5)
+    // The body is beside them: VMUE as soon as one sees it, and ALRM when he is done.
+    expect(heard).toEqual(['VMUE', 'ALRM'])
+    expect(corporalOf(corporal)).toMatchObject({
+      state: SQUAD_STATE.gather,
+      casualties: 1,
+      order: [soldiers[1]!.id],
+      body: 2,
+    })
+    until(() => corporalOf(corporal).state === SQUAD_STATE.route)
+    // The one left walks right behind him, in a column.
+    expect(soldierOf(soldiers[1]!).follow).toMatchObject({ ref: corporal.id, across: 0, along: 30 })
+    expect(voices(sim)).toEqual([])
+  })
+
+  it('and the other one: the corporal alone goes out of the map, and is not there any more', () => {
+    for (const s of soldiers) {
+      kill(sim, s)
+      until(() => corporalOf(corporal).state === SQUAD_STATE.looking)
+      until(() => corporalOf(corporal).state !== SQUAD_STATE.looking)
+    }
+    expect(corporalOf(corporal)).toMatchObject({ state: SQUAD_STATE.leaving, casualties: 2 })
+    const to = corporalOf(corporal).destination!
+    for (let t = 0; t < 3000 && !corporal.gone; t++) sim.step()
+    expect(corporal.gone).toBe(true)
+    expect(Math.hypot(corporal.x - to[0], corporal.y - to[1])).toBeLessThan(10)
+    expect(sim.sightTargets().map((t) => t.id)).not.toContain(corporal.id)
+    const at = [corporal.x, corporal.y]
+    put(sim, beret, corporal.x, corporal.y + 60)
+    run(20)
+    expect([corporal.x, corporal.y]).toEqual(at)
+    expect(voices(sim)).not.toContain('ALTO')
+  })
+
+  it('the corporal dies: the first soldier takes over, and sees the body', () => {
+    const next = corporal.behaviour!.squad!.nextPoint!()
+    kill(sim, corporal)
+    // He dies in the next tick, and it is at its end that he is replaced.
+    sim.step()
+    const m = corporalOf(corporal)
+    expect(m).toMatchObject({ corporal: soldiers[0]!.id, casualties: 1, order: [soldiers[1]!.id] })
+    expect(soldiers[0]!.name).toBe('PATR_NORTE_0002')
+    expect(corporal.watch).toBeNull()
+    expect(soldiers[0]!.watch).not.toBeNull()
+    // To the point that was next; his death alone makes nobody look about.
+    expect(m.state).toBe(SQUAD_STATE.route)
+    expect(soldiers[0]!.behaviour!.squad!.nextPoint!()).toEqual(next)
+    // His body does, if anybody sees it.
+    until(() => m.state === SQUAD_STATE.looking)
+    until(() => m.state === SQUAD_STATE.route)
+    expect(voices(sim)).toEqual(['VMUE', 'ALRM'])
+    const index = m.route!.index
+    until(() => m.route!.index !== index)
+    run(100)
+    const [chief, other] = soldiers as [Unit, Unit]
+    expect(chief.stepDistance).toBeCloseTo(1.5, 1)
+    expect(Math.hypot(chief.x - other.x, chief.y - other.y)).toBeLessThan(60)
+  })
+
+  it('the corporal dies with the first soldier at 60: the second takes over', () => {
+    soldiers[0]!.energy!.current = 60
+    kill(sim, corporal)
+    sim.step()
+    expect(corporalOf(corporal).corporal).toBe(soldiers[1]!.id)
+  })
+
+  it('the corporal dies in a conflict: they go on firing, and end up with no mark of it', () => {
     face()
     run(20)
-    sim.impact(corporal, { type: IMPACT.shot, power: 500, from: 'COMANDO' })
-    run(30)
-    const places = soldiers.map((s) => [s.x, s.y])
-    run(50)
+    for (const s of soldiers) expect(memberAttacking(s)).toBe(true)
+    kill(sim, corporal)
+    run(5)
+    expect(corporalOf(corporal)).toMatchObject({
+      corporal: soldiers[0]!.id,
+      state: SQUAD_STATE.conflict,
+      targets: [{ id: 'COMANDO', mode: TARGET_MODE.attack }],
+    })
+    for (const s of soldiers) expect(s.gun!.mode).toBe(GUN_MODE.fire)
+    hide()
+    until(() => corporalOf(corporal).state === SQUAD_STATE.route)
     for (const s of soldiers) {
       expect(s.gun!.mode).toBe(GUN_MODE.none)
-      expect(soldierOf(s).mode).toBe(SOLDIER_MODE.idle)
+      expect(memberAttacking(s)).toBe(false)
     }
-    expect(soldiers.map((s) => [s.x, s.y])).toEqual(places)
+  })
+})
+
+describe('the patrols of 0001, if they reacted', () => {
+  it('PATR_ESTE loses a soldier: they look about and close up', () => {
+    const { sim } = mission('0001', { uncut: true })
+    const corporal = sim.unit('PATR_ESTE#0')!
+    const m = corporalOf(corporal)
+    while (m.state !== SQUAD_STATE.route) sim.step()
+    kill(sim, sim.unit('PATR_ESTE#1')!)
+    expect(m.state).toBe(SQUAD_STATE.looking)
+    for (let t = 0; t < 80; t++) sim.step()
+    expect(m).toMatchObject({
+      state: SQUAD_STATE.gather,
+      casualties: 1,
+      order: ['PATR_ESTE#2', 'PATR_ESTE#3'],
+    })
+  })
+
+  it('as they are, one that loses its corporal only changes who leads it', () => {
+    const { sim } = mission('0001')
+    const corporal = sim.unit('PATR_ESTE#0')!
+    const m = corporalOf(corporal)
+    while (m.state !== SQUAD_STATE.route) sim.step()
+    kill(sim, corporal)
+    for (let t = 0; t < 200; t++) sim.step()
+    expect(m).toMatchObject({ corporal: 'PATR_ESTE#1', state: SQUAD_STATE.route, body: 0 })
+    expect(voices(sim)).toEqual([])
+    expect(sim.unit('PATR_ESTE#1')!.stepDistance).toBeGreaterThan(0)
   })
 })
 
@@ -310,7 +432,7 @@ const MARCH: Record<string, Record<number, Record<string, [number, number]>>> = 
 it.each(Object.entries(MARCH))(
   'in calm the patrols of %s march as they should',
   (id, ticks) => {
-    const { sim } = mission(id, true)
+    const { sim } = mission(id, { calm: true })
     for (const [tick, places] of Object.entries(ticks)) {
       while (sim.tick < Number(tick)) sim.step()
       for (const [member, [x, y]] of Object.entries(places)) {

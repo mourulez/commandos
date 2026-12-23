@@ -444,12 +444,15 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 
 ## 4. En el port
 
-**Hecho:** las patrullas que no detienen ven a un comando, gritan, le disparan, lo persiguen, lo pierden, vuelven a formar y retoman la ruta. **Por hacer:** las que detienen (no reaccionan a nada), los cuerpos, las bajas y el sucesor, las pisadas, los ruidos y la alarma.
+**Hecho:** las patrullas que no detienen ven a un comando, gritan, le disparan, lo persiguen, lo pierden, vuelven a formar y retoman la ruta; van al primer cuerpo que ven, miran alrededor cuando hieren o matan a uno de los suyos, y el cabo que se queda solo sale del mapa. En todas, un soldado releva al cabo muerto. **Por hacer:** las que detienen (no reaccionan a nada), los refuerzos, las pisadas, los ruidos y la alarma.
 
 ### 4.1 Las piezas
 
-- [squad.ts](../../src/sim/squad.ts): la marcha, y la memoria del cabo y de cada soldado. `SQUAD_STATE` (0, 1, 2, 9 y `0x11`) y `SOLDIER_MODE` (0, 5, 6, 7 y 8) llevan los números del original.
-- [squadBrain.ts](../../src/sim/squadBrain.ts): el conflicto, puro. `stepSquad` corre en `see` ([seeing.ts](../../src/sim/world/soldiers/seeing.ts)) después de la vista y de los cerebros, y antes de las armas: lo que ha visto cada soldado, lo que ve el cabo, el tick del cabo y el de los soldados. Los mensajes son llamadas. Lo que pide al mundo es `SquadHost` ([soldiers.ts](../../src/sim/world/soldiers/soldiers.ts)); su `sound` dice las dos voces, `ALTO` y `ATAK`.
+- [squad.ts](../../src/sim/squad.ts): la marcha, y la memoria del cabo y de cada soldado. `SQUAD_STATE` (0, 1, 2, 6, 7, 9, `0xf` y `0x11`) y `SOLDIER_MODE` (0, 5, 6, 7 y 8) llevan los números del original.
+- [squadBrain.ts](../../src/sim/squadBrain.ts): el conflicto, los cuerpos y las bajas, puro. `stepSquad` corre en `see` ([seeing.ts](../../src/sim/world/soldiers/seeing.ts)) después de la vista y de los cerebros, y antes de las armas: lo que ha visto cada soldado, lo que ve el cabo, el tick del cabo y el de los soldados. Los mensajes son llamadas. Lo que pide al mundo es `SquadHost` ([patrols.ts](../../src/sim/world/soldiers/patrols.ts)); su `sound` dice las voces: `ALTO`, `ATAK`, `VMUE` y `ALRM`.
+- **Las bajas llegan del mundo**, fuera de ese tick, por tres funciones de patrols.ts: `memberHurt`, desde el impacto (`soldierHurt`, §3.2); `memberDies`, desde `die`, un tick después (`soldierDied`: sale de la formación), y `replaceCorporals`, al final del tick (`succeed`, §3.3).
+- **Quién es el cabo** está en su memoria (`CorporalMemory.corporal`, y `Squad.corporal`), no es siempre `members[0]`. La memoria del cabo es una para toda la patrulla y no se mueve al relevarlo: la guarda siempre el comportamiento del primer miembro. El vigía del muerto sí pasa a su sucesor (`Unit.watch`).
+- **El que se va del mapa** queda en `World.units` con `Unit.gone`: no actúa, no ve ni lo ven, no choca, no le llega nada y no se puede tocar.
 - **La condición de las que detienen** está en un solo sitio, `arrests` (squadBrain.ts): sin `NONSTOP` y con cárcel. Con ella, `stepSquad` solo lleva al cabo a su punto en el estado 1.
 - Los datos, en `formation.combat` de `entities.json` ([entidades.md](../formatos/entidades.md)). `jail` ya viene resuelta: `null` si ningún elemento se llama así (la comparación es exacta, `FUN_004665a0`). El arma de cada uno, `entityGun`.
 - La memoria se guarda entera en la partida ([guardado.md](guardado.md)).
@@ -462,13 +465,24 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 - De 7 u 8 vuelve a 6 con las veces visto otra vez en 1: corre recto 4 ticks más y luego busca.
 - **Al reunirse, cada 10 ticks**, `FUN_00550c80` da cada sitio, por orden, al soldado más cercano de los que quedan (a igualdad, el primero), y marca a todos. Al volver de un conflicto, también en el mismo tick en que empieza a formar.
 
+De los cuerpos y las bajas:
+
+- **Un alemán ya cuenta como cuerpo al empezar a caer**: `FUN_005129d0` le pone `0x1000` y `0x40` en el mismo tick que `MSGA_ARGG`. El `VMUE` va con el estado 6.
+- `HERIDO` llega **en el momento del impacto**, y `MUERTO` con `MSGA_ARGG`, el tick siguiente. Si el soldado muere de un impacto, el primero ya pone el estado 7. El cabo atiende hasta su propio `MSGA_ARGG`; muerto, solo quita de la lista a los que mueran.
+- Los 80 ticks de la vuelta son 360° justos: el contador sube antes de girar. Al acabar (7 → 0) no reparte los sitios en ese tick, a diferencia de la vuelta de un conflicto. En 7, los soldados reciben los sitios de la marcha.
+- En 6, tanto si llega como si no encuentra camino (`ANDAR_CRISIS`), pasa a 7. En `0xf`, si no encuentra camino, pide otra vez «siguiente en calma».
+- **Los `.EXITPOINTS` están todos justo fuera de la imagen del mapa.** `FUN_00547670` saca al cabo de las listas de lo que actúa, choca, se ve y se selecciona, pero no apaga su dibujo.
+- **La marca de «atacando» del sucesor** (`0x400`) no la baja nadie al relevar (`FUN_005eef40`; `FUN_00547990(0)` no hace nada si el cabo no tiene el arma fuera): la conserva como estaba hasta que, ya de cabo, saca y guarda el arma. Los demás siguen disparando, y la pierden como siempre, un cambio de modo tarde.
+
 La marcha en calma sale de esas mismas reglas (squad.ts). Al empezar, los soldados pasan por el cabo para ponerse detrás y lo empujan; en la 0000 y la 0001 siempre lo alejan más de 10 de su primer punto, así que todas las patrullas pasan por el estado 1 antes de seguir la ruta.
 
 ### 4.3 Lo nuestro y lo que no está
 
 - La **máscara** del que ataca (sin `0x400`, §1.4) y el elemento que se la salta (`vista+0x54`) no están: nada distingue aún el resultado, porque ver a un alemán atacando no hace nada en las patrullas (SOL-04.5), salvo la referencia, que se ve igual.
-- **Muerto el cabo**, los soldados guardan el arma y se quedan donde están, hasta que haya sucesor (SOL-04.3). Con soldados muertos, el conflicto sigue con los que quedan, sin mirar alrededor.
-- El siguiente estado en calma es siempre 0.
+- **El siguiente estado en calma** (`calmDown`) es `0xf` si el cabo está solo y hay salida, y si no, 0. Antes van los refuerzos (SOL-08; los datos, `combat.home`, ya están) y los presos (SOL-07.1). Mientras no haya refuerzos, un cabo solo con casa se iría del mapa en vez de ir a por ellos: en la 0000 no pasa, y las de la 0001 están cortadas.
+- **Las que detienen** cierran filas y relevan al cabo, porque es la marcha, pero ni un cuerpo ni una baja las para (`arrests`).
+- **Los presos y las bajas** ([detencion.md §6.2](detencion.md#62-le-pasa-algo-a-la-patrulla)): su sitio está en `soldierHurt` (atacarlos a todos), `succeed` (cambian de dueño, o quedan libres si no hay sucesor) y `calmDown` (a la cárcel).
+- **El sucesor si todos están en casa** y la invencibilidad del cabo entonces son de SOL-08: hasta entonces, un soldado nunca está en casa.
 - Los **blancos en vehículos** (modo 4) **y en casas** (modo 5), el aviso al chocar con un comando y `PASO` son de SOL-04.7: hoy, un comando que se mete en una casa o en el camión es uno que se pierde de vista.
 - La **tolerancia** está en los datos, pero no se usa: en una patrulla que no detiene, un blanco no pasa ni un tick vigilado.
 - Los gritos del cabo son también ruidos y se oyen ([ruidos-eventos.md](ruidos-eventos.md)); las patrullas no oyen nada aún (SOL-04.5).
@@ -479,9 +493,8 @@ La marcha en calma sale de esas mismas reglas (squad.ts). Al empezar, los soldad
 | Pieza | Para qué |
 | --- | --- |
 | `PATRULLA_INVERT_ROUTE` en [patrol.ts](../../src/sim/patrol.ts) | la marcha |
-| **El cabo no es siempre `members[0]`**: `squadBehaviours` lo toma como fijo, y tiene que poder cambiar (§3.3). El nuevo se lleva la memoria del cabo, la de la ruta y el vigía | el sucesor |
-| `HOME` y los `.EXITPOINTS` en `entities.json`; las bajas y `+0x48` en la memoria | cuerpos y bajas |
-| `+0xc8` y el destino en la memoria | los ruidos y «alemán atacando» |
+| `+0xc8` en la memoria (el destino ya está: `CorporalMemory.destination`) | los ruidos y «alemán atacando» |
+| `NUMREGENSOLDIERS` de la casa y el estado `0x10`, en `calmDown` | los refuerzos (SOL-08) |
 | `DETENIDO.WAV`, con la detención; `PASOS.WAV` (`PASO`), que no se convierte aún. Por la [guía de audio](../../tools/README.md#pnpm-convertaudio) | los sonidos |
 
 ### 4.5 Las que detienen (las cuatro de la 0001)

@@ -47,6 +47,7 @@ import { apply, type Command } from './world/orders'
 import { placeObject } from './world/placing'
 import { atGun } from './world/soldiers/nests'
 import { stepEars } from './world/soldiers/ears'
+import { replaceCorporals } from './world/soldiers/patrols'
 import { see, sightReport, sightTargets, turnHeads } from './world/soldiers/seeing'
 import { dumpWorld, restoreWorld, type WorldSave } from './world/save/world'
 import type { Unit, UnitInit } from './world/unit'
@@ -380,7 +381,8 @@ class WorldCore extends WorldDoors implements WorldState {
     // (MSGA_PATRULLA_PAUSE).
     // The boat's acclancha pauses its patrol while it attacks (MSGA_PATRULLA_PAUSE).
     for (const u of this.units)
-      if (!u.death && (!u.brain || isCalm(u.brain)) && !u.crew?.paused) u.behaviour?.tick(u, this)
+      if (!u.death && !u.gone && (!u.brain || isCalm(u.brain)) && !u.crew?.paused)
+        u.behaviour?.tick(u, this)
     turnHeads(this)
     // The physics moves each character without looking at the others (FUN_00440430 with every
     // phase but 0x10), then checks the characters against each other where they ended up.
@@ -413,6 +415,7 @@ class WorldCore extends WorldDoors implements WorldState {
     stepEars(this)
     // The end of the actions (FUN_005977f0): after everyone has listened.
     ageNoises(this.noises)
+    replaceCorporals(this)
     this.tick++
   }
 

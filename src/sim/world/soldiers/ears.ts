@@ -23,7 +23,7 @@ export function stepEars(w: Sim): void {
   const noises = heardNoises(w)
   for (const u of w.units) {
     if (u.heard === null) continue
-    // As with its eyes (`looks`): the dead and the carried hear nothing.
-    u.heard = u.death || u.holder !== null ? [] : hear(u, noises)
+    // As with its eyes (`looks`): the dead, the carried and the gone hear nothing.
+    u.heard = u.death || u.gone || u.holder !== null ? [] : hear(u, noises)
   }
 }

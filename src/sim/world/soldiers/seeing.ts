@@ -13,7 +13,8 @@ import type { Unit } from '../unit'
 import { stepGunners, stepNestOf } from './nests'
 import { lookoutHost, stepCrewOf, stepTurretOf } from './patrolBoat'
 import { memberAttacking } from '../../squadBrain'
-import { gunHost, stepBrains, stepSquads } from './soldiers'
+import { stepSquads } from './patrols'
+import { gunHost, stepBrains } from './soldiers'
 
 /**
  * AcVigilar sweeps the head with the other actions; then the vision turns it (ASSUMPTION: the
@@ -92,7 +93,7 @@ function looks(u: Unit): boolean {
 /**
  * The elements the vision can see, as it sees them (the world's list the game's box search
  * walks, `[0x7b72f0]+0x260`, FUN_005fe0d0 → FUN_005fdff0):
- * - the characters on the map (not the ones in a container, nor a commando out of that list,
+ * - the characters on the map (not the ones in a container nor `gone`, nor a commando out of that list,
  *   camouflaged or diving unseen, `unlisted`): a live commando is an ally (FL_VIS_ALIADO),
  *   crouched or diving (still seen when it dived); a
  *   live German is seen only attacking (FL_VIS_ALEMAN_ATACANDO, its brain in 7 or 0xf, or a
@@ -104,7 +105,7 @@ function looks(u: Unit): boolean {
 export function sightTargets(w: Sim): SightTarget[] {
   const targets: SightTarget[] = []
   for (const u of w.units) {
-    if (u.holder !== null || u.unlisted) continue
+    if (u.holder !== null || u.unlisted || u.gone) continue
     let flags = 0
     if (u.death) flags = FL.DEAD | (u.side === 2 ? FL.DEAD_ALLY : FL.DEAD_GERMAN)
     else if (u.side === 2) {

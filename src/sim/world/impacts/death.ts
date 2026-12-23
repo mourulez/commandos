@@ -12,6 +12,7 @@ import { emitEvent } from '../events'
 import type { Sim } from '../internals'
 import { putAt } from '../placing'
 import { requestPose, SEQ } from '../poses'
+import { memberDies } from '../soldiers/patrols'
 import type { Unit } from '../unit'
 import { leaveCraft } from '../vehicles/exits'
 import { BARREL, endBarrel, placeBarrel } from '../verbs/barrel'
@@ -103,7 +104,6 @@ function die(w: Sim, u: Unit, d: DeathState): void {
   u.held = false
   u.hurt = 0
   u.vision = null
-  u.watch = null
   u.lookout = null
   u.footprints = null
   u.sound = null
@@ -113,7 +113,8 @@ function die(w: Sim, u: Unit, d: DeathState): void {
   u.diving = false
   u.sight = null
   u.patrolSpeed = null
-  // MSGA_ARGG to its brain and its weapon.
+  // MSGA_ARGG to its patrol (its AcVigilar too), its brain and its weapon.
+  memberDies(w, u)
   if (u.brain) brainDies(u.brain, u)
   if (u.gunner) gunnerDies(u.gunner)
   const last = u.name.charCodeAt(u.name.length - 1) || 0
