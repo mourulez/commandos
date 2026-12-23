@@ -2,6 +2,7 @@
 // (macros expanded, children flattened, patrols split into soldiers).
 // See docs/formatos/entidades.md.
 
+import type { MissionSensors } from './alarm.ts'
 import { expandMacro, type MacFile } from './mac.ts'
 import {
   isMisEntry,
@@ -49,6 +50,8 @@ export interface RoutePoint {
   link?: string
   /** `.CASA` (`+0x34`): getting out on the point leaves the vehicle as it goes. Absent if 0. */
   house?: number
+  /** `.ENLAZAR` (`+0x48`): here an event can change its route (FUN_00518650). Absent if 0. */
+  chain?: number
 }
 
 /** A patrol route: an `acPatrulla`'s `.PATRULLA [ … ]` or a patrol's `.RUTADEF [ … ]`. */
@@ -124,6 +127,8 @@ export interface MissionEntity {
 /** `entities.json`, as `pnpm convert:mission` writes it. */
 export interface EntitiesFile {
   entities: MissionEntity[]
+  /** The mission's sensors by zone (alarm.ts). */
+  sensors: MissionSensors
   /** Macros, ANMs, WADs or sprites that were referenced and not found. */
   missing: string[]
   warnings: string[]
@@ -917,11 +922,12 @@ export function parseActions(v: MisValue | null | undefined): EntityAction[] {
 const presentNumber = (v: MisValue | null | undefined): number | null =>
   typeof v === 'number' ? v : Array.isArray(v) && typeof v[0] === 'number' ? v[0] : null
 
-/** A point's `.CONT` and `.CASA` (FUN_00516780), only when given. */
-function linkOf(p: MisList): Pick<RoutePoint, 'link' | 'house'> {
+/** A point's `.CONT`, `.CASA` and `.ENLAZAR` (FUN_00516780), only when given. */
+function linkOf(p: MisList): Pick<RoutePoint, 'link' | 'house' | 'chain'> {
   const link = asString(misGet(p, 'CONT'))
   const house = Math.trunc(presentNumber(misGet(p, 'CASA')) ?? 0)
-  return { ...(link ? { link } : {}), ...(house ? { house } : {}) }
+  const chain = Math.trunc(presentNumber(misGet(p, 'ENLAZAR')) ?? 0)
+  return { ...(link ? { link } : {}), ...(house ? { house } : {}), ...(chain ? { chain } : {}) }
 }
 
 /** One route, as FUN_00516780 reads it. */

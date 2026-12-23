@@ -26,7 +26,9 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   AcBuscador:
     'only the walks of the brains of AcBap and AcBanpe; its flag [1] is open ' +
     '(docs/motor/soldados.md), no task names it',
-  acPatrulla: 'walks its first route; no reaction or change of route (SOL-03, SOL-04)',
+  acPatrulla: 'no `.EVENTO` on its points (docs/motor/patrullas.md), no task',
+  acSensorSonido: null,
+  acBuscaAyuda: 'its code; the motorcycle he takes is missing (MEC-16)',
   acMetrallero: 'no reaction to noises (SOL-09)',
   acLVigilar: null,
   acclancha: 'does not hear; state 1 and the cannon are missing (SOL-10)',
@@ -101,9 +103,7 @@ export const UNMODELLED_ACTIONS: Readonly<Record<string, string>> = {
   AcTiroAlBlanco: 'target practice (MEC-29)',
   acBunker: 'bunker that fires from inside (MEC-06)',
   AcPerro: 'dogs (MEC-28)',
-  acBuscaAyuda: 'motorcyclist who goes for help (MEC-16)',
   acContInterfono: 'watcher of the field telephones (MEC-16)',
-  acSensorSonido: 'sound sensor of the alarm (SOL-03)',
   acAleman: 'German vehicle driver, function not read in the game; no task',
 
   // Doors, switches and mechanisms.

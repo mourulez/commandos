@@ -12,7 +12,7 @@
 //   atlas.json     Pixi spritesheet, keys are the original WAD names
 //   atlas.png
 //   sprites/*.png  one RGBA PNG per WAD image
-//   entities.json  MIS elements and patrols, macros expanded, still pose resolved
+//   entities.json  MIS elements and patrols, macros expanded, still pose resolved; alarm sensors
 //   texts.json     title, date, place, hints, objectives and end messages (docs/formatos/str.md)
 //   interface.json `.INTERFACE`: each commando's verbs, the multiple interface, the faces' order
 //   anims.json     the ELEM ANMs those entities use
@@ -23,6 +23,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { actionWarnings } from '../src/formats/actions.ts'
+import { resolveSensors } from '../src/formats/alarm.ts'
 import { missionPhase, type EntitiesFile } from '../src/formats/entities.ts'
 import { resolveInterface } from '../src/formats/interface.ts'
 import {
@@ -166,6 +167,7 @@ function main(id: string | undefined) {
   writeJson(join(out, 'anims.json'), elements.anims)
   const entitiesFile: EntitiesFile = {
     entities: elements.entities,
+    sensors: resolveSensors(misTree),
     missing: elements.missing,
     warnings: elements.warnings,
   }
