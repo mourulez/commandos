@@ -14,6 +14,7 @@
 //   sprites/*.png  one RGBA PNG per WAD image
 //   entities.json  MIS elements and patrols, macros expanded, still pose resolved; alarm sensors
 //   texts.json     title, date, place, hints, objectives and end messages (docs/formatos/str.md)
+//   briefing.png   the mission's picture for the menu, cropped from BRIEFING/BRnn_RE.BMP
 //   interface.json `.INTERFACE`: each commando's verbs, the multiple interface, the faces' order
 //   anims.json     the ELEM ANMs those entities use
 //   elem-atlas.json, elem-atlas.png   their sprites; keys are `ANM/SPRITE`
@@ -40,6 +41,7 @@ import { decodeLatin1 } from '../src/formats/text.ts'
 import { parseVol, type VolFile } from '../src/formats/vol.ts'
 import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
 import { packAtlas, spritesheetJson } from './atlas.ts'
+import { briefingImageName, cropBriefing } from './briefingArt.ts'
 import { convertElements, debrisAnims } from './elements.ts'
 import { missingText, missionTexts, type ObjectivesFile } from './missionTexts.ts'
 import { encodePng } from './png.ts'
@@ -50,6 +52,7 @@ const DATA = join(process.env.COMMANDOS_ORIGINAL || join(ROOT, 'source-data', 'o
 const MISSIONS_DIR = join(DATA, 'MISIONES')
 const WAD_DIR = join(DATA, 'RECURSOS', 'BMPS', 'MAP')
 const ELEM_DIR = join(DATA, 'RECURSOS', 'ELEM')
+const BRIEFING_DIR = join(DATA, 'BRIEFING')
 
 /** The game's names are upper case, but the copy on disk may not be: match case-insensitively. */
 function findFile(dir: string, name: string): string {
@@ -97,6 +100,12 @@ function main(id: string | undefined) {
     objectives,
     entry: objectivesFile[id],
   })
+
+  const briefingName = briefingImageName(files.introScript)
+  const briefing = cropBriefing(
+    readFileSync(findFile(BRIEFING_DIR, briefingName)),
+    briefingName,
+  )
 
   // 2–3. Text formats.
   const vol = parseVol(readText(findFile(MISSIONS_DIR, files.volumes)))
@@ -174,6 +183,10 @@ function main(id: string | undefined) {
   writeJson(join(out, 'entities.json'), entitiesFile)
   writeJson(join(out, 'interface.json'), missionInterface)
   writeJson(join(out, 'texts.json'), texts)
+  writeFileSync(
+    join(out, 'briefing.png'),
+    encodePng(briefing.rgba, briefing.width, briefing.height),
+  )
 
   const tiles = vol.polys.flatMap((p) => p.tiles)
   const manifest = {
