@@ -3,14 +3,14 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { CRAFT_TYPE, type CraftParams } from '../craft'
+import { CRAFT_TYPE, CRAFT_USE, type CraftParams } from '../craft'
 import type { ObjectInit } from '../objects'
 import type { VehicleParams } from '../vehicle'
 import type { Unit, UnitInit, World } from '../world'
 import type { Sim } from '../world/internals'
 import { touchVehicle, vehicleBodies } from '../world/vehicles/hulls'
 import { closePhysics } from '../world/walking/walkers'
-import { beret, barrel, run, seq, soldier, world } from './fixtures'
+import { beret, barrel, run, seq, soldier, until, world } from './fixtures'
 
 const HULL: [number, number][] = [
   [70, 30],
@@ -188,6 +188,33 @@ describe('a truck under way', () => {
       expect(s.goto.round.active).toBe(false)
     }
     expect(touched).toBe(true)
+  })
+})
+
+describe('getting into a vehicle', () => {
+  it('happens as he touches it, wherever he was walking to', () => {
+    const w = world(
+      [
+        {
+          ...driver,
+          rider: { skills: CRAFT_TYPE.land, use: CRAFT_USE.land },
+          inside: null,
+          x: 480,
+          y: 80,
+        },
+      ],
+      [truck(600)],
+    )
+    const d = w.unit('D')!
+    w.command({ type: 'use', unit: 'D', object: 'CAMION' })
+    run(w, 1)
+    // Sent past it, along the hull: before, he boarded only at the end of his walk.
+    d.path = [[640, 116]]
+    d.use!.board = [900, 280]
+    until(w, () => d.aboard !== null, 100)
+    expect(d.aboard).toMatchObject({ craft: 'CAMION', pilot: true })
+    expect(d.use).toBeNull()
+    expect(w.takeSaid().filter((s) => s.line === 'NM')).toEqual([])
   })
 })
 

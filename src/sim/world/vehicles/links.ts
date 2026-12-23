@@ -8,7 +8,7 @@ import type { Sim } from '../internals'
 import type { Unit } from '../unit'
 import { board, BOARD_REACH, boardingPoint, craftOf } from './boarding'
 import { exitPoint, leaveCraft } from './exits'
-import { drivable } from './hulls'
+import { drivable, touchesCraft } from './hulls'
 
 /**
  * acPatrulla's link (FUN_00516230): it only gets into an element nearer than this (the float
@@ -63,8 +63,8 @@ export function linkEntry(
 
 /**
  * Getting into the element of a link once on its way (acUsaHab, as the point the link gave is
- * reached: OURS, within reach of it, as a commando's `stepBoard`): it boards the vehicle or goes
- * into the house. Returns whether it is in.
+ * reached: OURS, within reach of it, as a commando's `stepBoard`; and a vehicle, as soon as it
+ * touches it): it boards the vehicle or goes into the house. Returns whether it is in.
  */
 export function linkEnter(
   w: Sim,
@@ -73,8 +73,9 @@ export function linkEnter(
   point: readonly [number, number],
 ): boolean {
   if (inside(u)) return true
-  if (Math.hypot(point[0] - u.x, point[1] - u.y) > BOARD_REACH + u.radius) return false
   const o = w.object(name)
+  const near = Math.hypot(point[0] - u.x, point[1] - u.y) <= BOARD_REACH + u.radius
+  if (!near && !(o && touchesCraft(u, o))) return false
   if (o?.craft) {
     board(w, u, o, o.craft)
     return u.aboard !== null

@@ -26,7 +26,7 @@ import { playPose } from '../poses'
 import type { Unit } from '../unit'
 import type { UseAction } from '../verbs/use'
 import { endOrder } from '../walking/motor'
-import { drivable } from './hulls'
+import { drivable, touchesCraft } from './hulls'
 
 /**
  * The vehicle a commando sits in (ClassAcUsaHabitaculo in its state 0: `bicho+0x138`, the
@@ -123,15 +123,23 @@ function besideHull(u: Unit, o: WorldObject, c: CraftState): [number, number] {
 }
 
 /**
- * auUsar on its way to a vehicle: once the walk is over near the boarding point, it gets in
- * (`board`); if the walk ended elsewhere it gives up saying NM (OURS: it could not get there, as
- * the game's walks say when they fail); if the vehicle can no longer be got into, silently.
- * Returns whether it is over.
+ * auUsar on its way to a vehicle: as soon as it touches it, wherever it was walking to, it gets in
+ * (`board`; ClassAcUsaHabitaculo takes MSGA_COLISION_DINAMICA with its vehicle, `0x53adb0` →
+ * FUN_005393c0, FUN_00538530). It is asked right after the character's own step, before the
+ * contacts' pass turns it away. OURS: also once the walk is over near the boarding point (a
+ * hull's is just out of it); if the walk ended elsewhere it gives up saying NM (it could not get
+ * there, as the game's walks say when they fail); if the vehicle can no longer be got into,
+ * silently. Returns whether it is over.
  */
 export function stepBoard(w: Sim, u: Unit, use: UseAction, point: [number, number]): boolean {
   const o = w.object(use.object)
   if (!o?.craft || !lying(o) || !canBoard(u, o, o.craft)) {
     endOrder(u)
+    return true
+  }
+  if (touchesCraft(u, o)) {
+    endOrder(u)
+    board(w, u, o, o.craft)
     return true
   }
   if (u.path.length > 0) return false

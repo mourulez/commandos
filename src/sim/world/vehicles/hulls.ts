@@ -53,6 +53,11 @@ export interface VehicleBody extends Body {
   vy: number
   /** Under way (MSGO_MOTOR_GETENMARCHA: `motor+0x1c` bit 2). */
   moving: boolean
+  /**
+   * What its bumper leaves of its step before the contact is answered (method 6): the raft's half
+   * (0x45d7d0); the truck's and the boat's do not touch it (0x45bcb0, 0x45e830).
+   */
+  bumped: number
 }
 
 /**
@@ -72,6 +77,7 @@ export function vehicleBodies(w: Sim): VehicleBody[] {
   const add = (id: string, b: Body & Pose, v: VehicleState, still: boolean) =>
     out.push({
       id,
+      bumped: v.kind === 'raft' ? 0.5 : 1,
       x: b.x,
       y: b.y,
       z: b.z,
@@ -97,12 +103,23 @@ export function vehicleBodies(w: Sim): VehicleBody[] {
  * (FUN_0043f4a0 → FUN_0043e170): their heights overlap, and the cylinder meets the raft's or the
  * hull (`polygonContact`). Null, it does not.
  */
-export function touchVehicle(u: Body, v: VehicleBody): ShapeContact | null {
+export function touchVehicle(u: Body, v: Body & Pick<VehicleBody, 'polygon'>): ShapeContact | null {
   const d2 = (u.x - v.x) ** 2 + (u.y - v.y) ** 2
   const reach = u.radius + v.radius
   if (d2 >= reach * reach || v.z > u.z + u.height || u.z >= v.z + v.height) return null
   if (v.polygon) return polygonContact(v.polygon, u.x, u.y, u.radius)
   return { kind: 'circle', x: v.x, y: v.y, radius: v.radius }
+}
+
+/**
+ * The character touches the vehicle, solid or not (a machine-gun nest is FL_NOSOLIDO, and says so
+ * all the same): MSGA_COLISION_DINAMICA.
+ */
+export function touchesCraft(u: Body, o: WorldObject): boolean {
+  if (!o.craft) return false
+  const { x, y, z, height } = o
+  const body = { x, y, z, height, radius: o.craft.vehicle.radius, polygon: hullOf(o) }
+  return touchVehicle(u, body) !== null
 }
 
 /** Some vehicle is where the body would stand (the physics' phase 0x10 at a point). */
