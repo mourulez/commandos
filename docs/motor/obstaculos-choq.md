@@ -326,7 +326,7 @@ El motor no busca camino ni espera. **La salida es de la acción que lo manda:**
 
 - **Objetivo detrás del camión aparcado.** El motor solo rodea si la proyección del objetivo cae fuera de la cara que toca. Si cae dentro, va a ponerse frente a él y al volver a tocar da `MOTOR_CRISIS`. **El original sale: con `AcpAndar`, por el buscador**; en su ruta, da media vuelta.
 - **`BARRIL5` de la 1: el original también se atasca** (deducido de las reglas leídas; no visto en el juego). La pared está a 21,5 del centro del barril: quedan 11,5 y el soldado mide 20. Los dos puntos de prueba del círculo caben, porque no son los de los lados, así que elige el lado en que está, el de la pared. Rebota, vuelve a tocar el mismo círculo y se rinde sin dejar el rodeo: no hay ningún mensaje, y `AcpAndar` nunca se entera. El empujón no lo cambia. No hay que ponerle salida.
-- **El soldado que no vuelve a su sitio** (20 y 157): en el port lo para una **pared del SEC**, porque va siempre recto. En el original la línea no está libre en ninguna de las órdenes de volver a formar, así que **va con el buscador** (modo 4).
+- **El soldado que no vuelve a su sitio** (20 y 157): en el port lo para una **pared del SEC**, porque va siempre recto. En las primeras órdenes de volver a formar la línea no está libre (seis seguidas en la 20, todas en la 157), así que en el original **va con el buscador** (modo 4) y no llega a ese punto.
 
 ### Choque entre bichos (fase `0x10`, observado)
 
