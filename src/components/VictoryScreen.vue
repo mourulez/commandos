@@ -257,7 +257,8 @@ p {
 .options {
   display: flex;
   justify-content: center;
-  gap: calc(40 * var(--px));
+  /* The three options do not fit side by side with their gap on a 4:3 screen. */
+  gap: clamp(0px, 100vw - 1100 * var(--px), 40 * var(--px));
   min-height: max(44px, 80 * var(--px));
 }
 
