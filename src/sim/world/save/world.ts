@@ -59,7 +59,7 @@ export { SaveError } from './codec'
  * The version of the format. One more every time a save written before would not mean the same:
  * a field more or less, or one that means something else.
  */
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 /** Plain JSON: `JSON.stringify` and `JSON.parse` leave it as it is. */
 export interface WorldSave {
