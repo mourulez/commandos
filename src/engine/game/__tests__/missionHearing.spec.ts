@@ -8,9 +8,11 @@ import type { EntitiesFile } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
+import { BRAIN_EVENT, BRAIN_STATE } from '@/sim/brain'
 import { NOISE_RADIUS } from '@/sim/hearing'
 import type { Unit, World } from '@/sim/world'
 import { locate } from '@/sim/nav/navMesh'
+import { findPath } from '@/sim/nav/path'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
 const files = import.meta.glob<unknown>(
@@ -63,6 +65,12 @@ function freeShot(w: World, unit: Unit) {
     if (!w.weaponBlocked(unit.id, target)) return target
   }
   throw new Error(`No free shot for ${unit.id}`)
+}
+/** Dead at once, and the tick after. */
+function kill(w: World, unit: Unit) {
+  w.impact(unit, { type: 0, power: 1e9, from: null })
+  expect(unit.death).not.toBeNull()
+  w.step()
 }
 const lasting = (w: World, code: string) => w.lastingNoises.filter((n) => n.code === code)
 
@@ -213,7 +221,19 @@ describe('the noises of the missions', () => {
     expect(driver.verb!.weapon!.burst).toBeNull()
   })
 
-  it('a nest’s burst: MET1 on the nest while it sounds', () => {
+  it('the driver’s burst stops with him if he dies in the middle of it', () => {
+    const w = mission('0000')
+    const driver = w.unit('CONDUC')!
+    w.command({ type: 'verb', unit: driver.id, verb: 'METRALLETA' })
+    for (let i = 0; i < 20; i++) w.step()
+    w.command({ type: 'verb', unit: driver.id, verb: 'METRALLETA', target: freeShot(w, driver) })
+    until(w, () => lasting(w, 'MET0').length > 0)
+    kill(w, driver)
+    expect(lasting(w, 'MET0')).toEqual([])
+  })
+
+  /** The nest of the north fires at the driver, who moves in front of it. */
+  function nestFiring() {
     const w = mission('0001')
     const nest = w.object('METR_NORTE')!
     const gunner = w.unit('ART_METR_NORTE')!
@@ -228,12 +248,25 @@ describe('the noises of the missions', () => {
       commando.prevX -= 1
       w.step()
     }
+    return { w, nest, gunner, commando }
+  }
+
+  it('a nest’s burst: MET1 on the nest while it sounds', () => {
+    const { w, nest, gunner, commando } = nestFiring()
     expect(lasting(w, 'MET1')).toMatchObject([{ kind: 3, by: nest.id }])
     ahead(w, commando, nest, gunner.angle + 180, 2000)
     until(w, () => lasting(w, 'MET1').length === 0, 300)
   })
 
-  it('the patrol boat’s burst: METL on the boat, going with it', () => {
+  it('a nest’s burst stops with its gunner if he dies in the middle of it', () => {
+    const { w, gunner } = nestFiring()
+    expect(lasting(w, 'MET1')).toHaveLength(1)
+    kill(w, gunner)
+    expect(lasting(w, 'MET1')).toEqual([])
+  })
+
+  /** The patrol boat fires at the sniper, ahead of it. */
+  function boatFiring() {
     const w = mission('0001')
     const boat = w.unit('LANCHA')!
     const commando = w.unit('FRANCOT')!
@@ -241,10 +274,114 @@ describe('the noises of the missions', () => {
     w.step()
     ahead(w, commando, boat, boat.angle, 200)
     until(w, () => lasting(w, 'METL').length > 0, 400)
+    return { w, boat, commando }
+  }
+
+  it('the patrol boat’s burst: METL on the boat, going with it', () => {
+    const { w, boat } = boatFiring()
     expect(lasting(w, 'METL')).toMatchObject([
       { kind: 3, by: boat.id, at: [boat.x, boat.y, boat.z] },
     ])
     until(w, () => lasting(w, 'METL').length === 0)
     expect(boat.gunSound).toBeNull()
+  })
+
+  it('the patrol boat’s burst stops with it if it is dead in the middle of it', () => {
+    const { w, boat, commando } = boatFiring()
+    const { gunSound } = boat
+    expect(gunSound).not.toBeNull()
+    // Nothing kills it yet: it is given the death of another.
+    kill(w, commando)
+    Object.assign(boat, { death: structuredClone(commando.death), gunSound })
+    w.step()
+    expect(lasting(w, 'METL')).toEqual([])
+  })
+})
+
+describe('the soldiers react (docs/motor/soldados.md)', () => {
+  /** `unit`, `from` away from the soldier, where he can walk to but does not look. */
+  function behind(w: World, unit: Unit, soldier: Unit, from: number) {
+    for (let a = 0; a <= 130; a = a > 0 ? -a : 10 - a) {
+      ahead(w, unit, soldier, soldier.angle + 180 + a, from)
+      if (!w.mesh.sectors[unit.sector]?.walkable) continue
+      const [here, there] = [soldier, unit].map((u) => [u.x, u.y] as [number, number])
+      if (findPath(w.mesh, here!, soldier.sector, there!)) return
+    }
+    throw new Error(`No ground at ${from} of ${soldier.id}`)
+  }
+  /** Only this soldier is left of the Germans: the rest neither see nor hear nor think. */
+  function only(w: World, id: string): Unit {
+    for (const u of w.units)
+      if (u.side === 1 && u.id !== id)
+        Object.assign(u, { heard: null, vision: null, brain: null, behaviour: null })
+    const soldier = w.unit(id)!
+    Object.assign(soldier, { behaviour: null })
+    for (let i = 0; i < 3; i++) w.step()
+    expect(soldier.brain!.state).toBe(BRAIN_STATE.patrolling)
+    return soldier
+  }
+  /** The green beret, there, draws his pistol and fires once; and is no longer there. */
+  function shoot(w: World, beret: Unit) {
+    const { x, y } = beret
+    w.command({ type: 'verb', unit: beret.id, verb: 'PISTOLA' })
+    for (let i = 0; i < 20; i++) w.step()
+    w.command({ type: 'verb', unit: beret.id, verb: 'PISTOLA', target: freeShot(w, beret) })
+    until(w, () => w.noises.some((n) => n.code === 'PIPA'))
+    Object.assign(beret, { x: 0, y: 0, prevX: 0, prevY: 0 })
+    return { x, y }
+  }
+
+  it.each([500, 700])('mission 1: a calm BAP2 and a pistol shot at %i', (from) => {
+    const w = mission('0000')
+    const soldier = only(w, 'VIGI_LANCH0')
+    const beret = w.unit('COMANDO')!
+    expect(soldier.brain!.kind).toBe('bap2')
+    behind(w, beret, soldier, from)
+    const { x, y } = shoot(w, beret)
+    w.step()
+    const b = soldier.brain!
+    if (from > NOISE_RADIUS.PIPA) {
+      for (let i = 0; i < 100; i++) w.step()
+      expect([b.state, b.event, b.noise]).toEqual([BRAIN_STATE.patrolling, BRAIN_EVENT.none, null])
+      return
+    }
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanWalking, BRAIN_EVENT.sound])
+    until(w, () => b.state === BRAIN_STATE.scanFourSides, 1000)
+    expect(Math.hypot(soldier.x - x, soldier.y - y)).toBeLessThan(5)
+  })
+
+  it('mission 1: the knife, at the same distance, is nothing to him', () => {
+    const w = mission('0000')
+    const soldier = only(w, 'VIGI_LANCH0')
+    const [beret, other] = [w.unit('COMANDO')!, w.unit('VIGI_LANCH3')!]
+    behind(w, other, soldier, 500)
+    behind(w, beret, other, 30)
+    const target = { x: other.x, y: other.y, unit: other.id, object: null }
+    w.command({ type: 'verb', unit: beret.id, verb: 'CUCHILLO', target })
+    until(w, () => other.death !== null)
+    for (let i = 0; i < 100; i++) {
+      w.step()
+      expect(soldier.heard).toEqual([])
+    }
+    expect(soldier.brain!.state).toBe(BRAIN_STATE.patrolling)
+  })
+
+  it.each(['BAP1_MURO', 'BANPE1_BARRERISTA'])('mission 2: %s turns to the shot, there', (id) => {
+    const w = mission('0001')
+    const soldier = only(w, id)
+    const b = soldier.brain!
+    expect(['bap1', 'banpe1']).toContain(b.kind)
+    const [x, y, angle] = [soldier.x, soldier.y, soldier.angle]
+    behind(w, w.unit('COMANDO')!, soldier, 500)
+    const at = shoot(w, w.unit('COMANDO')!)
+    w.step()
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanning, BRAIN_EVENT.sound])
+    for (let i = 0; i < 30; i++) w.step()
+    const to = (Math.atan2(at.y - y, at.x - x) * 180) / Math.PI
+    expect(Math.cos(((soldier.angle - to) * Math.PI) / 180)).toBeCloseTo(1, 6)
+    expect(Math.hypot(soldier.x - x, soldier.y - y)).toBeLessThan(1)
+    until(w, () => b.state === BRAIN_STATE.patrolling)
+    for (let i = 0; i < 80; i++) w.step()
+    expect(soldier.angle).toBeCloseTo(angle, 6)
   })
 })
