@@ -141,7 +141,7 @@ Salir de cualquier estado pone antes `+0xd8` = 0.
 
 **Al oírlo** (`FUN_004dd910`). El oído manda un mensaje por cada ruido y tick ([ruidos-eventos.md §1.1](ruidos-eventos.md#11-los-ruidos-obs)); si llegan varios, se queda el último.
 
-- **Peligro** (`0x4ddfe1`), con su espera `+0x5c` ≤ 0: `+0x120` = 1; el punto donde se oye (`+0x128..+0x130`) y su sector (`+0x134`); `+0x1d4` = 0; quién lo ha hecho (`+0x1f4`), si su código es de los que recuerda, o 0; y todo eso queda además **pendiente** (`+0x204` = 1, `+0x208..+0x210`, sector `+0x228`).
+- **Peligro** (`0x4ddfe1`), con su espera `+0x5c` ≤ 0: `+0x120` = 1; el punto donde se oye (`+0x128..+0x130`) y su sector (`+0x134`); `+0x1d4` = 0; quién lo ha hecho (`+0x1f4`), si su código es de los que recuerda, o 0; y el punto y su sector quedan además **pendientes** (`+0x204` = 1, `+0x208..+0x210`, sector `+0x228`).
 - **Peligro en el estado 7** (`0x4de082`), también durante la espera: **alerta = NERV·20**. El que apuntaba a un comando quieto empieza a disparar. En los demás estados (tampoco en calma) un ruido no toca la alerta.
 - **Atención** (`0x4de0f0`), con su espera `+0x60` ≤ 0, si no es suyo y su punto no es `+0x160`: `+0x124` = 1 y los mismos campos, sin dejar nada pendiente. `+0x160` es **el sitio del señuelo que ya ha visto**: se escribe en `0x4ddb65`, cuando con el evento 4 ve un elemento con el bit `0x100` justo en el punto del ruido; con `+0x15c`, en 0xa pasa a 8 con 400 ticks mirándolo (`0x4e11be`).
 - **De quién se acuerda** (`FUN_004d9c10`): `PIPA`, `FUSL`, `MET0`, `MET1`, `METL`, `METT`, `ALRM`, `VMUE`, `ALTO`, `ATAK`, `LADR` y `QUIE`. Este último es una errata del original: el código de la voz es `QIEN`, así que no pregunta por un «¿quién va?».
@@ -177,7 +177,7 @@ Los comandos no contestan: a su disparo se va a donde se oyó.
 | 8 y 0xc por un enemigo perdido (evento 7) | solo un peligro (`+0xd8` = 1) |
 | 0xa y 0x10 por un enemigo perdido (evento 7) | nada, salvo que le den: el peligro queda pendiente |
 
-**El pendiente** se recoge **al acabar los cuatro lados** (`0x4e13e7`): evento 0, la pisada pendiente y después `+0x208` como si lo acabara de oír (`+0x128`, `+0x120` = 1, `FUN_004dafe0`). Si actúa, no pasa a 0x12. `+0x204` = 0 de todas formas. `AcBap` no pasa por 0xc: lo guarda y nunca lo usa.
+**El pendiente** se recoge **al acabar los cuatro lados** (`0x4e13e7`): evento 0, la pisada pendiente y después `+0x208` como si lo acabara de oír (`+0x128`, `+0x120` = 1, `FUN_004dafe0`); a quién pregunta (`+0x1f4`) no se guarda con él: es el del último ruido que apuntó. Si actúa, no pasa a 0x12. `+0x204` = 0 de todas formas. `AcBap` no pasa por 0xc: lo guarda y nunca lo usa.
 
 **Tocar a quien lo ha hecho es llegar** (`FUN_004dfd00`, `0x4dfef3`): `MSGA_COLISION_DINAMICA` con él, en 0xa, con evento 4 y `+0x1d4` = 0.
 
