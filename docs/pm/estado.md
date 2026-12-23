@@ -12,6 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | VEH-08.1 | implementador, Opus | `tarea/VEH-08.1` | `4769b97` | 1 | Corregida y ampliada con VEH-01.1 (`373b4a7`, copia `agent-a068c0c87a74a5290`, `SAVE_VERSION` 8). Segunda revisión: INTEGRAR. Rebasada sobre `40041c4`; repitiendo las cuatro comprobaciones. Al integrar: `CLAUDE.md` (los soldados rodean los vehículos parados; vehículos, barriles y cepos empujan) y VEH-08.2 (las semillas 143 y 145), y que se sube a un vehículo al tocarlo. Luego, VEH-01.2, y la VEH-08.2, que va antes que SOL-07.1 |
 | FLU-04 | implementador, Sonnet | `tarea/FLU-04` | `c6875f2` | 0 | Terminada (`af9a447`, copia `agent-a1f24c3b0ff8b94e5`), con los retoques del PM. Capturas enviadas al usuario el 2026-12-23: **aprobado por el usuario el 2026-12-23**. En revisión sobre `af9a447` (`a89b6535509758c72`); con su INTEGRAR, se integra sin preguntar más. Al integrar: `CLAUDE.md` («Menús»: opciones del inicio y partida suelta; «Estructura»: `MissionCarousel.vue`, `missionList.ts`). Luego, UI-02, que toca los mismos menús |
+| UI-04 | implementador, Sonnet | `tarea/UI-04` | el de este apunte | 0 | Encargada el 2026-12-23: solo convertir y registrar los sonidos; cada uno se conecta en su tarea |
 
 «Desde» es el commit del que sale la rama.
 
