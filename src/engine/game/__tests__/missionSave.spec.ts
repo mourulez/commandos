@@ -70,7 +70,7 @@ function mission(id: string): World {
 }
 
 /** The mission's data and what is only built when it is asked for: a world never changes them. */
-const FIXED = new Set(['mesh', 'climbable', 'choq', 'sequences', 'faces', 'diveMesh'])
+const FIXED = new Set(['mesh', 'climbable', 'sequences', 'faces', 'diveMesh'])
 
 /** What a tick starts by making anew: a world just restored does not have it yet. */
 const REMADE = new Set(['moves', 'events'])
@@ -177,7 +177,7 @@ const SCENES: Record<string, Scene> = {
       strengthen(w)
       const [truck, raft] = [w.object('CAMION')!, w.object('BALSA')!]
       stand(w, 'CONDUC', truck.x - 75, truck.y + 75, 25)
-      stand(w, 'LANCHERO', raft.x, raft.y, 25)
+      stand(w, 'LANCHERO', raft.x, raft.y, 45)
       Object.assign(w.unit('COMANDO')!, { x: 440, y: 2790, prevX: 440, prevY: 2790, sector: 65 })
     },
     script: {
