@@ -1,0 +1,308 @@
+# El rifle con mirilla del francotirador
+
+`IT_MIRILLA` es la tercera arma de `ClassAUDisparar`, después de la pistola y la metralleta: el francotirador la desenfunda, el cursor pasa a ser una lente de aumento y cada clic es un tiro de 100 a menos de 1000. Desde la balsa dispara por otro código, sin desenfundar.
+
+Este documento dice solo lo que cambia con respecto a la pistola. Lo común está en [disparo.md §1](disparo.md) (estados, línea de tiro, registro del tiro), [verbos.md §1.3](verbos.md) (munición) y [verbos.md §2.8](verbos.md) (la pistola en el port). Método y herramientas, en [ejecutable.md](../formatos/ejecutable.md); todo se ha leído con `tools/re/exe.py`, sin decompilar.
+
+**Obs.** = lo hace el código o está en los datos (se cita la dirección). **Inf.** = deducido. **Nuestro** = decisión del port. Un tick son 50 ms. `bicho+0xNN` son campos del personaje; `+0xNN` sin más, de la acción.
+
+## 1. Lo observado en el original
+
+### 1.1 Resumen
+
+| | Pistola | Mirilla |
+| --- | --- | --- |
+| Verbo / índice del arma | 1 / 1 | **12 / 2** |
+| Alcance (3D, entre puntos de tiro, + 0,1) | 300 | **1000** (`0x6de728`) |
+| Impacto | tipo 0, potencia 40 | tipo 0, **potencia 100** |
+| Enfriamiento `+0x2c` | 1 | **10** |
+| Gasto por tiro | nada | **1 bala** |
+| Fogonazo | `DISPAROPISTOLA` | **ninguno** |
+| Secuencias | `…PISTOLA` | `DESENFUNDARIFLE`, `APUNTARIFLE`, `DISPARARIFLE` |
+| Sonido | `PIPA` | **`MIRI`** (`FRANCO.WAV`, a 0,75) |
+| Ruido del tiro | sí | **nadie lo oye** |
+| Ruido del fallo | `PING`, radio 125 | `PING`, radio 125 |
+| Altura del tirador (`bicho+0x58`) | entera (40) | **la mitad (20)** mientras la tiene fuera |
+| Cursores puede / no puede | `0x1c` / `0x1d` | `0x18` / `0x19`: la **lente** |
+| Desde un vehículo | no | **sí**, con `FTCANSHOOT` (la balsa) |
+
+Registro del verbo (`0x7b1ef8`, lo llena `FUN_006d36f0`): id 12, código `MIRA`, `+0x38` = 1 (mientras corre, la pila sigue enseñando los demás verbos, como con la pistola), `+0x48` = 40 (`auDisparar`), subcomando `MIRILLA`, `+0x74` = 0, cursores `0x18` y `0x19`, `+0x90` = 1 (`BPERMITIDOENVEHICULOS`).
+
+### 1.2 Sacarla y guardarla (a pie)
+
+**Sacarla** (`FUN_00426040`, el método 12): lo de la pistola. Pide `DESENFUNDARIFLE` (velocidad 1, prioridad 6, una vez), `+0x104` = lo que dura (6 ticks), dice `NM` y pasa al estado 1. Con el índice 2, además, y después de pedir la animación:
+
+- guarda `bicho+0x58` en `+0x100` y hace `bicho+0x58 *= 0,5` (`0x6dcdb8`): de 40 a 20.
+
+**Qué es `bicho+0x58`:** la altura de su volumen, la `.H` de `.VOLCOLISION`. A la mitad:
+
+- su punto de tiro baja a `z + 20`: su bala sale más baja y choca con lo que la de la pistola (`z + 40`) pasa por encima;
+- los ojos de los soldados apuntan a `z + 20` ([vision.md](vision.md)): un muro bajo lo tapa;
+- su cilindro para choques, polvo y explosiones mide 20 de alto.
+
+**No hace falta estar agachado, y sacarla lo levanta.** `FUN_0055fde0`, con el último argumento a 1 (así lo llaman `DESENFUNDA…` y `DISPARA…` de todas las armas), si está agachado (`0x10000` en `bicho+0x228`) borra las banderas `0x30000` y devuelve a `bicho+0x58` su valor entero, `bicho+0x320`. Como va antes de la mitad, siempre es de 40 a 20. No hay secuencias de rifle agachado ni tumbado. (Agacharse, `FUN_0041fa20` → `FUN_0055f980`, deja la altura en 1/8: de 40 a 5, `0x6dc4b0`; levantarse, `FUN_0055f960`, la restaura.)
+
+**No anda.** Con el rifle fuera cada toque es un tiro, y no hay «ir a». Sí se gira hacia donde se dispara.
+
+**Guardarla** (`FUN_004261e0`, el método 13): restaura `bicho+0x58` desde `+0x100`, suelta la animación, dice `NM` si le quedan balas e `IM` si no, y pasa al estado 0. No vuelve a agacharse.
+
+La guardan:
+
+- tocar otra vez el verbo, o elegir otro (el método 10 siempre acepta);
+- el botón derecho (`MSG_BOTON2VIRTUAL`, `FUN_005e0570` → `FUN_005dff80`);
+- agacharse, que es otra acción;
+- **quedarse sin balas** (§1.4);
+- morir: `acMuerte` (`.CARISMA` 999) toma el sitio, sin voz de guardar.
+
+**Una herida no la guarda**: solo se ve `HERIDO1`. `ClassAUDisparar` no atiende el impacto.
+
+### 1.3 Apuntar: la lente
+
+Mientras el rifle está fuera, cada movimiento del ratón pone el cursor `0x18` si se puede disparar ahí o `0x19` si no. Lo decide el método 14 (`FUN_004276f0`): **la misma prueba que el tiro** (alcance y línea), hecha contra el elemento o el punto bajo el ratón. No mira el enfriamiento.
+
+Al poner uno de esos dos cursores (`FUN_00603ae0` → `FUN_005ec2a0`), `FUN_0059d560` enciende la lente (`0x781d9c`), apunta si se puede (`0x781da0`) y esconde el cursor normal. El visor la pinta sobre el mapa ya dibujado (`FUN_0059e0d0` → `FUN_0059f2d0`):
+
+- **Dónde:** centrada en el ratón. El punto al que se apunta es el centro.
+- **Tamaño:** un círculo de **radio 40** (`FUN_0059e9a0(40, 0,7)`, `0x6cf710`), en píxeles de pantalla del juego, que son los del mapa a su escala.
+- **Aumento de ojo de pez.** El píxel a distancia `x` del centro, en una fila con media anchura `w = trunc(√(40² − y²))`, enseña el que está a
+
+  `d(x) = trunc(0,7 · w · (2/π) · asin(x / w))`
+
+  y en vertical, lo mismo por columnas. En la fila del centro:
+
+  | `x` | 0 | 5 | 10 | 20 | 30 | 39 | 40 |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `d` (sin truncar) | 0 | 2,23 | 4,50 | 9,33 | 15,12 | 24,01 | 28 |
+
+  Es decir, **× 2,24 en el centro**, y en 40 píxeles de radio cabe un círculo de 28 del mapa. El arco seno y el seno de la rutina son inferidos (`FUN_00652490`, `FUN_00651d90`); la forma se ha comprobado con los números.
+- Los decimales mayores que 0,25 se reparten en damero (± 1) y dentro se promedian 4 píxeles (`FUN_0059eeb0`). Es el suavizado de 1998: no hace falta copiarlo.
+- **No se puede: la lente se pone roja oscura.** `FUN_0059f050` deja solo los 4 bits altos del rojo (máscara `0xf000` en RGB565). Es la única señal, y vale igual para «demasiado lejos» y para «algo en medio».
+- **Encima, la retícula** `C_MIRILL.RLE` (95 × 95, punto caliente en el centro, 47, 47; `FUN_005978a0`): un aro negro grueso con una cruz fina, abierta en el centro. Está en `BMPS/SYSTEM/OPCIONES/MIRILLA.WAD`, no en `CURSORES.WAD`. Los dos cursores comparten la imagen `C_MIRA2.RLE` (23 × 23, punto caliente 11, 12), que con la lente no se ve.
+
+El interfaz del francotirador enseña además las balas (elemento `0x16`, `0x5df264`, si `FUN_00425eb0(12)` ≠ 0). **Inf.:** la ventana de `BALA0000.RLE`. El port ya las cuenta en el botón del verbo.
+
+### 1.4 El tiro (a pie)
+
+Un toque (`FUN_00427800` → `FUN_00427200` a un elemento, tipo **3**; `FUN_004272f0` a un punto, tipo **4**) manda girar el cuerpo y la cabeza y pone `+0xec` = 4. Si está enfriando (estado 3), solo se gira: **ese tiro se pierde**. Si no, pasa al estado 2.
+
+| Estado | Cada tick (`FUN_00427bd0`) | Pasa a |
+| --- | --- | --- |
+| — | `+0x104` > 0 (desenfundando): solo la baja. El toque dado entretanto queda pendiente | |
+| 1, fuera | con 0 balas, se guarda (`IM`) | 0 |
+| 2, apuntando | espera a estar a menos de 5° o a agotar 4 ticks; entonces, la prueba | 3 o 1 |
+| 3, enfriando | cuenta `+0xfc` | 1 |
+
+**La prueba** (`FUN_00426cf0`): arma habilitada, munición > 0, distancia ≤ 1000 + 0,1 y línea libre.
+
+- **Falla:** olvida el objetivo, dice `IM` (3), vuelve al estado 1 y **no gasta bala**.
+- **Pasa:** pide `DISPARARIFLE` y, **en el mismo tick**, sale el tiro (`FUN_004273e0`), `+0xfc` = 10, estado 3 y una bala menos. Acertar no dice ninguna voz. No hay fogonazo: solo lo piden los índices 1 y 3.
+
+**El enfriamiento.** Con el tiro en el tick T, los ticks T+1 a T+10 siguen en el estado 3 y **T+11 lo devuelve al 1**: `0x427dc3` compara antes de restar. La última bala: al quedar en 0, el verbo deja de estar disponible (`FUN_0055ef40(12)`) y el rifle se guarda solo, con `IM`, en T+12.
+
+**El registro del tiro** (`FUN_005d3070` a un elemento, `FUN_005d3280` a un punto; lo resuelve `FUN_005d18b0`):
+
+| Campo | Valor |
+| --- | --- |
+| origen → final | punto de tiro del tirador → el del blanco (`z` + su altura) o el punto tocado |
+| elemento | el blanco; ninguno si la línea se corta, si pasa de 1000 o **si se dispara a un punto** |
+| tipo, potencia | 0, 100 |
+| `+0x2c` | 0: el polvo no hiere |
+| `+0x30` | 1: si falla, `PING` en el final |
+| ruido | tipo 3, código `MIRI`, en el origen |
+| sonido | `MIRI` a 0,75 |
+| si falla | `DISPFALL`, `ANDAR` |
+
+**Quién lo oye.** `MIRI` no está en la tabla de radios (`0x7712e0`) y `FUN_005d8ff0` lo descarta: **el disparo no lo oye nadie**. El fallo sí se oye, donde cae: el `PING` llega a menos de 125 ([ruidos-eventos.md](ruidos-eventos.md)). Y a quien cae lo ven los demás, como a cualquier cuerpo.
+
+**Qué corta la línea** ([disparo.md §1.6](disparo.md)): el SEC, los obstáculos del CHOQ y los elementos con la bandera `0x800` (`OCLU` a 1 en el MIS). `FUN_005d0340` devuelve el elemento encontrado y `FUN_005d04d0` da la línea por cortada. En los datos **no hay ninguno con `OCLU 1` en las misiones 1 y 2**. **Los demás personajes no paran la bala ni la reciben**: pasa a través.
+
+### 1.5 A quién se le puede dar
+
+El blanco no lo busca la bala: es **el elemento que está bajo el centro de la lente en el momento del clic**. Un tiro a un punto no hiere a nadie, aunque pase por encima de alguien.
+
+Lo elige `ClassEngineJuego` (método 9, `FUN_00598430`): recorre la lista `SELE` del mundo (`mundo+0x230`), se queda con los que tienen el píxel dentro de su caja de pantalla ([navegacion.md](navegacion.md#qué-hay-bajo-el-toque-observado)) **y pasan la máscara del cursor**, y de ellos toma el de mayor `y`. La máscara es de cada cursor (registro `+0xcc`, que `FUN_00603ae0` copia al motor, `+0x78`). La de todas las armas de mano, `0x18`, `0x19` y de `0x1c` a `0x1f`, es **1**. Con ella pasan:
+
+- cualquier comando que no sea el que dispara (el método 2 de la clase da 2);
+- cualquier otro con el bit 1 en `bicho+0x234`, que ponen sus acciones (tercera máscara del registro de acciones, `+0x14`; [objetos.md §1.4](objetos.md)).
+
+| Bajo la mira | `+0x234` | ¿Es blanco? | Qué le hace un tiro de 100 |
+| --- | --- | --- | --- |
+| Soldado vivo | `acMuerte` `0x81`, `AcBap…` `0x183` | sí | muere: su energía es 100 |
+| Soldado cayendo | igual | sí | nada: gasta la bala |
+| **Cuerpo** de soldado | `0xc` | **no**: es suelo | polvo y `PING` |
+| Otro comando | (tipo 2) | sí | 100 de daño: muere si su energía no pasa de 100 ([comandos.md](comandos.md#energía-observado)) |
+| Barril | `0xa5` | sí | estalla |
+| Bomba | `0xa1` | sí | estalla en el tick siguiente |
+| Camión | `acExplotaVeh` `0x81` | sí | uno de sus 30 tiros |
+| Nido con artillero | el artillero, `0x83` | sí, él | muere |
+| Nido vacío o con un comando | `0x85` | sí, el nido | se lo pasa a quien va en él; vacío, nada |
+| Balsa | `0x24` | **no**: es suelo | — |
+| Señuelo, cepo | `0x20` | **no** | — |
+| Lancha patrullera | 0 | **no** | — |
+| Casa | 4 | **no** | — |
+
+**Los que van dentro de algo.** Al subir a un vehículo o entrar en una casa, el bicho sale de `SELE` (`FUN_005375c0`), y sin estar en ella no hay forma de apuntarle. La excepción es `vehículo+0x10 & 0x10`, que es **el tipo `ARMA_ESTATICA`**: el nido. Al sentarse un alemán, `FUN_00514190` lo mete en `SELE` y saca al nido. Así:
+
+- los de la balsa, el camión y las casas **no se pueden tocar**. Tampoco a través de la balsa: el rifle no la toma como blanco;
+- al artillero del nido, sí.
+
+Qué hace cada impacto está en [disparo.md](disparo.md), [muerte.md §1.2](muerte.md), [explosiones.md](explosiones.md) y [nido.md](nido.md).
+
+### 1.6 La munición
+
+- `.MUNMIRILLA` de `auDisparar`; **0 si falta** (tabla de armas, `+0x74`). `.MUNFUSIL`, que está al lado en muchos MIS, no lo lee nadie.
+- Con 0 el verbo no está en la pila. Se guarda solo al gastar la última (§1.4).
+- **Recargar:** `MSGA_RECARGA_ARMA` (`FUN_00427800`) suma las balas y vuelve a enseñar el verbo (`FUN_0055ef20(12)`), si tiene el arma. Lo manda la caja `CAJABALA` (`acRecarga .TOKENARMA MIRILLA`; en la 2, `.BALAS 3`, [objetos.md](objetos.md)). `MSGA_RECOGE_ARMA` da el arma a quien no la tenía.
+
+### 1.7 Desde un vehículo
+
+A bordo la acción en marcha es `ClassAUUsarVehiculo` (vtable `0x6ddacc`), y el tiro es suyo, no de `ClassAUDisparar`.
+
+- **Cuándo se enseña el verbo** (`FUN_00434c70`, el método 17): si el vehículo tiene `.FTCANSHOOT 1` (bandera 8) y al comando le quedan balas. **No mira la plaza**: también puede quien conduce.
+- Lo tienen `ZODIAC`, `ZODIAC5`, `ZODIAC17` y `BARMAD`. El camión, no.
+- **Tocar el verbo** (`FUN_004340c0`): dice `NM`, `+0x18c` = 12 y salen los cursores `0x18` y `0x19`, con su lente y su rojo (método 14, `FUN_004331c0`). Otra vez, o el botón derecho: `NM` y vuelve a los del vehículo.
+- **Cada toque** en el mapa (`FUN_00433800`) hace la misma prueba:
+  - pasa: sale `FUN_005d3070` o `FUN_005d3280` **en el acto**, y una bala menos;
+  - no pasa: **nada**, ni `IM`.
+- **No hay** desenfundar, giro, animación, espera, **enfriamiento** ni media altura: el tiro sale de la posición del vehículo, a `z + 40`. Dos toques seguidos son dos tiros.
+- La línea no cuenta el vehículo del tirador.
+- Mientras está activo, los toques no reman. La orden de remar que ya hubiera sigue su curso (**inf.**: nada la para en ese código).
+
+### 1.8 Voces
+
+| Cuándo | Voz |
+| --- | --- |
+| sacar el rifle; guardarlo con balas; ponerlo o quitarlo a bordo | `NM` |
+| toque fuera de alcance o sin línea, a pie | `IM` |
+| guardarse solo al acabar las balas | `IM` |
+| acertar, fallar, o tocar enfriando | ninguna |
+
+Las del francotirador son `SNNM01`–`03` y `SNIM01`–`04`.
+
+### 1.9 Los emisores que citaba la tarea
+
+| Dirección | Qué es |
+| --- | --- |
+| `0x5cf570` | **No dispara**: precarga los sonidos de las armas al empezar la misión |
+| `0x5d3070`, `0x5d3280` | la mirilla, a un elemento y a un punto |
+| `0x5d3470`, `0x5d3670` | el arpón (tipos 7 y 8); también suena `MIRI` |
+| `0x5d3850`, `0x5d3a70` | la ballesta (tipos 5 y 6); también `MIRI` |
+
+## 2. Los datos
+
+Solo lo lleva el francotirador (`FRANCOT`), siempre con la pistola, `.CARISMA 200` y `.VOLCOLISION` de 40 de alto (41 en la 0008):
+
+| MIS | Balas | MIS | Balas | MIS | Balas |
+| --- | --- | --- | --- | --- | --- |
+| **0001** | **5** | 0008 | 6 | 0016 | 4 |
+| 0002 | 4 | 0009 | 5 | 0017 | 7 |
+| 0004 | 3 | 0010 | 5 | 0019 | 8 |
+| 0005 | 4 | 0013 | 7 | 0020 | 4 |
+| 0007 | 5 | 0015 | 5 | 0026 | 6 |
+
+La 0026 no está en la lista de `to-do.md`. La 0000 no tiene francotirador.
+
+**Balsa y rifle juntos:** 0001 y 0002 (`ZODIAC`), 0005 (`ZODIAC5`), 0017 (`ZODIAC17` y `BARMAD`) y 0019 (`BARMAD`).
+
+**Energía por encima de 100:** ningún soldado de la 1 ni de la 2. En la 0005 hay elementos de 3000 (el submarino).
+
+**Las animaciones** están en `FRANCO.ANM` y, para el desierto (0004, 0008, 0009, 0015), en `FRANDES.ANM`, con la misma forma:
+
+| Secuencia | Tipo | Fotogramas | Ticks | Sigue con |
+| --- | --- | --- | --- | --- |
+| `DESENFUNDARIFLE` | cadena | 3 | 6 | `APUNTARIFLE` |
+| `APUNTARIFLE` | una vez | 1 | 2 | se queda |
+| `DISPARARIFLE` | cadena | 1 (con punto caliente) | 2 | `APUNTARIFLE` |
+
+Las tres, en 8 direcciones. **Ya están convertidas** en `assets/missions/0001/anims.json`. A bordo se usa `EMBARCADO` y no hay ninguna de disparar.
+
+## 3. Para el port
+
+### 3.1 El gesto y las reglas
+
+El gesto es **nuestro**, decidido por el usuario: con el verbo armado, mantener el dedo sobre el mapa abre el círculo encima del dedo, arrastrar apunta, soltar dispara y llevar el dedo al botón del verbo cancela.
+
+| Gesto | Regla del original que le toca |
+| --- | --- |
+| tocar el verbo | sacar el rifle: se levanta, 6 ticks, `NM`. Es un verbo `held`, como la pistola |
+| dedo abajo o arrastrando | mover el ratón: lente normal o roja. **No manda nada a la simulación**: ni se gira ni gasta |
+| soltar | el clic: entonces se elige el blanco y se manda la orden |
+| soltar en el botón del verbo | soltar sin clic. No hay tiro ni voz |
+| tocar el botón sin arrastrar | guardar el rifle |
+
+- **El blanco cuenta al soltar.** Se elige con el píxel del mapa que está en el centro de la lente. Desde ahí la orden es al elemento, no al punto: si el soldado anda, el tiro lo sigue los 0–4 ticks que tarda en girarse.
+- **El punto apuntado es el que está bajo el dedo**; el círculo, corrido hacia arriba, lo enseña. Así el soldado que se toca es el que sale en el centro.
+- Se puede soltar mientras desenfunda: el tiro queda pendiente, como en el original.
+- La lente ha de volver a hacer la prueba en cada fotograma, no solo al mover el dedo: el blanco también se mueve.
+
+**Decisiones para el PM:**
+
+1. *¿Dispara un toque corto?* En el original un clic es un tiro. Propuesta: abrir la lente en cuanto se apoya el dedo y disparar siempre al soltar. La alternativa (ignorar los toques de menos de unos 150 ms) evita gastar balas por error, pero aleja del original.
+2. *¿Qué cancela?* Además del botón del verbo, propuesta: un segundo dedo, que pasa a mover el mapa o a hacer zoom, y la pausa.
+3. *Cómo mover el mapa con el rifle fuera.* Un dedo ya no puede. Propuesta: dos dedos, que `cameraInput.ts` ya admite. El alcance (1000) supera lo que se ve en un móvil.
+
+### 3.2 Ficheros
+
+**Simulación**
+
+- [verbs.ts](../../src/sim/verbs.ts): `MIRILLA` pasa de `target` a `held`. [verbAction.ts](../../src/sim/verbAction.ts): a `MODELLED_VERBS`.
+- [shot.ts](../../src/sim/shot.ts): `SCOPE_SHOT` = `{ range: 1000, impact: { type: 0, power: 100 }, ping: true, noise: null, sound: MIRI a 0,75, missEffect: DISPFALL }`. Con `noise: null` basta para que nadie lo oiga.
+- [guns.ts](../../src/sim/world/verbs/guns.ts): `GunVerb` y `GUNS` con `{ range: 1000, cooldown: 10, … }` y `flash` opcional; en `fireGun`, `aimShot` con `SCOPE_SHOT` y `spend(kit, 'MIRILLA')`. Guardarse solo ya lo hace `stepGun`. Las secuencias, en `SEQ` ([poses.ts](../../src/sim/world/poses.ts)).
+- **El enfriamiento:** `stepGun` hace `--cooldown <= 0`, que vuelve al estado 1 en T+10, un tick antes que el original. Con la pistola y la metralleta pasa lo mismo. Conviene corregirlo para las tres.
+- **La altura:** `Unit.height` es de solo lectura y la usan la vista, las explosiones, el polvo y los choques. Lo más simple es una función que la deduzca (la mitad con `MIRILLA` fuera) en lugar de un campo que haya que restaurar.
+- **Levantarse al sacar un arma:** `startGun` no lo hace hoy.
+- **A bordo:** en [running.ts](../../src/sim/world/verbs/running.ts), `mechanicOf` ya distingue el traje de buzo a bordo; hace falta otra mecánica para `MIRILLA` con `u.aboard`: `NM`, fase `hold`, sin `weapon`, y `aim` que dispara en el acto. [boarding.ts](../../src/sim/world/vehicles/boarding.ts) ya da el verbo si `canShoot`. `weaponBlocked` y `weaponReady` exigen hoy `action.weapon`: han de valer también aquí.
+
+**Motor**
+
+- [unitPick.ts](../../src/engine/game/unitPick.ts): `shotOrders` acepta hoy cuerpos y cualquier objeto. Le falta la máscara de §1.5: comandos, soldados sin cuerpo todavía, barriles, bombas, el camión y el nido; lo demás, un punto. Vale para todas las armas.
+- [cameraInput.ts](../../src/engine/map/cameraInput.ts): un modo de apuntar en el que un dedo no arrastra el mapa y avisa de abajo, mover, soltar y cancelar. Con él no hay pulsación larga.
+- Una capa nueva para la lente, en `hud` ([mapViewer.ts](../../src/engine/scenes/mapViewer.ts), coordenadas de pantalla): el mapa ampliado con la fórmula de §1.3, el rojo y la retícula. El modo de hacerlo en Pixi v8 (filtro propio o malla sobre una textura) está por elegir: consultar Context7. Si usa una `RenderTexture`, cuenta la regla 10 de `CLAUDE.md`.
+- [tapMarks.ts](../../src/engine/game/tapMarks.ts): `GUN_CURSORS` es un registro de todos los `GunVerb`; la mirilla no deja marca, porque la lente ya lo dice.
+- **Soltar sobre el botón:** el canvas captura el puntero y el botón de Vue no se entera. `document.elementFromPoint` al soltar dice si hay un control encima (la capa de interfaz tiene `pointer-events: none`), sin que el motor importe la interfaz.
+
+**Tamaño de la lente.** 40 píxeles del mapa son unos 53 px CSS de radio en un móvil (4/3 por píxel): sirve tal cual, algo más ancha que un dedo. Cerca del borde de arriba no cabe encima: hay que ponerla al lado o recortarla.
+
+### 3.3 Datos que faltan
+
+- **El sonido:** `assets/audio/effects/FRANCO.wav` **ya está generado**. Solo hay que pasar `MIRI` de `PENDING_EFFECTS` a `EFFECTS` ([effects.ts](../../src/audio/effects.ts)) y ajustar su test. No hace falta `pnpm convert:audio`.
+- **La retícula:** `C_MIRILL.RLE`, de `MIRILLA.WAD`, en `tools/convert-ui.ts`. Es lo único por convertir. `C_MIRA2.RLE` no hace falta.
+- Las animaciones, el icono, las voces y las balas ya están. La caja de balas es de MEC-01; `refill` ya existe.
+
+### 3.4 Guardado
+
+No hace falta un campo nuevo: `VerbAction.weapon` guarda desenfundar, enfriar y el tiro pendiente, y las balas están en `Kit.ammo`. A bordo bastan el verbo y la fase `hold`. **Sin subir `SAVE_VERSION`**, siempre que la altura se deduzca; si se guarda como campo que cambia, sí, porque hoy `height` es dato de la misión. La lente y el dedo son del motor y no se guardan.
+
+### 3.5 Tests
+
+Con `MAPA0001`, `FRANCOT` (5 balas) o un mundo de prueba; T es el tick del tiro.
+
+1. **El de la tarea:** soldado a 450 con línea libre. Un tiro: muere, quedan 4 balas y ningún soldado que no lo vea reacciona. No hay ruido `MIRI` ni `PING`.
+2. **Alcance:** a 1000 dispara; a 1000,2, `IM`, sin gastar.
+3. **Un punto:** toque en el suelo junto a un soldado: vive, una bala menos, polvo y `PING`. Un soldado a 100 del impacto lo oye; otro a 130, no.
+4. **Enfriar:** un toque en T+5 solo gira y no gasta. El siguiente disparo es posible desde el estado 1, en T+11.
+5. **Última bala:** con 1 bala, tras el tiro el verbo desaparece y en T+12 está guardado, con `IM`.
+6. **Altura:** de pie a z = 0, un desnivel de 30 junto al tirador deja pasar la pistola (sale de 40) y corta la mirilla (sale de 20), hacia un blanco lejano. Al guardarla vuelve a 40.
+7. **Agachado:** sacar el rifle lo levanta; guardarlo lo deja de pie.
+8. **En medio:** un segundo soldado en la línea no la corta ni recibe daño.
+9. **Blancos:** barril y bomba estallan; el camión cuenta 1 de 30; el artillero muere; sobre un cuerpo, un señuelo, la balsa o la lancha, el tiro va al suelo.
+10. **Balsa:** dos toques en ticks seguidos, dos tiros y dos balas; fuera de alcance, ni voz ni bala; sin media altura; en el camión el verbo no sale.
+11. **Guardar y cargar** en T+5: vuelve al estado 1 en el mismo tick que sin cargar.
+12. **El gesto:** arrastrar no mueve la cámara ni manda órdenes; soltar en el botón no gasta; un segundo dedo cancela.
+13. **La lente:** `d(10)` = 4,5, `d(20)` = 9,3 y `d(40)` = 28.
+
+### 3.6 Cómo partirla
+
+La parte de simulación es pequeña: casi todo es una fila más en tablas que existen. El peso está en la lente y el gesto. Propuesta:
+
+- **VER-01a, el rifle en la simulación** (S–M): §1.2, §1.4 y §1.6, el sonido, la altura y la máscara de blancos. Se puede jugar con toques sueltos, como la pistola.
+- **VER-01b, la lente y el gesto** (M): §1.3 y §3.1, con la retícula. Conviene probarla en un móvil.
+- **VER-01c, desde la balsa** (S): §1.7. Depende de la a.
+
+## 4. Abierto
+
+- El gráfico exacto de la ventana de balas del interfaz (§1.3). El port no lo usa.
+- El suavizado interior de la lente, píxel a píxel. No cambia ninguna regla.
+- Con varios comandos seleccionados, a cuál excluye el selector de blancos: solo se ha leído que compara con un id (`motor+0x64`).
+- Si un cuerpo de comando sigue siendo blanco: el selector acepta a cualquier comando, pero no se ha comprobado si el cuerpo sale de `SELE`. El impacto no le hace nada.
+- Que la orden de remar siga mientras se dispara desde la balsa (§1.7) es inferido.
