@@ -1,0 +1,33 @@
+/* The options of the full screens: text alone, without boxes. */
+
+button {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+button:disabled {
+  opacity: 0.42;
+}
+
+button:enabled {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible {
+  outline: 1px dashed white;
+  outline-offset: 3px;
+}
+
+button:enabled:active {
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  button:enabled:hover {
+    opacity: 0.8;
+  }
+}

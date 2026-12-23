@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { useUiStore } from '@/stores/ui'
-import background from '@assets/menus/background-wide.webp'
 import FullscreenButton from './FullscreenButton.vue'
+import MenuShell from './MenuShell.vue'
 import MenuText from './MenuText.vue'
-import { menuGrid } from './menuGrid'
-import { useSharpImage } from './sharp'
 
 const props = defineProps<{
   screen: 'title' | 'pause' | 'loading' | 'error'
@@ -31,61 +29,14 @@ watch(
   { flush: 'post' },
 )
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey)
-    return
-  if (event.key === 'Enter') {
-    if (event.repeat) event.preventDefault()
-    else if (document.activeElement === document.body) primary.value?.click()
-    return
-  }
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    if (event.repeat) return
-    if (submenu.value) submenu.value = null
-    else if (props.screen === 'pause' && !props.autoPaused) emit('resume')
-    return
-  }
-  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-  const buttons = Array.from(
-    actions.value?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [],
-  )
-  if (!buttons.length) return
-  event.preventDefault()
-  const index = buttons.findIndex((button) => button === document.activeElement)
-  const next = event.key === 'ArrowDown' ? index + 1 : (index < 0 ? 0 : index) - 1
-  buttons[(next + buttons.length) % buttons.length]?.focus({ preventScroll: true })
+function onEscape() {
+  if (submenu.value) submenu.value = null
+  else if (props.screen === 'pause' && !props.autoPaused) emit('resume')
 }
 
-function readViewport() {
-  return {
-    width: window.innerWidth,
-    height: window.innerHeight,
-    pixelRatio: window.devicePixelRatio || 1,
-    coarse: window.matchMedia?.('(pointer: coarse)').matches ?? false,
-  }
-}
-
-const viewport = ref(readViewport())
-const grid = computed(() => menuGrid(viewport.value))
-// Only the backdrop uses artwork coordinates. Its cover crop is independent of lettering.
-const artScale = computed(() => Math.max(viewport.value.height / 1024, viewport.value.width / 2560))
-const resize = () => {
-  viewport.value = readViewport()
-}
 onMounted(() => {
-  window.addEventListener('resize', resize)
-  window.addEventListener('keydown', onKeydown)
   if (props.screen !== 'title') primary.value?.focus({ preventScroll: true })
 })
-onUnmounted(() => {
-  window.removeEventListener('resize', resize)
-  window.removeEventListener('keydown', onKeydown)
-})
-const { src, sharp } = useSharpImage(
-  () => background,
-  () => artScale.value,
-)
 
 const title = computed(() => {
   if (submenu.value === 'options') return 'Opciones'
@@ -96,26 +47,24 @@ const title = computed(() => {
 </script>
 
 <template>
-  <section
-    class="menu"
-    :style="{ '--px': grid.layout + 'px' }"
-    :aria-label="screen === 'pause' ? 'Pausa' : 'Commandos'"
+  <MenuShell
+    v-slot="{ grid }"
+    :label="screen === 'pause' ? 'Pausa' : 'Commandos'"
+    @escape="onEscape"
   >
-    <img
-      class="backdrop"
-      :class="{ sharp: sharp || artScale < 1 }"
-      :src="src ?? background"
-      alt=""
-      draggable="false"
-    />
     <h1><MenuText :text="title" :grid="grid" :size="67" /></h1>
-    <div ref="actions" class="actions" :class="{ 'pause-actions': screen === 'pause' && !submenu }">
+    <div
+      ref="actions"
+      data-actions
+      class="actions"
+      :class="{ 'pause-actions': screen === 'pause' && !submenu }"
+    >
       <p v-if="screen === 'loading'" role="status">
         <MenuText text="Cargando misión…" :grid="grid" />
       </p>
       <template v-else-if="screen === 'error'">
         <p role="alert"><MenuText text="Error de carga" :grid="grid" /></p>
-        <button ref="primary" type="button" @click="emit('restart')">
+        <button ref="primary" data-primary type="button" @click="emit('restart')">
           <MenuText text="Reintentar" :grid="grid" />
         </button>
       </template>
@@ -129,13 +78,14 @@ const title = computed(() => {
         <button v-else type="button" @click="emit('restart')">
           <MenuText text="Reiniciar" :grid="grid" />
         </button>
-        <button ref="primary" type="button" @click="submenu = null">
+        <button ref="primary" data-primary type="button" @click="submenu = null">
           <MenuText text="Cancelar" :grid="grid" />
         </button>
       </template>
       <template v-else-if="submenu === 'options'">
         <button
           ref="primary"
+          data-primary
           type="button"
           role="switch"
           aria-label="Música"
@@ -158,10 +108,16 @@ const title = computed(() => {
         </button>
       </template>
       <template v-else>
-        <button v-if="screen === 'title'" ref="primary" type="button" @click="emit('start')">
+        <button
+          v-if="screen === 'title'"
+          ref="primary"
+          data-primary
+          type="button"
+          @click="emit('start')"
+        >
           <MenuText text="Nueva partida" :grid="grid" />
         </button>
-        <button v-else ref="primary" type="button" @click="emit('resume')">
+        <button v-else ref="primary" data-primary type="button" @click="emit('resume')">
           <MenuText text="Continuar" :grid="grid" />
         </button>
         <button v-if="screen === 'pause'" type="button" disabled>
@@ -187,31 +143,10 @@ const title = computed(() => {
     <div class="version" :aria-label="'Versión ' + version">
       <MenuText :text="version" :grid="grid" :size="26" />
     </div>
-  </section>
+  </MenuShell>
 </template>
 
 <style scoped>
-.menu {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: #10110b;
-  color: white;
-}
-
-.backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  image-rendering: pixelated;
-}
-
-.backdrop.sharp {
-  image-rendering: auto;
-}
-
 .fullscreen {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
@@ -252,10 +187,6 @@ h1 {
   max-height: max(44px, 94 * var(--px));
   min-height: 0;
   margin: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
 }
 
 /* Reserve room for six independent 44px targets even at 800 × 360. */
@@ -275,28 +206,5 @@ h1 {
   opacity: 0.75;
   line-height: 0;
 }
-
-button:disabled {
-  opacity: 0.42;
-}
-
-button:enabled {
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-button:focus-visible {
-  outline: 1px dashed white;
-  outline-offset: 3px;
-}
-
-button:enabled:active {
-  opacity: 0.6;
-}
-
-@media (hover: hover) {
-  button:enabled:hover {
-    opacity: 0.8;
-  }
-}
 </style>
+<style scoped src="./menuButtons.css"></style>

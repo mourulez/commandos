@@ -4,19 +4,25 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch 
 import { bus } from '@/bridge/bus'
 import DebugPanel from '@/components/DebugPanel.vue'
 import GameMenu from '@/components/GameMenu.vue'
+import MissionScreen from '@/components/MissionScreen.vue'
 import PixiCanvas from '@/components/PixiCanvas.vue'
 import RotateDeviceOverlay from '@/components/RotateDeviceOverlay.vue'
 import SquadPortraits from '@/components/SquadPortraits.vue'
 import VerbStack from '@/components/VerbStack.vue'
+import VictoryScreen from '@/components/VictoryScreen.vue'
 import { enterFullscreen } from '@/components/fullscreen'
+import { useMissionTexts } from '@/components/missionTexts'
 import { useMusic } from '@/components/music'
 import { useDebugStore } from '@/stores/debug'
+import { useGameStore } from '@/stores/game'
 import { useUiStore } from '@/stores/ui'
 
 const query = new URLSearchParams(window.location.search)
 const showDebug = query.get('debug') === '1'
 const ui = useUiStore()
 const debug = useDebugStore()
+const game = useGameStore()
+const missionTexts = useMissionTexts()
 
 // A level URL remains a direct entry point for development. The engine resolves the mission.
 const session = ref(query.has('nivel') ? 1 : 0)
@@ -25,6 +31,12 @@ const autoPaused = ref(false)
 const hidden = ref(document.hidden)
 const burger = useTemplateRef<HTMLButtonElement>('burger')
 let pausedBeforeMenu = false
+let pausedBeforeNotice = false
+
+/** The end or warning on screen. */
+const notice = computed(() => game.notices[0] ?? null)
+/** Each notice gets its own screen, with its own wait before it takes anything. */
+const noticeKey = ref(0)
 
 // Backgrounding a phone can drop Vite's socket. Vite waits for disconnect listeners
 // before reconnecting and reloading the page, which would discard the running mission.
@@ -47,11 +59,26 @@ if (import.meta.hot) {
 const screen = computed(() => {
   if (!session.value) return 'title'
   if (debug.mapStatus !== 'loaded') return debug.mapStatus
+  if (notice.value) return 'notice'
   return menuOpen.value ? 'pause' : null
 })
 
+// Sync: the simulation must not run a single tick more behind the screen.
 watch(
-  () => screen.value === 'pause',
+  notice,
+  (current, previous) => {
+    if (!current) return
+    noticeKey.value++
+    if (!previous) pausedBeforeNotice = menuOpen.value ? pausedBeforeMenu : ui.isPaused
+    menuOpen.value = false
+    autoPaused.value = false
+    ui.pause()
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  () => screen.value === 'pause' || screen.value === 'notice',
   (open) => bus.emit('ui:pause-menu', open),
   { flush: 'sync' },
 )
@@ -63,6 +90,11 @@ useMusic(
   },
   // The title has no session to pause, so its music also stops with the page in the background.
   () => ui.musicEnabled && !ui.isPaused && !hidden.value,
+  // Warnings and defeats have their own music, which plays while everything else is paused.
+  {
+    screen: () => (notice.value && notice.value.result !== 'won' ? notice.value : null),
+    enabled: () => ui.musicEnabled && !hidden.value,
+  },
 )
 
 function syncFullscreen() {
@@ -83,14 +115,15 @@ function start() {
 }
 
 function openMenu() {
-  if (!session.value || menuOpen.value || debug.mapStatus === 'error') return
+  if (!session.value || menuOpen.value || notice.value || debug.mapStatus === 'error') return
   pausedBeforeMenu = ui.isPaused
   ui.pause()
   menuOpen.value = true
 }
 
 function autoPause() {
-  if (!session.value) return
+  // A mission screen already holds the game, and stays.
+  if (!session.value || notice.value) return
   autoPaused.value = true
   openMenu()
 }
@@ -158,11 +191,22 @@ async function resume() {
   burger.value?.focus({ preventScroll: true })
 }
 
+async function closeNotice() {
+  if (document.hidden) return
+  void restoreFullscreen()
+  game.dismissNotice()
+  if (notice.value) return
+  if (!pausedBeforeNotice) ui.resume()
+  await nextTick()
+  burger.value?.focus({ preventScroll: true })
+}
+
 function endSession() {
   // Reset the UI without waking the outgoing engine or its audio.
   autoPaused.value = false
   menuOpen.value = false
   ui.isPaused = false
+  game.clearNotices()
   debug.mapStatus = 'loading'
 }
 
@@ -186,7 +230,7 @@ function returnToTitle() {
 <template>
   <template v-if="session">
     <PixiCanvas :key="session" />
-    <div v-show="!menuOpen && debug.mapStatus === 'loaded'" class="ui-layer">
+    <div v-show="!screen" class="ui-layer">
       <button
         ref="burger"
         class="burger"
@@ -203,8 +247,26 @@ function returnToTitle() {
       <VerbStack />
     </div>
   </template>
+  <template v-if="screen === 'notice' && notice">
+    <VictoryScreen
+      v-if="notice.result === 'won'"
+      :key="noticeKey"
+      :texts="missionTexts(game.missionId)"
+      @restart="restart"
+      @leave="returnToTitle"
+    />
+    <MissionScreen
+      v-else
+      :key="noticeKey"
+      :report="notice"
+      :texts="missionTexts(game.missionId)"
+      @resume="closeNotice"
+      @restart="restart"
+      @leave="returnToTitle"
+    />
+  </template>
   <GameMenu
-    v-if="screen"
+    v-else-if="screen && screen !== 'notice'"
     :key="screen"
     :screen="screen"
     :auto-paused="autoPaused"

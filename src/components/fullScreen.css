@@ -1,0 +1,34 @@
+/* A title, a message and its options, one under the other. */
+
+.body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(48 * var(--px));
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+h1 {
+  margin: 0;
+  line-height: 0;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Kept while the options are not there yet, so the text does not move. */
+  min-height: calc(2 * max(44px, 80 * var(--px)));
+}
+
+.actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(413 * var(--px));
+  height: max(44px, 80 * var(--px));
+}

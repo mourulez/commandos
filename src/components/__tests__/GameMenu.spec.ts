@@ -43,6 +43,7 @@ beforeEach(() => {
     vi.fn(async (url: string) => ({
       ok: true,
       blob: async () => new File([], url),
+      json: async () => ({ messages: { own: {}, common: {} } }),
     })),
   )
   vi.stubGlobal(
@@ -329,7 +330,12 @@ describe('Game menus', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
     let finish!: (file: Blob) => void
     const download = new Promise<Blob>((resolve) => (finish = resolve))
-    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, blob: () => download } as Response)
+    const answer = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      String(url).includes('TENS')
+        ? ({ ok: true, blob: () => download } as Response)
+        : answer(url, init),
+    )
     const start = loaded()
     await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toContain('Cargando')

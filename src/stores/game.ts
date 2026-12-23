@@ -29,6 +29,19 @@ export const useGameStore = defineStore('game', () => {
   const objectives = ref<ObjectiveStatus[]>([])
   /** The last end of the mission or warning, as the engine reports it; null before the first. */
   const mission = ref<MissionReport | null>(null)
+  /** The ends and warnings whose screen has not been closed, the one to show first. */
+  const notices = ref<MissionReport[]>([])
+  /** The mission the engine has loaded (`0000`); null while loading. */
+  const missionId = ref<string | null>(null)
+
+  function dismissNotice() {
+    notices.value.shift()
+  }
+
+  /** A session ends: nothing of it is left to show. */
+  function clearNotices() {
+    notices.value = []
+  }
 
   function setSimSpeed(multiplier: number) {
     simSpeed.value = multiplier
@@ -47,6 +60,8 @@ export const useGameStore = defineStore('game', () => {
     watched.value = null
     objectives.value = []
     mission.value = null
+    notices.value = []
+    missionId.value = null
     crouched.value = false
     bus.emit('ui:sim-speed', { multiplier: simSpeed.value })
   })
@@ -66,7 +81,25 @@ export const useGameStore = defineStore('game', () => {
   })
   bus.on('engine:mission', (report) => {
     mission.value = report
+    notices.value.push(report)
+  })
+  bus.on('engine:map-loaded', ({ mission: id }) => {
+    missionId.value = id
   })
 
-  return { crouched, simSpeed, unit, sim, watched, objectives, mission, setSimSpeed, step }
+  return {
+    crouched,
+    simSpeed,
+    unit,
+    sim,
+    watched,
+    objectives,
+    mission,
+    notices,
+    missionId,
+    dismissNotice,
+    clearNotices,
+    setSimSpeed,
+    step,
+  }
 })

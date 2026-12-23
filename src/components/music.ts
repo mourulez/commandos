@@ -1,6 +1,9 @@
 import { onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 
 import menuUrl from '@assets/audio/music/menu.wav'
+import failure1 from '@assets/audio/music/FRACASO1.wav'
+import failure2 from '@assets/audio/music/FRACASO2.wav'
+import failure3 from '@assets/audio/music/FRACASO3.wav'
 import tens01 from '@assets/audio/music/TENS01.wav'
 import tens02 from '@assets/audio/music/TENS02.wav'
 import tens03 from '@assets/audio/music/TENS03.wav'
@@ -10,9 +13,19 @@ import { useMissionPreload } from './missionPreload'
 
 // FUN_005948a0 advances once at the end of each intro, independently of the map.
 const cues = [tens01, tens02, tens03, tens04, tens05]
+// FUN_00573830: the music of the warnings and defeats, by turns.
+const failures = [failure1, failure2, failure3]
 const gestures = ['click', 'touchend', 'keydown'] as const
 
-export function useMusic(scene: () => 'title' | 'mission' | null, enabled: () => boolean) {
+export function useMusic(
+  scene: () => 'title' | 'mission' | null,
+  enabled: () => boolean,
+  /**
+   * The warning or defeat on screen, or null: each one starts the next of its tracks, which plays
+   * once, apart from the mission's (that one keeps its place).
+   */
+  failure: { screen: () => object | null; enabled: () => boolean },
+) {
   const unlocked = ref(false)
   function unlock(event: Event) {
     if (!event.isTrusted) return
@@ -55,6 +68,42 @@ export function useMusic(scene: () => 'title' | 'mission' | null, enabled: () =>
     track = undefined
   }
   onUnmounted(releaseTrack)
+
+  // Plays while the watcher lives; a blocked play waits for the next gesture.
+  function play(audio: HTMLAudioElement, onCleanup: (stop: () => void) => void) {
+    let active = true
+    void audio.play().catch((error: unknown) => {
+      if (!active) return
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        unlocked.value = false
+      } else {
+        console.warn('Music could not be played', error)
+      }
+    })
+    onCleanup(() => {
+      active = false
+      if (!audio.paused) audio.pause()
+    })
+  }
+
+  let turn = -1
+  let failureTrack: HTMLAudioElement | undefined
+  watch(
+    [failure.screen, failure.enabled, unlocked],
+    ([screen, on, ready], [previous], onCleanup) => {
+      if (screen !== previous) {
+        failureTrack = undefined
+        if (screen) turn = (turn + 1) % failures.length
+      }
+      if (!screen || !ready || !on || failureTrack?.ended) return
+      if (!failureTrack) {
+        failureTrack = new Audio(failures[turn]!)
+        failureTrack.volume = 0.75
+      }
+      play(failureTrack, onCleanup)
+    },
+    { immediate: true },
+  )
   watch(
     [scene, enabled, unlocked],
     ([current, on, ready], [previous], onCleanup) => {
@@ -72,21 +121,7 @@ export function useMusic(scene: () => 'title' | 'mission' | null, enabled: () =>
         track.loop = current === 'title'
         if (current === 'mission') track.volume = 0.75
       }
-      const audio = track
-      let active = true
-
-      void audio.play().catch((error: unknown) => {
-        if (!active) return
-        if (error instanceof DOMException && error.name === 'NotAllowedError') {
-          unlocked.value = false
-        } else {
-          console.warn('Music could not be played', error)
-        }
-      })
-      onCleanup(() => {
-        active = false
-        if (!audio.paused) audio.pause()
-      })
+      play(track, onCleanup)
     },
     { immediate: true },
   )
