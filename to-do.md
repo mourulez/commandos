@@ -431,6 +431,7 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
 - [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
 - [ ] **SOL-04.6 · Alarma:** acudir con `REACT_EVENTS` (S, con SOL-03, tras investigar).
+- [ ] **SOL-04.7 · Blancos en vehículos y en casas** (M). Los modos 4 y 5 de los blancos y el 4 del soldado (*Target At Home*): hoy, el comando que se mete en el camión o en una casa es uno que se pierde de vista. También el aviso al chocar con un comando y el sonido `PASO`. Con SOL-06, que es lo mismo para los soldados sueltos. *Hecho cuando:* en la 1, un comando que se mete en una casa a la vista de la patrulla ya no está a salvo.
 
 ### [ ] SOL-05 · Compañeros: ayudar y vigilarse
 
@@ -602,6 +603,16 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 **Falta:** transparencia dentro del agua, sectores superpuestos, el orden de inserción de las entidades, el bit aditivo y `.QUEMA`. Preguntas en [orden-dibujado.md](docs/motor/orden-dibujado.md#abierto).
 
 Los motores nuevos (tanque, raíl, moto, submarino) están en MEC.
+
+### [ ] VEH-08 · Que los soldados rodeen los cascos
+
+P0 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
+
+**Falta:** que un alemán que choca con un camión o una barca lo rodee. Hoy empuja sin fin (**nuestro**, sin querer), y una patrulla que pierde de vista a un comando detrás del camión aparcado de la 1 se queda atascada para siempre: puede pasar jugando.
+
+**Original:** el método 34 de `MotorAndante` (`FUN_0044a370`, desde `FUN_00435af0`), que ya usan los barriles y los cepos ([obstaculos-choq.md](docs/motor/obstaculos-choq.md)). Por leer: la prioridad del simulador de un vehículo, y qué hace si está en marcha. De paso, el atasco contra `BARRIL5` de la 1, junto a una pared, cuando el cabo vuelve a su ruta: ver si el original también se atasca.
+
+**Hecho cuando:** en la 1, `pat_cond0` rodea el camión y sigue al comando o vuelve a su ruta, y ninguna patrulla se queda parada en 3000 ticks con comandos colocados al azar.
 
 ---
 

@@ -12,7 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | SOL-02 | implementador, Opus | `tarea/SOL-02` | el commit que apunta este encargo | 0 | Lanzada el 2026-12-23. Suyos: `brain.ts` y la reacción en `soldiers.ts`. De la revisión de SOL-01: quitar dos líneas que sobran en `decoy.ts` y probar la muerte a media ráfaga |
 | FLU-02.1 | implementador, Sonnet | `tarea/FLU-02.1` | el commit que apunta este encargo | 0 | Lanzada el 2026-12-23. Avisos y derrota. Suyos: `App.vue`, `GameMenu.vue` y una pantalla nueva, `music.ts`, los stores y la conversión de su música. Después, FLU-02.2 (logros), con el visto bueno del usuario |
-| SOL-04.1 | implementador, Opus | `tarea/SOL-04.1` | el commit que apunta este encargo | 0 | Investigación de SOL-04 integrada (`docs/motor/patrullas-reaccion.md`; faltan las entregas 4 a 6). Programación lanzada el 2026-12-23. Suyos: `squad.ts`, un módulo nuevo del sargento, `src/formats/entities.ts` y los `entities.json`. SOL-02, cuando empiece, tiene `brain.ts` |
+| SOL-04.1 | implementador, Opus | `tarea/SOL-04.1` | `24c7818` | 0 | Programada (`8c4edba`, copia `agent-adaa575d7e9cc20bd`), sin revisar. Vuelta el 2026-12-23 para rebasar (`SAVE_VERSION` 4), conectar los gritos con el oído (`addVoice`) y seguir al original donde se apartó por una condición del PM (la marcha al empezar). Después, revisar. De aquí salieron SOL-04.7 y VEH-08 (P0: una patrulla se atasca contra el camión), que es lo siguiente que investigar, junto con SOL-07.1 |
 
 «Desde» es el commit del que sale la rama.
 
