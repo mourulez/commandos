@@ -41,10 +41,7 @@ function mission(): World {
     houses: cast.houses,
     characters: cast.characters,
   })
-  for (const u of sim.units) {
-    u.behaviour = null
-    u.brain = null
-  }
+  for (const u of sim.units) Object.assign(u, { behaviour: null, brain: null })
   return sim
 }
 
