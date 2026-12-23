@@ -1,0 +1,115 @@
+{
+  "icons": {
+    "soldiers": {
+      "file": "score/soldiers.png",
+      "width": 27,
+      "height": 27
+    },
+    "vehicles": {
+      "file": "score/vehicles.png",
+      "width": 57,
+      "height": 30
+    },
+    "buildings": {
+      "file": "score/buildings.png",
+      "width": 51,
+      "height": 35
+    }
+  },
+  "stars": {
+    "mission": {
+      "file": "score/star.png",
+      "width": 27,
+      "height": 27
+    },
+    "merit": {
+      "file": "score/merit.png",
+      "width": 26,
+      "height": 27
+    }
+  },
+  "promotion": {
+    "file": "score/promotion.png",
+    "width": 78,
+    "height": 15
+  },
+  "uniforms": [
+    {
+      "file": "score/rank0.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank1.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank2.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank3.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank4.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank5.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank6.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank7.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank8.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank9.png",
+      "width": 296,
+      "height": 344
+    },
+    {
+      "file": "score/rank10.png",
+      "width": 296,
+      "height": 344
+    }
+  ],
+  "campaign": {
+    "1": "0000",
+    "2": "0001",
+    "3": "0003",
+    "4": "0002",
+    "5": "0006",
+    "6": "0007",
+    "7": "0018",
+    "8": "0008",
+    "9": "0009",
+    "10": "0004",
+    "11": "0015",
+    "12": "0013",
+    "13": "0005",
+    "14": "0019",
+    "15": "0016",
+    "16": "0010",
+    "17": "0012",
+    "18": "0011",
+    "19": "0017",
+    "20": "0020"
+  }
+}

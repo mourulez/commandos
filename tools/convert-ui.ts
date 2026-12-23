@@ -11,6 +11,9 @@
 //   source-data/original/DATOS/RECURSOS/ELEM/CAMION.WAD  the truck, for our verb to get out of it
 //   source-data/original/DATOS/RECURSOS/BMPS/MAP/FASE0000.WAD  MAPA0000's house by the sentry
 //     box (CASA0000–CASA0003), for our verb to get out of a house
+//   source-data/original/DATOS/RECURSOS/BMPS/SYSTEM/MISC/PUNT000–PUNT011.BMP, PROM0000.RLE
+//     the score screen: its icons and, for each rank, the uniform
+//   source-data/original/DATOS/MISIONES/MISIONES.DAT   the order of the campaign
 //   tools/verb-icons.json   how each verb's icon is made from its picture
 //
 // Output:
@@ -21,6 +24,8 @@
 //   portraits/<NAME>.png    one strip of 10 portraits of 38×38 per commando
 //   marco-verbo.png         the verb frame (50×48): the portrait frame's left half and its mirror
 //   verbs/<IT>-<w>.png      each verb's icon, w × w on black, one per density
+//   score.json              the score screen's images and the campaign's missions
+//   score/*.png             its icons, stars, promotion sign and uniforms
 //   cursors/<C_…>.png       the cursors the map marks a tap with (CURSORS)
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,8 +33,11 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { decodeWadImage, parseWad, type WadFile } from '../src/formats/wad.ts'
+import { parseMis, type MisEntry, type MisList, type MisValue } from '../src/formats/mis.ts'
+import { readBmp, type Picture } from './bmp.ts'
 import { mirrorBottomStrip, verbFrame, type Rect } from './frame.ts'
 import { encodePng } from './png.ts'
+import { figure, outlinedIcon, type Box } from './scoreArt.ts'
 import { compose, iconLayers, type IconRecipe, type Img } from './verbIcons.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -253,6 +261,161 @@ function verbIcons(global: WadFile): Record<string, { width: number; file: strin
   return icons
 }
 
+/** The boxes of PUNT000.BMP's three icons, a little wider than them. */
+const ICONS: Record<'soldiers' | 'vehicles' | 'buildings', Box> = {
+  soldiers: { x: 28, y: 54, width: 46, height: 36 },
+  vehicles: { x: 18, y: 100, width: 57, height: 30 },
+  buildings: { x: 20, y: 138, width: 51, height: 35 },
+}
+
+/**
+ * The tank's and the building's outlines are too dark in places to be found by their colour, as
+ * the helmet's is: they are traced here, in PUNT000.BMP's pixels.
+ */
+const TRACED: Record<'vehicles' | 'buildings', [number, number][]> = {
+  vehicles: [
+    [22, 116],
+    [23, 112],
+    [30, 108],
+    [37, 107],
+    [41, 103],
+    [51, 103],
+    [57, 105],
+    [58, 107],
+    [69, 107],
+    [69, 109],
+    [66, 112],
+    [72, 114],
+    [74, 116],
+    [74, 122],
+    [70, 124],
+    [61, 126],
+    [53, 128],
+    [48, 129],
+    [32, 128],
+    [26, 126],
+    [22, 122],
+  ],
+  buildings: [
+    [35, 141],
+    [37, 140],
+    [46, 140],
+    [50, 141],
+    [53, 143],
+    [68, 143],
+    [70, 145],
+    [70, 165],
+    [67, 167],
+    [64, 170],
+    [55, 170],
+    [53, 169],
+    [43, 169],
+    [42, 168],
+    [26, 168],
+    [25, 167],
+    [25, 156],
+    [31, 154],
+    [35, 151],
+  ],
+}
+
+/** The uniform on PUNT001–PUNT011.BMP: its shoulder and sleeve, with the rank's badges. */
+const UNIFORM: Box = { x: 0, y: 136, width: 296, height: 344 }
+const SHOULDER: [number, number][] = [
+  [4, 480],
+  [20, 420],
+  [36, 362],
+  [55, 303],
+  [75, 265],
+  [99, 226],
+  [120, 201],
+  [141, 189],
+  [165, 180],
+  [200, 165],
+  [225, 147],
+  [250, 139],
+  [272, 152],
+  [296, 158],
+  [296, 480],
+]
+
+export interface ScoreImage {
+  file: string
+  width: number
+  height: number
+}
+
+export interface ScoreManifest {
+  icons: Record<keyof typeof ICONS, ScoreImage>
+  /** ESTRELLA1.RLE, for time and damage, and ESTRELLA2.RLE, for merits (FUN_005741d0). */
+  stars: { mission: ScoreImage; merit: ScoreImage }
+  promotion: ScoreImage
+  /** One per rank, from 0 (PUNT001.BMP). */
+  uniforms: ScoreImage[]
+  /** The mission (`0000`) of each `.NUMMISION` of MISIONES.DAT. */
+  campaign: Record<string, string>
+}
+
+function entryValue(list: MisList, key: string): MisValue | null {
+  const found = list.find(
+    (i): i is MisEntry => typeof i === 'object' && 'key' in i && i.key === key,
+  )
+  return found?.value ?? null
+}
+
+function child(list: MisList, key: string): MisList {
+  const value = entryValue(list, key)
+  if (!Array.isArray(value)) throw new Error(`MISIONES.DAT has no .${key} list`)
+  return value
+}
+
+function scoreScreen(global: WadFile): number {
+  const misc = join(SYSTEM, 'MISC')
+  const loose = (name: string) => readBmp(readFileSync(findFile(misc, name)), name)
+  mkdirSync(join(OUT, 'score'), { recursive: true })
+  let bytes = 0
+  const save = (name: string, { rgba, width, height }: Picture): ScoreImage => {
+    const file = `score/${name}.png`
+    const png = encodePng(rgba, width, height)
+    bytes += png.length
+    writeFileSync(join(OUT, file), png)
+    return { file, width, height }
+  }
+  const star = (name: string, file: string) => {
+    const { image: img, rgba } = image(global, file, 'GLOBAL.WAD')
+    return save(name, { rgba, width: img.width, height: img.height })
+  }
+
+  const left = loose('PUNT000.BMP')
+  const data = join(RESOURCES, '..', 'MISIONES', 'MISIONES.DAT')
+  const campaign: Record<string, string> = {}
+  // `.DATOSMISIONES [ .LISTA [ [ .NUMMISION 1 .TOKEN FASE0000 … ] … ] ]`
+  const list = child(child(parseMis(readFileSync(data, 'latin1')), 'DATOSMISIONES'), 'LISTA')
+  for (const fields of list as MisList[]) {
+    const number = entryValue(fields, 'NUMMISION')
+    // The training missions have no number.
+    if (number !== null)
+      campaign[String(number)] = String(entryValue(fields, 'TOKEN')).replace('FASE', '')
+  }
+
+  const manifest: ScoreManifest = {
+    icons: {
+      soldiers: save('soldiers', outlinedIcon(left, ICONS.soldiers)),
+      vehicles: save('vehicles', figure(left, ICONS.vehicles, TRACED.vehicles)),
+      buildings: save('buildings', figure(left, ICONS.buildings, TRACED.buildings)),
+    },
+    stars: { mission: star('star', 'ESTRELLA1.RLE'), merit: star('merit', 'ESTRELLA2.RLE') },
+    promotion: save('promotion', loose('PROM0000.RLE')),
+    uniforms: Array.from({ length: 11 }, (_, rank) => {
+      const name = `PUNT${String(rank + 1).padStart(3, '0')}.BMP`
+      return save(`rank${rank}`, figure(loose(name), UNIFORM, SHOULDER, { right: 48, bottom: 56 }))
+    }),
+    campaign,
+  }
+  writeFileSync(join(OUT, 'score.json'), JSON.stringify(manifest, null, 2) + '\n')
+  return bytes
+}
+
 function main() {
   rmSync(OUT, { recursive: true, force: true })
   mkdirSync(join(OUT, 'portraits'), { recursive: true })
@@ -334,9 +497,12 @@ function main() {
     },
     cursors,
   }
+  const scoreBytes = scoreScreen(global)
+
   writeFileSync(join(OUT, 'ui.json'), JSON.stringify(manifest, null, 2) + '\n')
   console.log(
     `UI → ${relative(ROOT, OUT)}: ${COMMANDOS.length} portrait strips, frame and bar, ` +
+      `score screen (${Math.round(scoreBytes / 1024)} KB), ` +
       `verb frame, ${Object.keys(icons).length} verb icons and ${CURSORS.length} cursors`,
   )
 }
