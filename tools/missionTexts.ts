@@ -16,12 +16,14 @@ export interface ObjectivesEntry {
 export type ObjectivesFile = Record<string, ObjectivesEntry>
 
 /**
- * The codes of GLOBAL.STR that tell how a mission ends. Which end of the game shows each one is
+ * The codes of GLOBAL.STR that tell how a mission ends, and the title of the screen that shows
+ * them (`GOVE`). Which end of the game shows each one is
  * not decided here (FLU-01).
  */
 export const COMMON_MESSAGES = [
   'ALMU',
   'ALOL',
+  'GOVE',
   'IAMU',
   'IASM',
   'IDBO',
