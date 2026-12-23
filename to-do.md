@@ -379,7 +379,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 | Barrerista | nada: es un centinela normal | NIV-01 |
 | Búnker, tanque, cañón, perro, ingeniero | nada | MEC |
 
-**Sobre la «alarma naranja».** El original tiene una alarma general: la disparan los sensores de ruido y de explosión, suena la sirena `SIRN` una vez por misión, salen las patrullas de sus casas y la interfaz enseña un indicador de cuatro imágenes, `ALARMA00` a `ALARMA03` (obs.). Se supone que ese indicador es la «alarma naranja» (inf.: no se han mirado las imágenes en la partida). Es SOL-03. No tiene que ver con el cono naranja del port, que es nuestro y solo dice que ese soldado ve a un comando.
+**Sobre la «alarma naranja».** El original tiene una alarma general: la disparan los sensores de ruido y de explosión, suena la sirena `SIRN` una vez por misión, salen las patrullas de sus casas y la interfaz enseña un indicador de cuatro imágenes, `ALMR0000` a `ALMR0003` (obs.). Se supone que ese indicador es la «alarma naranja» (inf.: no se han mirado las imágenes en la partida). Es SOL-03. No tiene que ver con el cono naranja del port, que es nuestro y solo dice que ese soldado ve a un comando.
 
 ### [x] SOL-01 · Emisión de ruidos y oído
 
@@ -393,22 +393,11 @@ Hecha en `04739d5`. P0 · L · Modelo: Opus
 
 La reacción de los soldados sueltos a un ruido está en [soldados.md](docs/motor/soldados.md); el código, en [brain.ts](src/sim/brain.ts). Quien pregunta dónde está el objetivo lo hace con `targetOf`, en [soldiers.ts](src/sim/world/soldiers/soldiers.ts): contestan los soldados, el artillero y la lancha; falta la patrulla (SOL-04.5).
 
-### [ ] SOL-03 · Alarma general
+### [x] SOL-03 · Alarma general
 
-P0 · L · Depende de: SOL-01 · Modelo: Opus
+Hecha en `ca87518`. P0 · L · Modelo: Opus
 
-**Falta:** los sensores, el reparto de su evento, la sirena, el indicador y la salida de las patrullas.
-
-**Original (obs.):**
-- **Sensores por zona:** `.SENSORES_SND_ZONA` (`ClassGestorPorZonas_Sonidos`, vt `0x6f3210`) y `.SENSORES_EXP_ZONA` (vt `0x6f31e0`), con `.ZONA`, `.MENSAJE` y `.RANGO`. Las zonas son áreas del SEC (`FUN_0060f8c0`). El rango es una máscara: ambiente 1, atención 2, peligro 4, todos 7 si falta (`60f630`).
-- **Sensores sueltos:** `acSensorSonido` (`.EVENT`, tick `529fa0`) y `acBuscaAyuda` (`.EVENTO`). Mandan el tipo 0: reparten su evento **sin tocar la sirena ni el indicador**. El `REXT` de la 2 es de estos.
-- **Reparto:** los sensores por zona mandan los tipos 5 (explosión) y 6 (ruido), y con ellos `FUN_00465300` llega a `FUN_00465470`, que toca `SIRN` una sola vez por misión (`+0x2f4c`), a volumen 0,75 y bajando 0,0015 por tick (unos 25 s), y enciende el indicador (`FUN_00594880`). Después, y también con el tipo 0, `FUN_004650b0(evento)`. En el port va en `emitEvent`, detrás de los consumidores:
-  - a las patrullas con el evento en `EXITHOME_EVENTS`, `MSGA_ORDEN_PATROL_EXIT`;
-  - a las que lo tienen en `REACT_EVENTS`, `MSGA_TRIGGER_REACT`;
-  - a los elementos con `.REACTIVIDADES`, `MSGA_TRIGGER_REACT` (`acPatrulla`, en `517cd0`, cambia de ruta).
-- **Datos:** en la 1, la zona `CAMP` da `REAC`. En la 2, `CAMPAMENTO` da `RINT` y el sensor de `CASA_CARCEL` da `REXT`.
-
-**Hecho cuando:** un disparo dentro del campamento de la 1 toca la sirena una sola vez, enciende el indicador y hace reaccionar a su patrulla; uno fuera de la zona, no.
+Sensores, sirena y reparto, en [alarma.md](docs/motor/alarma.md). La 1 no tiene alarma en el original: la zona `CAMP` de su sensor no tiene ningún sector (comprobado dos veces, en los datos y en el código). Las patrullas lo recogerán en `Behaviour.exitHome` (SOL-08) y `react` (SOL-04.6).
 
 ### [ ] SOL-04 · Reacción de las patrullas
 
@@ -737,7 +726,7 @@ Se pueden traducir por misiones, con cada mapa.
 
 P1 · S · Depende de: SOL-03 · Modelo: Sonnet
 
-**Falta:** convertir `ALARMA00` a `ALARMA03` y enseñarlas mientras dura la alarma (`FUN_005db9a0`, `5dba30`). Confirmar que es la «alarma naranja».
+**Falta:** el dibujo del indicador, que se enciende y se apaga con la sirena: `ClassLinterna`, `ALMR0000` a `ALMR0003` de `GLOBAL.WAD` ([alarma.md](docs/motor/alarma.md)). El motor ya lo avisa con `engine:alarm`. Solo se verá en la 2: en la 1 no hay alarma.
 
 ### [ ] UI-02 · Pantalla «Mapa y objetivos» en la pausa
 
@@ -1224,8 +1213,6 @@ Lo que hay que leer antes de programar. Quien lo resuelva lo escribe en `docs/mo
 
 | Pregunta | Bloquea |
 | --- | --- |
-| ¿La «alarma naranja» es el indicador `ALARMA00` a `ALARMA03`? ¿Cuándo se apaga? | UI-01 |
-| ¿Usa alguien el `.UMBRAL` del oído? Su lector no lo lee | SOL-03 |
 | ¿Qué significan `$n` y el primer número en los guiones del briefing? ¿El juego corre por detrás? | FLU-08 |
 | ¿Qué se puede elegir después de ganar o de perder (`FUN_00572940`)? | FLU-02 |
 | ¿Cómo busca el original la misión siguiente en `MISIONES.DAT`? | FLU-02 |
