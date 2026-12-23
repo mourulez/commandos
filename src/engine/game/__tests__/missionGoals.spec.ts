@@ -1,13 +1,13 @@
 // How missions 1 and 2 are won and lost, with their data and through `createMissionWorld`: the
 // examples of docs/motor/mision.md §8.1 and §8.2. T is the tick in which something happens.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
-import type { MisList, MissionHouseExplosions } from '@/formats/mis'
-import { type MissionGoals, resolveMissionGoals } from '@/formats/mission'
+import type { MissionHouseExplosions } from '@/formats/mis'
+import type { MissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { hitDestructible, RUIN } from '@/sim/destructible'
@@ -18,11 +18,12 @@ import { hitRuin, hitVehicle } from '@/sim/world/impacts/objectImpacts'
 import type { Sim } from '@/sim/world/internals'
 import { board } from '@/sim/world/vehicles/boarding'
 import { leaveCraft } from '@/sim/world/vehicles/exits'
+import { LEVELS } from '../../map/missionAssets'
 import { missionRuins } from '../missionRuins'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
 const files = import.meta.glob<unknown>(
-  '@assets/missions/{0000,0001}/{entities,interface,anims,sec,vol,choq,mission,mis}.json',
+  '@assets/missions/*/{entities,interface,anims,sec,vol,choq,mission}.json',
   { eager: true, import: 'default' },
 )
 function load<T>(id: string, name: string): T {
@@ -31,11 +32,14 @@ function load<T>(id: string, name: string): T {
   return found[1] as T
 }
 
+const manifest = (id: string) =>
+  load<{ houseExplosions: MissionHouseExplosions; goals: MissionGoals }>(id, 'mission')
+
 function mission(id: string, over: Partial<MissionGoals> = {}): World {
   const entities = load<EntitiesFile>(id, 'entities').entities
   const anims = load<Record<string, AnmFile>>(id, 'anims')
   const polygons = load<VolFile>(id, 'vol').polys
-  const header = load<{ houseExplosions: MissionHouseExplosions }>(id, 'mission')
+  const header = manifest(id)
   return createMissionWorld({
     ...missionCast(entities, anims, load<MissionInterface>(id, 'interface')),
     sec: load<SecFile>(id, 'sec'),
@@ -43,7 +47,7 @@ function mission(id: string, over: Partial<MissionGoals> = {}): World {
     obstacles: load<VolFile>(id, 'choq').polys,
     anims,
     destructibles: missionRuins(polygons, entities, header.houseExplosions),
-    goals: { ...resolveMissionGoals(load<MisList>(id, 'mis')), ...over },
+    goals: { ...header.goals, ...over },
   }).sim
 }
 
@@ -95,6 +99,26 @@ function put(w: World, id: string, x: number, y: number): void {
   const it = (w.unit(id) ?? w.object(id))!
   Object.assign(it, { x, y, prevX: x, prevY: y, sector: locate(w.mesh, x, y) })
 }
+
+describe("the goals' names", () => {
+  it.each([...LEVELS])('level %s (mission %s): all of them are in its world', (_level, id) => {
+    const w = mission(id)
+    expect(w.missingGoals(manifest(id).goals)).toEqual([])
+    expect(w.mission).not.toBeNull()
+  })
+
+  it('one that is not there does not stop the map: no mission, and a warning that names it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const w = mission('0001', { vehicles: ['CAMION_HUIDA'] })
+      expect(w.mission).toBeNull()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0]![0]).toMatch(/CAMION_HUIDA/)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
 
 describe('mission 1 (§8.1)', () => {
   const begun = () => {
@@ -232,10 +256,6 @@ describe('mission 2 (§8.2)', () => {
     expect(m.commandos.map((c) => c.id)).toEqual(ALL)
     toExit(w)
     expect(w.object('CAMION')!.sector).toBe(83)
-  })
-
-  it('does not load if a name is nothing in it', () => {
-    expect(() => mission('0001', { vehicles: ['CAMION_HUIDA'] })).toThrow(/CAMION_HUIDA/)
   })
 
   it('the depot burnt and the five in the truck, 1 as soon as it is in the sector, no wait', () => {

@@ -306,6 +306,15 @@ const mission = part<MissionState>({
   ),
 })
 
+/** Whether there is a mission comes with its data: both have it, or neither. */
+const missionOrNone: Codec<MissionState | null> = {
+  ...orNull(mission),
+  load: (json, at, fresh, later) => {
+    if (json === null && fresh) throw otherMission(at, 'is only in this one')
+    return orNull(mission).load(json, at, fresh, later)
+  },
+}
+
 /** The mission's map, which is not saved: only how many sectors it has, to know it again. */
 const mesh: Codec<NavMesh> = {
   dump: (m) => m.sectors.length,
@@ -360,7 +369,7 @@ const world = part<Sim>({
   // The last tick's can still be heard in the next one.
   noises: list(record<OneShotNoise>({ ...noise, age: num })),
   lastingNoises: list(record<Noise>(noise)),
-  mission: orNull(mission),
+  mission: missionOrNone,
   // They have been handed out already: every tick starts with none (`World.step`).
   events: REBUILT,
   // Functions, that whoever makes the new world gives it again.

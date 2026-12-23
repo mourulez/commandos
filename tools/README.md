@@ -37,8 +37,9 @@ Al final avisa de las acciones del MIS que el port no modela (`not modelled:`), 
 3. Ponlo en `LEVELS` ([src/engine/map/missionAssets.ts](../src/engine/map/missionAssets.ts)), con su número de nivel, y abre el juego con `?nivel=<n>`.
 4. Mira qué le falta:
    - el aviso de acciones de la conversión, para las mecánicas que no hace;
-   - `pnpm test:unit --run allMissions`, que recorre las carpetas de `assets/missions/` y falla si a una le falta un fichero que el juego carga, si tiene una acción desconocida o si su mundo no se crea o no avanza 3000 ticks;
-   - `pnpm test:unit --run missionWorld`, que pide escribir en `EXPECTED` los comandos, objetos y decorado de cada nivel de `LEVELS`, y comprueba que no falte la energía, la voz, el retrato ni los iconos de sus comandos.
+   - `pnpm test:unit --run allMissions`, que recorre las carpetas de `assets/missions/` y falla si a una le falta un fichero que el juego carga, si tiene una acción desconocida o si su mundo no se crea o no avanza 3000 ticks. Si a la misión le falta en el mundo un objetivo o el vehículo de huida, se juega sin final y lo dice un aviso en la consola;
+   - `pnpm test:unit --run missionWorld`, que pide escribir en `EXPECTED` los comandos, objetos y decorado de cada nivel de `LEVELS`, y comprueba que no falte la energía, la voz, el retrato ni los iconos de sus comandos;
+   - `pnpm test:unit --run missionGoals`, que exige que los objetivos y los vehículos de huida de cada nivel de `LEVELS` estén en su mundo.
 
 Si sale una acción desconocida, averigua qué es y añádela a una de las dos listas. El resto de los pasos de un mapa (guion, briefing) está en la sección «MAP» de to-do.md.
 

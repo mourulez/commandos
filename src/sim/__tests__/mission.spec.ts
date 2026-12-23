@@ -149,9 +149,18 @@ describe('the mission in the world', () => {
       mission: { goals: goals(over), commandos: ['A'] },
     })
 
-  it('does not begin if a name is nothing in the world, with its case', () => {
-    expect(() => make({ objectives: [objective('s')] })).toThrow(/objective "s"/)
-    expect(() => make({ vehicles: ['CAMION'] })).toThrow(/vehicle to escape in "CAMION"/)
+  it('there is none if a name is nothing in the world, with its case; it says which', () => {
+    const over = { objectives: [objective('S'), objective('s')], vehicles: ['V', 'CAMION'] }
+    const w = make(over)
+    expect(w.missingGoals(goals(over))).toEqual(['s', 'CAMION'])
+    expect(w.mission).toBeNull()
+    w.impact(w.unit('A')!, { type: 1, power: 0, from: null })
+    run(w, 200)
+    expect(w.takeNotices()).toEqual([])
+    // Nor is its save of the world that has them, nor the other way round.
+    const [without, whole] = [make(over).dump(), make().dump()]
+    expect(() => make().restore(without)).toThrow(/another mission/)
+    expect(() => make(over).restore(whole)).toThrow(/another mission/)
   })
 
   it('a point to escape through with no sector is as none', () => {

@@ -525,8 +525,14 @@ export interface MissionWorldInput {
   houses?: readonly HouseInit[]
   /** What an explosion destroys (`missionRuins`). */
   destructibles?: readonly DestructibleInit[]
-  /** What the mission asks for (`resolveMissionGoals`). Without it, nothing is won or lost. */
+  /** What the mission asks for (`mission.json`). Without it, nothing is won or lost. */
   goals?: MissionGoals
+}
+
+/** The console's warning when a goal is nothing in the world, naming it; null if all are there. */
+export function missingGoalsText(names: readonly string[]): string | null {
+  if (names.length === 0) return null
+  return `The mission has no objectives nor end: ${names.join(', ')} not in its world`
 }
 
 export interface MissionWorld {
@@ -625,6 +631,9 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
       }),
     },
   )
+  // A map whose goals are not all modelled is played all the same.
+  const missing = missingGoalsText(input.goals ? sim.missingGoals(input.goals) : [])
+  if (missing) console.warn(missing)
   const commandos = input.commandos.map((c) => sim.units[characters.indexOf(c)]!)
   return { mesh, sim, characters, commandos }
 }

@@ -42,7 +42,7 @@ import { burnOnContact, stepRuin, stepWreckOf } from './world/impacts/ruins'
 import type { ShotReport } from './world/impacts/shots'
 import type { Sim, WorldState } from './world/internals'
 import { leaveFootprints, leaveTrails, makeWake, stepWakes } from './world/marks'
-import { createMission, type MissionInit, stepWorldMission } from './world/mission'
+import { createMission, missingGoals, type MissionInit, stepWorldMission } from './world/mission'
 import { apply, type Command } from './world/orders'
 import { placeObject } from './world/placing'
 import { atGun } from './world/soldiers/nests'
@@ -139,7 +139,10 @@ export interface WorldOptions {
    * makes the world again from a saved one gives them again.
    */
   eventConsumers?: readonly EventConsumer[]
-  /** What the mission asks for (`world/mission.ts`). Without it, nothing is won or lost. */
+  /**
+   * What the mission asks for (`world/mission.ts`). Without it, or with a name in it that is nothing
+   * in the world (`World.missingGoals`), nothing is won or lost.
+   */
   mission?: MissionInit
 }
 
@@ -290,6 +293,11 @@ class WorldCore extends WorldDoors implements WorldState {
     const sounds = this.sounds
     this.sounds = []
     return sounds
+  }
+
+  /** The names of these goals that are nothing here: with one, there is no mission. */
+  missingGoals(goals: MissionInit['goals']): string[] {
+    return missingGoals(this, goals)
   }
 
   /** The mission's ends and warnings since the last call, in order; it empties them. */

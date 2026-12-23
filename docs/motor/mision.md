@@ -332,7 +332,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 | Buscar los nombres y el sector, marcar, contar y mirar quién vive y quién está dentro | [src/sim/world/mission.ts](../../src/sim/world/mission.ts) |
 | Las fórmulas (§6.2) | [src/sim/score.ts](../../src/sim/score.ts) |
 
-- **Entrada:** `goals` de `createMissionWorld`. Sin él, `World.mission` es `null` y no se gana ni se pierde nada.
+- **Entrada:** `goals` de `mission.json`, que escribe el conversor, por `createMissionWorld`. Sin él, `World.mission` es `null` y no se gana ni se pierde nada.
 - **Salida:** `World.takeNotices()` da lo que se ha anunciado desde la última vez y lo olvida: `{ code, result, score }`. `result` es `won`, `lost` o `warning`; `won` y `lost` acaban la misión, y después no sale nada más. `score` lleva los ticks, `PAR_TICKS`, la energía perdida, cuántos comandos había y lo destruido de cada clase, con cuántos había.
 - **Cuándo:** es lo primero de `World.step`. Los eventos `dead`, `destroyed` y `energy` (el 9, desde `impact`) solo marcan y cuentan, en `emitEvent`, antes que los consumidores.
 - **`vivos`** son los que no tienen `death`: cuenta desde el impacto.
@@ -342,12 +342,12 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 
 **Falta:**
 
-- que el motor le pase `goals` y emita los avisos por el bus. `mis.json` no se carga en el juego: el conversor tiene que dejar en `mission.json` lo que da `resolveMissionGoals`;
+- que la partida (`gameSession.ts`) le pase `goals` y emita los avisos por el bus;
 - los presos encerrados, que no son `vivos`: aún no existen.
 
 **Nuestro:**
 
-- un nombre que no es nada en el mundo hace fallar la carga; en el original, la misión no se podría ganar. Vale también para un elemento que el port aún no modela, así que un mapa nuevo no carga con sus `goals` hasta que estén hechos sus objetivos y su vehículo;
+- si un objetivo o un vehículo no es nada en el mundo, porque el port aún no lo modela, el mapa se juega sin objetivos ni final (`World.mission` es `null`) y la consola dice qué nombre falta (`World.missingGoals`). En el original, la misión no se podría ganar. En los niveles de `LEVELS` tienen que estar todos: lo exige un test;
 - un final sale una sola vez, también la victoria, y con él la misión deja de contar. El original pararía ahí el juego;
 - cada destruido cuenta una vez. `CASA_CARCEL` (0001) cae con `CARCEL01` y además arde por su cuenta: aquí manda dos `dead`.
 

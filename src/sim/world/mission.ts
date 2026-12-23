@@ -18,11 +18,18 @@ export interface MissionInit {
 /** `.BANDO ALEMAN`. */
 const GERMAN = 1
 
+/** The objectives and vehicles that are nothing in the world, by name: `createMission` needs none. */
+export function missingGoals(w: Sim, { objectives, vehicles }: MissionGoals): string[] {
+  return [...objectives.map((o) => o.name), ...vehicles].filter((name) => idOf(w, name) === null)
+}
+
 /**
- * The mission of a world just made, with everything in it. Throws if there is nothing called as an
- * objective or a vehicle (OURS: the game keeps an empty record, and the mission cannot be won).
+ * The mission of a world just made, with everything in it. Null if there is nothing called as one of
+ * its objectives or vehicles (OURS): it is played with no objectives and no end, as a map whose
+ * elements are not all modelled yet. The game keeps an empty record, and it cannot be won.
  */
-export function createMission(w: Sim, { goals, commandos }: MissionInit): MissionState {
+export function createMission(w: Sim, { goals, commandos }: MissionInit): MissionState | null {
+  if (missingGoals(w, goals).length > 0) return null
   const mark = (id: string, sound: MissionMark['sound'] = null): MissionMark => ({
     id,
     sound,
@@ -37,13 +44,13 @@ export function createMission(w: Sim, { goals, commandos }: MissionInit): Missio
     commandos: commandos.map((id) => mark(id)),
     objectives: goals.objectives.map(({ name, sound, volume, at }) =>
       mark(
-        idOf(w, name, 'objective'),
+        idOf(w, name)!,
         sound === null
           ? null
           : { effect: sound, volume, ...(at ? { at: [at[0], at[1]] as const } : {}) },
       ),
     ),
-    vehicles: goals.vehicles.map((name) => mark(idOf(w, name, 'vehicle to escape in'))),
+    vehicles: goals.vehicles.map((name) => mark(idOf(w, name)!)),
     total: {
       soldiers: w.units.filter((u) => isSoldier(w, u.id)).length,
       vehicles: w.objects.filter((o) => isVehicle(w, o.id)).length,
@@ -68,17 +75,16 @@ export function createMission(w: Sim, { goals, commandos }: MissionInit): Missio
 
 /**
  * FUN_005ca5e0: who is called exactly so. The houses and trees of the VOL are elements too, with
- * their polygon's name.
+ * their polygon's name. Null: nobody.
  */
-function idOf(w: Sim, name: string, what: string): string {
-  const id =
+function idOf(w: Sim, name: string): string | null {
+  return (
     w.units.find((u) => u.name === name)?.id ??
     w.objects.find((o) => o.name === name)?.id ??
     w.destructibles.find((d) => d.id === name)?.id ??
-    w.houses.find((h) => h.id === name)?.id
-  if (id === undefined)
-    throw new Error(`The mission's ${what} "${name}" is nothing in its world: it could not be won`)
-  return id
+    w.houses.find((h) => h.id === name)?.id ??
+    null
+  )
 }
 
 /** The mission's tick, before anyone acts. */

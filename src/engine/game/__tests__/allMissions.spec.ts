@@ -12,6 +12,7 @@ import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
 import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
+import type { MissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { missionAssets } from '../../map/missionAssets'
@@ -45,6 +46,7 @@ async function world(id: string) {
   const manifest = await load<{
     water?: MissionWater | null
     houseExplosions: MissionHouseExplosions
+    goals: MissionGoals
   }>(id, 'mission')
   const cast = missionCast(entities, anims, await load<MissionInterface>(id, 'interface'))
   return createMissionWorld({
@@ -59,6 +61,7 @@ async function world(id: string) {
     characters: cast.characters,
     water: manifest.water ?? undefined,
     destructibles: missionRuins(vol.polys, entities, manifest.houseExplosions),
+    goals: manifest.goals,
   })
 }
 
