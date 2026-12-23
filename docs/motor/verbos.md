@@ -76,21 +76,21 @@ Las animaciones de desenfundar (`+0x30`) y de disparar (`+0x50`) y lo que hace c
 
 - **Dosis** en `+0x178`: **6** por defecto (`0x421f09`); la clave `USOS` pondría `USOS × 2`, pero ningún MIS la usa para el botiquín.
 - **Empezar** (método 12, `0x421520`): estado 1 («ACTIVA»).
-- **Sobre un elemento** (`MSGA_ACTUASOBREELEMENTO`): si es un bicho (tipo 2) con `energía < máximo`, va hacia él (`FUN_0041eab0`, diciendo `MV` si no corre) y pasa al estado 3. **No mira el bando ni si está muerto.** Con la energía llena, o si no es un bicho, va hasta el elemento (estado 2), sin decir que no puede.
+- **Sobre un elemento** (`MSGA_ACTUASOBREELEMENTO`): si su método 2 (vtable+8, `0x421bc4`) da 2 y `energía < máximo`, va hacia él (`FUN_0041eab0`, diciendo `MV` si no corre) y pasa al estado 3. El 2 lo da `ClassBichoAliado` (`0x55ef10`); `ClassBicho`, los soldados, da 1 (`0x559310`): **solo cura a aliados. No mira si está muerto.** Con la energía llena, o con cualquier otra cosa, va hasta el elemento (estado 2), también diciendo `MV` y sin decir que no puede; uno mismo entero incluido.
 - **Sobre un punto** (`MSGA_ACTUASOBREPUNTO`): va al punto (estado 2; corriendo con doble clic), esté en el estado que esté.
-- **Estado 3:** en cada tick mira si el herido está al alcance de la mano (`FUN_0055aca0`); si no, sigue tras él aunque se mueva. Al alcanzarlo para el motor, pide la animación `JERINGA` (velocidad 1, prioridad 6) con el último argumento de `FUN_0055fde0` a 1, que **le quita la postura agachada**, pone el contador a 0 y pasa al 4. No se gira hacia él.
+- **Estado 3:** en cada tick mira si el herido está al alcance de la mano (`FUN_0055aca0`); si no, sigue tras él aunque se mueva. La búsqueda (`FUN_0041e240`) no mira si ha muerto, si va en un vehículo o si está en una casa. Sin camino, dice `NM` y se queda en el estado 3. Al alcanzarlo para el motor, pide la animación `JERINGA` (velocidad 1, prioridad 6) con el último argumento de `FUN_0055fde0` a 1, que **le quita la postura agachada**, pone el contador a 0 y pasa al 4. No se gira hacia él.
 - **Estado 4:** el contador sube mientras no pase de la duración de la animación (`bicho+0x3d0`); **al llegar a 10 se pone la dosis**. Cuando la ha pasado, la pone si no lo había hecho y termina. Ya no mira dónde está el herido.
 - **La dosis:** si al herido le falta energía, `energía += 34` (`0x22`), sin pasar del máximo, y gasta una. **Con la energía llena no gasta nada.** Con 0 dosis, el verbo 69 deja de estar disponible.
 - **Cancelar** (método 13, `0x421580`): suelta la animación y para; dice `NM` salvo en el estado 4.
-- **Cursor:** tiene los suyos, `0x2d` y `0x2e` (`+0x78`, `+0x7c` de su registro); el primero sobre un bicho al que le falta energía y el segundo en lo demás (método 14, `+0x16c`).
-- **`JERINGA` solo está en `ESPIA.ANM`, `ESPIAA.ANM` y `OFICIAL.ANM`.** El conductor (`MECANIC.ANM`) no la tiene. `FUN_0055a700` no escribe la duración si no encuentra la secuencia, y `FUN_0055fde0` la acaba de poner a 0.
+- **Cursor:** tiene los suyos, `0x2d` y `0x2e` (`+0x78`, `+0x7c` de su registro); el primero sobre un aliado al que le falta energía y el segundo en lo demás (método 14, `+0x16c`; la comprobación, `0x4216c0`).
+- **`JERINGA` solo está en `ESPIA.ANM`, `ESPIAA.ANM` y `OFICIAL.ANM`.** El conductor (`MECANIC.ANM`) no la tiene. `FUN_0055a700` no escribe la duración si no encuentra la secuencia, y `FUN_0055fde0` la acaba de poner a 0. `FUN_005545c0` no pone otra: deja la que estaba.
+- **Al entrar en un vehículo o una casa**, `FUN_005375c0` saca al bicho de la selección: ya no se puede tocar.
 
 **Inferido:**
 
-- El conductor cura **sin animación**, con la dosis en el segundo tick tras llegar (duración 0). Qué dibuja el gráfico al pedirle una secuencia que no tiene no se ha leído.
+- El conductor cura **sin animación**, con la dosis en el segundo tick tras llegar (duración 0).
 - Curarse a uno mismo sale del mismo camino: uno está siempre a su alcance.
-- Si no se puede llegar hasta él, dice `NM` y lo deja (como el cuchillo).
-- Agachado, buceando, camuflado, en un vehículo o en una casa **la acción no mira nada**: basta que el toque dé con el bicho. No se ha visto si el original deja tocar a los que van dentro. Desde un vehículo no se puede usar (`BPERMITIDOENVEHICULOS` = 0).
+- Agachado, buceando o camuflado **la acción no mira nada**: basta que el toque dé con el bicho. Desde un vehículo no se puede usar (`BPERMITIDOENVEHICULOS` = 0).
 - No suena ninguna voz ni efecto al pinchar.
 
 ### 1.5 La mano y otras acciones
@@ -554,9 +554,9 @@ Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los ve
 
 **Nuestro:**
 
-- No cura a los muertos, y si el herido muere o desaparece del mapa (vehículo, casa) mientras va, lo deja.
-- En las casas y los vehículos no se puede tocar a nadie.
-- Sobre uno entero va hasta él; sobre uno mismo entero no se mueve.
+- Sobre el cuerpo de un comando va, gasta la dosis y sigue muerto, como el original; pero el original le sube 34 de energía y aquí se queda en 0, que es como se sabe que está muerto. No se ve, salvo en que aquí el cuerpo nunca llega a «lleno» y admite más dosis.
+- Si al herido se lo llevan a cuestas o sale del mapa mientras va, lo deja.
+- En el original, ir a un punto o a un elemento (estado 2) no termina al llegar: el verbo sigue encendido y otro toque sobre un herido lo cura. Aquí se apaga, como el cuchillo.
 - El toque en el suelo mientras cura termina la acción en silencio y es una orden de andar normal.
 - Sin los cursores propios del original, y sin marca en el mapa, como los demás verbos con objetivo.
 

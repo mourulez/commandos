@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { type KitInput, verbCount, verbShown } from '../verbs'
 import { MEDKIT, type Unit, type UnitInit, type World } from '../world'
-import { beret, lines, run, soldier, until, world } from './fixtures'
+import { beret, lines, run, soldier, until, world, worldOn } from './fixtures'
 
 const DRIVER: KitInput = {
   items: [{ token: 'IT_BOTIQUIN', available: true }],
@@ -112,21 +112,25 @@ describe('the first-aid kit', () => {
     expect([d.x, d.energy!.current, doses(w)]).toEqual([120, d.energy!.max, 5])
   })
 
-  it('injects anyone with energy missing, a soldier too', () => {
-    const w = world([driver(120), soldier('S', 150)])
+  it('only walks up to a soldier, wounded as he is', () => {
+    const w = world([driver(120), soldier('S', 400)])
     const s = w.unit('S')!
     hurt(s, 40)
     heal(w, 'S')
-    over(w)
-    expect(s.energy!.current).toBe(74)
+    w.step()
+    expect(w.unit('D')!.verb!.phase).toBe('end')
+    expect(w.unit('D')!.path.length).toBeGreaterThan(0)
+    run(w, 200)
+    expect([s.energy!.current, doses(w)]).toEqual([40, 6])
   })
 
-  it('only walks up to one who is whole, and stays for himself', () => {
+  it('only walks up to one who is whole, and stays for himself saying MV', () => {
     const w = world([driver(120), wounded(400)])
     const d = w.unit('D')!
     heal(w, 'D')
     w.step()
     expect([d.path, d.verb!.phase, doses(w)]).toEqual([[], 'end', 6])
+    expect(lines(w)).toEqual(['MV'])
     heal(w, 'A')
     w.step()
     expect(d.verb!.phase).toBe('end')
@@ -137,7 +141,7 @@ describe('the first-aid kit', () => {
     expect(doses(w)).toBe(6)
   })
 
-  it('does not inject the dead', () => {
+  it('goes to a body, spends a dose on it and leaves it dead', () => {
     const w = world([driver(120), wounded(300)])
     const a = w.unit('A')!
     w.impact(a, { type: 7, power: 1000, from: 'D' })
@@ -145,10 +149,52 @@ describe('the first-aid kit', () => {
     expect(a.death).not.toBeNull()
     heal(w, 'A')
     run(w, 200)
-    expect([w.unit('D')!.verb!.phase, a.energy!.current, doses(w)]).toEqual(['end', 0, 6])
+    expect([w.unit('D')!.verb!.phase, a.energy!.current, doses(w)]).toEqual(['end', 0, 5])
+    expect(a.death).not.toBeNull()
   })
 
-  it('follows the wounded one while going, and gives up if he dies', () => {
+  it('spends the dose too on one who dies while being injected', () => {
+    const w = world([driver(120, 14), wounded(150)])
+    const a = w.unit('A')!
+    hurt(a, 100)
+    heal(w, 'A')
+    injecting(w)
+    w.impact(a, { type: 7, power: 1000, from: 'D' })
+    over(w)
+    expect([a.energy!.current, doses(w)]).toEqual([0, 5])
+  })
+
+  it('goes on after one who goes into a house on the way', () => {
+    const w = world([driver(120), wounded(300)])
+    const a = w.unit('A')!
+    hurt(a, 100)
+    heal(w, 'A')
+    w.step()
+    a.house = 'H'
+    over(w)
+    expect([a.energy!.current, doses(w)]).toEqual([134, 5])
+  })
+
+  it('with no way to him says NM once and waits, still on, until he is within reach', () => {
+    // A column with no ground between the two.
+    const w = worldOn([driver(120), wounded(650)], (c) => (c === 4 ? null : {}))
+    const d = w.unit('D')!
+    const a = w.unit('A')!
+    hurt(a, 100)
+    heal(w, 'A')
+    w.step()
+    until(w, () => d.path.length === 0)
+    run(w, 5)
+    expect(lines(w)).toEqual(['MV', 'NM'])
+    expect(d.verb).toMatchObject({ phase: 'act', state: MEDKIT.chase })
+    expect(d.kit!.running).toBe('BOTIQUIN')
+    a.x = d.x + d.radius + a.radius + 1
+    a.y = d.y
+    over(w)
+    expect([a.energy!.current, doses(w)]).toEqual([134, 5])
+  })
+
+  it('follows the wounded one while going, and goes on to his body if he dies', () => {
     const w = world([driver(120), wounded(300)])
     const a = w.unit('A')!
     hurt(a, 100)
@@ -167,7 +213,7 @@ describe('the first-aid kit', () => {
     w.step()
     w.impact(a, { type: 7, power: 1000, from: 'D' })
     over(w)
-    expect(doses(w)).toBe(5)
+    expect([a.energy!.current, doses(w)]).toEqual([0, 4])
   })
 
   it('walks away with a tap on the ground, saying MV and no NM, and keeps the dose', () => {

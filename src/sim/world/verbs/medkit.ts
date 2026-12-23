@@ -18,12 +18,15 @@ import type { VerbMechanic } from './mechanic'
  */
 export const MEDKIT = { idle: 1, chase: 3, inject: 4 } as const
 
+/** The side of the allies (`.BANDO`). */
+const ALLY = 2
+
 /** The animation it asks for. Only the spy's ANM has it: the others inject with none. */
 const SYRINGE = 'JERINGA'
 /** The count of its ticks at which the dose goes in (FUN_00421d90). */
 const DOSE_TICK = 10
 
-/** A character on foot and on the map: the ones the action can go for. */
+/** A character on foot and on the map: the ones a tap can reach. */
 function onMap(w: Sim, id: string | null | undefined): Unit | null {
   const s = id ? w.unit(id) : undefined
   if (!s || s.vehicle || s.gone || s.holder !== null || s.aboard || s.house !== null) return null
@@ -31,12 +34,12 @@ function onMap(w: Sim, id: string | null | undefined): Unit | null {
 }
 
 /**
- * One it can inject: alive and with energy missing. The game looks at the energy only, not at the
- * side: a soldier too. Refusing the dead is OURS (the game does not look).
+ * One it can inject: an ally (the game's method 2 of the element gives 2 for ClassBichoAliado,
+ * 1 for the soldiers' ClassBicho) with energy missing. It does not look at whether he is dead.
  */
 function wounded(w: Sim, id: string | null | undefined): Unit | null {
   const s = onMap(w, id)
-  if (!s?.energy || s.death || s.energy.current >= s.energy.max) return null
+  if (!s?.energy || s.side !== ALLY || s.energy.current >= s.energy.max) return null
   return s
 }
 
@@ -58,10 +61,14 @@ function start(w: Sim, u: Unit, action: VerbAction): void {
 
 /**
  * On no one it can inject, the tap is a walk: to the character there, as the game goes up to any
- * element, or to the point. On himself, whole, he stays.
+ * element, or to the point. On himself, whole, he stops where he is, saying MV.
  */
 function missed(w: Sim, u: Unit, target: VerbTarget): void {
-  if (target.unit === u.id) return
+  if (target.unit === u.id) {
+    say(w, u, 'MV')
+    endOrder(u)
+    return
+  }
   const s = onMap(w, target.unit)
   walkOrder(w, u, s?.x ?? target.x, s?.y ?? target.y)
 }
@@ -70,16 +77,17 @@ function missed(w: Sim, u: Unit, target: VerbTarget): void {
  * One tick of ClassAUBotiquin (FUN_00421d90), by its state:
  * - 3, going for him: within reach of the hand (FUN_0055aca0; himself always is), it stops,
  *   stands up, asks for JERINGA, counter 0, state 4. It does not turn to him. Otherwise it goes
- *   on after him; the walk over without getting there, it says NM and is over (INFERRED).
+ *   on after him, whether he boards, goes into a house or dies; the walk over without getting
+ *   there, it says NM and stays in state 3, standing (`ticks` 1), until he is within reach.
  * - 4, injecting: the counter goes up while it has not passed what JERINGA lasts
  *   (`bicho+0x3d0`, 0 without it); at 10 the dose goes in. Past it, the dose goes in if it had
  *   not, and it is over. Where he is now does not matter any more.
  */
 function step(w: Sim, u: Unit, action: VerbAction): boolean {
   if (action.state === MEDKIT.chase) {
-    const s = onMap(w, action.unit)
-    // OURS: gone from the map or dead on the way, it gives up.
-    if (!s || s.death) return over(u, action)
+    const s = action.unit ? w.unit(action.unit) : undefined
+    // OURS: carried away or gone from the map, it gives up.
+    if (!s || s.gone || s.holder !== null) return over(u, action)
     if (s === u || inReach(u, s)) {
       endOrder(u)
       u.turnTo = null
@@ -92,11 +100,11 @@ function step(w: Sim, u: Unit, action: VerbAction): boolean {
       action.state = MEDKIT.inject
       return false
     }
+    if (action.ticks > 0) return false
     if (u.path.length === 0) {
       say(w, u, 'NM')
-      return over(u, action, 'NM')
-    }
-    chase(w, u, s)
+      action.ticks = 1
+    } else chase(w, u, s)
     return false
   }
   if (action.state !== MEDKIT.inject) return over(u, action)
@@ -111,10 +119,13 @@ function step(w: Sim, u: Unit, action: VerbAction): boolean {
   return over(u, action)
 }
 
-/** FUN_004215f0 on the one it injects, if he is still alive. */
+/**
+ * FUN_004215f0 on the one it injects. On a dead one the dose is spent too, but his energy stays
+ * at 0 (OURS: the game raises it, and he is still dead; here 0 is what tells the dead).
+ */
 function dose(w: Sim, u: Unit, action: VerbAction): void {
   const s = action.unit ? w.unit(action.unit) : undefined
-  if (u.kit && s?.energy && !s.death) applyDose(u.kit, s.energy)
+  if (u.kit && s?.energy) applyDose(u.kit, s.death ? { ...s.energy } : s.energy)
 }
 
 /** Idle (state 1): no one, the animation let go. */
@@ -125,10 +136,10 @@ function idleKit(u: Unit, action: VerbAction): void {
   action.state = MEDKIT.idle
 }
 
-function over(u: Unit, action: VerbAction, result: 'done' | 'NM' = 'done'): boolean {
+function over(u: Unit, action: VerbAction): boolean {
   endOrder(u)
   idleKit(u, action)
-  endVerbAction(action, result)
+  endVerbAction(action)
   return true
 }
 
