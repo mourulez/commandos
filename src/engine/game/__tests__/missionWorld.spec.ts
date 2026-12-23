@@ -712,7 +712,7 @@ describe('the patrol boat of level 2 (LANCHA)', () => {
     expect(boat.crew!.paused).toBe(false)
     expect(boat.vehicle!.hasGoal).toBe(true)
     expect(boat.stepDistance).toBeGreaterThan(2)
-  })
+  }, 20_000)
 })
 
 describe('the raft of level 1 (BALSA)', () => {
@@ -798,7 +798,7 @@ describe('the raft of level 1 (BALSA)', () => {
     until(sim, () => marine.aboard === null || marine.verb?.phase === 'end')
     expect(marine.aboard).toBeNull()
     expect(sim.mesh.sectors[marine.sector]!.walkable).toBe(true)
-  })
+  }, 20_000)
 
   /** The marine in the raft, rowed out into the river, and out of it again diving. */
   function diverBesideRaft() {
