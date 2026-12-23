@@ -2,7 +2,7 @@
 // Usage: pnpm convert:mission 0000
 //
 // Output:
-//   mission.json   manifest: linked files, WAD used, map size, animated water, counts
+//   mission.json   manifest: linked files, WAD used, map size, animated water, goals, counts
 //   mis.json       MIS as a generic tree
 //   vol.json       map volumes (VolFile)
 //   choq.json      CHOQ obstacles (VolFile): solid obstacles for the simulation, not drawn.
@@ -30,9 +30,9 @@ import {
   resolveBriefingTexts,
   resolveHouseExplosions,
   resolveMissionFiles,
-  resolveObjectives,
   resolveWater,
 } from '../src/formats/mis.ts'
+import { resolveMissionGoals } from '../src/formats/mission.ts'
 import { parseSec } from '../src/formats/sec.ts'
 import { parseStr } from '../src/formats/str.ts'
 import { decodeLatin1 } from '../src/formats/text.ts'
@@ -86,7 +86,9 @@ function main(id: string | undefined) {
   const objectivesFile = JSON.parse(
     readFileSync(join(ROOT, 'tools', 'objectives-es.json'), 'utf8'),
   ) as ObjectivesFile
-  const objectives = resolveObjectives(misTree)
+  // What the mission asks for: the same objectives get their phrase and are played.
+  const goals = resolveMissionGoals(misTree)
+  const objectives = goals.objectives.map((o) => o.name)
   const texts = missionTexts(id, {
     notes: readStr(briefingTexts),
     own: files.texts ? readStr(files.texts) : [],
@@ -179,6 +181,7 @@ function main(id: string | undefined) {
     mapHeight: vol.mapHeight,
     water,
     houseExplosions,
+    goals,
     counts: {
       polys: vol.polys.length,
       tiles: tiles.length,

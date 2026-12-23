@@ -2,7 +2,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { parseMis, resolveBriefingTexts, resolveMissionFiles, resolveObjectives } from '../mis'
+import { parseMis, resolveBriefingTexts, resolveMissionFiles } from '../mis'
+import { resolveMissionGoals } from '../mission'
 import { parseStr, readMissionNotes, strTable } from '../str'
 import { decodeLatin1 } from '../text'
 
@@ -91,7 +92,8 @@ describe.skipIf(!original || !existsSync(DIR))('the STR files of the campaign', 
   })
 
   it('finds the objectives of the MIS', () => {
-    const objectives = (id: string) => resolveObjectives(parseMis(read(`MAPA${id}.MIS`)))
+    const objectives = (id: string) =>
+      resolveMissionGoals(parseMis(read(`MAPA${id}.MIS`))).objectives.map((o) => o.name)
     expect(objectives('0000')).toEqual(['RADIOEXP'])
     expect(objectives('0001')).toEqual(['DEPOSITO'])
     expect(objectives('0003')).toEqual([])

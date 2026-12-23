@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { misPath, resolveObjectives, type MisList } from '../../../formats/mis'
+import { misPath, type MisList } from '../../../formats/mis'
+import { resolveMissionGoals } from '../../../formats/mission'
 import type { MissionTexts } from '../../../formats/str'
 import { LEVELS } from '../missionAssets'
 
@@ -17,7 +18,7 @@ describe('the texts of the playable missions', () => {
     const mis = json<MisList>(id, 'mis.json')
 
     expect([texts.title, texts.date, texts.place].every(Boolean)).toBe(true)
-    const names = resolveObjectives(mis)
+    const names = resolveMissionGoals(mis).objectives.map((o) => o.name)
     // A MIS without .OBJETIVOS has loose phrases instead.
     const ids = names.length > 0 ? names : texts.objectives.map(() => null)
     expect(texts.objectives.map((o) => o.id)).toEqual(ids)

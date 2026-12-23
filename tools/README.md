@@ -15,7 +15,7 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 | Fichero | Contenido |
 | --- | --- |
 | `texts.json` | título, fecha, lugar y pistas (`MBnn.STR`), objetivos y huida ([objectives-es.json](objectives-es.json)) y mensajes de final ([str.md](../docs/formatos/str.md)) |
-| `mission.json` | ficheros enlazados por el MIS, WAD usado, tamaño del mapa, agua animada (`water`, ver [agua.md](../docs/motor/agua.md)), recuentos |
+| `mission.json` | ficheros enlazados por el MIS, WAD usado, tamaño del mapa, agua animada (`water`, ver [agua.md](../docs/motor/agua.md)), lo que pide la misión (`goals`: objetivos, vehículo y punto de huida y tiempo de referencia, ver [mision.md](../docs/motor/mision.md)), recuentos |
 | `mis.json` | el MIS como árbol genérico |
 | `vol.json`, `choq.json` | volúmenes del mapa y obstáculos CHOQ (`choq.json`, sin polígonos si el MIS no enlaza ninguno: el juego lo carga igual) |
 | `sec.json` | navmesh |

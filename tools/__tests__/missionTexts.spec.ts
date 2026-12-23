@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { resolveObjectives, type MisList } from '../../src/formats/mis.ts'
+import type { MisList } from '../../src/formats/mis.ts'
+import { resolveMissionGoals } from '../../src/formats/mission.ts'
 import { parseStr, type MissionTexts } from '../../src/formats/str.ts'
 import {
   COMMON_MESSAGES,
@@ -94,7 +95,8 @@ describe('the converted texts of missions 1 and 2', () => {
     expect(texts).toMatchObject({ title, place })
     expect(texts.date).toMatch(/1941$/)
     // As the files are now, without converting again.
-    const names = resolveObjectives(json<MisList>(`assets/missions/${id}/mis.json`))
+    const mis = json<MisList>(`assets/missions/${id}/mis.json`)
+    const names = resolveMissionGoals(mis).objectives.map((o) => o.name)
     expect(names.length).toBeGreaterThan(0)
     const { objectives, escape } = missionObjectives(id, names, written[id])
     expect(texts.objectives).toEqual(objectives)
