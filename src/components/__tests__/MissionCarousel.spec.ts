@@ -173,7 +173,7 @@ describe('Jugar misión', () => {
     const { wrapper, cards, scrollTo } = await row()
     const focus = vi.spyOn(cards[1]!, 'focus')
     // As after a keyboard focus, where a new focus is visible too.
-    cards[1]!.matches = () => true
+    vi.spyOn(cards[1]!, 'matches').mockReturnValue(true)
     cards[1]!.scrollIntoView = vi.fn<() => void>()
     await scrollTo(1)
     expect(focused()).toBe('2')
@@ -188,7 +188,7 @@ describe('Jugar misión', () => {
 
   it('keeps the focus on the mission the keyboard is moving to', async () => {
     const { wrapper, track, cards, scrollTo } = await row()
-    cards[1]!.matches = () => true
+    vi.spyOn(cards[1]!, 'matches').mockReturnValue(true)
     cards[1]!.scrollIntoView = vi.fn<() => void>()
     cards[1]!.focus()
     await flushPromises()
