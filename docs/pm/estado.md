@@ -12,6 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | SOL-01 | implementador, Sonnet | `tarea/SOL-01` | `18dbd12` | 0 | Lanzado el 2026-12-23. Suyos: `src/sim/hearing.ts`, `src/sim/world/soldiers/`, `verbs/decoy.ts`, `verbs/bomb.ts`, `verbs/guns.ts` y la capa de depuración |
 | FLU-01 | implementador, Opus | `tarea/FLU-01` | el commit que apunta este encargo | 0 | Investigación integrada (`docs/motor/mision.md`). Programación lanzada el 2026-12-23. Suyos: módulos nuevos de la misión en `src/sim/`, `impacts/impact.ts`, `src/formats/mission.ts` y cambios pequeños en `missionWorld.ts`. **`gameSession.ts` y el bus los tiene SOL-01**: FLU-01 deja esa parte para el final, y el PM le avisa cuando SOL-01 esté integrada |
+| SOL-04 (investigación) | investigador, Opus | `investiga/SOL-04` | el commit que apunta este encargo | 0 | Lanzada el 2026-12-23. La máquina de estados del sargento y del patrullero, y el detalle de las entregas 1 y 2 (ver y atacar; cuerpos y bajas), en `docs/motor/patrullas.md`. Las entregas 3 a 5, después. Es quien tiene REA y Ghidra |
 | UI-08 | ninguno | `tarea/UI-08` | `2e3d869` | 0 | Terminada (`491c165`, copia `agent-a2584579736eb2a4f`) y revisada por el PM. Espera el visto bueno del usuario; si lo da, integrar |
 
 «Desde» es el commit del que sale la rama.
