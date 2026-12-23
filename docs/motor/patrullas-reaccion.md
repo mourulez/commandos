@@ -365,3 +365,128 @@ Todas a volumen 0,75, por la vía de los ruidos (`FUN_005da680`).
 - Un comando: k = 3, rodeos a −45°, 0° y +45°. Dos comandos: k = ⌊3/2⌋ = 1, rodeo a 0°; atacan los tres: uno a cada uno y el tercero, al primero.
 - Un comando **quieto** a la vista: `ALTO`; los soldados se acercan hasta menos de 150 y apuntan sin disparar; el cabo llega a menos de 30 y lo detiene.
 - El comando **anda** a la vista: tolerancia 1 por tick; en el tick 100, `ATAK`. Anda 50 ticks y se esconde: `ATAK` a los 10 ticks de no verlo (50 + 5·10). Se esconde nada más verlo: a los 20.
+
+## 3. Cuerpos y bajas
+
+### 3.1 Ver un cuerpo (`FUN_005509c0`)
+
+Solo cuentan los alemanes muertos (bando 1 con `FL_MUERTO`), los vea el cabo o un soldado, y **solo el primero en toda la partida** (`+0x48`, que nunca vuelve a 0):
+
+```
+si +0x48 es 0:
+    si el estado es menor que 6: estado 6, hacia el cuerpo, toda la patrulla en formación
+    si el cuerpo ya es visible como tal (flags & 0x60, muerto del todo):
+        +0x48 = 1; quien lo ha visto dice VMUE («¡un muerto!»)
+```
+
+Al llegar (a menos de 10; también si no puede llegar), **7**: el cabo da una vuelta de 80 ticks. En el **siguiente cambio de estado** tras el `VMUE` el cabo dice `ALRM` («¡alarma!») y `+0x48` = 2: suena **al llegar al cuerpo, no al acabar de mirar**. Luego 0, 1 y la ruta.
+
+Si lo ve en el estado 7 u otro mayor, no va: dice `VMUE`, y `ALRM` en el cambio siguiente. En conflicto pasa lo mismo.
+
+El `ALRM` es un ruido de tipo 3 (pánico): qué despierta es de la alarma (SOL-08).
+
+### 3.2 Herido o muerto un soldado
+
+`REPORT_PATROLHERIDO` (cada impacto, también el que mata) y `REPORT_PATROLMUERTO` (`FUN_005511a0`) hacen lo mismo:
+
+- **con blancos: todos a modo 3** (`ATAK`);
+- **sin blancos: estado 7**, sea cual sea el que tenía. La patrulla se para donde está y el cabo da una vuelta mirando. Es `LOOKBACK`, que vale siempre 1. Si ya estaba en 7, el contador no vuelve a empezar.
+
+El muerto (`FUN_0054aa40` → `FUN_005497b0`): sale de la lista, **los de detrás avanzan un puesto**, todos reciben sitio nuevo y las bajas (`+0x98`) suben 1. La formación se rehace con la regla de siempre: columnas = mín(`NCOLUMNS`, los que quedan).
+
+**Al cabo herido no le pasa nada**: `AcpSargento` no atiende `MSGA_IMPACTO`. Solo reacciona si alguien ve al que dispara. También es invencible (`MSG_SET_INVENCIBLE`) mientras le quedan soldados y están todos dentro de casa.
+
+### 3.3 Muere el cabo
+
+1. Al morir (`MSGA_ARGG`, `FUN_0054e390`) queda inactivo y se apunta en una cola (`mundo+0x14a8`).
+2. **Al final del mismo tick** (`FUN_0059b110`, después de las acciones y de `MSG_DESTRUIR`) recibe `MSG_SPECIALRUN` y elige sucesor (`FUN_0054c130`): **el soldado con más energía (`bicho+0x1f0`) de los que no están en casa; a igualdad, el primero de la formación**. Si todos están en casa, el primero, si puede salir.
+3. El elegido sale de la lista como en §3.2 (las **bajas suben 1**) y recibe las acciones del muerto (`FUN_005eef40`, «transmigrar»):
+
+| Pasa al nuevo | Se queda en cada cuerpo |
+| --- | --- |
+| `AcpSargento`, con sus blancos, estado y contadores; `acPatrulla`, con su ruta y su punto; `AcVigilar`, `AcUsaHabitaculo`, `AcBuscador`, `AcpAndar` | `AcDisparar`, `AcPisar`, `AcMuerte` |
+
+El nuevo cabo **conserva su cuerpo, su arma y su energía**, y deja de ser soldado. Los demás cambian de cabo (`ORDEN_SETSARGENT`, `FUN_005472f0`) y reciben sitio nuevo; los detenidos cambian de dueño.
+
+4. Baja el arma, y **el estado no cambia**: si patrullaba, sigue la ruta hacia el mismo punto desde donde esté el nuevo cabo; si estaba en conflicto, sigue con los mismos blancos y modos. **La muerte del cabo, por sí sola, no la hace mirar alrededor**: es su cuerpo, si alguien lo ve (§3.1), lo que la lleva a 6 y 7.
+
+Sin nadie a quien pasárselo, borra los blancos y avisa a la intendencia de que la patrulla ha desaparecido.
+
+### 3.4 El último
+
+Un cabo solo sigue siendo un cabo:
+
+- **si ve a un comando**: `ALTO` y `ATAK` a la vez, y estado 0x11: dispara. Nunca detiene;
+- **en calma**, en cuanto pasa por «siguiente en calma» (al acabar la vuelta de 80 ticks por la última baja):
+  1. **refuerzos** (`FUN_0054a650`), si `HOME` existe y le quedan soldados (`NUMREGENSOLDIERS`): estado 0x10, va a la casa y saca uno por baja, hasta que se le acaben (`FUN_0046b4c0`). Con cada uno, las bajas bajan 1;
+  2. si no, el **punto de salida** (`.EXITPOINTS`, `FUN_00549f40`): el más cercano de los que tienen línea recta libre y, si ninguno, el más cercano al que llega el buscador. Estado 0xf, y al llegar **desaparece del mapa** (`FUN_00547670`);
+  3. si no, 0 y 2: sigue la ruta él solo.
+
+Con soldados, los refuerzos se piden sin blancos y con **menos soldados que bajas**. Un sucesor que se queda solo por la muerte del cabo no pasa por ahí hasta que algo lo saque de la ruta.
+
+### 3.5 Ejemplos
+
+- **0000 `PATR_NORTE`, muere un soldado sin que nadie vea al comando**: bajas 1, soldados 1; estado 7, 80 ticks girando 4,5° (360°); 0, 2 y la ruta, con el otro detrás del cabo, en una columna. Si durante la vuelta ven el cuerpo: `VMUE` entonces y `ALRM` al acabar.
+- **Muere también el segundo**: otra vuelta, y al acabar, soldados 0. `HOME` no existe, así que no hay refuerzos; con `.EXITPOINTS` en (275, −45), (−27, 3111), (1121, 3855), (1489, 1688) y (1462, 26), el cabo se va por el más cercano con línea libre y desaparece.
+- **Muere el cabo**, los soldados con la misma energía: el nuevo es el soldado 0 (`PATR_NORTE_0002`), bajas 1, soldados 1. Sigue hacia el punto que tocaba. Con el soldado 0 a 60 de energía y el 1 a 100, el nuevo es el 1.
+- **0001 `PATR_NORTE` y `PATR_ESTE`**: `CARCEL_EXT` no trae `NUMREGENSOLDIERS` (0 sin ella): tampoco tienen refuerzos. `PATR_BUNKER` tiene 6 en `BUNKER`: con 4 soldados, los pide al caer el tercero (1 < 3).
+
+## 4. En el port
+
+Nada de esto está hecho: las patrullas ven (`Unit.sight`) pero no reaccionan.
+
+### 4.1 Qué sirve y qué no
+
+| Pieza | Para las patrullas |
+| --- | --- |
+| [seeing.ts](../../src/sim/world/soldiers/seeing.ts), [sight.ts](../../src/sim/sight.ts), [vision.ts](../../src/sim/vision.ts) | tal cual. `sightTargets` marca «atacando» desde `Unit.brain`: hay que añadirle el cabo y el soldado en 7 u 8 |
+| [watch.ts](../../src/sim/watch.ts) (`fixWatch`, `watchOn`, `watchSaw`) | tal cual. Falta `ENEMIGO_PERDIDODEVISTA`, que el soldado sí atiende |
+| [soldierGun.ts](../../src/sim/soldierGun.ts), `gunHost` | tal cual: `aimAt`, `fireOn`, `aimOff`, `fireOff`. Solo falta darles el arma de `DISPARARCABO` y `DISPARARSOLDADO` |
+| [patrol.ts](../../src/sim/patrol.ts) | tal cual, con pausa: `nextPoint` ya contesta el punto pendiente. Falta `PATRULLA_INVERT_ROUTE` |
+| [squad.ts](../../src/sim/squad.ts) | la formación y la media vuelta, tal cual; el cabo pasa de dos estados (`marching`) a los de §1.3 |
+| [brain.ts](../../src/sim/brain.ts) | **no sirve**: sin alerta, sin evaluador, sin `CAFU` ni `QIEN` y sin escaneos; aquí decide uno por todos. De él solo se aprovecha la forma de `BrainHost` |
+
+**Un módulo nuevo** en `src/sim` para el sargento y el patrullero, con un host como el del cerebro, que corra en `see` después de la vista y antes de las armas. Los mensajes se pueden hacer como llamadas: primero lo que ha visto cada soldado, luego el tick del cabo y luego el de los soldados.
+
+### 4.2 Datos
+
+- **`entities.json`**: `formation` solo lleva índice, columnas y separaciones. Hacen falta `DISPARARCABO`, `DISPARARSOLDADO`, `NSOLDIERSATTACK`, `TOLERANCIA`, `DISTANCIA`, `TIEMPORECARGA`, `NONSTOP` y `JAIL`; para el último, `HOME` y los `.EXITPOINTS`. Con una clave repetida, la primera.
+- **`NONSTOP` efectivo** = `NONSTOP` o sin un elemento con el `.TOKEN` de `JAIL`.
+- **El cabo no es siempre `members[0]`**: `squadBehaviours` lo toma como fijo, y tiene que poder cambiar (§3.3). El nuevo se lleva la memoria del cabo, la de la ruta y el vigía.
+- **Estado que guardar** en `Behaviour.memory` ([guardado.md](guardado.md)): del cabo, estado, contador, blancos (elemento, modo, dos posiciones, ticks sin ver, tolerancia, cambio), soldado → blanco, desplazamiento y marcas, bajas, `+0x48`, `+0xc8` y destino; del soldado, modo, orden, veces visto y contador de la vuelta.
+- **Sonidos**: `ATAK` es otro código del mismo `ALTO.WAV`. `DETENIDO.WAV` solo hace falta con la detención. `PASOS.WAV` (`PASO`) no se convierte aún. Los nuevos, por la [guía de audio](../../tools/README.md#pnpm-convertaudio).
+
+### 4.3 La detención, mientras no exista (SOL-07)
+
+El conflicto de una patrulla que detiene da por hecho que el cabo va a por el comando. En la 0000 no hace falta: ninguna detiene. En la 0001 sí, y hay que elegir una regla **nuestra** hasta entonces:
+
+- **tratarlas como `NONSTOP`**: `ALTO` y disparan todos. Lo más sencillo, y más duro que el original;
+- **el conflicto sin el último paso**: rodean, apuntan y el cabo se acerca, pero no detiene; al comando quieto no le pasaría nada.
+
+## 5. Abierto
+
+- **Pisadas (entrega 3).** `FUN_0054a7c0`, con `SIGUEHUELLAS`: desde los estados 0 a 2 pasa a 3; en 3, solo sigue pisadas del mismo dueño y de número igual o mayor; en los demás queda pendiente (`+0xd4`). Falta contrastarlo con la tabla de pisadas del vigía.
+- **Sonidos y señuelo (entrega 4).** `FUN_0054eb00`: con blancos y sin apuntar, se gira hacia el ruido; sin ellos va (estado 6) si el ruido cae en su `.ZONE` o no tiene, y si no, explora donde está (7). Al tercer `DCOY` va a destruir el señuelo (4). Compara con `QUIE` y el código de «¿quién va?» es `QIEN`: ese grito no lo reconoce (errata del original). Sin leer con detalle qué hace con cada código.
+- **Casa, refuerzos y alarma (entrega 5).** `FUN_0054e3d0`, `FUN_0054a610`, `FUN_0054a3f0`, `FUN_0054e0b0` y `FUN_00547230`; qué hace `REGENERATEPATROL` y los eventos.
+- **La detención** (`ClassAcDetenido`, vtable `0x6ecd74`): el comando detenido sigue al cabo, y una orden del jugador lo suelta y provoca `ATAK`. Solo leída por encima.
+- Qué es `bicho+0x224` (110 en el cabo y 80 en los soldados; el sucesor copia el del cabo).
+- El orden exacto entre el cabo y sus soldados dentro de un tick depende de la lista de ejecución; en los ejemplos, el tick de la orden puede ir uno antes o después.
+
+## 6. Direcciones
+
+| Qué | Dirección |
+| --- | --- |
+| Lector de `.PATRULLAS` / pasarlo al sargento / elemento por nombre / clave repetida | `FUN_005bec90` / `FUN_0054c430` / `FUN_004665a0` / `FUN_005af3e0` |
+| `AcpSargento`: tick / mensajes / cambio de estado / nombres de los estados | `FUN_00552740` / `FUN_005511a0` / `FUN_00547c10` / `FUN_00546270` |
+| Principio del tick / repaso de blancos / validar un blanco / siguiente en calma / llegadas | `FUN_00550eb0` / `FUN_005506d0` / `FUN_00550290` / `FUN_0054b6e0` / `FUN_0054e650` |
+| Lo que ve uno / un comando / tolerancia / cambiar el modo / borrar un blanco | `FUN_005509c0` / `FUN_0054f140` / `FUN_0054cae0` / `FUN_0054c720` / `FUN_005499d0` |
+| Conflicto / reparto / orden a un soldado / atacar él / todos a modo 3 | `FUN_0054d900` / `FUN_005467c0` / `FUN_00546600` / `FUN_0054ba70` / `FUN_0054e4d0` |
+| Apuntado / perdido / en casa / preso / fin de la detención / demasiado lejos | `FUN_0054fd10` / `FUN_0054f8c0` / `FUN_0054fe00` / `FUN_0054ac30` / `FUN_0054ffa0` / `FUN_0054fb60` |
+| Reunirse / explorar / mirar / señuelo / casa / cárcel | `FUN_00550f60` / `FUN_0054d1b0` / `FUN_0054d370` / `FUN_0054d5d0` / `FUN_0054e0b0`, `FUN_00547230` / `FUN_0054d890`, `FUN_0054a2c0` |
+| Ir a un punto: el registro / la orden | `FUN_00545580` / `FUN_0054a320` |
+| Baja: contarla / sacarlo de la lista / registrar uno | `FUN_0054aa40` / `FUN_005497b0` / `FUN_005495f0` |
+| Muere el cabo / cola del final del tick / sucesor / pasar las acciones / `MSGA_TRANSMIGRATE` | `FUN_0054e390` / `FUN_0059b110` (desde `0x59bc98`) / `FUN_0054c130` / `FUN_005eef40` / `FUN_005472f0` |
+| Refuerzos: pedirlos / crearlos; punto de salida / desaparecer | `FUN_0054a650` / `FUN_0046b4c0`, `FUN_0046b170`; `FUN_00549f40` / `FUN_00547670` |
+| `AcpPatrullero`: tick / mensajes / cambio de modo / nombres | `FUN_00545450` / `FUN_005445c0` / `FUN_00542a80` / `FUN_00542630` |
+| Lo que ve / ir a por él / ¿a tiro? / apuntar y atacar / llegadas | `FUN_005421a0` / `FUN_00543660` / `FUN_00541dd0` / `FUN_00543ac0` / `FUN_005440a0` |
+| `AcpAndar`: tick / mensajes / recto / con buscador | `FUN_005419b0` / `FUN_00540ed0` / `FUN_005409b0` / `FUN_0053f250` |
