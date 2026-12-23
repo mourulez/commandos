@@ -150,6 +150,81 @@ describe('Jugar misión', () => {
     expect(cards[1]!.attributes('data-primary')).toBeDefined()
   })
 
+  /** The row with a layout jsdom does not have: each card in the middle on demand. */
+  async function row() {
+    const rendered = render()
+    await rendered.click(/^Jugar misión$/)
+    const track = rendered.wrapper.get('.track').element as HTMLElement
+    const cards = rendered.wrapper.findAll('[data-mission]').map((c) => c.element as HTMLElement)
+    const place = (e: Element, x: () => number) =>
+      vi.spyOn(e, 'getBoundingClientRect').mockImplementation(() => new DOMRect(x(), 0, 200, 100))
+    let shown = 0
+    place(track, () => 0)
+    cards.forEach((card, i) => place(card, () => (i - shown) * 300))
+    const scrollTo = async (index: number) => {
+      shown = index
+      track.dispatchEvent(new Event('scroll'))
+      await flushPromises()
+    }
+    return { ...rendered, track, cards, scrollTo }
+  }
+
+  it('moves the focus of a mission with the row, without scrolling it again', async () => {
+    const { wrapper, cards, scrollTo } = await row()
+    const focus = vi.spyOn(cards[1]!, 'focus')
+    // As after a keyboard focus, where a new focus is visible too.
+    cards[1]!.matches = () => true
+    cards[1]!.scrollIntoView = vi.fn<() => void>()
+    await scrollTo(1)
+    expect(focused()).toBe('2')
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    expect(cards[1]!.scrollIntoView).not.toHaveBeenCalled()
+
+    const back = wrapper.get('.back').element as HTMLElement
+    back.focus()
+    await scrollTo(0)
+    expect(document.activeElement).toBe(back)
+  })
+
+  it('keeps the focus on the mission the keyboard is moving to', async () => {
+    const { wrapper, track, cards, scrollTo } = await row()
+    cards[1]!.matches = () => true
+    cards[1]!.scrollIntoView = vi.fn<() => void>()
+    cards[1]!.focus()
+    await flushPromises()
+    expect(cards[1]!.scrollIntoView).toHaveBeenCalledOnce()
+    // The first steps of the way there, with the other mission still nearer.
+    await scrollTo(0)
+    expect(focused()).toBe('2')
+    expect(wrapper.get('[data-mission="2"]').classes()).toContain('middle')
+    // A finger takes over.
+    track.dispatchEvent(new Event('pointerdown'))
+    await scrollTo(0)
+    expect(focused()).toBe('1')
+  })
+
+  it('takes a scroll that arrives once the list is gone', async () => {
+    const { track, click } = await row()
+    const errors = vi.fn<(event: ErrorEvent) => void>((event) => event.preventDefault())
+    window.addEventListener('error', errors)
+    await click('[data-mission="1"]')
+    track.dispatchEvent(new Event('scroll'))
+    await flushPromises()
+    window.removeEventListener('error', errors)
+    expect(errors).not.toHaveBeenCalled()
+  })
+
+  it('does not show the browser mark for a picture that fails', async () => {
+    const { wrapper, click } = render()
+    await click(/^Jugar misión$/)
+    const picture = wrapper.get('[data-mission="2"] img[src*="briefing"]')
+    await picture.trigger('error')
+    expect(picture.classes()).toContain('broken')
+    expect(wrapper.get('[data-mission="2"]').text()).toContain('Misión 2')
+    await click('[data-mission="2"]')
+    expect(level()).toBe('2')
+  })
+
   it('moves with the arrows and goes back with Esc, on its option', async () => {
     const { wrapper, click } = render()
     await click(/^Jugar misión$/)

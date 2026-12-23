@@ -26,24 +26,43 @@ const current = ref(
 )
 const texts = shallowRef<ReadonlyMap<string, MissionTexts>>(new Map())
 const track = useTemplateRef<HTMLElement>('track')
+const broken = shallowRef<ReadonlySet<string>>(new Set())
+/** The mission the keyboard is taking the row to: until it gets there, it is the chosen one. */
+let target: number | null = null
 
-/** The mission in the middle of the row is the lit one. */
+/** The mission in the middle of the row is the lit one, and takes the focus of another. */
 function onScroll() {
+  const row = track.value
+  // A scroll still to be told when the list has just gone.
+  if (!row) return
   const centre = (e: Element) => {
     const { x, width } = e.getBoundingClientRect()
     return x + width / 2
   }
-  const row = track.value!
   const cards = Array.from(row.querySelectorAll<HTMLElement>('[data-mission]'))
   const away = (card: HTMLElement) => Math.abs(centre(card) - centre(row))
   const middle = cards.reduce((best, card) => (away(card) < away(best) ? card : best))
-  current.value = Number(middle.dataset.mission)
+  const number = Number(middle.dataset.mission)
+  if (target !== null) {
+    if (number === target) target = null
+    return
+  }
+  current.value = number
+  const focused = document.activeElement
+  if (focused !== middle && cards.includes(focused as HTMLElement))
+    middle.focus({ preventScroll: true })
 }
 
 /** Only the keyboard moves the row: moving it under a pointer that is down would lose the tap. */
-function onFocus(event: FocusEvent) {
+function onFocus(number: number, event: FocusEvent) {
+  // Already in the middle: it is the row that brought the focus here.
+  if (number === current.value) {
+    target = null
+    return
+  }
   const card = event.currentTarget as HTMLElement
   if (!card.scrollIntoView || !card.matches(':focus-visible')) return
+  target = current.value = number
   card.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
 }
 
@@ -69,7 +88,13 @@ onMounted(() => {
       data-actions
       :style="{ '--card': (PICTURE.width / PICTURE.height) * PICTURE_HEIGHT * grid.layout + 'px' }"
     >
-      <div ref="track" class="track" @scroll.passive="onScroll">
+      <div
+        ref="track"
+        class="track"
+        @scroll.passive="onScroll"
+        @pointerdown="target = null"
+        @wheel.passive="target = null"
+      >
         <button
           v-for="mission in PLAYABLE_MISSIONS"
           :key="mission.id"
@@ -78,10 +103,12 @@ onMounted(() => {
           type="button"
           :data-mission="mission.number"
           :data-primary="mission.number === current ? true : undefined"
-          @focus="onFocus"
+          @focus="onFocus(mission.number, $event)"
           @click="emit('play', mission.number)"
         >
           <PixelImage
+            :class="{ broken: broken.has(mission.id) }"
+            @error="broken = new Set(broken).add(mission.id)"
             :src="mission.picture"
             v-bind="PICTURE"
             :scale="(PICTURE_HEIGHT * grid.layout) / PICTURE.height"
@@ -170,6 +197,11 @@ h1 {
 
 .track .card.middle:enabled {
   opacity: 1;
+}
+
+/* Its place is kept: the mission is still there to be chosen by its name. */
+.card .broken {
+  visibility: hidden;
 }
 
 .back {

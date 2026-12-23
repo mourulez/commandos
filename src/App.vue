@@ -33,10 +33,11 @@ const missions: Readonly<Record<string, string>> = score.campaign
 const session = ref(query.has('nivel') ? 1 : 0)
 const menuOpen = ref(false)
 const autoPaused = ref(false)
-/** «Jugar misión»: its list in front of the title, and whether the running mission came from it. */
+/** «Jugar misión»: its list is in front of the title, or the title is back from it (focus). */
 const choosing = ref(false)
 const fromList = ref(false)
 const chosen = ref<number>()
+// Whether the running mission was chosen in the list, so it is played on its own.
 // Kept in the history entry too: reloading the page must not turn it into a campaign game.
 const loose = ref(query.has('nivel') && history.state?.loose === true)
 const hidden = ref(document.hidden)
