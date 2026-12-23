@@ -217,7 +217,8 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     until(() => corporalOf(corporal).state === SQUAD_STATE.leaving)
     voices(sim)
     run(30)
-    face()
+    const a = (corporal.angle * Math.PI) / 180
+    put(sim, beret, corporal.x + 100 * Math.cos(a), corporal.y + 100 * Math.sin(a))
     until(() => corporalOf(corporal).state === SQUAD_STATE.killing)
     expect(voices(sim)).toEqual(expect.arrayContaining(['ALTO', 'ATAK']))
     hide()
@@ -272,17 +273,18 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
 
   it('the corporal dies: the first soldier takes over, and sees the body', () => {
     const next = corporal.behaviour!.squad!.nextPoint!()
+    // The first of the formation, which is not the one they were made in: they gathered.
+    const [heir, last] = corporalOf(corporal).order.map((id) => sim.unit(id)!) as [Unit, Unit]
     kill(sim, corporal)
     // He dies in the next tick, and it is at its end that he is replaced.
     sim.step()
     const m = corporalOf(corporal)
-    expect(m).toMatchObject({ corporal: soldiers[0]!.id, casualties: 1, order: [soldiers[1]!.id] })
-    expect(soldiers[0]!.name).toBe('PATR_NORTE_0002')
+    expect(m).toMatchObject({ corporal: heir.id, casualties: 1, order: [last.id] })
     expect(corporal.watch).toBeNull()
-    expect(soldiers[0]!.watch).not.toBeNull()
+    expect(heir.watch).not.toBeNull()
     // To the point that was next; his death alone makes nobody look about.
     expect(m.state).toBe(SQUAD_STATE.route)
-    expect(soldiers[0]!.behaviour!.squad!.nextPoint!()).toEqual(next)
+    expect(heir.behaviour!.squad!.nextPoint!()).toEqual(next)
     // His body does, if anybody sees it.
     until(() => m.state === SQUAD_STATE.looking)
     until(() => m.state === SQUAD_STATE.route)
@@ -290,26 +292,27 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     const index = m.route!.index
     until(() => m.route!.index !== index)
     run(100)
-    const [chief, other] = soldiers as [Unit, Unit]
-    expect(chief.stepDistance).toBeCloseTo(1.5, 1)
-    expect(Math.hypot(chief.x - other.x, chief.y - other.y)).toBeLessThan(60)
+    expect(heir.stepDistance).toBeCloseTo(1.5, 1)
+    expect(Math.hypot(heir.x - last.x, heir.y - last.y)).toBeLessThan(60)
   })
 
-  it('the corporal dies with the first soldier at 60: the second takes over', () => {
-    soldiers[0]!.energy!.current = 60
+  it('the corporal dies with the first of them at 60: the other takes over', () => {
+    const [first, second] = corporalOf(corporal).order
+    sim.unit(first!)!.energy!.current = 60
     kill(sim, corporal)
     sim.step()
-    expect(corporalOf(corporal).corporal).toBe(soldiers[1]!.id)
+    expect(corporalOf(corporal)).toMatchObject({ corporal: second, order: [first] })
   })
 
   it('the corporal dies in a conflict: they go on firing, and end up with no mark of it', () => {
     face()
     run(20)
     for (const s of soldiers) expect(memberAttacking(s)).toBe(true)
+    const heir = corporalOf(corporal).order[0]
     kill(sim, corporal)
     run(5)
     expect(corporalOf(corporal)).toMatchObject({
-      corporal: soldiers[0]!.id,
+      corporal: heir,
       state: SQUAD_STATE.conflict,
       targets: [{ id: 'COMANDO', mode: TARGET_MODE.attack }],
     })

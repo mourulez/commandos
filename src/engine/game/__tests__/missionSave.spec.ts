@@ -255,9 +255,9 @@ const SCENES: Record<string, Scene> = {
     id: '0000',
     start: strengthen,
     script: {
-      360: (w) => shoot(w, 'PATR_NORTE#0'),
+      100: (w) => shoot(w, 'PATR_NORTE#0'),
       // Whoever leads now is left alone.
-      700: (w) => shoot(w, squadOf(w).order[0]!),
+      220: (w) => shoot(w, squadOf(w).order[0]!),
     },
     saves: [
       {

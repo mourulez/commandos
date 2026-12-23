@@ -439,7 +439,7 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 
 - **0000 `PATR_NORTE`, muere un soldado sin que nadie vea al comando**: bajas 1, soldados 1; estado 7, 80 ticks girando 4,5° (360°); 0, 2 y la ruta, con el otro detrás del cabo, en una columna. Si durante la vuelta ven el cuerpo: `VMUE` entonces y `ALRM` al acabar.
 - **Muere también el segundo**: otra vuelta, y al acabar, soldados 0. `HOME` no existe, así que no hay refuerzos; con `.EXITPOINTS` en (275, −45), (−27, 3111), (1121, 3855), (1489, 1688) y (1462, 26), el cabo se va por el más cercano con línea libre y desaparece.
-- **Muere el cabo**, los soldados con la misma energía: el nuevo es el soldado 0 (`PATR_NORTE_0002`), bajas 1, soldados 1. Sigue hacia el punto que tocaba. Con el soldado 0 a 60 de energía y el 1 a 100, el nuevo es el 1.
+- **Muere el cabo**, los soldados con la misma energía: el nuevo es el soldado 0 (`PATR_NORTE_0002`, o el que tenga ese puesto después de reunirse, que los reordena), bajas 1, soldados 1. Sigue hacia el punto que tocaba. Con el soldado 0 a 60 de energía y el 1 a 100, el nuevo es el 1.
 - **0001 `PATR_NORTE` y `PATR_ESTE`**: `CARCEL_EXT` no trae `NUMREGENSOLDIERS` (0 sin ella): tampoco tienen refuerzos. `PATR_BUNKER` tiene 6 en `BUNKER`: con 4 soldados, los pide al caer el tercero (1 < 3).
 
 ## 4. En el port
