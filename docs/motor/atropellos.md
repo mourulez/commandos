@@ -217,23 +217,31 @@ Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
 
 | Elemento | Datos | ¿Los lee el port? |
 | --- | --- | --- |
-| `CAMION` (1, `CAMION_V`) | `.FUERZA 150`, `.MASA 3000`, casco (70, ±30) a (−90, ±30) y alto 41, `.IMPACTOS [ .ATROPELLO 1 … ]`, `Vista02` | casco e `.IMPACTOS`, sí; `.FUERZA`, `.MASA` y la vista, no |
+| `CAMION` (1, `CAMION_V`) | `.FUERZA 150`, `.MASA 3000`, casco (70, ±30) a (−90, ±30) y alto 41, `.IMPACTOS [ .ATROPELLO 1 … ]`, `Vista02` | casco, `.IMPACTOS` y `.FUERZA`, sí; `.MASA` y la vista, no |
 | `CAMION` (2) | igual, con `.MASA 500` y `.NOSIGUECHIVANDO 1` | igual |
-| `BALSA` | `.ATROPELLA 0`, `.MASA 400`, cilindro (30, 40), `.REPARTEIMPACTO` | `.ATROPELLA`, no |
+| `BALSA` | `.ATROPELLA 0`, `.MASA 400`, cilindro (30, 40), `.REPARTEIMPACTO` | `.ATROPELLA`, sí; `.MASA`, no |
 | `LANCHA` (2) | sin `acPilotaje`; `.MASA 30000`, `.NOSOLIDO 0`, casco (240, ±40) a (−60, ±40), alto 4 | sí |
 | `BARRERA` (2) | `.MASA 3000`, casco (4, 8) a (−124, −4), alto 20, `CHOC` | no: es de `NIV-01` |
 | Barriles | `.MASA 200`, cilindro (10, 20), `MotorObjeto .EXPLOTA 1` | sí, pero no se mueven |
 | Cepo | `.FIJO 1`, cilindro (10, 5) | sí |
 
-`entityPilotage` (`src/formats/entities.ts`) ya lee `NORMALVEL` y `FASTVEL`; no lee `ATROPELLA` (por defecto 1) ni `FUERZA` (0).
+`entityPilotage` (`src/formats/entities.ts`) lee `NORMALVEL`, `FASTVEL`, `ATROPELLA` (por defecto 1) y `FUERZA` (0).
 
 ## 7. En el port
 
 ### 7.1 Cómo está
 
-`touchOthers` ([contacts.ts](../../src/sim/world/walking/contacts.ts)) recorre la lista de la física (`physicsOrder`, [physicsList.ts](../../src/sim/world/physicsList.ts)): cada personaje y cada vehículo busca sus contactos, y el vehículo pide el paso de lado (`vehicleContacts`). Aún nadie es atropellado y el contacto no afecta al vehículo.
+`touchOthers` ([contacts.ts](../../src/sim/world/walking/contacts.ts)) recorre la lista de la física (`physicsOrder`, [physicsList.ts](../../src/sim/world/physicsList.ts)): cada personaje y cada vehículo busca sus contactos, y el vehículo pide el paso de lado y **atropella** (`vehicleContacts`). El contacto aún no afecta al vehículo.
 
-`impact`, `hitWreck`, los barriles y las bombas ya aceptan el tipo 3 (`IMPACT.runOver`): solo falta quien lo mande.
+El atropello (§1.1) es `runsOver` ([craft.ts](../../src/sim/craft.ts)), la regla, y `runOver` (contacts.ts), que manda a un **personaje** `impact` con `IMPACT.runOver`, la `.FUERZA` y el vehículo como emisor. Lo hace con el paso que el vehículo ha dado en la primera pasada, antes de su parachoques. La orden de correr es la del doble toque: `aboardOrder` ([boarding.ts](../../src/sim/world/vehicles/boarding.ts)) manda al punto a `.FASTVEL`.
+
+Lo que sale de la regla, como en el original:
+
+- a quien va subido, dentro de una casa o camuflado no le llega nada: no está en la lista;
+- un camión que **empuja contra una pared** sin avanzar conserva su paso (el método 12 de `SimAutoOrg`, `0x4355e0`, solo marca que está bloqueado; **inf.** lo demás): mandado corriendo, hiere a quien toque su cara delantera aunque no se mueva;
+- cuando el centro del otro ya está dentro del casco, sin vértice cerca, `n` va del punto del vehículo a él (`FUN_0043db30`, tipo 1).
+
+`hitWreck`, los barriles y las bombas ya aceptan el tipo 3, pero nadie se lo manda: es VEH-01.3.
 
 ### 7.2 Reparto propuesto
 
@@ -244,11 +252,7 @@ Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
 - El orden: `physicsOrder` en el mundo, con huecos, y un único sitio para entrar y salir. Las altas y bajas son las de `inPhysics`, `inContacts` y `drivable`. Al cargar, el de `.ELEMENTOS`.
 - En la misión 2 deja de haber arrastre. **En la 1 sigue habiéndolo** con un camión a 5, recto, contra un comando quieto: es lo del original (§3.4). En cuanto corre, lo mata (VEH-01.2).
 
-**VEH-01.2 · El atropello** (pequeña). Es el «hecho cuando» de la tarea.
-
-- `entityPilotage` lee `ATROPELLA` y `FUERZA`; `CraftParams` gana `runsOver` y `force`.
-- Función pura en `craft.ts`: `runOver(params, v, n)`, con el umbral de §1.1.
-- En el contacto del vehículo, antes de mirar si el otro es sólido, `impact(w, o, { type: IMPACT.runOver, power: force, from })`.
+**VEH-01.2 · El atropello.** Hecha, para los personajes ([§7.1](#71-cómo-está)). Los números de §8 son tests (`worldRunOver.spec.ts`), y el camión de la 2 en la carretera, también (`missionHulls.spec.ts`).
 
 **VEH-01.3 · Los objetos y el vehículo** (mediana).
 
@@ -272,7 +276,7 @@ Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
 | `runsOver`, `force` | `CraftState` | `MISSION` |
 | Inercia perdida (`+0xd0`), pendiente para el tick siguiente | `VehicleState` | se guarda (.3) |
 
-Lo pedido por el paso de lado va en `sim.pushX` y `sim.pushY`, que ya existen, como `VehicleState.gaveUp` (rendido, `+0x9c`). `SAVE_VERSION` subió a 8 con .1; sube otra vez en .3.
+Lo pedido por el paso de lado va en `sim.pushX` y `sim.pushY`, que ya existen, como `VehicleState.gaveUp` (rendido, `+0x9c`). `SAVE_VERSION` subió a 8 con .1; .2 no cambia el formato (`runsOver` y `force` son datos de la misión); sube otra vez en .3.
 
 ## 8. Números para los tests
 

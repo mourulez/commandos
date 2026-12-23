@@ -498,7 +498,7 @@ En los datos:
 - La inserción por niveles de `FUN_00622790` en la lista de dibujo (§1.13), y en qué método del mundo van las acciones de los bichos (§1.12).
 - A qué lista saca `FUN_006197b0` a un trozo cuando acaban sus chispas.
 - Contra un polígono, el contacto de la física (`FUN_0043db30`).
-- (No es de las explosiones: la barrera de la 2, `AcExplotaTilesBarrera`, la rompe un `ATROPELLO`, §1.15. El port no tiene ni la barrera ni los atropellos.)
+- (No es de las explosiones: la barrera de la 2, `AcExplotaTilesBarrera`, la rompe un `ATROPELLO`, §1.15. El port no tiene la barrera.)
 - Del vehículo (§1.10):
   - la acción que quita cada llama (`FUN_0053bdd0(…, 0xca, 400, 0)`);
   - qué listas son las que deja al ceder (¿deja de ser sólido?);

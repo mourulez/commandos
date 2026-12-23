@@ -559,7 +559,7 @@ function askWheels(v: VehicleState, body: Pose, dx: number, dy: number): void {
  * under `min`), at most `max`. Last, the step is taken along its new facing (its angle `sim+0x34`
  * + the turn): it slides sideways CAR_SLIDE at most. Nothing asked, it rolls on, slower each
  * tick, and does not turn. MotorVehiculoAuto's tick (FUN_00455e90) clearing the inertias after
- * running into another body (method 34, FUN_00455b80) is not modelled: hulls do not meet bodies.
+ * running into another body (method 34, FUN_00455b80) is not modelled (VEH-01.3).
  */
 function carStep(v: VehicleState, body: Pose): VehicleStep {
   const ask = v.carAsk ?? { dx: 0, dy: 0, turn: 0 }
