@@ -2,7 +2,7 @@
 
 Cómo decide el original que una misión se gana o se pierde, qué enseña y qué puntúa. Lo lleva `ClassIntendencia` (`mundo+0x1454`, vtable `0x6e0644`), con una subclase por misión. Los eventos que le llegan (quién muere, qué cae) están en [ruidos-eventos.md §1.2](ruidos-eventos.md#12-los-eventos-obs); cómo arde lo que cae, en [explosiones.md](explosiones.md).
 
-La simulación ya lo hace ([§9](#9-en-el-port)) y el motor lo avisa por el bus; faltan las pantallas (`FLU-02`). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+La simulación ya lo hace ([§9](#9-en-el-port)) y el motor lo avisa por el bus, y la interfaz enseña las pantallas. Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **obs.** = leído en `Commandos.exe` o en los datos; **inf.** = deducido. Los tiempos, en ticks (20 por segundo).
 
@@ -342,9 +342,11 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
   - `engine:objectives`, la lista en el orden del MIS, al empezar y cada vez que se cumple uno: `{ name, met }`. `met` es `marked`: empieza a arder o muere.
 - **Las pantallas** (`App.vue`): los avisos y finales se encolan en `useGameStore().notices` y se enseñan de uno en uno. Con una en pantalla, la partida está en pausa (`ui:pause` y `ui:pause-menu`), P y Esc no abren la pausa y, al ocultarse la página, sigue ahí. No aceptan nada hasta pasados 750 ms (15 ticks).
   - [MissionScreen.vue](../../src/components/MissionScreen.vue): avisos («Continuar», y con el 8, «Reiniciar nivel», que pide confirmación) y derrotas («Reiniciar nivel», «Menú principal»);
-  - [VictoryScreen.vue](../../src/components/VictoryScreen.vue): **provisional**, solo el texto de la victoria, hasta FLU-02.2.
+  - [VictoryScreen.vue](../../src/components/VictoryScreen.vue): la victoria, con lo de §6.3: el texto `IOK2`, los destruidos de cada clase, las estrellas de tiempo, de daños y de méritos (solo las ganadas), el avance (5 huecos), el rango con su uniforme y, si se asciende, `PROM0000.RLE`. «Siguiente misión» (solo si está importada), «Reiniciar nivel» y «Menú principal». Los rótulos y los nombres de rango son los pintados en `PUNT000` a `PUNT011`.
+- **Los dibujos:** `pnpm convert:ui` los recorta de `PUNT000` a `PUNT011`, `PROM0000.RLE` y `GLOBAL.WAD` a `assets/ui/score/`, y saca de `MISIONES.DAT` el orden de la campaña (`assets/ui/score.json`). Que `ESTRELLA1` es la de tiempo y daños y `ESTRELLA2` la de méritos y avance es **inf.**
+- **Los méritos de la campaña** ([campaign.ts](../../src/stores/campaign.ts)): se guarda en `localStorage` (`commandos.campaign`, con versión) el total tras ganar cada misión, y la misión N parte del de la N − 1, así que repetirla no suma dos veces. En el original el total viaja en la contraseña de cada misión (`FUN_00466760` → `FUN_005be270`, con `global+0x58`): **inf.**
 - **Los textos** los carga la interfaz, de todas las misiones importadas, antes de empezar ([missionTexts.ts](../../src/components/missionTexts.ts)): primero el mensaje de la misión y después el común.
-- **La música** ([music.ts](../../src/components/music.ts)): en avisos y derrotas, `FRACASO1` a `3`, por turno, a 0,75 y sin repetirse; la de la misión se queda donde iba y sigue al continuar. Obedece a la opción «Música». `FELIZ1` a `3` aún no se convierten: la victoria está en silencio.
+- **La música** ([music.ts](../../src/components/music.ts)): en avisos y derrotas, `FRACASO1` a `3`, y en la victoria, `FELIZ1` a `3`, cada grupo por turno, a 0,75. Suenan una vez (obs.: `FUN_00573830` abre la pista con el segundo argumento de `FUN_005d6fa0` a 0, y `FUN_005d78a0` le pone entonces `AIL_set_stream_loop_count(1)`). La de la misión se queda donde iba y sigue al continuar. Obedecen a la opción «Música» y se descargan cuando la partida ya ha empezado.
 - **El panel** (`?debug=1`) enseña los objetivos y el último final o aviso.
 - **Cuándo:** es lo primero de `World.step`. Los eventos `dead`, `destroyed` y `energy` (el 9, desde `impact`) solo marcan y cuentan, en `emitEvent`, antes que los consumidores.
 - **`vivos`** son los que no tienen `death` o aún están en `dying`: `die` los pasa a `falling` un tick después del impacto y, en ese mismo tick, los saca de su vehículo.
