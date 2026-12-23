@@ -1216,7 +1216,6 @@ Lo que hay que leer antes de programar. Quien lo resuelva lo escribe en `docs/mo
 | ¿Qué significan `$n` y el primer número en los guiones del briefing? ¿El juego corre por detrás? | FLU-08 |
 | ¿Qué se puede elegir después de ganar o de perder (`FUN_00572940`)? | FLU-02 |
 | ¿Cómo busca el original la misión siguiente en `MISIONES.DAT`? | FLU-02 |
-| ¿Qué hace `REGENERATEPATROL`? | SOL-08 |
 | ¿Qué delata al espía y quién reconoce el disfraz? | VER-07 |
 | ¿Qué son los tiros de tipo 7 y 8 del arpón? | VER-02 |
 | ¿El detonador explota todas las cargas a la vez? | VER-05 |
