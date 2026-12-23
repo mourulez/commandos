@@ -21,7 +21,14 @@ const driver = (x: number, syringe?: number): UnitInit => {
         ...d,
         sequences: {
           ...d.sequences,
-          JERINGA: { frames: 4, duration: syringe, distance: 0, loop: false },
+          JERINGA: {
+            name: 'JERINGA',
+            frames: 4,
+            directions: 1,
+            duration: syringe,
+            distance: 0,
+            loop: false,
+          },
         },
       }
 }
