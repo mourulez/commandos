@@ -173,7 +173,7 @@ El vehículo **no recibe daño por chocar**. Solo cambia su marcha, por el méto
 | **Barril** | el tipo 3 revienta cosas (`FUN_004d5e50`): **explota** en el tick siguiente, `EXPLOSIONMENOR` de radio 100. El camión tiene `.EXPLOSIONMENOR 1`: **revienta también** | lo empuja |
 | **Bomba activa** (`NOSOLIDO`) | explota (radio 200); el camión, con `.BOMBA 1`, también | la atraviesa |
 | **Barrera** (misión 2) | `AcExplotaTilesBarrera` (`FUN_005057e0`): **se rompe**. Sale de la física en el acto (`0x50557e`), sus teselas vuelan y a los 100 ticks desaparece | para al camión |
-| **Otro vehículo** con `acExplotaVeh` | explota (`.ATROPELLO 1`), salvo si el que choca tiene menos `.MASA` que él (`FUN_00506230`; `+0x224`, **inf.**: la masa) | se empujan |
+| **Otro vehículo** con `acExplotaVeh` | explota (`.ATROPELLO 1`), salvo si el que choca tiene menos `.MASA` que él (`FUN_00506230`; `bicho+0x224`, leída en `0x5ab105`) | se empujan |
 | **Balsa** | vacía, se pincha; con gente, el impacto se reparte entre ellos | la empuja |
 | **Nido** (`NOSOLIDO`) | pasa los 150 a su artillero: muere | nada: se atraviesa |
 | **Cepo** | nada por el atropello. El contacto **sí lo hace saltar** (abajo) | igual |
@@ -196,7 +196,7 @@ El vehículo **no recibe daño por chocar**. Solo cambia su marcha, por el méto
   - una patrulla (`FUN_005445c0`): si lo que toca a uno de ellos es del bando aliado y no está muerto, es como verlo (`FUN_005421a0`). Vale para el camión que conduce un comando, que toma su bando;
   - `AcBap2` y `AcBanpe2` (`FUN_004dfd00`) y el cabo (`FUN_005511a0`): solo si es justo aquel a quien persiguen.
 
-**El conductor sí mira (observado).** El camión lleva `Vista02`, un volumen por delante de unas 80 × 60 (misión 1, de x 50 a 125; misión 2, de 40 a 120). Por cada elemento que ve, `acPilotaje` (`FUN_0051d8a0`) calcula unas banderas y le manda `MSGA_ESPERA_OBSTACULO` al conductor:
+**El conductor sí mira (observado).** El camión lleva `Vista02`, un volumen por delante de 60 de ancho y 60 de alto (de x 50 a 125 en la 1; de 40 a 120 en la 2) que gira con él. Ve todo lo de la lista de la física que toca ese volumen, sin mirar paredes (`FUN_005b8590` → `FUN_005b8410`). Por cada elemento, `acPilotaje` (`FUN_0051d8a0`) calcula unas banderas y le manda `MSGA_ESPERA_OBSTACULO` al conductor:
 
 | Bit | Cuándo |
 | --- | --- |
@@ -226,3 +226,89 @@ Todo está ya en el árbol de `entities.json`; lo que falta es leerlo.
 | Cepo | `.FIJO 1`, cilindro (10, 5) | sí |
 
 `entityPilotage` (`src/formats/entities.ts`) ya lee `NORMALVEL` y `FASTVEL`; no lee `ATROPELLA` (por defecto 1) ni `FUERZA` (0).
+
+## 7. En el port
+
+### 7.1 Cómo está (rama `tarea/VEH-08.1`)
+
+`touchOthers` ([contacts.ts](../../src/sim/world/walking/contacts.ts)) solo busca los contactos de los personajes, con los vehículos al final. Los vehículos no buscan los suyos. Por eso nadie da el paso de lado (`makeWay` solo se llama entre peatones), nadie es atropellado y el contacto no afecta al vehículo. `worldHulls.spec.ts` («a truck under way») fija ese comportamiento: habrá que cambiarlo.
+
+`impact`, `hitWreck`, los barriles y las bombas ya aceptan el tipo 3 (`IMPACT.runOver`): solo falta quien lo mande.
+
+### 7.2 Reparto propuesto
+
+**VEH-01.1 · Que dejen de arrastrar** (pequeña, primero). Sin daño.
+
+- `touchOthers` recorre **una sola lista** con personajes, objetos y vehículos en el orden de la física (§3.3), y cada vehículo busca sus contactos con los demás.
+- Al tocar a un peatón sólido, `makeWay(o.sim, v.vx, v.vy, …)` con el paso del vehículo, y se acaban sus contactos del tick.
+- El orden: `physicsOrder` en el mundo, con huecos, y un único sitio para entrar y salir. Las altas y bajas son las de `inPhysics`, `inContacts` y `drivable`. Al cargar, el de `.ELEMENTOS`.
+- En la misión 2 deja de haber arrastre. **En la 1 sigue habiéndolo** con un camión a 5, recto, contra un comando quieto: es lo del original (§3.4). En cuanto corre, lo mata (VEH-01.2).
+
+**VEH-01.2 · El atropello** (pequeña). Es el «hecho cuando» de la tarea.
+
+- `entityPilotage` lee `ATROPELLA` y `FUERZA`; `CraftParams` gana `runsOver` y `force`.
+- Función pura en `craft.ts`: `runOver(params, v, n)`, con el umbral de §1.1.
+- En el contacto del vehículo, antes de mirar si el otro es sólido, `impact(w, o, { type: IMPACT.runOver, power: force, from })`.
+
+**VEH-01.3 · Los objetos y el vehículo** (mediana).
+
+- El atropello a barriles, bombas, nidos y balsa (`objectImpacts.ts`), que hoy no se miran todos en la pasada: faltan los `NOSOLIDO`.
+- El método 34 del vehículo: perder la inercia y rendirse (§4.1).
+- El cepo que salta con un camión.
+- Los restos del camión salen de la física al apagarse el fuego: en `vehicleBodies` (`hulls.ts`) siguen siendo sólidos para siempre.
+
+**Para otras tareas:**
+
+- **Barriles que se mueven** (`SimObjeto`): necesitan simulador, choques propios, sector y dibujo. Hasta entonces no se inventa nada: el barril despacio se queda quieto.
+- **El empujón entre vehículos y el de los comandos a la balsa** (§3.5, §4.1): con lo anterior o con `VEH-02`.
+- **`Vista02` y la espera del conductor** (§5): solo afecta al alemán de la 2. Con la bocina (`CLXN`) y la barrera, en `NIV-01`.
+- **La barrera**: `NIV-01`, que recibe el tipo 3 de VEH-01.2.
+
+### 7.3 Lo que hay que guardar
+
+| Campo | Dónde | Clase |
+| --- | --- | --- |
+| `physicsOrder`: lista de ids con huecos (`null`) | mundo | se guarda |
+| `runsOver`, `force` | `CraftState` | `MISSION` |
+| Inercia perdida (`+0xd0`), pendiente para el tick siguiente | `VehicleState` | se guarda (.3) |
+
+Lo pedido por el paso de lado va en `sim.pushX` y `sim.pushY`, que ya existen, como `VehicleState.gaveUp` (rendido, `+0x9c`). Sube `SAVE_VERSION` en .1 y en .3.
+
+## 8. Números para los tests
+
+Calculados con `integrateWalker`, `shove`, `makeWay`, `polygonContact` y `deflect` de `tarea/VEH-08.1` y la segunda pasada en el orden que se dice. Terreno llano, sin paredes; el vehículo sigue recto por el eje x y no pierde velocidad. Su punto está en (0, 0) antes del primer tick; el personaje, de radio 10, quieto. **Son del modelo de este documento, no medidos en el juego.**
+
+**Paso de lado, el vehículo antes en la lista** (a velocidad constante desde el principio):
+
+| Vehículo | Personaje en | Primer contacto | Último | Acaba en |
+| --- | --- | --- | --- | --- |
+| Camión a 5 | (90, 0) | tick 2 | 26 | (212,9, 44,0) |
+| Camión a 5 | (90, 20) | 2 | 12 | (141,5, 43,7) |
+| Camión a 5 | (90, 25) | 2 | 8 | (120,0, 44,5) |
+| Lancha a 4 | (255, 0) | 2 | 37 | (402,0, 51,3) |
+| Lancha a 4 | (255, 20) | 2 | 22 | (340,3, 52,4) |
+
+Primeros ticks del camión a 5 contra (90, 0): tick 3, (94,008, 1,6); 4, (99,837, 3,499); 5, (105,231, 5,383).
+
+**El personaje antes en la lista:** camión a 5, personaje en (90, 0): sigue en `y` = 0 y en contacto en el tick 400, 1989 unidades más allá.
+
+**Atropello, camión desde parado a 10:**
+
+| Personaje en | Contacto y golpe | Energía 100 | 160 | 200 |
+| --- | --- | --- | --- | --- |
+| (90, 0) | contacto en el 3 (paso 6,57, no hiere); golpe en el **4** (7,599) | muere en el 4 | | |
+| (105, 0) | golpe en el 5 (8,319) | muere en el 5 | | |
+| (112, 0) | golpe en el 6 (8,824) | muere en el 6 | 10 en el 6, muere en el 7 | 50 en el 6, muere en el 7 |
+
+- Marcha atrás, con el personaje pegado a la cara trasera: golpe en el 4 a 7,599.
+- A 5, ninguno: `d` = 5 < 7,5.
+- De refilón, camión ya a 10 y personaje en (100, 36): lo toca el vértice y no lo hiere.
+- Quien va dentro no está en la lista: no le llega nada.
+
+## 9. Abierto
+
+- Si en el juego real el camión de la misión 1 arrastra de verdad a un comando a 5: sale del código y del orden de carga, no se ha visto jugando.
+- Qué hace la física con quien es empujado contra una pared con el casco encima durante muchos ticks (más de 16 atascado, `FUN_00435d80`, invierte lo pedido).
+- El empujón exacto entre dos polígonos (`FUN_00438520`, `FUN_004388b0`), que hace falta para dos vehículos.
+- `acCasa` ante un `ATROPELLO`: no se le ha visto respuesta, sin leerla entera.
+- Las minas y `acEmbiste`, con los mapas que los usan.
