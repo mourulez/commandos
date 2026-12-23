@@ -86,7 +86,7 @@ describe('the decoy', () => {
     const a = w.unit('A')!
     const decoy = w.object('SEGNUELOUNO')!
     expect(decoy).toMatchObject({ holder: 'A', shown: false, on: false, x: 150, y: 150 })
-    expect(a.decoys).toEqual({ tokens: ['SEGNUELOUNO'], lit: false, drops: 0, beat: 0 })
+    expect(a.decoys).toEqual({ tokens: ['SEGNUELOUNO'], lit: false, drops: 0 })
     expect(stack(a)).toEqual(['AGACHARSE', 'PISTOLA', 'MANO', 'SEGNUELO'])
     expect(verbCount(a.kit!, 'SEGNUELO')).toBe(1)
   })

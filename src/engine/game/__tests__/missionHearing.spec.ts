@@ -6,12 +6,10 @@ import { describe, expect, it } from 'vitest'
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
-import { misGet } from '@/formats/mis'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { NOISE_RADIUS } from '@/sim/hearing'
 import type { Unit, World } from '@/sim/world'
-import { DECOY_INTERVAL } from '@/sim/world/verbs/decoy'
 import { locate } from '@/sim/nav/navMesh'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
@@ -128,50 +126,61 @@ describe('the noises of the missions', () => {
     expect(hearing()).toEqual([])
   })
 
-  it('a decoy makes DCOY every .INTERVALOSND of its MIS', () => {
-    const intervals = ['0000', '0001'].flatMap((id) =>
-      load<EntitiesFile>(id, 'entities').entities.flatMap((e) =>
-        e.actions
-          .filter((a) => a.name.toUpperCase() === 'ACSEGNUELO')
-          .map((a) => misGet(a.params, 'INTERVALOSND')),
-      ),
-    )
-    expect(intervals).toEqual(intervals.map(() => DECOY_INTERVAL))
-    expect(intervals).not.toEqual([])
-
+  it('a decoy that is on is heard every tick, until it is switched off or picked up', () => {
     const w = mission('0000')
+    const beret = w.unit('COMANDO')!
+    const soldier = w.unit('VIGI_LANCH2')!
     const decoy = () => w.object('SEGNUELOUNO')!
-    w.command({ type: 'verb', unit: 'COMANDO', verb: 'SEGNUELO' })
-    until(w, () => decoy().shown && w.unit('COMANDO')!.verb!.phase === 'end')
-    w.command({ type: 'verb', unit: 'COMANDO', verb: 'ACTSENUELOOFF' })
-    const at: number[] = []
-    for (let i = 0; i < 3 * DECOY_INTERVAL; i++) {
-      w.step()
-      if (w.noises.some((n) => n.code === 'DCOY' && n.by === decoy().id && n.age === 1)) at.push(i)
+    const idle = () => beret.verb === null || beret.verb.phase === 'end'
+    const give = (verb: 'SEGNUELO' | 'ACTSENUELOOFF' | 'ACTSENUELOON', done: () => boolean) => {
+      w.command({ type: 'verb', unit: beret.id, verb })
+      until(w, () => done() && idle())
     }
-    expect(at).toEqual([0, DECOY_INTERVAL, 2 * DECOY_INTERVAL])
-    w.command({ type: 'verb', unit: 'COMANDO', verb: 'ACTSENUELOON' })
+    /** Whether the soldier, always under 300 from it, hears the decoy in each of some ticks. */
+    const heard = () =>
+      Array.from({ length: 70 }, () => {
+        ahead(w, soldier, decoy(), 0, 250)
+        w.step()
+        return soldier.heard!.some((n) => n.code === 'DCOY' && n.by === decoy().id)
+      })
+    const every = Array<boolean>(70).fill(true)
+    const never = Array<boolean>(70).fill(false)
+    beret.energy!.current = 1e6
+    give('SEGNUELO', () => decoy().shown)
+    expect(heard()).toEqual(never)
+    give('ACTSENUELOOFF', () => decoy().on)
+    expect(heard()).toEqual(every)
+    give('ACTSENUELOON', () => !decoy().on)
+    expect(heard()).toEqual(never)
+    give('ACTSENUELOOFF', () => decoy().on)
+    // The hand picks it up, still on.
+    const { x, y, id } = decoy()
+    const target = { x, y, unit: null, object: id }
+    w.command({ type: 'verb', unit: beret.id, verb: 'MANO', target })
+    until(w, () => decoy().holder === beret.id && idle())
+    ahead(w, soldier, beret, 0, 250)
     w.step()
-    w.step()
-    const after: string[] = []
-    for (let i = 0; i < 2 * DECOY_INTERVAL; i++) {
-      w.step()
-      after.push(...w.noises.map((n) => n.code))
-    }
-    expect(after).not.toContain('DCOY')
+    expect(w.lastingNoises.filter((n) => n.code === 'DCOY')).toEqual([])
+    expect(soldier.heard!.filter((n) => n.code === 'DCOY')).toEqual([])
+    // Put down again it is off.
+    give('SEGNUELO', () => decoy().shown)
+    expect(decoy().on).toBe(false)
+    expect(heard()).toEqual(never)
   })
 
-  it('a time bomb keeps TKTK on while it ticks, and it stops with the explosion', () => {
+  it('a time bomb ticks in silence for the ears: nothing is heard until its XPLO', () => {
     const w = mission('0001')
     w.command({ type: 'verb', unit: 'ARTIFIC', verb: 'BOMBATIEMPO' })
-    const ticktock = () => w.lastingNoises.filter((n) => n.code === 'TKTK')
-    until(w, () => ticktock().length > 0)
-    expect(ticktock()).toHaveLength(1)
-    const bomb = w.object(ticktock()[0]!.by)!
-    expect(ticktock()[0]).toMatchObject({ kind: 2, at: [bomb.x, bomb.y, bomb.z] })
-    until(w, () => bomb.exploded, 400)
+    const bomb = () => w.object('BOMBA1')!
+    until(w, () => bomb().sound?.effect === 'TKTK')
+    for (let i = 0; i < 400 && !bomb().exploded; i++) {
+      expect([...w.noises, ...w.lastingNoises]).toEqual([])
+      expect(w.units.flatMap((u) => u.heard ?? [])).toEqual([])
+      w.step()
+    }
+    expect(bomb().exploded).toBe(true)
     w.step()
-    expect(ticktock()).toEqual([])
+    expect(w.units.flatMap((u) => u.heard ?? []).map((n) => n.code)).toContain('XPLO')
   })
 
   it('a soldier who sees a commando shouts ALTO, a noise with his sector', () => {

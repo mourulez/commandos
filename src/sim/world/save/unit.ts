@@ -644,7 +644,7 @@ const fields = part<Unit>({
   sound: orNull(sound),
   gunSound: orNull(sound),
   heard: orNull(list(record<Noise>(noise))),
-  decoys: orNull(part<DecoyHandler>({ tokens: MISSION, lit: flag, drops: num, beat: num })),
+  decoys: orNull(part<DecoyHandler>({ tokens: MISSION, lit: flag, drops: num })),
   items: orNull(part<ItemHandler>({ object: MISSION, verb: MISSION, release: MISSION })),
   masks: record<Masks>({ pick: num, use: num }),
   barrel: orNull(record<BarrelCarry>({ state: num, ticks: num, object: orNull(text) })),

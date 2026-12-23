@@ -1,6 +1,6 @@
 // The decoy (AuManejaSegnuelo): dropping it, its switch and picking it up.
 
-import { addNoise, NOISE, noiseOf } from '../../noise'
+import { holdNoise, NOISE, noiseOf } from '../../noise'
 import { DROP_ANGLES, enterContainer, inReach, type WorldObject } from '../../objects'
 import { endVerbAction, type VerbAction } from '../../verbAction'
 import { setAvailable } from '../../verbs'
@@ -23,12 +23,7 @@ export interface DecoyHandler {
   lit: boolean
   /** How many times it has dropped one (`+0x34`): each dropped decoy takes the next number. */
   drops: number
-  /** Ticks to the next DCOY of its decoys that are on (`beatDecoys`); 0: the next is now. */
-  beat: number
 }
-
-/** `.INTERVALOSND` of SEGNUELO.MAC, the same for every decoy of the data: ticks between two DCOY. */
-export const DECOY_INTERVAL = 30
 
 /** The subcommand each decoy verb starts AuManejaSegnuelo with (`+0x50` of its record). */
 const DECOY_SUBCOMMAND = {
@@ -42,7 +37,7 @@ const DECOY_SUBCOMMAND = {
 export function bindDecoys(w: Sim, u: Unit, init: UnitInit): void {
   if (u.kit?.charisma.AUMANEJASEGNUELO === undefined) return
   const tokens = (init.kit?.handles ?? []).filter((t) => w.object(t)?.kind === 'decoy')
-  if (tokens.length > 0) u.decoys = { tokens, lit: false, drops: 0, beat: 0 }
+  if (tokens.length > 0) u.decoys = { tokens, lit: false, drops: 0 }
 }
 
 /** The decoys of its AuManejaSegnuelo, in the order of its `.OBJETOS`. */
@@ -51,26 +46,19 @@ function decoysOf(w: Sim, u: Unit): WorldObject[] {
 }
 
 /**
- * A decoy that is on makes the noise DCOY (kind 2), at once and then every DECOY_INTERVAL ticks,
- * until it is switched off or picked up. OURS (the project's decision): the game's is a lasting
- * noise instead (FUN_005289d0 starts it with the switch, FUN_005d9840), heard every tick; its
- * acSegnuelo counts `.INTERVALOSND` (FUN_00528700) and nothing reads the count.
+ * The DCOY of each decoy that is on, a lasting noise where the decoy is: FUN_005289d0 starts it
+ * with the switch (FUN_005d9840) and stops it with the switch and on entering a container. The
+ * `.INTERVALOSND` that acSegnuelo counts down (FUN_00528700) has no part in it: nothing has been
+ * seen to read the count.
  */
-export function beatDecoys(w: Sim): void {
-  for (const u of w.units) {
-    const handler = u.decoys
-    if (!handler) continue
-    const lit = decoysOf(w, u).filter((o) => o.on && o.holder === null)
-    if (lit.length === 0) {
-      handler.beat = 0
-      continue
-    }
-    if (handler.beat === 0) {
-      for (const o of lit) addNoise(w.noises, noiseOf(o, { kind: NOISE.attention, code: 'DCOY' }))
-      handler.beat = DECOY_INTERVAL
-    }
-    handler.beat--
-  }
+export function holdDecoys(w: Sim): void {
+  for (const o of w.objects)
+    if (o.kind === 'decoy')
+      holdNoise(
+        w.lastingNoises,
+        noiseOf(o, { kind: NOISE.attention, code: 'DCOY' }),
+        !o.removed && o.on && o.holder === null,
+      )
 }
 
 /**
@@ -146,6 +134,8 @@ function dropDecoy(w: Sim, u: Unit, action: VerbAction): boolean {
       action.angle = angle
       handler.drops++
       o.dropped = handler.drops
+      // Out of the container it is off, whatever it was when it went in (MSGA_SALIDADECONTENEDOR).
+      o.on = false
       action.object = o.id
       say(w, u, 'NM')
       action.state = 4

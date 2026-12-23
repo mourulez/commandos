@@ -9,8 +9,7 @@
 import { hear } from '../../hearing'
 import { heardNoises } from '../../noise'
 import type { Sim } from '../internals'
-import { beatDecoys } from '../verbs/decoy'
-import { holdTickTocks } from '../verbs/bomb'
+import { holdDecoys } from '../verbs/decoy'
 import { holdBurstNoises } from '../verbs/guns'
 import { holdNestNoises } from './nests'
 import { holdTurretNoises } from './patrolBoat'
@@ -19,8 +18,7 @@ export function stepEars(w: Sim): void {
   holdBurstNoises(w)
   holdNestNoises(w)
   holdTurretNoises(w)
-  holdTickTocks(w)
-  beatDecoys(w)
+  holdDecoys(w)
   const noises = heardNoises(w)
   for (const u of w.units) {
     if (u.heard === null) continue
