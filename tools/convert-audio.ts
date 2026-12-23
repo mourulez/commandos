@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { EFFECTS } from '../src/audio/effects.ts'
+import { EFFECTS, PENDING_EFFECTS } from '../src/audio/effects.ts'
 import { linesOf, VOICES } from '../src/audio/voices.ts'
 import { matchLevels, originalAudio, readClip, root, runWithFFmpeg } from './audio-processing.ts'
 
@@ -12,7 +12,7 @@ export const VOICE_FILE = /^(GB|SN|MA|SA|DR|SP|PI|PR)(SE|MV|NM|IM|SD|DI)(\d\d)\.
 
 export const audioNames = {
   voices: Object.keys(VOICES).flatMap(linesOf),
-  effects: [...new Set(Object.values(EFFECTS).map((effect) => effect.file))],
+  effects: [...new Set(Object.values({ ...EFFECTS, ...PENDING_EFFECTS }).map((e) => e.file))],
   music: [
     'menu',
     'TENS01',
