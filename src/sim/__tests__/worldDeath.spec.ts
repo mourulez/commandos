@@ -206,17 +206,17 @@ describe('death in a patrol', () => {
     expect(Math.hypot(s2.x - s1.x, s2.y - s1.y)).toBeGreaterThan(100)
   })
 
-  it('the corporal dead, his soldiers stop where they are', () => {
+  it('the corporal dead, the first soldier goes on with the route and the other follows it', () => {
     const w = patrol()
     run(w, 100)
+    const c = w.unit('C')!
     const s1 = w.unit('S1')!
     const s2 = w.unit('S2')!
-    w.impact(w.unit('C')!, { type: 1, power: 0, from: null })
-    // Stopped, they come to rest in a few ticks (their simulators).
-    run(w, 10)
-    const at = [s1.x, s1.y, s2.x, s2.y]
+    w.impact(c, { type: 1, power: 0, from: null })
     run(w, 100)
-    expect([s1.x, s1.y, s2.x, s2.y]).toEqual(at)
-    expect(s1.path).toEqual([])
+    expect(s1.behaviour!.squad!.corporal).toBe('S1')
+    expect(s1.x).toBeGreaterThan(c.x + 80)
+    expect(Math.hypot(s2.x - s1.x, s2.y - s1.y)).toBeLessThan(40)
+    expect(s2.behaviour!.squad!.soldiers.get('S2')!.follow!.ref).toBe('S1')
   })
 })
