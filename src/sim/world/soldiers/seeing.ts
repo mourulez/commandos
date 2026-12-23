@@ -96,7 +96,8 @@ function looks(u: Unit): boolean {
  *   camouflaged or diving unseen, `unlisted`): a live commando is an ally (FL_VIS_ALIADO),
  *   crouched or diving (still seen when it dived); a
  *   live German is seen only attacking (FL_VIS_ALEMAN_ATACANDO, its brain in 7 or 0xf, or a
- *   patrol's member aiming or firing); the dying and the dead are FL_MUERTO, with FL_VIS_ALEMANMUERTO or FL_VIS_ALIADOMUERTO;
+ *   patrol's member with its mark, `memberAttacking`); the dying and the dead are FL_MUERTO, with
+ *   FL_VIS_ALEMANMUERTO or FL_VIS_ALIADOMUERTO;
  * - the decoys that are on (FL_VIS_SENUELO), neutral;
  * - the logical footprints (FL_VIS_PISADA), neutral.
  */

@@ -165,6 +165,8 @@ export interface PlaceMemory {
   aiming: boolean
   /** One of SOLDIER_MODE. */
   mode: number
+  /** `+0x2c`, FL_VIS_ALEMAN_ATACANDO: its mark of attacking, a change of mode late (`leaveMode`). */
+  attacking: boolean
   /** Its last order to go for a target or to fire at it. */
   order: TargetOrder | null
   /** `+0x6c`: how many times it has seen its target since; the order counts as one, losing it, 0. */
@@ -314,6 +316,14 @@ export function weaponAway(u: Unit): void {
   fireOff(u.gun)
 }
 
+/**
+ * What FUN_00542a80 does before every change of mode (FUN_00541fd0): the mark of attacking goes by
+ * the mode it leaves, aiming or firing, and so it is always a change late.
+ */
+export function leaveMode(s: PlaceMemory): void {
+  s.attacking = s.mode === SOLDIER_MODE.aiming || s.mode === SOLDIER_MODE.firing
+}
+
 /** Soldier `i`'s place, with the soldiers in formation now. */
 const placeNow = (squad: Squad, i: number, initial: boolean) =>
   formationPlace(i, [squad.corporal, ...squad.memory.order], squad.formation, initial)
@@ -340,6 +350,7 @@ export function sendPlace(
     speed: FOLLOW_SPEED_BONUS + squad.memory.speed,
     file: place.across === 0 && place.ref !== squad.corporal,
   }
+  leaveMode(s)
   if (s.mode === SOLDIER_MODE.follow) return
   Object.assign(s, { mode: SOLDIER_MODE.follow, seen: 0, spin: 0, goal: null })
   weaponAway(u)
@@ -456,6 +467,7 @@ export function squadBehaviours(
         offset: [0, 0],
         aiming: false,
         mode: SOLDIER_MODE.follow,
+        attacking: false,
         order: null,
         seen: 0,
         spin: 0,

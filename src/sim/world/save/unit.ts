@@ -202,6 +202,7 @@ const memory = variant<BehaviourMemory, 'kind'>('kind', {
     offset: pair,
     aiming: flag,
     mode: num,
+    attacking: flag,
     order: orNull(
       record<TargetOrder>({ target: text, at: triple, by: triple, offset: pair, fireNow: flag }),
     ),

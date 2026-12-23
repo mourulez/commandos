@@ -11,6 +11,7 @@ import {
   changeState,
   closeUp,
   endTick,
+  leaveMode,
   type PlaceMemory,
   regroup,
   sendPlace,
@@ -78,12 +79,14 @@ export function arrests(combat: EntityPatrolCombat): boolean {
   return !combat.nonstop && combat.jail !== null
 }
 
-/** FL_VIS_ALEMAN_ATACANDO of a patrol's member (OURS: at once; the game's follows a mode late). */
+/**
+ * FL_VIS_ALEMAN_ATACANDO of a patrol's member: the corporal's, while his weapon is out
+ * (FUN_00547990, `+0x44`); a soldier's, its mark, a change of mode late (`leaveMode`).
+ */
 export function memberAttacking(u: Unit): boolean {
   const memory = u.behaviour?.memory
   if (memory?.kind === 'corporal') return (u.gun?.mode ?? 0) !== 0
-  if (memory?.kind !== 'place') return false
-  return memory.mode === SOLDIER_MODE.aiming || memory.mode === SOLDIER_MODE.firing
+  return memory?.kind === 'place' && memory.attacking
 }
 
 const where = (u: Unit): Point3 => [u.x, u.y, u.z]
@@ -422,6 +425,7 @@ function ownTarget(u: Unit, s: PlaceMemory, seen: SightTarget): void {
 /** FUN_00542a80: another mode; nothing if it is in it already. */
 function setMode(u: Unit, s: PlaceMemory, mode: number, host: SquadHost): void {
   if (s.mode === mode) return
+  leaveMode(s)
   s.mode = mode
   s.spin = 0
   s.goal = null

@@ -7,6 +7,7 @@ import { createGun, GUN_MODE } from '../soldierGun'
 import {
   type CorporalMemory,
   type PlaceMemory,
+  sendPlace,
   SOLDIER_MODE,
   type Squad,
   SQUAD_STATE,
@@ -203,10 +204,8 @@ describe('a patrol that arrests nobody', () => {
     expect(p.soldier('S1')).toMatchObject({ mode: SOLDIER_MODE.going, order: { fireNow: false } })
     p.step()
     expect(p.soldier('S1')).toMatchObject({ mode: SOLDIER_MODE.aiming, order: { fireNow: true } })
-    expect(memberAttacking(p.units[1]!)).toBe(true)
     // The other sees nobody, and goes on.
     expect(p.soldier('S2').mode).toBe(SOLDIER_MODE.going)
-    expect(memberAttacking(p.units[2]!)).toBe(false)
     const third = p.step()
     expect(p.soldier('S1').mode).toBe(SOLDIER_MODE.firing)
     expect(p.units[1]!.gun).toMatchObject({ mode: GUN_MODE.fire, target: 'A' })
@@ -219,6 +218,37 @@ describe('a patrol that arrests nobody', () => {
     expect(p.step()).toContain('C stops')
     expect(p.units[0]!.gun).toMatchObject({ mode: GUN_MODE.fire, target: 'A', angle: 90 })
     expect(memberAttacking(p.units[0]!)).toBe(true)
+  })
+
+  it('a soldier is marked as attacking a change of mode late (FUN_00541fd0)', () => {
+    const p = patrol(two)
+    const s = p.soldier('S1')
+    const marks: [number, boolean][] = []
+    const step = () => {
+      p.step()
+      marks.push([s.mode, memberAttacking(p.units[1]!)])
+    }
+    p.see(['C', 'S1'], ['A', 300, 0])
+    step()
+    step()
+    step()
+    // Its AcVigilar lets go of him, and it runs after him.
+    p.see(['C'], ['A', 300, 0])
+    p.units[1]!.watch!.fixed = false
+    step()
+    expect(marks).toEqual([
+      [SOLDIER_MODE.going, false],
+      [SOLDIER_MODE.aiming, false],
+      [SOLDIER_MODE.firing, true],
+      [SOLDIER_MODE.going, true],
+    ])
+    // Sent back to its place firing, it keeps the mark until the next order.
+    s.mode = SOLDIER_MODE.firing
+    const unit = (id: string) => p.units.find((u) => u.id === id)
+    sendPlace(p.squad, unit, 'S1', 0, true)
+    expect(s).toMatchObject({ mode: SOLDIER_MODE.follow, attacking: true })
+    sendPlace(p.squad, unit, 'S1', 0, true)
+    expect(s.attacking).toBe(false)
   })
 
   it('without leave to fire it aims only near, on its point, or with it 90 degrees away', () => {
