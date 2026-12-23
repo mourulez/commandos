@@ -144,3 +144,132 @@ Hay código (`FUN_0054a610`, estado `0xe`; `FUN_0054e0b0`: el cabo va a menos de
 Salen una vez por partida y siguen su ruta hasta el final. Los estados `0xe` y 3 no hay que programarlos.
 
 Tampoco va a un punto de salida del mapa mientras le quede cuartel (§4). Y salir del mapa (`FUN_00547670`) lo quita de las listas, pero no es morir: no crea otra patrulla.
+
+## 4. Los refuerzos (obs.)
+
+### 4.1 Cuándo los pide el cabo
+
+Solo al pasar al «siguiente estado en calma» (`FUN_0054b6e0`: al acabar un conflicto, la vuelta de mirar alrededor, una detención…), nunca con blancos. Antes van los presos. Después, si **los soldados que tiene son menos que las bajas** (`+0x94 < +0x98`), `MSGA_ORDEN_GET_MORESOLDIERS(casa)`. Un cabo solo es el caso extremo, no el único.
+
+`FUN_0054a650` acepta si la casa existe y contesta un número distinto de 0 a `MSGA_CASA_GET_NREGENSOLDIERS`. Si no acepta:
+
+- con soldados, estado 0, como siempre;
+- solo, al punto de salida del mapa más cercano (`0xf`), y si no hay, estado 0.
+
+**Así que el cabo solo que tiene cuartel con soldados va al cuartel, no fuera del mapa.** Las bajas cuentan también al soldado que ascendió a cabo.
+
+### 4.2 El viaje: estado `0x10`
+
+Va con los que le queden, en formación, a `XYZENTRADA` a 3 por tick (1,5 × 2). A menos de 10, o **si no encuentra camino** (`MSGA_ANDAR_CRISIS`: `FUN_0054e650` no los distingue), llama a `FUN_0046b4c0(cabo, bajas)`.
+
+- Si de camino aparece un blanco, conflicto. Al volver a la calma, los pide otra vez.
+- Si de camino cae la casa, llega y no consigue nada.
+- No mira si hay comandos cerca ni si lo ven.
+
+### 4.3 Cuántos y cómo
+
+`FUN_0046b4c0` llama a `FUN_0046b170` tantas veces como bajas, **todas en ese tick**, y para al primer fallo. Cada una:
+
+1. Pide a la casa cuántos le quedan. Con 0, falla. También con 25 soldados en la patrulla.
+2. Crea un soldado con la ficha de la patrulla: el mismo gráfico, arma y recarga, energía 100, y el siguiente nombre del contador (`PATR_BUNKER_0006`).
+3. Suma 1 a los soldados de la ficha (`NSOLDIERS`, `+0x20`; lo usa §5).
+4. `MSGA_CASA_SUBSTRACT_NREGENSOLDIERS 1`.
+
+El nuevo **aparece dentro**, no en la puerta: al registrarse con el cabo en `0x10` (`FUN_005495f0`) recibe `ORDEN_STARTATHOME`, y las bajas bajan en 1.
+
+Después, con blancos, conflicto. Sin ellos, estado 0: el cabo se queda parado hasta que estén todos en su sitio, 81 ticks como mucho. Como a los de dentro no los llama nadie en ese estado, se agotan los 81. Luego la ruta, y salen de uno en uno cada 20 ticks (§2.3).
+
+### 4.4 Qué los para
+
+- Que la casa se quede sin soldados. No se rellena.
+- **Que caiga la casa**: ya no contesta, y eso vale 0. Un cuartel sin `acCasaLogica` no puede caer.
+- Que muera el cabo sin sucesor. Entonces vale §5.
+
+## 5. La patrulla entera: `REGENERATEPATROL` (obs.)
+
+Cuando el cabo muere y no hay sucesor, al final de ese tick, `FUN_0054c130` llama al método `+0x50` de `ClassIntendencia` (`FUN_0046b510` → `FUN_0046adf0`):
+
+1. Quita la ficha de la patrulla. Las de detrás suben un puesto.
+2. Si tiene el bit `0x20`, casa, y a la casa le queda **más de 1**, crea otra con N = mín(`NSOLDIERS`, quedan − 1) soldados (`FUN_0046aac0`), al final de la lista (20 patrullas como mucho).
+3. Resta N + 1 a la casa: el cabo también cuenta.
+
+`NSOLDIERS` es el de la ficha, con los refuerzos ya creados sumados: puede ser mayor que el del MIS.
+
+La nueva es igual que la primera: la misma ruta desde el principio, los mismos códigos y sin bajas.
+
+- **Con `STARTATHOME`, se queda dentro esperando otra vez su código.**
+- Sin él, recibe `ORDEN_STARTATHOME` y `ORDEN_PATROL_EXIT` seguidos: sale en el acto.
+
+Se repite mientras le quede más de 1. El punto 2 es lo que `to-do.md` dejaba abierto.
+
+### 5.1 Ejemplo: `PATR_BUNKER` (4 soldados, 6 en `BUNKER`)
+
+| Qué pasa | Resultado | Quedan |
+| --- | --- | --- |
+| Mueren los cinco a la vez | N = mín(4, 5) = 4. Otra patrulla de 5 dentro, que espera otro `RINT` | 6 − 5 = 1 |
+| Muere también la segunda | 1 no es más que 1: ninguna más | 1 |
+| Mueren 2 soldados | bajas 2, soldados 2: no pide | 6 |
+| Mueren 3 soldados | 1 < 3: va al búnker, saca 3. Bajas 0, `NSOLDIERS` 7 | 3 |
+| …y después mueren todos | N = mín(7, 2) = 2: una patrulla de 3 | 0 |
+| Mueren los 4 soldados | va el cabo solo, saca 4. `NSOLDIERS` 8 | 2 |
+| Muere el cabo y después un soldado | asciende uno (3, bajas 1); luego 2 y 2: no pide | 6 |
+| …y otro más | 1 < 3: saca 3. El cabo queda con 4 | 3 |
+
+`PATR_CARCEL` no tiene nada de esto: `CASA_CARCEL` da 0 soldados y `REGENERATEPATROL` es 0. Su cabo, solo, se va del mapa.
+
+### 5.2 Las bajas de la pantalla de logros
+
+Un soldado creado durante la partida **no cuenta como baja**: la clase que se cuenta (`bicho+0x22c`) solo la pone `FUN_00467860`, al cargar la misión.
+
+## 6. Lo que comparten otras piezas (obs.)
+
+### 6.1 Un comando en una casa con alemanes (SOL-06)
+
+`ClassAcCasa` se defiende sola. Con un comando dentro que no esté detenido (`FUN_004efd50`, `+0x58`):
+
+- La casa entra en la lista de lo que se ve, y quien la ve recibe `MSGA_CASA_VISTA` (`FUN_004ef600`).
+- Si la casa **puede dar soldados o hay dentro un alemán vivo**, cada 5 ticks da un impacto de tipo 0 y 30 de daño a cada comando de dentro (`FUN_004f05f0`).
+- `MSGA_ESCUPE_ALIADOS` (`FUN_004ef820`) los saca a todos.
+- Para el cabo es un blanco en modo 5 (`FUN_0054fe00`), y para el soldado, «Target at home» (`FUN_00543520`).
+
+Los comandos solo entran en las de tipo `0x200`, y en la cárcel con un preso. En la 0001 no se puede coincidir con una patrulla: `BUNKER` es `0x100` y `CASA_CARCEL` no está en `SELE`.
+
+### 6.2 La cárcel (SOL-07.2)
+
+Usa las mismas piezas: entrar, la puerta, salir y las 20 plazas. Lo suyo (`FUN_004ef4e0`, soltar a los presos; `REPORT_PRESO`) está en [detencion.md §7](detencion.md).
+
+### 6.3 Soldados sueltos que empiezan en una casa
+
+Los elementos dentro del `.ELEMENTOS` de otro reciben `MSGA_INSERTA_EN_HABITACULO` al cargar. En casas, solo pasa en la `MAPA0013`: `COMANDO` en `CASA_INICIO`, `FRANCOT` en `CASA_ARTIFIC`, `PRESO` en `CARCEL` y un soldado, `BAP2_REACTIVIDAD`, en `CASA_REACT_SUR`. **Ninguno en la 1 ni en la 2.**
+
+Los demás que salen de una casa lo hacen con su ruta (`acPatrulla`, [alarma.md §1.6](alarma.md)).
+
+## 7. Los datos de las 20 misiones (obs.)
+
+De `MAPA0000` a `MAPA0020`, sin la 0014. Las de entrenamiento (0021 a 0026) no tienen nada.
+
+- **72 patrullas con `STARTATHOME 1`.** 67 en una casa. Las otras 5 no tienen `HOME` y empiezan fuera: `PAT_NORTE_SIDECAR` y `PAT_DE_MAS_ABAJO` (0002), `PAT_LEOPOLDO` y `PAT_CENTRO` (0007), `PATRULLA_CENTRO` (0015).
+- **Las 67:** 60 en un cuartel, 2 en una casa sin soldados (`PATR_CARCEL` de la 0001, `PAT_REAC_INICIO` de la 0015), 1 en una cárcel (`PAT_REACT_POZ1`, 0015) y 4 en un `CUARTEL` cuya variable no se define (0010, 0013, 0017 y 0020).
+- **61 con `REGENERATEPATROL 1`.** Una, `PATRULLA_CHOQUE` (0015), no tiene `HOME`: no le sirve.
+- **`HOME` que no existe:** `PATR_NORTE` (0000) y `PATRULLA_UNIFORME` (0010).
+- **`NUMREGENSOLDIERS`** viene casi siempre por la variable `.NumRegenSoldiers` de las macros `CUARTEL` y `CUARTELG`: de 4 a 32.
+- **Casas compartidas** por dos o tres patrullas en 0002, 0004, 0007, 0008, 0012, 0017 y 0019, con una sola cuenta. Ninguna pasa de 20 plazas.
+
+| | `PATR_NORTE` | `PATR_ESTE` | `PATR_CARCEL` | `PATR_BUNKER` |
+| --- | --- | --- | --- | --- |
+| Misión 0001: soldados | 2 | 3 | 4 | 4 |
+| `STARTATHOME` | 0 | 0 | 1 | 1 |
+| `HOME` | `CARCEL_EXT` | `CARCEL_EXT` | `CASA_CARCEL` | `BUNKER` |
+| Soldados que da | 0 | 0 | 0 | 6 |
+| Sale con | | | `REXT` | `RINT` |
+| `REGENERATEPATROL` | 0 | 0 | 0 | 1 |
+| La casa cae con | `CARCEL01` | `CARCEL01` | `CARCEL01` | nada |
+| `.XYZ` | (349, 72) | (1672, 499) | no: (1712, 896) | (842, 708) |
+
+En la 0000 no hay nada de esto: sus patrullas empiezan fuera y sin casa.
+
+## 8. Lo inferido
+
+- Una variable de macro sin definir (`$NumRegenSoldiers`) vale 0. No se ha seguido cómo la lee el original.
+- La patrulla nueva sigue el contador de nombres de su token: la segunda de `PATR_BUNKER` empezaría en `PATR_BUNKER_0006`.
+- El conductor del camión de la 0001 ocupa una plaza de `BUNKER` y no estorba: caben 20.
