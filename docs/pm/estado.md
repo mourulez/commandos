@@ -12,7 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | VEH-08.2 | implementador, Opus | `tarea/VEH-08.2` | el de este apunte | 0 | Encargada el 2026-12-23: salir de los atascos. La siguiente `SAVE_VERSION` es la 9 |
 | FLU-04 | implementador, Sonnet | `tarea/FLU-04` | `c6875f2` | 1 | Terminada (`af9a447`, copia `agent-a1f24c3b0ff8b94e5`), con los retoques del PM. Capturas enviadas al usuario el 2026-12-23: **aprobado por el usuario el 2026-12-23**. Revisión 1: CORREGIR (error de `onScroll` al salir, y Enter abre otra misión que la iluminada); en manos de `a1f24c3b0ff8b94e5`. Después, segunda revisión (`a89b6535509758c72`) y se integra sin preguntar más. Al integrar: `CLAUDE.md` («Menús»: opciones del inicio y partida suelta; «Estructura»: `MissionCarousel.vue`, `missionList.ts`). Luego, UI-02, que toca los mismos menús |
-| UI-04 | implementador, Sonnet | `tarea/UI-04` | el de este apunte | 0 | Encargada el 2026-12-23: solo convertir y registrar los sonidos; cada uno se conecta en su tarea |
+| UI-04 | implementador, Sonnet | `tarea/UI-04` | el de este apunte | 0 | Terminada (`5795bbf`, copia `agent-a35d1ee2ab9bfb2b0`): 33 WAV, 1,16 MB, en `PENDING_EFFECTS`, que ninguna misión carga. En revisión desde el 2026-12-23. Al integrar, UI-05 investiga quién pide `GRIL`, `BIRD`, `MBIR` y `WIND` |
 
 «Desde» es el commit del que sale la rama.
 
