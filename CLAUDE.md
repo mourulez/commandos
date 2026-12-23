@@ -28,7 +28,7 @@ Juego web: **PixiJS v8** pinta el canvas y **Vue 3** la interfaz superpuesta. Ah
 
 Las misiones 1 y 2 se ganan y se pierden con las reglas del original ([docs/motor/mision.md](docs/motor/mision.md)): en la 1, volar la radio con los tres vivos; en la 2, volar el depósito y llevar a los cinco en el camión a la salida. Aún no hay pantallas de final: con `?debug=1` se ve en el panel.
 
-Los soldados y los artilleros oyen los disparos, las explosiones, los gritos y el señuelo (`src/sim/hearing.ts`; con `?debug=1`, la capa «Ruidos y quién los oye»), pero todavía no reaccionan. Aún no hay alarma general (el «¡alarma!» es solo la voz), y las patrullas ven pero no reaccionan.
+Los soldados sueltos oyen los disparos, las explosiones, los gritos y el señuelo (`src/sim/hearing.ts`; con `?debug=1`, la capa «Ruidos y quién los oye») y reaccionan como en el original: los `BAP2` y `BANPE2` van corriendo al ruido o, si conocen a quien lo hizo, a donde está su objetivo, escanean a cuatro lados y vuelven andando; los `BAP1` y el `BANPE1` se giran hacia él y escanean donde están. El artillero del nido oye, pero todavía no reacciona; la lancha y las patrullas, tampoco. Aún no hay alarma general (el «¡alarma!» es solo la voz), y las patrullas ven pero no reaccionan.
 
 ## Fidelidad al original
 

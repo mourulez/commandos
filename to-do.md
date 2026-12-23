@@ -171,7 +171,7 @@ Hecha en `7ee4116`. P1 · L · Modelo: Opus
 | `METRALLETA` | conductor | hecho; falta conseguirla en el mapa | VER-12, MEC-01 |
 | `CUCHILLO` | boina verde, marine | hecho; faltan detalles | VER-11 |
 | `MANO` | todos | a medias: faltan cuerpos, cajas, balsa y casas | VER-10 |
-| `SEGNUELO`, `ACTSENUELOON`, `ACTSENUELOOFF` | boina verde | a medias: nadie lo oye | VER-09 |
+| `SEGNUELO`, `ACTSENUELOON`, `ACTSENUELOOFF` | boina verde | a medias: los soldados sueltos acuden al ruido, pero no reaccionan al verlo | VER-09 |
 | `BALSA` | marine | hecho; faltan detalles | VER-14 |
 | `BOMBATIEMPO` | zapador | hecho; faltan detalles | VER-13 |
 | `CEPO` | zapador | hecho | ninguna |
@@ -285,7 +285,7 @@ P2 · M · Depende de: BASE-01 · Alicate: 0003 · Modelo: Sonnet, tras investig
 
 P1 · M · Depende de: SOL-01, SOL-02 · Modelo: Sonnet
 
-**Falta:** que los soldados reaccionen al ruido del señuelo encendido (`DCOY`, radio 300, que dura; SOL-01 ya lo hace), y su reacción al verlo (`MSGA_SENUELO_VISTO`). Las patrullas tienen un estado propio para destruirlo (SOL-04).
+**Falta:** la reacción de los soldados al ver el señuelo (`MSGA_SENUELO_VISTO`); a su ruido ya reaccionan (SOL-02). **Original (obs.):** `+0x160` del cerebro es el sitio del señuelo ya visto; se escribe en `0x4ddb65`, con el evento 4, el bit `0x100` y el mismo punto del ruido. Las patrullas tienen un estado propio para destruirlo (SOL-04).
 
 **Hecho cuando:** en la 1, un soldado que está a menos de 300 deja su sitio o se gira al encenderlo, y uno a más de 300 no.
 
@@ -350,7 +350,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 | **Ver una pisada y seguir el rastro** | **hecho** | [trail.ts](src/sim/trail.ts) |
 | Volver a su puesto (centinelas), fumar | hecho | [watch.ts](src/sim/watch.ts), [soldiers.ts](src/sim/soldiers.ts) |
 | Gritar «¡alarma!» | **solo la voz**: no avisa a nadie | SOL-03 |
-| Oír disparos, explosiones, voces o el señuelo | a medias: oyen, pero no reaccionan | SOL-02 |
+| Oír disparos, explosiones, voces o el señuelo | hecho | [hearing.ts](src/sim/hearing.ts), [brain.ts](src/sim/brain.ts) |
 | Ayudar a un compañero que dispara | no | SOL-05 |
 | Vigilar al compañero (`COMPANERO`) | no | SOL-05 |
 | Entrar en una casa donde hay un comando | no | SOL-06 |
@@ -385,22 +385,13 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 Hecha en `d370ea4`. P0 · M · Modelo: Sonnet
 
-Quién hace cada ruido, su radio y quién lo oye está en [ruidos-eventos.md](docs/motor/ruidos-eventos.md); el código, en [hearing.ts](src/sim/hearing.ts). Lo que oye cada uno queda en `Unit.heard` en cada tick, y nadie reacciona todavía. Con `?debug=1`, la capa «Ruidos y quién los oye». El señuelo hace un ruido que dura, y el tic-tac de la bomba no es un ruido: como en el original.
+Quién hace cada ruido, su radio y quién lo oye está en [ruidos-eventos.md](docs/motor/ruidos-eventos.md); el código, en [hearing.ts](src/sim/hearing.ts). Lo que oye cada uno queda en `Unit.heard` en cada tick; reaccionan los soldados sueltos (SOL-02). Con `?debug=1`, la capa «Ruidos y quién los oye». El señuelo hace un ruido que dura, y el tic-tac de la bomba no es un ruido: como en el original.
 
-### [ ] SOL-02 · Reacción de los soldados a lo que oyen
+### [x] SOL-02 · Reacción de los soldados a lo que oyen
 
-P0 · L · Depende de: SOL-01 · Modelo: Opus
+Hecha en `04739d5`. P0 · L · Modelo: Opus
 
-**Falta:** el evento 4 del cerebro.
-
-**Original (obs.):**
-- **Peligro** (`FUN_004dd910`, `0x4ddf5e`–`0x4de170`): si no está en su espera (`+0x5c`), guarda el punto y su sector. Si el código es una voz o un arma alemana, guarda también quién lo hizo (`FUN_004d9c10`). En calma, su alerta sube a `NERVIOSISMO · 20`.
-- **Atención:** igual, con su propia espera (`+0x60`) y solo si el punto es nuevo.
-- **Evaluador** (`FUN_004dafe0`): espera de 15 ticks. Si conoce al que lo hizo, le pregunta dónde está su objetivo (`MSGA_DONDE_ESTA_TU_OBJETIVO`) y va a ese punto. Después, el método 21:
-  - `BAP1` y `BANPE1` (`FUN_004db180`): se giran hacia el ruido, estado 8. Con `+0x84` puesto, solo si está a menos de 90° de su ángulo base.
-  - `BAP2` y `BANPE2` (`FUN_004e0f60`): van a investigar (`FUN_004e0cd0`). Con `PERSIGUESONIDO` a 0 solo mirarían 100 ticks, pero el constructor lo pone a 1 y ningún dato del juego lo cambia.
-
-**Hecho cuando:** en la 1, un disparo de pistola a 500 hace que un `BAP2` en calma vaya al punto; a 700 no pasa nada, y con el cuchillo tampoco.
+La reacción de los soldados sueltos a un ruido está en [soldados.md](docs/motor/soldados.md); el código, en [brain.ts](src/sim/brain.ts). Quien pregunta dónde está el objetivo lo hace con `targetOf`, en [soldiers.ts](src/sim/world/soldiers/soldiers.ts): contestan los soldados, el artillero y la lancha; falta la patrulla (SOL-04.5).
 
 ### [ ] SOL-03 · Alarma general
 
@@ -429,7 +420,7 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 - [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Hasta entonces se quedan como hoy. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto.
 - [ ] **SOL-04.3 · Cuerpos y bajas** (M). El primer cuerpo que ven, mirar alrededor tras una baja (`LOOKBACK`, siempre activo), el cabo nuevo y el cabo que se queda solo y sale del mapa por un `.EXITPOINTS`. Con los `HOME` y `.EXITPOINTS` en los datos. *Hecho cuando:* pasan los ejemplos de §3.5; muerto el cabo, la patrulla sigue con otro.
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
-- [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
+- [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. También, que la patrulla conteste dónde está su objetivo (`targetOf`, SOL-02). La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
 - [ ] **SOL-04.6 · Alarma:** acudir con `REACT_EVENTS` (S, con SOL-03, tras investigar).
 - [ ] **SOL-04.7 · Blancos en vehículos y en casas** (M). Los modos 4 y 5 de los blancos y el 4 del soldado (*Target At Home*): hoy, el comando que se mete en el camión o en una casa es uno que se pierde de vista. También el aviso al chocar con un comando y el sonido `PASO`. Con SOL-06, que es lo mismo para los soldados sueltos. *Hecho cuando:* en la 1, un comando que se mete en una casa a la vista de la patrulla ya no está a salvo.
 
