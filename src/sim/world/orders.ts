@@ -12,6 +12,7 @@ import { BARREL } from './verbs/barrel'
 import { endClimb, startClimbing, turnClimbTo } from './verbs/climbing'
 import { GRAPPLE } from './verbs/grapple'
 import { KNIFE } from './verbs/knife'
+import { dropMedkit } from './verbs/medkit'
 import { cancellable, cancelVerb, startVerb, takeOver } from './verbs/running'
 import { startUse } from './verbs/use'
 import { gotoOrder } from './walking/gotoMotor'
@@ -136,6 +137,8 @@ export function apply(w: Sim, command: Command): void {
     // (OURS: ClassAUAcuchillar walks to the point with the knife out, state 2); stabbing (state
     // 5), it ignores the tap.
     if (u.kit?.running === 'MANO') cancelVerb(w, u)
+    // The first-aid kit walks with it too (ClassAUBotiquin, state 2).
+    if (u.kit?.running === 'BOTIQUIN') dropMedkit(u)
     if (u.kit?.running === 'CUCHILLO' && u.verb?.state !== KNIFE.stab) cancelVerb(w, u)
     // ClassAUManejaItem and AuManejaBomba cannot be cancelled (nor AuManejaCepo turning to its
     // trap): while they run the tap does nothing (OURS: also when the hand started them, outside

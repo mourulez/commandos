@@ -82,7 +82,7 @@ export type { Burst }
 
 /**
  * The verbs that do something: the posture, camouflage, the diving suit, the decoy, the raft, the
- * time bomb, the trap, the knife, the pistol, the submachine gun and getting out of a vehicle.
+ * time bomb, the trap, the knife, the first-aid kit, the pistol, the submachine gun and getting out of a vehicle.
  */
 export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'AGACHARSE',
@@ -96,6 +96,7 @@ export const MODELLED_VERBS: ReadonlySet<VerbId> = new Set<VerbId>([
   'BOMBATIEMPO',
   'CEPO',
   'CUCHILLO',
+  'BOTIQUIN',
   'PISTOLA',
   'METRALLETA',
   'BARCA',

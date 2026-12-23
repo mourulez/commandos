@@ -68,14 +68,30 @@ Las animaciones de desenfundar (`+0x30`) y de disparar (`+0x50`) y lo que hace c
 - **Recarga** (`FUN_00427800`): `MSGA_RECARGA_ARMA` suma munición si el arma está habilitada; `MSGA_RECOGE_ARMA` habilita un arma que no tenía y le pone su munición. Las fuentes son los cuerpos y las cajas: `FLAGSRECOGER` con `FL_GRANADAS`, `FL_METRALLETA` y `FL_BALASFRANCOT`, en `ClassAUCoger`, `ClassAcRecarga` y `ClassAcRecogeArma`. **Un verbo agotado puede volver.**
 - Por misión: `MUNMIRILLA` va de 3 a 8, `GRANADAS` de 1 a 4 y `MUNMETRA` es 100.
 
-### 1.4 Botiquín (obs.)
+### 1.4 Botiquín
 
-`ClassAUBotiquin` (vtable `0x6dc72c`):
+`ClassAUBotiquin` (vtable `0x6dc72c`, hija de `AcUsuarioGoto`): lector `FUN_004218d0`, mensajes `FUN_00421980`, tick `FUN_00421d90`, dosis `FUN_004215f0`. Estado en `+0x160`, herido en `+0x17c`, contador en `+0x174`, «ya puesta» en `+0x170`.
 
-- dosis en `+0x178`: **6** por defecto (`0x421f09`); la clave `USOS` pondría `USOS × 2` (`FUN_004218d0`), pero ningún MIS la usa para el botiquín;
-- se aplica en el tick 10 de la animación `JERINGA` (`FUN_00421d90`);
-- cada dosis (`FUN_004215f0`): si el herido no tiene la energía al máximo, `energía += 34` (`0x22`), sin pasar del máximo, y gasta una dosis. **Con la energía llena no gasta nada**;
-- con 0 dosis, el verbo 69 deja de estar disponible.
+**Observado:**
+
+- **Dosis** en `+0x178`: **6** por defecto (`0x421f09`); la clave `USOS` pondría `USOS × 2`, pero ningún MIS la usa para el botiquín.
+- **Empezar** (método 12, `0x421520`): estado 1 («ACTIVA»).
+- **Sobre un elemento** (`MSGA_ACTUASOBREELEMENTO`): si es un bicho (tipo 2) con `energía < máximo`, va hacia él (`FUN_0041eab0`, diciendo `MV` si no corre) y pasa al estado 3. **No mira el bando ni si está muerto.** Con la energía llena, o si no es un bicho, va hasta el elemento (estado 2), sin decir que no puede.
+- **Sobre un punto** (`MSGA_ACTUASOBREPUNTO`): va al punto (estado 2; corriendo con doble clic), esté en el estado que esté.
+- **Estado 3:** en cada tick mira si el herido está al alcance de la mano (`FUN_0055aca0`); si no, sigue tras él aunque se mueva. Al alcanzarlo para el motor, pide la animación `JERINGA` (velocidad 1, prioridad 6) con el último argumento de `FUN_0055fde0` a 1, que **le quita la postura agachada**, pone el contador a 0 y pasa al 4. No se gira hacia él.
+- **Estado 4:** el contador sube mientras no pase de la duración de la animación (`bicho+0x3d0`); **al llegar a 10 se pone la dosis**. Cuando la ha pasado, la pone si no lo había hecho y termina. Ya no mira dónde está el herido.
+- **La dosis:** si al herido le falta energía, `energía += 34` (`0x22`), sin pasar del máximo, y gasta una. **Con la energía llena no gasta nada.** Con 0 dosis, el verbo 69 deja de estar disponible.
+- **Cancelar** (método 13, `0x421580`): suelta la animación y para; dice `NM` salvo en el estado 4.
+- **Cursor:** tiene los suyos, `0x2d` y `0x2e` (`+0x78`, `+0x7c` de su registro); el primero sobre un bicho al que le falta energía y el segundo en lo demás (método 14, `+0x16c`).
+- **`JERINGA` solo está en `ESPIA.ANM`, `ESPIAA.ANM` y `OFICIAL.ANM`.** El conductor (`MECANIC.ANM`) no la tiene. `FUN_0055a700` no escribe la duración si no encuentra la secuencia, y `FUN_0055fde0` la acaba de poner a 0.
+
+**Inferido:**
+
+- El conductor cura **sin animación**, con la dosis en el segundo tick tras llegar (duración 0). Qué dibuja el gráfico al pedirle una secuencia que no tiene no se ha leído.
+- Curarse a uno mismo sale del mismo camino: uno está siempre a su alcance.
+- Si no se puede llegar hasta él, dice `NM` y lo deja (como el cuchillo).
+- Agachado, buceando, camuflado, en un vehículo o en una casa **la acción no mira nada**: basta que el toque dé con el bicho. No se ha visto si el original deja tocar a los que van dentro. Desde un vehículo no se puede usar (`BPERMITIDOENVEHICULOS` = 0).
+- No suena ninguna voz ni efecto al pinchar.
 
 ### 1.5 La mano y otras acciones
 
@@ -405,7 +421,7 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 
 ### Estado de cada comando
 
-`createKit` lo inicializa como el original: los verbos de sus `.ITEMS` con su `.DISPONIBLE`, más la postura (agacharse sí, levantarse no); la munición de `+0x74`, sobrescrita por las claves `MUN*`; 6 dosis de botiquín. Los contadores: `verbCount` (munición / gasto, dosis, objetos que lleva de la macro del verbo, usos; `null` si no hay número). `spend`, `refill`, `pickWeapon` y `applyDose` son las reglas de gasto y recarga de §1.3 y §1.4. Nadie las llama todavía: la pistola no gasta y las demás armas no disparan.
+`createKit` lo inicializa como el original: los verbos de sus `.ITEMS` con su `.DISPONIBLE`, más la postura (agacharse sí, levantarse no); la munición de `+0x74`, sobrescrita por las claves `MUN*`; 6 dosis de botiquín. Los contadores: `verbCount` (munición / gasto, dosis, objetos que lleva de la macro del verbo, usos; `null` si no hay número). `spend`, `spendRounds`, `refill`, `pickWeapon` y `applyDose` son las reglas de gasto y recarga de §1.3 y §1.4; `refill` y `pickWeapon` no las llama nadie todavía.
 
 ### La pila
 
@@ -531,6 +547,18 @@ Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los ve
 - La metralleta gasta con `spendRounds` (1 por bala, salvo la quinta) y su verbo se ve con el contador a 0 mientras esté disponible (`verbVisible`: los de munición solo miran la disponibilidad).
 - Al tocarlo, una orden `verb` sin objetivo: la `VerbAction` empieza en la fase `hold` (`state` = el `+0x28` de `ClassAUDisparar`) y suelta antes el barril o el cuerpo que lleve. Mientras corre, la pila no cambia (no es `exclusive`) y el verbo se ve marcado, como uno armado.
 - Con un arma fuera, el motor convierte cada toque en el mapa en la orden `{ type: 'verb', verb, target }` de cada seleccionado que tenga una fuera, con la suya; la misma orden sin objetivo la guarda. Otro verbo, la mano, o morir también la guardan.
+
+### 2.10 El botiquín
+
+[src/sim/world/verbs/medkit.ts](../../src/sim/world/verbs/medkit.ts), para cualquier comando con `IT_BOTIQUIN` y `AuBotiquin`. Sigue §1.4; la animación se pide por nombre, así que la hace quien la tenga en su ANM.
+
+**Nuestro:**
+
+- No cura a los muertos, y si el herido muere o desaparece del mapa (vehículo, casa) mientras va, lo deja.
+- En las casas y los vehículos no se puede tocar a nadie.
+- Sobre uno entero va hasta él; sobre uno mismo entero no se mueve.
+- El toque en el suelo mientras cura termina la acción en silencio y es una orden de andar normal.
+- Sin los cursores propios del original, y sin marca en el mapa, como los demás verbos con objetivo.
 
 ### Interfaz (nuestro)
 

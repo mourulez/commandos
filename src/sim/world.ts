@@ -107,6 +107,7 @@ export { GRAPPLE, type GrappleCarry } from './world/verbs/grapple'
 export { GUN_STATE, type GunDef, GUNS, type GunVerb, isGunVerb, PISTOL } from './world/verbs/guns'
 export type { ItemHandler } from './world/verbs/item'
 export { KNIFE } from './world/verbs/knife'
+export { MEDKIT } from './world/verbs/medkit'
 export type { TrapHandler } from './world/verbs/trap'
 export type { FollowerMemory, MoveMode } from './world/walking/motor'
 

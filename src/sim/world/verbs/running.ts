@@ -25,6 +25,7 @@ import { GUN } from './guns'
 import { HAND } from './hand'
 import { ITEM } from './item'
 import { KNIFE_VERB } from './knife'
+import { MEDKIT_VERB } from './medkit'
 import type { VerbMechanic } from './mechanic'
 import { lyingBody } from './reach'
 import { askTrap, TRAP } from './trap'
@@ -55,6 +56,7 @@ const MECHANICS: Partial<Record<VerbId, VerbMechanic>> = {
   BOMBATIEMPO: BOMB,
   CEPO: TRAP,
   CUCHILLO: KNIFE_VERB,
+  BOTIQUIN: MEDKIT_VERB,
   PISTOLA: GUN,
   METRALLETA: GUN,
   BARCA: EXIT,

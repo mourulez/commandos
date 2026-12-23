@@ -28,6 +28,7 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
     '(docs/motor/soldados.md), no task names it',
   acPatrulla: 'no `.EVENTO` on its points (docs/motor/patrullas.md), no task',
   acSensorSonido: null,
+  AuBotiquin: 'no cursors of its own (0x2d, 0x2e; docs/motor/verbos.md §1.4), no task',
   acBuscaAyuda: 'its code; the motorcycle he takes is missing (MEC-16)',
   acMetrallero: 'no reaction to noises (SOL-09)',
   acLVigilar: null,
@@ -79,7 +80,6 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
 /** The actions known not to be modelled: what each is, or the to-do.md task that covers it. */
 export const UNMODELLED_ACTIONS: Readonly<Record<string, string>> = {
   // Commandos.
-  AuBotiquin: 'first aid kit; only its button shows (VER-03)',
   auJeringar: 'lethal syringe (VER-06)',
   auDisfraz: 'spy disguise (VER-07)',
   auInsignia: 'spy badge; only its counter shows (VER-07)',
