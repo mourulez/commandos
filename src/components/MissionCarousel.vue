@@ -13,8 +13,8 @@ import { loadMissionTexts } from './missionTexts'
 
 /** The size of the pictures (tools/briefingArt.ts). */
 const PICTURE = { width: 377, height: 282 }
-/** Design units (the menus' 768 rows) a picture is high. */
-const PICTURE_HEIGHT = 340
+/** Design units (the menus' 768 rows) a picture is high: what is left of an 800 × 360 screen. */
+const PICTURE_HEIGHT = 300
 
 /** `selected`: the mission in the middle at first, the first one without it. */
 const props = defineProps<{ selected?: number }>()
@@ -27,9 +27,21 @@ const current = ref(
 const texts = shallowRef<ReadonlyMap<string, MissionTexts>>(new Map())
 const track = useTemplateRef<HTMLElement>('track')
 
+/** The mission in the middle of the row is the lit one. */
+function onScroll() {
+  const centre = (e: Element) => {
+    const { x, width } = e.getBoundingClientRect()
+    return x + width / 2
+  }
+  const row = track.value!
+  const cards = Array.from(row.querySelectorAll<HTMLElement>('[data-mission]'))
+  const away = (card: HTMLElement) => Math.abs(centre(card) - centre(row))
+  const middle = cards.reduce((best, card) => (away(card) < away(best) ? card : best))
+  current.value = Number(middle.dataset.mission)
+}
+
 /** Only the keyboard moves the row: moving it under a pointer that is down would lose the tap. */
-function onFocus(number: number, event: FocusEvent) {
-  current.value = number
+function onFocus(event: FocusEvent) {
   const card = event.currentTarget as HTMLElement
   if (!card.scrollIntoView || !card.matches(':focus-visible')) return
   card.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
@@ -51,21 +63,22 @@ onMounted(() => {
 
 <template>
   <MenuShell v-slot="{ grid }" label="Jugar misión" @escape="emit('back')">
+    <h1><MenuText text="Jugar misión" :grid="grid" :size="67" /></h1>
     <div
       class="body"
       data-actions
       :style="{ '--card': (PICTURE.width / PICTURE.height) * PICTURE_HEIGHT * grid.layout + 'px' }"
     >
-      <h1><MenuText text="Jugar misión" :grid="grid" :size="67" /></h1>
-      <div ref="track" class="track">
+      <div ref="track" class="track" @scroll.passive="onScroll">
         <button
           v-for="mission in PLAYABLE_MISSIONS"
           :key="mission.id"
           class="card"
+          :class="{ middle: mission.number === current }"
           type="button"
           :data-mission="mission.number"
           :data-primary="mission.number === current ? true : undefined"
-          @focus="onFocus(mission.number, $event)"
+          @focus="onFocus"
           @click="emit('play', mission.number)"
         >
           <PixelImage
@@ -100,20 +113,27 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* Where the pause menu, as full as this one, has its title. */
+h1 {
+  position: absolute;
+  top: max(env(safe-area-inset-top), 50% - 334 * var(--px));
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  line-height: 0;
+  pointer-events: none;
+}
+
 .body {
   position: absolute;
-  inset: 0;
+  top: calc(50% - 240 * var(--px));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  inset-inline: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: calc(16 * var(--px));
-  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
-}
-
-h1 {
-  margin: 0;
-  line-height: 0;
 }
 
 .track {
@@ -136,14 +156,24 @@ h1 {
   flex: none;
   flex-direction: column;
   align-items: center;
-  gap: calc(8 * var(--px));
   min-width: var(--card);
   line-height: 0;
   scroll-snap-align: center;
   scroll-snap-stop: always;
 }
 
+/* Only the mission in the middle is in full light, whatever has the focus or the pointer. */
+.track .card:enabled {
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+
+.track .card.middle:enabled {
+  opacity: 1;
+}
+
 .back {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;

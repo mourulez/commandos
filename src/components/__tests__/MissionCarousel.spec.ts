@@ -130,6 +130,26 @@ describe('Jugar misión', () => {
     expect(focused()).toBe('1')
   })
 
+  it('lights the mission in the middle of the row, not the one with the focus', async () => {
+    const { wrapper, click } = render()
+    await click(/^Jugar misión$/)
+    const cards = wrapper.findAll('[data-mission]')
+    const lit = () => cards.map((c) => c.classes('middle'))
+    expect(lit()).toEqual([true, false])
+    cards[1]!.element.dispatchEvent(new FocusEvent('focus'))
+    await flushPromises()
+    expect(lit()).toEqual([true, false])
+    // jsdom has no layout: the row's centre at 400, the second card over it.
+    const place = (e: Element, x: number) =>
+      vi.spyOn(e, 'getBoundingClientRect').mockReturnValue(new DOMRect(x, 0, 200, 100))
+    place(wrapper.get('.track').element, 300)
+    place(cards[0]!.element, 0)
+    place(cards[1]!.element, 310)
+    await wrapper.get('.track').trigger('scroll')
+    expect(lit()).toEqual([false, true])
+    expect(cards[1]!.attributes('data-primary')).toBeDefined()
+  })
+
   it('moves with the arrows and goes back with Esc, on its option', async () => {
     const { wrapper, click } = render()
     await click(/^Jugar misión$/)
