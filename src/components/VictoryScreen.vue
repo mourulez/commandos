@@ -129,6 +129,7 @@ watch(ready, () => primary.value?.focus({ preventScroll: true }), { flush: 'post
         <div class="rank">
           <PixelImage
             v-if="promoted"
+            class="promotion"
             v-bind="art(score.promotion)"
             :scale="2 * ART * grid.layout"
             alt="Ascenso"
