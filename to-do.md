@@ -366,7 +366,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 | Atacar, perseguir, volver a formar | a medias: las que no detienen | SOL-04.2 |
 | Seguir pisadas (`SIGUEHUELLAS`) | no | SOL-04 |
 | Oír | no | SOL-04 |
-| Elegir otro cabo si muere | no | SOL-04 |
+| Ver un cuerpo, bajas y elegir otro cabo | hecho; en la 2, solo el relevo | SOL-07.2 |
 | Salir de casa con la alarma y volver | no: empiezan fuera | SOL-03, SOL-08 |
 | Reponerse desde el barracón | no | SOL-08 |
 
@@ -418,7 +418,7 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 
 - [x] **SOL-04.1 · Ver y disparar.** Hecha en `fea211a`: [squadBrain.ts](src/sim/squadBrain.ts) y [squad.ts](src/sim/squad.ts). Las dos de la 1 atacan; pueden atascarse al volver (VEH-08).
 - [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Se quedan como hoy hasta la SOL-07.2, que quita el corte; los tests lo prueban sin él. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto. De paso: al acabar el conflicto, las órdenes de volver a formar salen un tick después que en el original.
-- [ ] **SOL-04.3 · Cuerpos y bajas** (M). El primer cuerpo que ven, mirar alrededor tras una baja (`LOOKBACK`, siempre activo), el cabo nuevo y el cabo que se queda solo y sale del mapa por un `.EXITPOINTS`. Con los `HOME` y `.EXITPOINTS` en los datos. *Hecho cuando:* pasan los ejemplos de §3.5; muerto el cabo, la patrulla sigue con otro, y el soldado que disparaba pierde la marca de «atacando» (hoy la conserva).
+- [x] **SOL-04.3 · Cuerpos y bajas.** Hecha en `94df9c3`: `squadBrain.ts` y [patrols.ts](src/sim/world/soldiers/patrols.ts).
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
 - [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. También, que la patrulla conteste dónde está su objetivo (`targetOf`, SOL-02). La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
 - [ ] **SOL-04.6 · Alarma:** acudir con `REACT_EVENTS` (S, con SOL-03, tras investigar).
@@ -447,7 +447,7 @@ P1 · M · Depende de: SOL-01 · Modelo: Opus, tras investigar
 
 P0 · L · Modelo: Opus
 
-La misión 2 la necesita para ser como el original (decidido por el usuario). **Investigado:** [detencion.md](docs/motor/detencion.md). Orden: SOL-04.3 → SOL-07.1 → SOL-04.2 → SOL-07.2. El corte `arrests` de `squadBrain.ts`, que deja quietas a las patrullas de la 2, **se quita en la última**: sin cárcel, la patrulla se quedaría parada en la puerta con el preso.
+La misión 2 la necesita para ser como el original (decidido por el usuario). **Investigado:** [detencion.md](docs/motor/detencion.md). Orden: SOL-07.1 → SOL-04.2 → SOL-08 → SOL-07.2. El corte `arrests` de `squadBrain.ts`, que deja quietas a las patrullas de la 2, **se quita en la última**: sin cárcel, la patrulla se quedaría parada en la puerta con el preso.
 
 - [ ] **SOL-07.1 · El comando detenido** (L). Depende de SOL-04.3. `custody.ts` y §2 a §5 del documento: modos, seguir al cabo, cancelar lo que hacía, soltarse con una orden, el Hostil de los soldados sueltos, quién no le hace caso, la pila y los grupos, y `DETENIDO.WAV`. Además:
   - **la lancha y la balsa:** `*(bicho+0x180) == 2` es «detenido», no «va en un habitáculo», así que la lancha sí tomaría de blanco a los de la balsa. Comprobar si su vista se los da, y corregir `aboard` en [patrolBoat.ts](src/sim/patrolBoat.ts), `vehiculos.md` y `CLAUDE.md`;
@@ -459,7 +459,7 @@ La misión 2 la necesita para ser como el original (decidido por el usuario). **
 
 P1 · L · Depende de: SOL-03, SOL-04 (entrega 1) · Modelo: Opus, tras investigar
 
-**Falta:** `STARTATHOME` (empezar dentro), salir con `EXITHOME_EVENTS`, volver a casa, y reponer soldados o patrullas enteras desde el barracón hasta gastar `NUMREGENSOLDIERS`. La casa que cae se lleva lo que quede dentro. Hoy las patrullas que empiezan en casa están fuera desde el principio.
+**Falta:** `STARTATHOME` (empezar dentro), salir con `EXITHOME_EVENTS`, volver a casa, y reponer soldados o patrullas enteras desde el barracón hasta gastar `NUMREGENSOLDIERS`. La casa que cae se lleva lo que quede dentro. El cabo que se queda solo y tiene casa va a pedir refuerzos en vez de irse del mapa (`calmDown` de `squadBrain.ts`): **antes de SOL-07.2**, o el de `PATR_BUNKER` se iría. Hoy las patrullas que empiezan en casa están fuera desde el principio.
 
 **Original (obs.):** `FUN_0046adf0` crea una patrulla nueva si murió entera, tiene `REGENERATEPATROL` y al barracón le quedan más de uno. `FUN_0046b170` añade un soldado. El sargento: `54a3f0` (empezar en casa), `54e3d0` (salir), `54a610` (volver), `54a650` (pedir más), `54fe00` (en casa). La casa: `acCasa`, msg `4efd50`, con `CASA_DOOR_OPEN`, `CASA_GET_IN`, `CASA_GET_OUT`, `CASA_FORCE_IN`, `CASA_FORCE_OUT` y `CASA_SUBSTRACT_NREGENSOLDIERS`.
 
@@ -600,7 +600,7 @@ P0 · L · Modelo: Opus
 **Investigado:** [obstaculos-choq.md](docs/motor/obstaculos-choq.md), con el reparto en cuatro partes y seis ejemplos. `BARRIL5` de la 1 **también atasca a la patrulla en el original**: no se le pone salida.
 
 - [ ] **VEH-08.1 · El casco y el empujón** (M). Partes 1 y 2: los que andan tocan los cascos de verdad, el soldado rodea el que está parado, y todos se dejan empujar por lo de más prioridad. *Hecho cuando:* pasan los ejemplos 2, 3 y 4, y las semillas 73, 119, 143 y 145 vuelven a su ruta.
-- [ ] **VEH-08.2 · Las salidas** (M). Depende de VEH-08.1 y SOL-04.3. Partes 3 y 4: los fallos del motor, la ruta que se invierte y `AcpAndar` entero, con su buscador. De paso, corregir lo que dicen de esto `patrullas-reaccion.md` (§1.6 y §4.3), `patrullas.md`, `soldados.md` y `vehiculos.md`. *Hecho cuando:* pasan los ejemplos 1, 5 y 6, y en la 1 ninguna patrulla se queda parada en 3000 ticks con comandos al azar, salvo contra `BARRIL5`.
+- [ ] **VEH-08.2 · Las salidas** (M). Depende de VEH-08.1 y SOL-04.3. Partes 3 y 4: los fallos del motor, la ruta que se invierte y `AcpAndar` entero, con su buscador. También, el cabo solo sin camino a su salida: hoy cambia a otra o vuelve a la ruta, y el original reintenta la misma (`FUN_0054e650`, `0x54e887`; `goTo` de `squadBrain.ts` y su test). De paso, corregir lo que dicen de esto `patrullas-reaccion.md` (§1.6 y §4.3), `patrullas.md`, `soldados.md` y `vehiculos.md`. *Hecho cuando:* pasan los ejemplos 1, 5 y 6, y en la 1 ninguna patrulla se queda parada en 3000 ticks con comandos al azar, salvo contra `BARRIL5`.
 
 ---
 
