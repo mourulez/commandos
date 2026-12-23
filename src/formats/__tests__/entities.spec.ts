@@ -6,6 +6,7 @@ import {
   DEATH_CHARISMA,
   entityBrain,
   entityDeath,
+  entityGun,
   entityVision,
   entityWake,
   entityWatch,
@@ -108,6 +109,48 @@ describe('resolveEntities', () => {
     expect(entities[1]!.graphics[0]!.anim).toBe('ALEGABAR')
     // The second row: 60 along, the same two columns.
     expect(entities[3]!.position).toEqual([60, 20, 0])
+  })
+
+  it('reads how a patrol fights: the first of a repeated key, and its jail only if it exists', () => {
+    const { entities } = resolveEntities(
+      missionPhase(
+        parseMis(
+          '.FASE0000 [ .ELEMENTOS [ [ .TOKEN CARCEL .BICHO [ .CLASS BICHO ] ] ] .PATRULLAS [ ' +
+            '[ .TOKEN P .NSOLDIERS 1 .DISPARARCABO PISTOLA .DISPARARCABO FUSIL ' +
+            '.DISPARARSOLDADO METRALLETA .NSOLDIERSATTACK 2 .TOLERANCIA 40 .DISTANCIA 150 ' +
+            '.TIEMPORECARGA 9 .NONSTOP 1 .NONSTOP 0 .JAIL CARCEL ] ' +
+            '[ .TOKEN Q .NSOLDIERS 1 .JAIL carcel ] ] ]',
+        ),
+      )!,
+      () => undefined,
+    )
+    const of = (token: string) => entities.find((e) => e.token === token)!
+    expect(of('P#1').formation!.combat).toEqual({
+      corporalWeapon: 'PISTOLA',
+      soldierWeapon: 'METRALLETA',
+      soldiersAttack: 2,
+      tolerance: 40,
+      distance: 150,
+      reload: 9,
+      nonstop: true,
+      jail: 'CARCEL',
+    })
+    expect(['P#0', 'P#1'].map((t) => entityGun(of(t)))).toEqual([
+      { weapon: 2, reload: 9 },
+      { weapon: 1, reload: 9 },
+    ])
+    // What the reader takes when the keys are missing (FUN_005bec90), and a jail with other case.
+    expect(of('Q#0').formation!.combat).toEqual({
+      corporalWeapon: 'FUSIL',
+      soldierWeapon: 'FUSIL',
+      soldiersAttack: 5,
+      tolerance: 100,
+      distance: 200,
+      reload: 15,
+      nonstop: false,
+      jail: null,
+    })
+    expect(entityGun(of('Q#0'))).toEqual({ weapon: 0, reload: 15 })
   })
 
   it('names an element after its token and the patrol members TOKEN_0001… (FUN_00570b80)', () => {

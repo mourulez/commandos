@@ -97,9 +97,15 @@ export interface MissionEntity {
   routes: EntityRoute[]
   /**
    * A member of a `.PATRULLAS` patrol: 0 the corporal, 1… the soldiers, and the patrol's
-   * formation (`.NCOLUMNS`, `.FORMX`, `.FORMY`). Null for the elements.
+   * formation (`.NCOLUMNS`, `.FORMX`, `.FORMY`) and combat keys. Null for the elements.
    */
-  formation: { index: number; columns: number; formX: number; formY: number } | null
+  formation: {
+    index: number
+    columns: number
+    formX: number
+    formY: number
+    combat: EntityPatrolCombat
+  } | null
   /** `.ORGANOS` as written. */
   organs: MisList | null
   /** Token of the element that contains this one (`.ELEMENTOS` inside an element). */
@@ -222,6 +228,28 @@ export function entityBrain(entity: MissionEntity): EntityBrain | null {
   return null
 }
 
+/** How a `.PATRULLAS` patrol fights (its reader, FUN_005bec90, and FUN_0054c430). */
+export interface EntityPatrolCombat {
+  /** `.DISPARARCABO` and `.DISPARARSOLDADO`: the weapon's word, as `.TIPOARMA`. */
+  corporalWeapon: string
+  soldierWeapon: string
+  /** `.NSOLDIERSATTACK`: how many soldiers go for each target, at most. */
+  soldiersAttack: number
+  /** `.TOLERANCIA`: what it stands from a commando it watches before it attacks. */
+  tolerance: number
+  /** `.DISTANCIA`: how far from the target the points around it are. */
+  distance: number
+  /** `.TIEMPORECARGA`: the reload of every weapon. */
+  reload: number
+  /** `.NONSTOP`: it arrests nobody. */
+  nonstop: boolean
+  /**
+   * `.JAIL`, if an element of the mission has that name (FUN_004665a0, exact); null without one,
+   * and then the patrol is as good as `.NONSTOP` (FUN_0054c430).
+   */
+  jail: string | null
+}
+
 /** What AcDisparar reads (FUN_004fd360): the weapon (0 rifle, 1 submachine gun, 2 pistol) and its reload. */
 export interface EntityGun {
   weapon: 0 | 1 | 2
@@ -231,20 +259,31 @@ export interface EntityGun {
 /** AcDisparar's reload when the MIS gives none (FUN_004fda00). */
 export const GUN_RELOAD = 15
 
+/** AcDisparar's weapon by its word: METRALLETA, PISTOLA, anything else the rifle. */
+function weaponOf(word: string | null | undefined): EntityGun['weapon'] {
+  const type = word?.toUpperCase()
+  return type === 'METRALLETA' ? 1 : type === 'PISTOLA' ? 2 : 0
+}
+
 /**
- * The character's `AcDisparar`: `.TIPOARMA` (METRALLETA, PISTOLA, anything else the rifle) and
- * `.TIEMPORECARGA`. OURS, until it is checked whether the MIS reader treats them the same:
- * `.TIEMPO_RECARGA` (BAP2MET.MAC) counts as `.TIEMPORECARGA`. Null without one.
+ * The character's `AcDisparar`: `.TIPOARMA` and `.TIEMPORECARGA`. OURS, until it is checked
+ * whether the MIS reader treats them the same: `.TIEMPO_RECARGA` (BAP2MET.MAC) counts as
+ * `.TIEMPORECARGA`. A patrol's members have theirs from its keys (FUN_004684d0, FUN_00468da0).
+ * Null without one.
  */
 export function entityGun(entity: MissionEntity): EntityGun | null {
+  if (entity.formation) {
+    const { index, combat } = entity.formation
+    const word = index === 0 ? combat.corporalWeapon : combat.soldierWeapon
+    return { weapon: weaponOf(word), reload: combat.reload }
+  }
   const action = entity.actions.find((a) => sameKey(a.name, 'AcDisparar'))
   if (!action) return null
-  const type = asString(misGet(action.params, 'TIPOARMA'))?.toUpperCase()
   const reload =
     asNumber(misGet(action.params, 'TIEMPORECARGA')) ??
     asNumber(misGet(action.params, 'TIEMPO_RECARGA'))
   return {
-    weapon: type === 'METRALLETA' ? 1 : type === 'PISTOLA' ? 2 : 0,
+    weapon: weaponOf(asString(misGet(action.params, 'TIPOARMA'))),
     reload: reload === null ? GUN_RELOAD : Math.trunc(reload),
   }
 }
@@ -780,7 +819,8 @@ export const DEFAULT_ROUTE_SPEED = 1.5
 export const DEFAULT_COLLISION_RADIUS = 10
 /**
  * What the game's patrol reader (FUN_005bec90) takes when a key is missing: soldiers besides the
- * corporal, their graphics, and the formation (columns and gaps across and along, world units).
+ * corporal, their graphics, the formation (columns and gaps across and along, world units) and
+ * how it fights.
  */
 export const PATROL_DEFAULTS = {
   soldiers: 4,
@@ -789,6 +829,11 @@ export const PATROL_DEFAULTS = {
   columns: 2,
   formX: 40,
   formY: 30,
+  weapon: 'FUSIL',
+  soldiersAttack: 5,
+  tolerance: 100,
+  distance: 200,
+  reload: GUN_RELOAD,
 } as const
 
 /**
@@ -1036,6 +1081,17 @@ export function resolveEntities(
       const columns = Math.max(1, int('NCOLUMNS', PATROL_DEFAULTS.columns))
       const formX = int('FORMX', PATROL_DEFAULTS.formX)
       const formY = int('FORMY', PATROL_DEFAULTS.formY)
+      const jail = asString(misGet(entry, 'JAIL'))
+      const combat: EntityPatrolCombat = {
+        corporalWeapon: asString(misGet(entry, 'DISPARARCABO')) ?? PATROL_DEFAULTS.weapon,
+        soldierWeapon: asString(misGet(entry, 'DISPARARSOLDADO')) ?? PATROL_DEFAULTS.weapon,
+        soldiersAttack: int('NSOLDIERSATTACK', PATROL_DEFAULTS.soldiersAttack),
+        tolerance: int('TOLERANCIA', PATROL_DEFAULTS.tolerance),
+        distance: int('DISTANCIA', PATROL_DEFAULTS.distance),
+        reload: int('TIEMPORECARGA', PATROL_DEFAULTS.reload),
+        nonstop: int('NONSTOP', 0) !== 0,
+        jail: entities.some((e) => e.origin === 'element' && e.name === jail) ? jail : null,
+      }
       const leader = asPosition(misGet(entry, 'XYZ'))
       // Without `.ANGULO` the reader leaves 0.
       const dataAngle = asNumber(misGet(entry, 'ANGULO'))
@@ -1064,7 +1120,7 @@ export function resolveEntities(
           actions: [],
           // The patrol's routes go with its corporal.
           routes: i === 0 ? parseRoutes(misGet(entry, 'RUTADEF')) : [],
-          formation: { index: i, columns, formX, formY },
+          formation: { index: i, columns, formX, formY, combat },
           organs: null,
           parent: null,
           carried: false,
