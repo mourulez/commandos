@@ -5,7 +5,7 @@ Dos canales de la simulación por los que lo que pasa en el mundo llega a quien 
 - **los ruidos**: lo que oyen los soldados. No es lo que suena para el jugador, que va por `World.sounds`;
 - **los eventos de la misión**: lo que le importa al guion y a los objetivos (un comando muerto, un edificio destruido, un código de cuatro letras del MIS).
 
-Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia está en §1.1 y §2.1; las reacciones son de `SOL-02` y siguientes; los objetivos, de `FLU-01`; los sensores y la sirena, de `SOL-03`.
+Aquí están los canales y quien ya emite en ellos. Quién oye y a qué distancia está en §1.1 y §2.1; las reacciones son de `SOL-02` y siguientes; los objetivos, en [mision.md](mision.md); los sensores y la sirena, de `SOL-03`.
 
 **obs.** = leído en `Commandos.exe`; **inf.** = deducido; **nuestro** = decidido aquí.
 
@@ -141,15 +141,16 @@ Con `?debug=1`, la capa «Ruidos y quién los oye» (`noiseMarks.ts` y `noiseOve
 
 ### 2.2 Los eventos ([missionEvents.ts](../../src/sim/missionEvents.ts), [world/events.ts](../../src/sim/world/events.ts))
 
-`MissionEvent` tiene tres formas: `code` (tipos 0, 5, 6 y 7; `alarm` solo es cierto si viene de un sensor de zona, 5 o 6, que es lo que toca la sirena), `dead` (1 y 3) y `destroyed` (4).
+`MissionEvent` tiene cuatro formas: `code` (tipos 0, 5, 6 y 7; `alarm` solo es cierto si viene de un sensor de zona, 5 o 6, que es lo que toca la sirena), `dead` (1 y 3), `destroyed` (4) y `energy` (9: `lost` es el daño entero del impacto a un aliado).
 
 - **Emitir:** `emitEvent(w, evento)` dentro de la simulación y `world.emitEvent(evento)` desde fuera de sus módulos.
+- **La misión** es la primera que los recibe: marca sus listas y cuenta (`tellMission`, [mision.md §9](mision.md#9-en-el-port)). Lo que decide sale en el tick siguiente.
 - **Consumir:** `WorldOptions.eventConsumers`, funciones `(evento, mundo) => void` que se llaman en el momento y en su orden, como en el original. Son configuración, no estado: se vuelven a dar al rehacer el mundo. Lo que cuenten va en el estado del mundo.
 - `World.events` tiene los del último tick, para mirarlos desde fuera; se vacía al empezar el siguiente.
 
-**Emiten ya:** la muerte de un personaje; las casas del MIS que caen (`houseFalls`: `ALBERGUE01` con `CASA01A`), y las casas, los árboles, los elementos y los vehículos que caen (`.EVENTO`, `dead` y `destroyed`). El `.EVENTO` lo lee `missionRuins.ts` con `misCode`: `EXP0`, `EXP1` y `EXP2` de los puentes de `MAPA0010` y `MAPA0011`. En `MAPA0000` y `MAPA0001` ninguno lo tiene.
+**Emiten ya:** la muerte de un personaje; el impacto a un aliado (`impact`); las casas del MIS que caen (`houseFalls`: `ALBERGUE01` con `CASA01A`), y las casas, los árboles, los elementos y los vehículos que caen (`.EVENTO`, `dead` y `destroyed`). El `.EVENTO` lo lee `missionRuins.ts` con `misCode`: `EXP0`, `EXP1` y `EXP2` de los puentes de `MAPA0010` y `MAPA0011`. En `MAPA0000` y `MAPA0001` ninguno lo tiene.
 
-**Faltan:** el `.EVENTO` de los puntos de ruta (`FUN_005177e0`, va en `patrol.ts`); los cables y los sensores, con la sirena (`SOL-03`), y el reparto a las patrullas y a los elementos, que va en `emitEvent` después de los consumidores; `.EVENTOCTILES` (solo en `MAPA0006`, `MEC-20`); la energía perdida (9) y el alicate (8, `VER-08`).
+**Faltan:** el `.EVENTO` de los puntos de ruta (`FUN_005177e0`, va en `patrol.ts`); los cables y los sensores, con la sirena (`SOL-03`), y el reparto a las patrullas y a los elementos, que va en `emitEvent` después de los consumidores; `.EVENTOCTILES` (solo en `MAPA0006`, `MEC-20`) y el alicate (8, `VER-08`).
 
 ### 2.3 Qué hay que guardar
 

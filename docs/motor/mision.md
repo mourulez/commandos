@@ -2,7 +2,7 @@
 
 Cómo decide el original que una misión se gana o se pierde, qué enseña y qué puntúa. Lo lleva `ClassIntendencia` (`mundo+0x1454`, vtable `0x6e0644`), con una subclase por misión. Los eventos que le llegan (quién muere, qué cae) están en [ruidos-eventos.md §1.2](ruidos-eventos.md#12-los-eventos-obs); cómo arde lo que cae, en [explosiones.md](explosiones.md).
 
-Es la investigación de `FLU-01`: aún no hay nada programado. Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
+La simulación ya lo hace ([§9](#9-en-el-port)); falta que el motor lo avise por el bus y las pantallas (`FLU-02`). Método y herramientas en [ejecutable.md](../formatos/ejecutable.md).
 
 **obs.** = leído en `Commandos.exe` o en los datos; **inf.** = deducido. Los tiempos, en ticks (20 por segundo).
 
@@ -75,7 +75,7 @@ El tick de la base (`FUN_004683f0`): suma 1 a los ticks jugados (`+0x968`, lo qu
 | --- | --- |
 | apagada (`+0x2f80` = 0) | nada. La encienden las subclases al empezar la misión |
 | 0, evaluar | `FUN_00466870(FUN_004656a0())`; con −1 no pasa nada |
-| 1, esperar | si la cuenta (`+0x2f84`) no es 0, le resta 1. Si es 0, pregunta al veto por el código pendiente (`+0x2f8c`): si lo veta, la evaluación se apaga; si no, `FUN_00466870(código)` |
+| 1, esperar | si la cuenta (`+0x2f84`) no es 0, le resta 1. Si es 0, pregunta al veto por el código pendiente (`+0x2f8c`): si lo veta, la evaluación se apaga; si no, `FUN_00466870(código)`. Solo el código 5 vuelve al estado 0 (`0x466ca0`): los demás son finales y se quedan aquí |
 
 La espera se arma con 100: si se arma en el tick E, el final sale en **E + 101** (unos 5 s). Mientras tanto **todo el juego sigue**; solo deja de evaluarse, así que nada de lo que pase cambia el resultado.
 
@@ -116,7 +116,7 @@ evaluar():
 | `avisadoMuerto` | `+0x2f98` | 0 |
 | `avisadoVehiculo` | `+0x2f94` | 0; lo pone a 1 el código 5 |
 | `rearmado` | `+0x2f74` | 1 |
-| `acabada` | `+0x2fa0` | 0; lo pone a 1 una derrota final |
+| `acabada` | `+0x2fa0` | 0; lo pone a 1 un final: una derrota o la victoria (`0x466b00`, que no mira si ya lo estaba) |
 
 - `dentro` cuenta a los de C que están en el vehículo; tienen que ser tantos como `vivos`.
 - Sin vehículo de huida se salta la parte del vehículo: basta con los objetivos.
@@ -139,10 +139,11 @@ evaluar():
 
 **La victoria** tiene otras formas: `IOK1` («HAS COMPLETADO EL JUEGO CON ÉXITO.») si no hay misión siguiente (`FUN_00466760`); `NPSE`, si el rango es menor que `RANGOSUPERACION` (`FUN_00466040`; ni la clave ni el texto están en los datos); y `3OK3` en las de entrenamiento.
 
-**Una derrota** (`FUN_00465e40`) solo sale si `acabada` es 0, y la pone a 1. **Un aviso** (`FUN_00465d70`) solo sale si `acabada` es 0 y `rearmado` es 1, y lo pone a 0. `rearmado` vuelve a 1 cada tick en que hay vehículo y no están todos los vivos dentro, y con el código 5. Por eso:
+**Una derrota** (`FUN_00465e40`) solo sale si `acabada` es 0, y la pone a 1. **Un aviso** (`FUN_00465d70`) solo sale si `acabada` es 0 y `rearmado` es 1, y lo pone a 0. `rearmado` vuelve a 1 cada tick en que hay vehículo y no están todos los vivos dentro, y con el código 5, **después** de intentar su aviso (`0x466c8a`). Por eso:
 
 - `NOOB` no se repite mientras no baje alguien del vehículo;
-- en una misión sin vehículo sale un aviso como mucho.
+- en una misión sin vehículo sale un aviso como mucho;
+- si el vehículo revienta con todos dentro y ya había salido `NOOB`, el aviso 5 no sale, pero cuenta como dado.
 
 El original enseñaría «CADENA DESCONOCIDA» en el código 8 (**inf.**: se ha buscado `AMUC` en todos los datos). `GLOBAL.STR` tiene un texto que le va y que nadie usa: `IAMU`, «UNO O VARIOS DE TUS HOMBRES HAN MUERTO DURANTE LA MISIÓN: PARA COMPLETAR CON ÉXITO LA MISIÓN, NECESITAS A TODOS TUS HOMBRES».
 
@@ -213,7 +214,7 @@ Métodos que cuentan aquí: 4 (evento 3), 10 (veto), 13 (empezar la misión), 14
 | Qué | Dónde | Cuándo |
 | --- | --- | --- |
 | ticks jugados | `+0x968` | cada tick de la misión |
-| energía perdida | `+0xbb8` | evento 9 (`FUN_005135c0`), en cada impacto a un aliado: el daño **entero** del impacto, aunque pase de lo que le quedaba |
+| energía perdida | `+0xbb8` | evento 9 (`FUN_005135c0`), en cada impacto a un aliado: el daño **entero** del impacto, aunque pase de lo que le quedaba. Sale antes de mirar si aún vive: también cuentan los que recibe mientras muere |
 | soldados, vehículos y edificios destruidos | `+0x278`, `+0x718`, `+0x4c8` | evento 3 (`FUN_00466650`) |
 | cuántos había | `+0x268`, `+0x708`, `+0x4b8` | al cargar |
 
@@ -321,17 +322,38 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 - Misión 2 en 12000 ticks con 300 perdida: tiempo 2 (`floor(1,72 − 0,5) = 1`), daños 2 (`floor(1,2) = 1`), méritos 2.
 - Las dos seguidas: total 5, rango 0 (`4000`), avance 5. Con un mérito más, rango 1.
 
-## 9. Lo que necesita el port
+## 9. En el port
 
-**Del MIS a los datos de la misión** (no se lee aún nada de esto): objetivos (nombre, y volumen, sonido y posición si los hay), vehículos de huida, punto de huida y `PAR_TICKS`. El sector del punto se puede buscar al cargar el SEC. Un nombre que no se encuentra debería hacer fallar la carga: en el original, la misión no se puede ganar.
+| Qué | Dónde |
+| --- | --- |
+| Lo que se lee del MIS (§1): objetivos, vehículos, punto, `PAR_TICKS` y el número de `.INTENDENCIA` | `resolveMissionGoals`, [src/formats/mission.ts](../../src/formats/mission.ts) |
+| Las listas, la máquina, los códigos y los avisos (§3, §4) | `stepMission` y `announce`, [src/sim/mission.ts](../../src/sim/mission.ts) |
+| Lo propio de cada misión (§5): el veto (`allows`) y su tick (`tick`) | [src/sim/missions/](../../src/sim/missions/): solo la 1, que guarda el 1 y el 2 en `held` hasta que se apaga la radio |
+| Buscar los nombres y el sector, marcar, contar y mirar quién vive y quién está dentro | [src/sim/world/mission.ts](../../src/sim/world/mission.ts) |
+| Las fórmulas (§6.2) | [src/sim/score.ts](../../src/sim/score.ts) |
 
-**Eventos** ([missionEvents.ts](../../src/sim/missionEvents.ts)): `dead` sirve para marcar objetivos, vehículos y comandos, y `destroyed` para «terminado»; una persona, en cuanto está muerta (inf.). Falta el de la **energía perdida** (9). `who` tiene que ser el nombre que usa el objetivo: en las casas del mapa (0004, 0009 y 0019) hay que comprobarlo.
+- **Entrada:** `goals` de `createMissionWorld`. Sin él, `World.mission` es `null` y no se gana ni se pierde nada.
+- **Salida:** `World.takeNotices()` da lo que se ha anunciado desde la última vez y lo olvida: `{ code, result, score }`. `result` es `won`, `lost` o `warning`; `won` y `lost` acaban la misión, y después no sale nada más. `score` lleva los ticks, `PAR_TICKS`, la energía perdida, cuántos comandos había y lo destruido de cada clase, con cuántos había.
+- **Cuándo:** es lo primero de `World.step`. Los eventos `dead`, `destroyed` y `energy` (el 9, desde `impact`) solo marcan y cuentan, en `emitEvent`, antes que los consumidores.
+- **`vivos`** son los que no tienen `death`: cuenta desde el impacto.
+- **«Terminado»:** lo que arde, con su `destroyed`; una persona, una casa del MIS que cae y lo demás, con su `dead` (**inf.**).
+- **`who`:** el objetivo se busca por el nombre del personaje (`PATR_0001`) o del elemento, y se guarda su id. Las casas y los árboles del VOL llevan el de su polígono, que es también el de sus eventos.
+- **Se guarda** todo menos lo que viene de la misión ([guardado.md](guardado.md)).
 
-**La evaluación va antes que las acciones de cada tick**, no dentro del consumidor de eventos, y `vivos` mira quién ha empezado a morir, no el evento `dead`, que llega al acabar de caer.
+**Falta:**
 
-**Hay que guardar**: lo marcado y lo terminado de cada lista, la máquina (encendida, estado, cuenta, código pendiente), `avisadoMuerto`, `avisadoVehiculo`, `rearmado`, `acabada`, los ticks jugados, la energía perdida, los destruidos por clase y, en la 1, el código retenido.
+- que el motor le pase `goals` y emita los avisos por el bus. `mis.json` no se carga en el juego: el conversor tiene que dejar en `mission.json` lo que da `resolveMissionGoals`;
+- los presos encerrados, que no son `vivos`: aún no existen.
+
+**Nuestro:**
+
+- un nombre que no es nada en el mundo hace fallar la carga; en el original, la misión no se podría ganar. Vale también para un elemento que el port aún no modela, así que un mapa nuevo no carga con sus `goals` hasta que estén hechos sus objetivos y su vehículo;
+- un final sale una sola vez, también la victoria, y con él la misión deja de contar. El original pararía ahí el juego;
+- cada destruido cuenta una vez. `CASA_CARCEL` (0001) cae con `CARCEL01` y además arde por su cuenta: aquí manda dos `dead`.
 
 **Decidido por el usuario:** el código 8 enseña `IAMU` y deja continuar o reiniciar (**nuestro**: el texto del original no existe). En lo demás, como el original: la 1 usa `IOK2` y `ALOL`, no sus `FAIL` y `MIOK`, y los avisos llevan el título «JUEGO TERMINADO».
+
+**Tests:** [missionGoals.spec.ts](../../src/engine/game/__tests__/missionGoals.spec.ts) (§8.1 y §8.2 con los datos de la 1 y la 2), [mission.spec.ts](../../src/sim/__tests__/mission.spec.ts) (la máquina), [score.spec.ts](../../src/sim/__tests__/score.spec.ts) (§8.3) y [mission.spec.ts](../../src/formats/__tests__/mission.spec.ts) (el lector, con la tabla de §7 si están los originales).
 
 ## 10. Abierto
 
