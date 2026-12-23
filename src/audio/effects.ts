@@ -83,7 +83,7 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
  * kept apart from EFFECTS so that no mission loads them; the task that connects one moves its entry
  * there (a code that is only here is silent). `volume` is what the original gives the sound where
  * it asks for it (0x6dc8b8 is 0.75), missing where no such call has been read. The radius of
- * those that are also a noise is NOISE_RADII (src/sim/hearing.ts).
+ * those that are also a noise is NOISE_RADIUS (src/sim/hearing.ts).
  */
 export const PENDING_EFFECTS: Readonly<Record<string, { file: string; volume?: number }>> = {
   /** "MUER - MUERTO.WAV": no code asks for it. */
