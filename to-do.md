@@ -367,7 +367,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 | Seguir pisadas (`SIGUEHUELLAS`) | no | SOL-04 |
 | Oír | no | SOL-04 |
 | Ver un cuerpo, bajas y elegir otro cabo | hecho; en la 2, solo el relevo | SOL-07.2 |
-| Salir de casa con la alarma y volver | no: empiezan fuera | SOL-03, SOL-08 |
+| Salir de casa con la alarma (no vuelven) | no: una empieza fuera y la otra no existe | SOL-08.1 |
 | Reponerse desde el barracón | no | SOL-08 |
 
 **Puestos y vehículos**
@@ -446,13 +446,13 @@ La misión 2 la necesita para ser como el original (decidido por el usuario). **
 
 ### [ ] SOL-08 · Guarnición: patrullas en casa y refuerzos
 
-P1 · L · Depende de: SOL-03, SOL-04 (entrega 1) · Modelo: Opus, tras investigar
+P1 · L · Depende de: SOL-03, SOL-04.2 · Modelo: Opus
 
-**Falta:** `STARTATHOME` (empezar dentro), salir con `EXITHOME_EVENTS`, volver a casa, y reponer soldados o patrullas enteras desde el barracón hasta gastar `NUMREGENSOLDIERS`. La casa que cae se lleva lo que quede dentro. El cabo que se queda solo y tiene casa va a pedir refuerzos en vez de irse del mapa (`calmDown` de `squadBrain.ts`): **antes de SOL-07.2**, o el de `PATR_BUNKER` se iría. Hoy las patrullas que empiezan en casa están fuera desde el principio.
+**Investigado:** [guarnicion.md](docs/motor/guarnicion.md). Salen una vez y **no vuelven a casa nunca**: el código existe, pero nadie lo usa. Hoy `PATR_BUNKER` está fuera desde el principio y `PATR_CARCEL` no existe en el port, porque no tiene `.XYZ`.
 
-**Original (obs.):** `FUN_0046adf0` crea una patrulla nueva si murió entera, tiene `REGENERATEPATROL` y al barracón le quedan más de uno. `FUN_0046b170` añade un soldado. El sargento: `54a3f0` (empezar en casa), `54e3d0` (salir), `54a610` (volver), `54a650` (pedir más), `54fe00` (en casa). La casa: `acCasa`, msg `4efd50`, con `CASA_DOOR_OPEN`, `CASA_GET_IN`, `CASA_GET_OUT`, `CASA_FORCE_IN`, `CASA_FORCE_OUT` y `CASA_SUBSTRACT_NREGENSOLDIERS`.
-
-**Hecho cuando:** en la 2, `PATR_CARCEL` y `PATR_BUNKER` empiezan dentro, salen con `REXT` y `RINT`, y un barracón destruido ya no da refuerzos.
+- [ ] **SOL-08.1 · En casa y salir** (M). §1, §2 y la puerta (§9.1, §9.2). Quien está en casa ni ve ni oye (`looks` y `stepEars` no miran `Unit.house`). De paso, corregir `casas.md` §1.1 y `patrullas-reaccion.md` §1.3, §3.3, §3.4 y §4.3, según el informe: `MSGA_PUEDO_SALIR` vale en cualquier casa y con la puerta abierta se sale al momento; el estado `0x10` también acaba sin camino; `0xe` es inalcanzable; los refuerzos aparecen dentro; se piden con menos soldados que bajas; el sucesor puede ser invencible. *Hecho cuando:* pasan las pruebas 1 a 5 de §9.6: en la 2, `PATR_CARCEL` y `PATR_BUNKER` empiezan dentro y salen con `REXT` y `RINT`.
+- [ ] **SOL-08.2 · Crear personajes en marcha** (M). Depende de SOL-08.1. §5 y §9.3: `REGENERATEPATROL`, con unidades creadas de verdad, sus vistas y el guardado. *Hecho cuando:* si muere `PATR_BUNKER` entera, otra de cinco espera dentro el siguiente `RINT`, y una partida guardada después se carga igual.
+- [ ] **SOL-08.3 · Los refuerzos** (S). Depende de SOL-08.2, y **antes de SOL-07.2**, o el cabo de `PATR_BUNKER` se iría del mapa. §4, en `calmDown` de `squadBrain.ts`. En la 2 no se ve hasta quitar el corte. *Hecho cuando:* pasa la tabla de §5.1 y dos patrullas que comparten casa no sacan más de lo que da.
 
 ### [ ] SOL-09 · Lo que le falta al nido
 
