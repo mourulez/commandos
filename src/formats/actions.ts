@@ -18,16 +18,20 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   acDejarRastro: 'the disguised spy should leave no trail (VER-07)',
   AcVigilar: 'other sights and warnings, and what occludes them (SOL-11)',
   AcDisparar: 'no muzzle flash of the rifle (VER-12)',
-  AcBap1: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
-  AcBanpe1: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
-  AcBap2: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
-  AcBanpe2: 'no hearing, alarm, companions, houses or arrest (SOL-01 to 03, SOL-05 to 07)',
+  AcBap1:
+    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
+  AcBanpe1:
+    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
+  AcBap2:
+    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
+  AcBanpe2:
+    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
   // Not read from the MIS: the walk is inside the brain (sim/brain.ts).
   AcBuscador:
     'only the walks of the brains of AcBap and AcBanpe; its flag [1] is open ' +
     '(docs/motor/soldados.md), no task names it',
   acPatrulla: 'walks its first route; no reaction or change of route (SOL-03, SOL-04)',
-  acMetrallero: 'does not hear (SOL-09)',
+  acMetrallero: 'no reaction to noises (SOL-09)',
   acLVigilar: null,
   acclancha: 'does not hear; state 1 and the cannon are missing (SOL-10)',
 
@@ -43,9 +47,9 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   AcNidoMetralleta: 'AUTOMATICO, ARCO_RAFAGA and BUNKER are partial (SOL-09, MEC-06)',
 
   // Objects, houses and what an explosion destroys.
-  acSegnuelo: 'nobody hears it (VER-09, SOL-01)',
+  acSegnuelo: 'heard, but nobody reacts to it (VER-09, SOL-02)',
   acBarrilExpl: null,
-  acBomba: 'no clock over it or ticking noise (VER-13)',
+  acBomba: 'no clock over it (VER-13)',
   acCepo: null,
   acEscala: 'details of the climb (VER-15)',
   acCasa: 'no doors, prison, barracks or soldiers getting in (NIV-04, SOL-06 to 08)',

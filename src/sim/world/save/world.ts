@@ -207,7 +207,6 @@ const flash = record<Flash>({
 
 // The noises for the ears (docs/motor/ruidos-eventos.md).
 
-/** All of them: one that is missing does not compile. */
 const crater = record<Crater>({ id: text, x: num, y: num, z: num, sequence: text })
 const bloodPool = record<BloodPool>({ id: text, x: num, y: num, z: num, sequence: text, tick: num })
 const trailPrint = record<TrailPrint>({

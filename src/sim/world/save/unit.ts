@@ -69,6 +69,7 @@ export const verbTarget = record<VerbTarget>({
   object: optional(orNull(text)),
 })
 
+/** All of them: one that is missing does not compile. */
 const noiseCode: Codec<NoiseCode> = oneOf(
   ...(['DIS1', 'ALTO', 'VMUE', 'DETE', 'ALRM', 'ATAK', 'ESPI'] as const),
   ...(['QIEN', 'SOLD', 'LADR', 'SIRN', 'TELF', 'CLXN', 'DCOY'] as const),

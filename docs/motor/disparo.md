@@ -508,7 +508,6 @@ En `MAPA0000`, el conductor anda hasta tener una patrulla a 250, desenfunda la m
 - `FUN_005545c0`: cómo coloca el original el fogonazo sobre el gráfico del tirador (aquí, en el punto caliente).
 - Qué hace al pintar el bit 1 de los `flags` del ANM ([anm.md](../formatos/anm.md#abierto)).
 - Las demás armas y el disparo retardado (estado 4), disparar desde un vehículo (`bicho+0x138`) y la mira del francotirador (`bicho+0x58` a la mitad).
-- El oído (`SOL-01`): los ruidos ya se emiten, salvo el de las ráfagas (`MET0`).
 - `+0xb4` (lo que dobla la metralleta de los soldados) y el fogonazo del fusil.
 - Qué hace el modo 4 de la petición de animación (**inf.**: sigue la de disparar sin volver a empezar).
 - Si el parser de los MAC iguala `TIEMPO_RECARGA` y `TIEMPORECARGA`.
