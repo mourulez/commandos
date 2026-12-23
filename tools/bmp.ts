@@ -26,9 +26,19 @@ export function readBmp(bytes: Uint8Array, name: string): Picture {
     palette.set([bytes[at + 2]!, bytes[at + 1]!, bytes[at]!], 3 * i)
   }
   if (compression === 4) {
-    // A 4-byte name, the size again, the start of each row and the rows.
+    // No table of rows: each one starts where the one before it ends, from the top down.
+    const data = bytes.subarray(offset)
     const rowOffsets = new Uint32Array(height)
-    for (let y = 0; y < height; y++) rowOffsets[y] = view.getUint32(offset + 12 + 4 * y, true)
+    for (let y = 0, i = 0; y < height; y++) {
+      rowOffsets[y] = i
+      for (let x = 0; x < width && i < data.length; ) {
+        const code = data[i]!
+        const run = code === 0xff || code === 0xfe
+        const length = run ? data[i + 1]! : code
+        x += length
+        i += code === 0xff ? 2 : (run ? 2 : 1) + length
+      }
+    }
     const image = {
       name,
       kind: 'RLE' as const,
@@ -38,7 +48,7 @@ export function readBmp(bytes: Uint8Array, name: string): Picture {
       unknown2: 0,
       bpp,
       paletteId: 0,
-      pixels: bytes.subarray(offset + 12 + 4 * height),
+      pixels: data,
       rowOffsets,
     }
     return { width, height, rgba: decodeWadImage(image, palette) }

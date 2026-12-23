@@ -253,7 +253,7 @@ De 640 × 480, centrada:
 | estrellas de tiempo, de daños y de méritos (`ESTRELLA1.RLE`, `ESTRELLA2.RLE`) | (309, 209), (…, 249), (…, 290) |
 | avance hacia el rango siguiente | (156, 337) |
 
-Fondo por rango, `PUNT001.BMP` a `PUNT011.BMP`; los nombres de rango, `4000` a `4010` («LANCE-CORPORAL»… «MARISCAL DE CAMPO»); el ascenso, `PROM0000.RLE`. Los rótulos (`4SOL`, `4VEH`, `4EDI`, `4TIE`, `4DAR`…) están en `GLOBAL.STR`, pero el código no los usa: irán pintados en el fondo (**inf.**).
+Fondo por rango, `PUNT001.BMP` a `PUNT011.BMP`; los nombres de rango, `4000` a `4010` («LANCE-CORPORAL»… «MARISCAL DE CAMPO»); el ascenso, `PROM0000.RLE` (un BMP de compresión 4 sin tabla de filas: las filas RLE van seguidas, de arriba abajo), que se pinta encima del nombre del rango, en (466, 71) de la pantalla de 640 × 480 (**obs.**, `FUN_005741d0`). Los rótulos (`4SOL`, `4VEH`, `4EDI`, `4TIE`, `4DAR`…) están en `GLOBAL.STR`, pero el código no los usa: irán pintados en el fondo (**inf.**).
 
 ## 7. Los datos de la campaña (obs.)
 

@@ -127,6 +127,12 @@ watch(ready, () => primary.value?.focus({ preventScroll: true }), { flush: 'post
           </div>
         </div>
         <div class="rank">
+          <PixelImage
+            v-if="promoted"
+            v-bind="art(score.promotion)"
+            :scale="2 * ART * grid.layout"
+            alt="Ascenso"
+          />
           <p class="name"><MenuText :text="RANKS[rank]!" :grid="grid" :size="34" /></p>
           <PixelImage
             :key="rank"
@@ -134,13 +140,6 @@ watch(ready, () => primary.value?.focus({ preventScroll: true }), { flush: 'post
             v-bind="uniform"
             :scale="(UNIFORM_HEIGHT * grid.layout) / uniform.height"
             :alt="RANKS[rank]!"
-          />
-          <PixelImage
-            v-if="promoted"
-            class="promotion"
-            v-bind="art(score.promotion)"
-            :scale="2 * ART * grid.layout"
-            alt="Ascenso"
           />
         </div>
       </div>
@@ -239,7 +238,6 @@ p {
 }
 
 .rank {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -250,11 +248,6 @@ p {
   display: flex;
   align-items: center;
   height: calc(52 * var(--px));
-}
-
-.promotion {
-  position: absolute;
-  bottom: calc(12 * var(--px));
 }
 
 .options {
