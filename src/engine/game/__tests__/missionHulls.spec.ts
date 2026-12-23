@@ -10,30 +10,31 @@ import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { isWalkableSector, locate } from '@/sim/nav/navMesh'
 import type { Unit, World } from '@/sim/world'
+import type { Sim } from '@/sim/world/internals'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
 const files = import.meta.glob<unknown>(
   '@assets/missions/*/{entities,interface,anims,sec,vol,choq}.json',
   { eager: true, import: 'default' },
 )
-function load<T>(name: string): T {
-  const found = Object.entries(files).find(([path]) => path.endsWith(`/0000/${name}.json`))
-  if (!found) throw new Error(`0000/${name}.json not found`)
+function load<T>(name: string, id: string): T {
+  const found = Object.entries(files).find(([path]) => path.endsWith(`/${id}/${name}.json`))
+  if (!found) throw new Error(`${id}/${name}.json not found`)
   return found[1] as T
 }
 
-/** The mission, with nobody doing anything on their own. */
-function mission(): World {
-  const anims = load<Record<string, AnmFile>>('anims')
+/** The mission, with nobody doing anything on their own but `alive`. */
+function mission(id = '0000', alive: readonly string[] = []): World {
+  const anims = load<Record<string, AnmFile>>('anims', id)
   const cast = missionCast(
-    load<EntitiesFile>('entities').entities,
+    load<EntitiesFile>('entities', id).entities,
     anims,
-    load<MissionInterface>('interface'),
+    load<MissionInterface>('interface', id),
   )
   const { sim } = createMissionWorld({
-    sec: load<SecFile>('sec'),
-    polygons: load<VolFile>('vol').polys,
-    obstacles: load<VolFile>('choq').polys,
+    sec: load<SecFile>('sec', id),
+    polygons: load<VolFile>('vol', id).polys,
+    obstacles: load<VolFile>('choq', id).polys,
     anims,
     commandos: cast.commandos,
     kits: cast.kits,
@@ -41,7 +42,8 @@ function mission(): World {
     houses: cast.houses,
     characters: cast.characters,
   })
-  for (const u of sim.units) Object.assign(u, { behaviour: null, brain: null })
+  for (const u of sim.units)
+    if (!alive.includes(u.id)) Object.assign(u, { behaviour: null, brain: null })
   return sim
 }
 
@@ -152,5 +154,62 @@ describe('BARRIL5 of the mission 0000, between a soldier and his place', () => {
     const { u, arrived } = direct([470, 260], [626, 217], 600)
     expect(arrived).toBeNull()
     expect(Math.hypot(u.x - 497, u.y - 244)).toBeLessThan(8)
+  })
+})
+
+describe('the raft of the mission 0000, solid now', () => {
+  it.each(['LANCHERO', 'COMANDO', 'CONDUC'])(
+    '%s gets into it as he brushes it, from the side his way goes round',
+    (who) => {
+      const sim = mission()
+      const u = sim.unit(who)!
+      put(sim, u, 933, 1286)
+      sim.command({ type: 'use', unit: who, object: 'BALSA' })
+      for (let t = 0; t < 200 && !u.aboard; t++) sim.step()
+      expect(u.aboard).toMatchObject({ craft: 'BALSA' })
+      expect(sim.takeSaid().filter((s) => s.line === 'NM')).toEqual([])
+    },
+  )
+})
+
+describe('who comes first in the list of the physics (.ELEMENTOS)', () => {
+  const place = (sim: World, id: string) => (sim as unknown as Sim).physicsOrder.indexOf(id)
+
+  it('in the 0000 the commandos before the truck and the patrols after; in the 0001 all after', () => {
+    const first = mission('0000')
+    for (const id of ['LANCHERO', 'CONDUC', 'COMANDO'])
+      expect(place(first, `unit:${id}`)).toBeLessThan(place(first, 'obj:CAMION'))
+    expect(place(first, 'unit:pat_cond0#1')).toBeGreaterThan(place(first, 'obj:CAMION'))
+    const second = mission('0001')
+    expect(place(second, 'unit:LANCHA')).toBe(0)
+    for (const { id } of second.units.filter((u) => u.kit))
+      expect(place(second, `unit:${id}`)).toBeGreaterThan(place(second, 'obj:CAMION'))
+    // The German driver, in his truck.
+    expect(place(second, 'unit:COND_CAMION')).toBe(-1)
+  })
+
+  it.each([0, 8, 20])('the truck of the 0001 puts aside who stands %d off its axis', (off) => {
+    const sim = mission('0001', ['COND_CAMION'])
+    const truck = sim.object('CAMION')!
+    const u = sim.unit('CONDUC')!
+    let was = [truck.x, truck.y] as [number, number]
+    let run = 0
+    while (run < 300) {
+      was = [truck.x, truck.y]
+      sim.step()
+      run += Math.hypot(truck.x - was[0], truck.y - was[1])
+    }
+    const a = (truck.angle * Math.PI) / 180
+    const [cos, sin] = [Math.cos(a), Math.sin(a)]
+    put(sim, u, truck.x + 260 * cos - off * sin, truck.y + 260 * sin + off * cos)
+    const from = [u.x, u.y] as const
+    for (let t = 0; t < 300; t++) {
+      sim.step()
+      expect(isWalkableSector(sim.mesh.sectors[u.sector]!)).toBe(true)
+    }
+    const moved = Math.hypot(u.x - from[0], u.y - from[1])
+    expect(moved).toBeGreaterThan(5)
+    expect(moved).toBeLessThan(200)
+    expect(u.death).toBeNull()
   })
 })

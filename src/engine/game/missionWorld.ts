@@ -439,7 +439,12 @@ export function missionCast(
     (e) => isDrawable(e) && (isCharacter(e, anims, vehicles) || isVehicle(e)),
   )
   const commandos = commandosOf(characters, anims, missionInterface.faces)
-  const objects = missionObjects(entities, commandos)
+  // The entities are in the order the game makes them, the patrols' at the end.
+  const made = new Map(entities.map((e, i) => [e.token, i]))
+  const objects = missionObjects(entities, commandos).map((o) => ({
+    ...o,
+    unitsBefore: characters.filter((c) => made.get(c.token)! < made.get(o.id)!).length,
+  }))
   const live = new Set([...characters.map((c) => c.token), ...objects.map((o) => o.id)])
   return {
     characters,

@@ -9,7 +9,8 @@ import type { VehicleParams } from '../vehicle'
 import type { Unit, UnitInit, World } from '../world'
 import type { Sim } from '../world/internals'
 import { touchVehicle, vehicleBodies } from '../world/vehicles/hulls'
-import { closePhysics } from '../world/walking/walkers'
+import { touchOthers } from '../world/walking/contacts'
+import { closePhysics, update } from '../world/walking/walkers'
 import { beret, barrel, run, seq, soldier, until, world } from './fixtures'
 
 const HULL: [number, number][] = [
@@ -188,6 +189,107 @@ describe('a truck under way', () => {
       expect(s.goto.round.active).toBe(false)
     }
     expect(touched).toBe(true)
+  })
+})
+
+/**
+ * The physics alone, with a truck that starts at (100, 100) and goes straight east at `speed`, as
+ * docs/motor/atropellos.md counts it (§8): where the commando at (100 + x, 100 + y) is after each
+ * tick, from there, and the ticks in which they touch.
+ */
+function ahead(x: number, y: number, speed: number, unitsBefore: number, ticks: number) {
+  const w = world([beret(100 + x, 100 + y)], [{ ...truck(100, 100), unitsBefore }])
+  const sim = w as unknown as Sim
+  const a = w.unit('A')!
+  const o = w.object('CAMION')!
+  const at: [number, number][] = [[x, y]]
+  const touched: number[] = []
+  for (let tick = 1; tick <= ticks; tick++) {
+    update(sim, a)
+    o.x += speed
+    Object.assign(o.craft!.vehicle, { lastStep: { dx: speed, dy: 0 }, moving: true })
+    if (touchVehicle(a, vehicleBodies(sim)[0]!)) touched.push(tick)
+    touchOthers(sim, [a])
+    closePhysics(sim, [a])
+    at.push([a.x - 100, a.y - 100])
+  }
+  return { at, touched, end: at[ticks]!, last: touched[touched.length - 1] }
+}
+
+describe('a truck that meets who stands, by their order in the list', () => {
+  it.each([
+    [90, 0, 26, 212.9, 44],
+    [90, 20, 12, 141.5, 43.7],
+    [90, 25, 8, 120, 44.5],
+  ])('before it: from (%d, %d) it steps aside, tick by tick', (x, y, last, endX, endY) => {
+    const met = ahead(x, y, 5, 0, 60)
+    expect([met.touched[0], met.last]).toEqual([2, last])
+    expect(met.end[0]).toBeCloseTo(endX, 0)
+    expect(met.end[1]).toBeCloseTo(endY, 0)
+  })
+
+  it('before it: the first steps', () => {
+    const { at } = ahead(90, 0, 5, 0, 5)
+    const steps = [
+      [94.008, 1.6],
+      [99.837, 3.499],
+      [105.231, 5.383],
+    ]
+    steps.forEach(([x, y], i) => {
+      expect(at[3 + i]![0]).toBeCloseTo(x!, 2)
+      expect(at[3 + i]![1]).toBeCloseTo(y!, 2)
+    })
+  })
+
+  it('after it: the shove it has had is longer, and it is taken along', () => {
+    const met = ahead(90, 0, 5, 1, 120)
+    expect(met.last).toBe(120)
+    expect(met.end[0]).toBeGreaterThan(660)
+    expect(met.end[1]).toBe(0)
+  })
+
+  it('driven, and hurting nobody', () => {
+    const w = world([driver, beret(500, 150)], [{ ...truck(300), unitsBefore: 1 }])
+    const a = w.unit('A')!
+    w.command({ type: 'moveTo', unit: 'D', x: 700, y: 150, run: false })
+    run(w, 200)
+    expect(w.object('CAMION')!.x).toBeGreaterThan(650)
+    expect(Math.abs(a.y - 150)).toBeGreaterThan(40)
+    expect(a.x).toBeLessThan(660)
+    expect(a.death).toBeNull()
+  })
+})
+
+describe('the list of the physics', () => {
+  const order = (w: World) => (w as unknown as Sim).physicsOrder
+
+  it('is the order of the mission, with a gap for who starts in a vehicle', () => {
+    const w = world(
+      [beret(300), driver, soldier('S', 700)],
+      [
+        { ...truck(500), unitsBefore: 1 },
+        barrel('X', 900),
+        { ...barrel('Y', 940), unitsBefore: 0 },
+      ],
+    )
+    expect(order(w)).toEqual(['obj:Y', 'unit:A', 'obj:CAMION', null, 'unit:S', 'obj:X'])
+    run(w, 5)
+    expect(order(w)).toEqual(['obj:Y', 'unit:A', 'obj:CAMION', null, 'unit:S', 'obj:X'])
+  })
+
+  it('who leaves it leaves a gap, and who comes back takes the first', () => {
+    const w = world([beret(200), driver, soldier('S', 700)], [{ ...truck(450), unitsBefore: 1 }])
+    const a = w.unit('A')!
+    a.camouflaged = true
+    run(w, 1)
+    expect(order(w)).toEqual([null, 'obj:CAMION', null, 'unit:S'])
+    w.command({ type: 'verb', unit: 'D', verb: 'CAMION' })
+    until(w, () => !w.unit('D')!.aboard)
+    run(w, 1)
+    expect(order(w)).toEqual(['unit:D', 'obj:CAMION', null, 'unit:S'])
+    a.camouflaged = false
+    run(w, 1)
+    expect(order(w)).toEqual(['unit:D', 'obj:CAMION', 'unit:A', 'unit:S'])
   })
 })
 

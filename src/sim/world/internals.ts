@@ -57,6 +57,11 @@ export interface WorldState {
    * FUN_0059a1d0 and FUN_0056c960, are not modelled.
    */
   physicsSeed: number
+  /**
+   * The physics' list (`[0x7b72f0]+0x218`), by id (`unit:`, `obj:`), with the gaps of those that
+   * have left it: `world/physicsList.ts`.
+   */
+  physicsOrder: (string | null)[]
   /** The sequences of each ANM a house's debris may use (`WorldOptions.debrisSequences`). */
   readonly debrisSequences: Readonly<Record<string, readonly string[]>>
   /** The debris' random numbers (the game's `rand`; OURS: seeded with a name). */

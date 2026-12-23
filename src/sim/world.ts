@@ -45,6 +45,7 @@ import type { Sim, WorldState } from './world/internals'
 import { leaveFootprints, leaveTrails, makeWake, stepWakes } from './world/marks'
 import { createMission, missingGoals, type MissionInit, stepWorldMission } from './world/mission'
 import { apply, type Command } from './world/orders'
+import { loadPhysics } from './world/physicsList'
 import { placeObject } from './world/placing'
 import { stepSensors } from './world/sensors'
 import { atGun } from './world/soldiers/nests'
@@ -223,6 +224,7 @@ class WorldCore extends WorldDoors implements WorldState {
   readonly snow: boolean
   debrisSeed = footprintSeed('PSTExpl')
   physicsSeed = PHYSICS_SEED
+  physicsOrder: (string | null)[] = []
   debrisThrown = 0
   sparksMade = 0
   readonly debrisSequences: Readonly<Record<string, readonly string[]>>
@@ -268,6 +270,10 @@ class WorldCore extends WorldDoors implements WorldState {
       const o = init.inside ? this.object(init.inside) : undefined
       if (o?.craft) board(this, this.units[i]!, o, o.craft)
     })
+    loadPhysics(
+      this,
+      this.objects.map((_, i) => options.objects?.[i]?.unitsBefore ?? inits.length),
+    )
     inits.forEach((init, i) => bindActions(this, this.units[i]!, init))
     for (const u of this.units) askActions(this, u)
     this.footprints = options.footprints ?? null

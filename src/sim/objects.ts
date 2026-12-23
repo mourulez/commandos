@@ -290,6 +290,11 @@ export interface ObjectInit {
   nest?: NestParams | null
   /** Its acEscala (a rope ladder's): its points, and whether it starts unrolled. */
   ladder?: LadderParams | null
+  /**
+   * How many of the world's units the mission makes before it: its place among them in the
+   * physics' list (`loadPhysics`). Without it, after them all.
+   */
+  unitsBefore?: number
 }
 
 /**

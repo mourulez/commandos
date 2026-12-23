@@ -6,11 +6,12 @@ import { deflect, type ShapeContact } from '../../nav/obstacles'
 import { springTrap, type WorldObject } from '../../objects'
 import { TRAP_SOUND } from '../../sound'
 import { makeWay, shove, type Shover, standOff } from '../../walker'
-import { inContacts, inPhysics, touchedBy } from '../bodies'
+import { touching } from '../bodies'
 import { impact } from '../impacts/impact'
 import type { Sim } from '../internals'
+import { type Listed, physicsList } from '../physicsList'
 import type { Unit } from '../unit'
-import { touchVehicle, vehicleBodies } from '../vehicles/hulls'
+import { touchVehicle } from '../vehicles/hulls'
 import { gotoContact } from './gotoMotor'
 import { physicsRandom } from './physics'
 import { bumped } from './route'
@@ -23,9 +24,10 @@ const OBJECT_PRIORITY = 2
 
 /**
  * The second pass of the physics (FUN_004406a0 → FUN_00440270 with phase 0x10 alone,
- * FUN_00440010 → FUN_0043f4a0): each character of the physics' list, against the others where
- * they all ended up, in the list's order (OURS: the characters, then the barrels and the traps,
- * then the vehicles; the game's is its grid's, FUN_00583e70). They touch when their cylinders do
+ * FUN_00440010 → FUN_0043f4a0): each body with a simulator, the characters and the vehicles
+ * (`vehicleContacts`), in the order of the physics' list (`physicsList`), against the others of the
+ * list where they all ended up, in that order too (OURS: the game's is its grid's, FUN_00583e70,
+ * cell by cell of 256, and in each one the list's). They touch when their cylinders do
  * (`d² < (r + r other)²`, heights overlapping, FUN_0043e170) or, against a hull, by FUN_0043db30
  * (`touchVehicle`). Each contact is MSGA_COLISION_DINAMICA to both:
  * - to the route follower (FUN_0048f250), only while it has a route (`[0x18]`), if the other is
@@ -61,18 +63,36 @@ const OBJECT_PRIORITY = 2
  */
 export function touchOthers(w: Sim, walkers: readonly Unit[]): void {
   const pedestrians = new Set(walkers)
-  const objects = w.objects.filter((o) => inContacts(o))
-  const vehicles = vehicleBodies(w)
   const springs = new Map<WorldObject, Unit>()
   // Nothing here moves anybody nor takes them out of the list.
-  const listed = w.units.filter(inPhysics)
-  const others = listed.filter((u) => !u.vehicle)
-  for (const u of listed) {
-    const corrects = pedestrians.has(u)
-    let done = false
-    for (const o of touchedBy(u, others)) {
-      if (o === u) continue
-      followerContact(w, u, o.priority, u.x - o.x, u.y - o.y, `unit:${o.id}`)
+  const list = physicsList(w)
+  for (const body of list) {
+    if (body.kind === 'unit') characterContacts(w, body.unit, list, pedestrians, springs)
+    else if (body.kind === 'vehicle') vehicleContacts(body, list, pedestrians)
+  }
+  // The armed traps that were touched (FUN_004f35d0), in the objects' order.
+  for (const o of w.objects) {
+    const u = springs.get(o)
+    if (!u || !springTrap(o)) continue
+    w.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
+    impact(w, u, { ...TRAP_IMPACT, from: o.id })
+  }
+}
+
+/** A character's own contacts, up to the first one its bumper answers (`touchOthers`). */
+function characterContacts(
+  w: Sim,
+  u: Unit,
+  list: readonly Listed[],
+  pedestrians: ReadonlySet<Unit>,
+  springs: Map<WorldObject, Unit>,
+): void {
+  const corrects = pedestrians.has(u)
+  for (const other of list) {
+    if (other.kind === 'unit') {
+      const o = other.unit
+      if (o === u || !touching(u, o)) continue
+      followerContact(w, u, o.priority, u.x - o.x, u.y - o.y, other.id)
       // FUN_004365c0 (same group, lower rank: a vehicle and who is in it) never holds between
       // pedestrians: theirs are 0 and 0.
       const pedestrian = corrects && pedestrians.has(o)
@@ -83,36 +103,55 @@ export function touchOthers(w: Sim, walkers: readonly Unit[]): void {
       if (!corrects) continue
       pushOff(w, u, { kind: 'circle', x: o.x, y: o.y, radius: o.radius })
       if (pedestrian && o.priority === 1) standOff(u.sim, o.x - u.x, o.y - u.y, tie(w, o, u))
-      done = true
-      break
+      return
     }
-    if (done) continue
-    for (const o of touchedBy(u, objects)) {
-      followerContact(w, u, OBJECT_PRIORITY, u.x - o.x, u.y - o.y, `obj:${o.id}`)
+    if (other.kind === 'object') {
+      const o = other.object
+      if (!touching(u, o)) continue
+      followerContact(w, u, OBJECT_PRIORITY, u.x - o.x, u.y - o.y, other.id)
       if (o.kind === 'trap' && !springs.has(o) && !u.kit && u.side !== 0) springs.set(o, u)
       if (!corrects) continue
       // Its motor (MotorObjeto) is never under way.
       const still = { x: o.x, y: o.y, radius: o.radius, vx: 0, vy: 0, moving: false }
       bumpInto(w, u, { kind: 'circle', x: o.x, y: o.y, radius: o.radius }, still)
-      done = true
-      break
+      return
     }
-    if (done || !corrects) continue
-    for (const v of vehicles) {
-      const contact = touchVehicle(u, v)
-      if (!contact) continue
-      const [nx, ny] = outwards(contact, u, v)
-      followerContact(w, u, v.priority, nx, ny, v.id)
-      bumpInto(w, u, contact, v)
-      break
-    }
+    const v = other.vehicle
+    const contact = corrects ? touchVehicle(u, v) : null
+    if (!contact) continue
+    const [nx, ny] = outwards(contact, u, v)
+    followerContact(w, u, v.priority, nx, ny, v.id)
+    bumpInto(w, u, contact, v)
+    return
   }
-  // The armed traps that were touched (FUN_004f35d0), in the objects' order.
-  for (const o of objects) {
-    const u = springs.get(o)
-    if (!u || !springTrap(o)) continue
-    w.sounds.push({ ...TRAP_SOUND, at: [o.x, o.y] })
-    impact(w, u, { ...TRAP_IMPACT, from: o.id })
+}
+
+/**
+ * A vehicle's own contacts: the first solid one it touches ends them, whatever its bumper
+ * answers (never 0: 1, the truck's and the boat's; 3, the raft's). If it is a pedestrian that
+ * stands, it is asked to step aside across the vehicle's step (`0x43fa2d` → its method 22,
+ * `makeWay`); a barrel's or a trap's method 22 does nothing (0x435270). As `makeWay` does nothing
+ * if something longer was asked already, a character that comes before the vehicle in the list, and
+ * so has had its shove, is taken along by it, and one that comes after slips off its face.
+ * NOT DONE (docs/motor/atropellos.md): what it runs over; what it does to itself; the contacts
+ * between vehicles; the raft's step corrected round what it touches (its answer 3).
+ */
+function vehicleContacts(
+  { id, vehicle: v }: Extract<Listed, { kind: 'vehicle' }>,
+  list: readonly Listed[],
+  pedestrians: ReadonlySet<Unit>,
+): void {
+  for (const [place, other] of list.entries()) {
+    if (other.kind === 'vehicle') continue
+    const o = other.kind === 'unit' ? other.unit : other.object
+    if (!touchVehicle(o, v)) continue
+    if (other.kind === 'unit' && pedestrians.has(other.unit)) {
+      // OURS: which is the elder, by their places in the list (see `tie`).
+      const elder = list.findIndex((b) => b.id === id) < place
+      const [vx, vy] = [v.vx * v.bumped, v.vy * v.bumped]
+      makeWay(other.unit.sim, vx, vy, o.x - v.x, o.y - v.y, o.z - v.z, elder ? -0.1 : 0.1)
+    }
+    return
   }
 }
 

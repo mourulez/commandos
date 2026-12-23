@@ -33,11 +33,6 @@ export function touching(u: Unit, o: Body): boolean {
   return o.z <= u.z + u.height && u.z < o.z + o.height
 }
 
-/** The bodies of `list` that `u` overlaps (`touching`), in its order. */
-export function touchedBy<T extends Body>(u: Unit, list: readonly T[]): T[] {
-  return list.filter((o) => touching(u, o))
-}
-
 /** Another character, on the map and solid, overlaps a commando's body at (x, y, z). */
 export function unitAt(w: Sim, x: number, y: number, z: number, u: Unit): boolean {
   return w.units.some((other) => {
@@ -52,8 +47,7 @@ export function unitAt(w: Sim, x: number, y: number, z: number, u: Unit): boolea
  * The objects of the physics' list the characters can touch, as solid bodies without a
  * simulator: the barrels (BARRIL.MAC) and the traps (CEPO.MAC), on the map (`lying`). Both have
  * `CHOC` in their `.LISTAS` and no `.NOSOLIDO`; the bombs (BOMBAACT, BOMBARET), the decoy
- * (SEGNUELO) and the MIS houses (CASA) are FL_NOSOLIDO. NOT DONE: the vehicles, which have a
- * simulator of their own.
+ * (SEGNUELO) and the MIS houses (CASA) are FL_NOSOLIDO. The vehicles are apart (`vehicleBodies`).
  */
 export function inContacts(o: WorldObject): boolean {
   return (o.kind === 'barrel' || o.kind === 'trap') && lying(o) && !o.removed
