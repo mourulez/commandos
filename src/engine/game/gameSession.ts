@@ -18,6 +18,7 @@ import {
 } from '@/bridge/bus'
 import type { AnmFile } from '@/formats/anm'
 import { BODY_ON_BACK, type MissionEntity } from '@/formats/entities'
+import type { MissionGoals } from '@/formats/mission'
 import type { VolPoly } from '@/formats/vol'
 import { SECTOR_TYPES, type SecFile } from '@/formats/sec'
 import { TICKS_PER_SECOND } from '@/sim/constants'
@@ -47,6 +48,7 @@ import { GroundMarkLayer } from './groundMarkLayer'
 import { groundPick } from './groundPick'
 import { LiveEffects } from './liveEffects'
 import { LiveUnitView, type LiveScenery, type OccluderSource } from './liveUnitView'
+import { missionReport, objectiveStatus } from './missionReport'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { NoiseOverlay } from './noiseOverlay'
 import { RouteOverlay } from './routeOverlay'
@@ -136,6 +138,8 @@ export interface GameSessionContext {
   houses: readonly HouseInit[]
   /** What an explosion destroys (`missionRuins`). */
   destructibles: readonly DestructibleInit[]
+  /** What the mission asks for (`mission.json`). Without it, nothing wins or loses it. */
+  goals?: MissionGoals
   /** The VOL polygons: where the flames of what burns are. */
   volPolys: readonly VolPoly[]
   /** Swaps the map's tiles for the ruins' (`.CAMBIATILES`) and bakes the map again. */
@@ -266,6 +270,7 @@ export function createGameSession(
   let lastWatchedKey = ''
   let lastSquadKey = ''
   let lastVerbsKey = ''
+  let lastObjectivesKey = ''
   /**
    * The verb armed in each interface (the game's `ACTUALILUMINADO`): a commando's, by its token,
    * or the multiple one's (MULTIPLE). Changing the selection disarms it.
@@ -475,6 +480,9 @@ export function createGameSession(
     sendWatched(false)
     sendSquad(false)
     sendVerbs(false)
+    sendObjectives(false)
+    // The last thing: whoever hears it may stop the game.
+    for (const notice of sim.takeNotices()) bus.emit('engine:mission', missionReport(notice))
   }
 
   /**
@@ -715,6 +723,16 @@ export function createGameSession(
     bus.emit('engine:sim-status', status)
   }
 
+  /** The mission's objectives: at the start, and again whenever one is met. */
+  function sendObjectives(force: boolean) {
+    if (!state) return
+    const objectives = objectiveStatus(state.sim.mission, state.context.goals)
+    const key = JSON.stringify(objectives)
+    if (!force && key === lastObjectivesKey) return
+    lastObjectivesKey = key
+    bus.emit('engine:objectives', objectives)
+  }
+
   /**
    * The soldier the eye shows, for the debug panel: on its own, with or without a commando
    * selected, as the game's DialogDebugInfo (FUN_005ff5c0) is bound to one element by its id and
@@ -925,6 +943,7 @@ export function createGameSession(
       sortLive([...views, ...objectViews, ...scenery.map((s) => s.view)], live)
       sendSquad(true)
       sendVerbs(true)
+      sendObjectives(true)
       sendSim(true)
       sendStatus(true)
       sendWatched(true)

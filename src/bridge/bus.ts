@@ -138,6 +138,47 @@ export interface SimStatus {
   lastShot: ShotReport | null
 }
 
+/** An objective of the mission, in the order of the MIS. Plain data. */
+export interface ObjectiveStatus {
+  /** Its name in the MIS (`RADIOEXP`, `DEPOSITO`). */
+  name: string
+  /** It has started to burn, or has died: it does not go back. */
+  met: boolean
+}
+
+/** What is counted for the score, of each class. */
+export interface DestroyedCount {
+  soldiers: number
+  vehicles: number
+  buildings: number
+}
+
+/** An end of the mission or a warning, as the engine reports it. Plain data. */
+export interface MissionReport {
+  /**
+   * The game's number: 1 won; 2 all is done, but somebody has died; 3 all are at the way out with
+   * objectives left; 4 all have died; 5 the vehicle is lost, with objectives left; 6 the same, with
+   * none left; 7 the objectives are met after the 5; 8 the first commando has died.
+   */
+  code: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
+  /** `won` and `lost` are ends, and nothing comes after them; after a `warning` it goes on. */
+  result: 'won' | 'lost' | 'warning'
+  /** What it had counted then. */
+  score: {
+    /** Simulation ticks (20 a second), and the ones the mission is measured against. */
+    ticks: number
+    parTicks: number
+    /** Energy the allies have lost, and how many commandos there were at the start. */
+    lost: number
+    commandos: number
+    destroyed: DestroyedCount
+    /** How many there were at the start. */
+    total: DestroyedCount
+  }
+  /** What that gives, 0 to 3 each. The merits are the mission's only if it is won. */
+  stars: { time: number; damage: number; merits: number }
+}
+
 /** State of the selected character, as the engine reports it. Plain data. */
 export interface UnitStatus {
   token: string
@@ -241,6 +282,10 @@ export type BridgeEvents = {
   /** The last selected commando; null with none selected (none alive). */
   'engine:unit-status': UnitStatus | null
   'engine:sim-status': SimStatus
+  /** The mission's objectives, at the start and whenever one is met; none in a map without them. */
+  'engine:objectives': ObjectiveStatus[]
+  /** The mission is won or lost, or has a warning to give: once each, when it happens. */
+  'engine:mission': MissionReport
   /** The soldier the eye shows, while it exists, with or without a commando selected; or null. */
   'engine:watched': WatchedReport | null
   /** The commandos, in the order of their portraits; again whenever one of them changes. */

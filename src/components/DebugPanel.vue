@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import {
   SIM_SPEEDS,
   type DebugLayer,
+  type MissionReport,
   type MoveMode,
   type ShotReport,
   type VerbOutcome,
@@ -65,7 +66,23 @@ const SHOTS: Record<ShotReport['outcome'], string> = {
   line: 'sin tiro: sin línea',
 }
 
-/** acMuerte's states, as the panel names them. */
+/** The ends of the mission and its warnings (docs/motor/mision.md §4). */
+const MISSION_RESULTS: Record<MissionReport['result'], string> = {
+  won: 'victoria',
+  lost: 'derrota',
+  warning: 'aviso',
+}
+const MISSION_CODES: Record<MissionReport['code'], string> = {
+  1: 'misión cumplida',
+  2: 'todo hecho, pero falta alguien',
+  3: 'todos en la huida, quedan objetivos',
+  4: 'han muerto todos',
+  5: 'sin vehículo, quedan objetivos',
+  6: 'sin vehículo',
+  7: 'objetivos cumplidos sin vehículo',
+  8: 'ha muerto un comando',
+}
+
 /** The brain's states and events, with the game's names (FUN_004db7e0). */
 const BRAIN_STATES: Record<number, string> = {
   3: 'inicializando',
@@ -102,6 +119,7 @@ const SIGHT: Record<string, string> = {
 }
 const GUN_MODES = ['enfundada', 'apuntando', 'disparando']
 
+/** acMuerte's states, as the panel names them. */
 const DEATH: Record<string, string> = {
   dying: 'herido de muerte',
   falling: 'cayendo',
@@ -176,6 +194,21 @@ function onDirection(event: Event) {
             <dd>
               {{ game.sim.lastShot.shooter }} → {{ game.sim.lastShot.target ?? 'suelo' }} ·
               {{ SHOTS[game.sim.lastShot.outcome] }} · tick {{ game.sim.lastShot.tick }}
+            </dd>
+          </template>
+          <template v-if="game.objectives.length">
+            <dt>Objetivos</dt>
+            <dd>
+              {{ game.objectives.map((o) => `${o.name} ${o.met ? 'cumplido' : '—'}`).join(' · ') }}
+            </dd>
+          </template>
+          <template v-if="game.mission">
+            <dt>Misión</dt>
+            <dd>
+              {{ MISSION_RESULTS[game.mission.result] }} {{ game.mission.code }}:
+              {{ MISSION_CODES[game.mission.code] }} · tick {{ game.mission.score.ticks }} · energía
+              −{{ game.mission.score.lost }} · tiempo {{ game.mission.stars.time }}, daños
+              {{ game.mission.stars.damage }}
             </dd>
           </template>
         </dl>

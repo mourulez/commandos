@@ -27,6 +27,7 @@ import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile, MissionEntity } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
 import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
+import type { MissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile, VolPoly, VolTile } from '@/formats/vol'
 import { createGameSession } from '../game/gameSession'
@@ -64,6 +65,7 @@ export interface MapViewer {
 interface MissionManifest {
   water?: MissionWater | null
   houseExplosions?: MissionHouseExplosions
+  goals?: MissionGoals
 }
 
 interface TileRecord {
@@ -202,6 +204,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       elemSheet,
       manifest.water ?? null,
       manifest.houseExplosions,
+      manifest.goals,
     )
   }
 
@@ -216,6 +219,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
     elemSheet: Spritesheet,
     water: MissionWater | null,
     houseExplosions: MissionHouseExplosions | undefined,
+    goals: MissionGoals | undefined,
   ) {
     const mapWidth = vol.mapWidth
     const mapHeight = vol.mapHeight
@@ -706,6 +710,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         objects,
         houses,
         destructibles: missionRuins(vol.polys, entities, houseExplosions),
+        goals,
         volPolys: vol.polys,
         swapTiles,
         initial,

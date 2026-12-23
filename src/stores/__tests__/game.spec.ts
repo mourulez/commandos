@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-import { bus, type SimStatus, type UnitStatus, type WatchedReport } from '@/bridge/bus'
+import {
+  bus,
+  type MissionReport,
+  type SimStatus,
+  type UnitStatus,
+  type WatchedReport,
+} from '@/bridge/bus'
 import { useGameStore } from '../game'
 import { useUiStore } from '../ui'
 
@@ -94,6 +100,26 @@ describe('game store', () => {
     expect(game.sim).toEqual(sim)
     bus.emit('engine:ready')
     expect(game.sim).toBeNull()
+  })
+
+  it('keeps the objectives and the last end or warning, until a new engine', () => {
+    const game = useGameStore()
+    const none = { soldiers: 0, vehicles: 0, buildings: 0 }
+    const report: MissionReport = {
+      code: 8,
+      result: 'warning',
+      score: { ticks: 9, parTicks: 3100, lost: 100, commandos: 3, destroyed: none, total: none },
+      stars: { time: 3, damage: 3, merits: 3 },
+    }
+    bus.emit('engine:objectives', [{ name: 'RADIOEXP', met: true }])
+    bus.emit('engine:mission', report)
+    expect(game.objectives).toEqual([{ name: 'RADIOEXP', met: true }])
+    expect(game.mission).toEqual(report)
+    bus.emit('engine:mission', { ...report, code: 2, result: 'lost' })
+    expect(game.mission).toMatchObject({ code: 2, result: 'lost' })
+    bus.emit('engine:ready')
+    expect(game.objectives).toEqual([])
+    expect(game.mission).toBeNull()
   })
 
   it('keeps the watched soldier apart from the selected commando, until a new engine', () => {

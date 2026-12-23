@@ -1,7 +1,14 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { bus, type SimStatus, type UnitStatus, type WatchedReport } from '@/bridge/bus'
+import {
+  bus,
+  type MissionReport,
+  type ObjectiveStatus,
+  type SimStatus,
+  type UnitStatus,
+  type WatchedReport,
+} from '@/bridge/bus'
 
 export const useGameStore = defineStore('game', () => {
   /**
@@ -18,6 +25,11 @@ export const useGameStore = defineStore('game', () => {
   /** The soldier the eye shows, as the engine reports it, whatever commando is selected. */
   const watched = ref<WatchedReport | null>(null)
 
+  /** The mission's objectives, and which are met; none in a map without them. */
+  const objectives = ref<ObjectiveStatus[]>([])
+  /** The last end of the mission or warning, as the engine reports it; null before the first. */
+  const mission = ref<MissionReport | null>(null)
+
   function setSimSpeed(multiplier: number) {
     simSpeed.value = multiplier
     bus.emit('ui:sim-speed', { multiplier })
@@ -33,6 +45,8 @@ export const useGameStore = defineStore('game', () => {
     unit.value = null
     sim.value = null
     watched.value = null
+    objectives.value = []
+    mission.value = null
     crouched.value = false
     bus.emit('ui:sim-speed', { multiplier: simSpeed.value })
   })
@@ -47,5 +61,12 @@ export const useGameStore = defineStore('game', () => {
     watched.value = report
   })
 
-  return { crouched, simSpeed, unit, sim, watched, setSimSpeed, step }
+  bus.on('engine:objectives', (list) => {
+    objectives.value = list
+  })
+  bus.on('engine:mission', (report) => {
+    mission.value = report
+  })
+
+  return { crouched, simSpeed, unit, sim, watched, objectives, mission, setSimSpeed, step }
 })
