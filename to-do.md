@@ -547,13 +547,14 @@ P3 · S · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 ### [ ] VEH-01 · Atropellos y choques
 
-P1 · L · Depende de: BASE-01 · Modelo: Opus, tras investigar
+P1 · L · Modelo: Opus
 
-**Falta:** hoy los cascos no tocan a nadie. Matar o apartar a quien pillan, según `.FUERZA` (150 en el camión de la 2) y `.ATROPELLA` (0 en la balsa); chocar entre vehículos; romper lo rompible (`COLISION_DINAMICA`: barreras, minas, `acExplotaEstatico`).
+**Investigado:** [atropellos.md](docs/motor/atropellos.md). El camión solo mata corriendo (doble toque); a 5 empuja. En la 1, a 5 y recto, el original también se lleva por delante a un comando: se deja así (deducido del código y del orden de carga; sin ver en el juego).
 
-**Original:** método 34 del motor, `FUN_00455b80`. El impacto `ATROPELLO` rompe la barrera (obs.).
-
-**Hecho cuando:** el camión mata a un soldado en la carretera, y no a quien va dentro.
+- [ ] **VEH-01.1 · Que dejen de arrastrar.** Va dentro de VEH-08.1.
+- [ ] **VEH-01.2 · El atropello** (S). Depende de VEH-08.1. *Hecho cuando:* el camión corriendo mata a un soldado en la carretera, a 5 no, el boina verde y el marine aguantan el primer golpe, y a quien va dentro no le pasa nada.
+- [ ] **VEH-01.3 · Los objetos y el vehículo** (M). Depende de VEH-01.2. Barriles, bombas, nidos y balsa atropellados, la inercia que pierde, el cepo que salta con un camión, y los restos del camión, que dejan de ser sólidos al apagarse el fuego (`hulls.ts` los deja para siempre; corregir también `explosiones.md`, línea 210).
+- [ ] **VEH-01.4 · Lo que se mueve al tocarlo** (M, P2). Los barriles empujados (`SimObjeto`), el empujón entre vehículos y el de los comandos a la balsa.
 
 ### [ ] VEH-02 · Casco poligonal contra los obstáculos
 

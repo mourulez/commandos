@@ -4,15 +4,15 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** llevar VEH-08.1, SOL-03 y la investigación de VEH-01 hasta integrarlas; después, en serie, VEH-08.2, SOL-07.1, SOL-04.2, SOL-08 y SOL-07.2 (todas tocan las patrullas), y VEH-01. En los huecos que no choquen, UI-02, FLU-04 y UI-04. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** llevar VEH-08.1, SOL-03 y FLU-04 hasta integrarlas; después, en serie, VEH-08.2, SOL-07.1, SOL-04.2, SOL-08 y SOL-07.2 (todas tocan las patrullas), y en paralelo VEH-01.2 y 01.3. En los huecos que no choquen, UI-02 y UI-04. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | SOL-03 | implementador, Opus | `tarea/SOL-03` | `88fb14f` | 0 | Encargada el 2026-12-23: sensores, sirena, indicador y reparto. Tiene `gameSession.ts`. `SAVE_VERSION`, 7 (la 6 es de SOL-04.3). La reacción de las patrullas (`REACT_EVENTS`) es de SOL-04.6, y salir de casa, de SOL-08 |
-| VEH-08.1 | implementador, Opus | `tarea/VEH-08.1` | `4769b97` | 1 | Devuelta el 2026-12-23 (`cf07f85`, copia `agent-a068c0c87a74a5290`): el vehículo debe apartar a quien toca (`makeWay`), y subir a la balsa falla desde algunos sitios. Al volver, el mismo revisor (`a7202441b22054219`). Al integrar: `CLAUDE.md` (los soldados rodean los vehículos parados; vehículos, barriles y cepos empujan) y VEH-08.2 (la semilla 143). **VEH-01, adelantada**: sin atropellos, el camión y la lancha arrastran a quien pillan, incluso fuera del mapa. Luego, la VEH-08.2, que va antes que SOL-07.1 |
-| VEH-01 | investigador, Opus | `tarea/VEH-01` | `e79eac4` | 0 | Encargada la investigación el 2026-12-23, adelantada: atropellos y choques, en `docs/motor/atropellos.md`. Después, programarla (Opus) sobre la VEH-08.1 |
+| VEH-08.1 | implementador, Opus | `tarea/VEH-08.1` | `4769b97` | 1 | Devuelta el 2026-12-23, y ampliada con VEH-01.1 (`SAVE_VERSION` 8) (`cf07f85`, copia `agent-a068c0c87a74a5290`): el vehículo debe apartar a quien toca (`makeWay`), y subir a la balsa falla desde algunos sitios. Al volver, el mismo revisor (`a7202441b22054219`). Al integrar: `CLAUDE.md` (los soldados rodean los vehículos parados; vehículos, barriles y cepos empujan) y VEH-08.2 (la semilla 143). Luego, VEH-01.2, y la VEH-08.2, que va antes que SOL-07.1 |
+| FLU-04 | implementador, Sonnet | `tarea/FLU-04` | `c6875f2` | 0 | Encargada el 2026-12-23: carrusel de misiones. Enseñar capturas al usuario antes de integrar. Después, UI-02, que toca los mismos menús |
 
 «Desde» es el commit del que sale la rama.
 
