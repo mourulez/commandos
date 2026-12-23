@@ -134,8 +134,6 @@ function dropDecoy(w: Sim, u: Unit, action: VerbAction): boolean {
       action.angle = angle
       handler.drops++
       o.dropped = handler.drops
-      // Out of the container it is off, whatever it was when it went in (MSGA_SALIDADECONTENEDOR).
-      o.on = false
       action.object = o.id
       say(w, u, 'NM')
       action.state = 4
