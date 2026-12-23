@@ -340,6 +340,11 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 - **Por el bus** ([bus.ts](../../src/bridge/bus.ts)): la partida (`gameSession.ts`, con [missionReport.ts](../../src/engine/game/missionReport.ts)) manda dos eventos, y el store `game` guarda lo último de cada uno:
   - `engine:mission`, un final o un aviso, una vez cada uno, al pintar el tick en que sale: `{ code, result, score, stars }`. `stars` son las estrellas de tiempo y de daños y los méritos de `score`. No para nada: la simulación sigue hasta que la interfaz la pause;
   - `engine:objectives`, la lista en el orden del MIS, al empezar y cada vez que se cumple uno: `{ name, met }`. `met` es `marked`: empieza a arder o muere.
+- **Las pantallas** (`App.vue`): los avisos y finales se encolan en `useGameStore().notices` y se enseñan de uno en uno. Con una en pantalla, la partida está en pausa (`ui:pause` y `ui:pause-menu`), P y Esc no abren la pausa y, al ocultarse la página, sigue ahí. No aceptan nada hasta pasados 750 ms (15 ticks).
+  - [MissionScreen.vue](../../src/components/MissionScreen.vue): avisos («Continuar», y con el 8, «Reiniciar nivel», que pide confirmación) y derrotas («Reiniciar nivel», «Menú principal»);
+  - [VictoryScreen.vue](../../src/components/VictoryScreen.vue): **provisional**, solo el texto de la victoria, hasta FLU-02.2.
+- **Los textos** los carga la interfaz, de todas las misiones importadas, antes de empezar ([missionTexts.ts](../../src/components/missionTexts.ts)): primero el mensaje de la misión y después el común.
+- **La música** ([music.ts](../../src/components/music.ts)): en avisos y derrotas, `FRACASO1` a `3`, por turno, a 0,75 y sin repetirse; la de la misión se queda donde iba y sigue al continuar. Obedece a la opción «Música». `FELIZ1` a `3` aún no se convierten: la victoria está en silencio.
 - **El panel** (`?debug=1`) enseña los objetivos y el último final o aviso.
 - **Cuándo:** es lo primero de `World.step`. Los eventos `dead`, `destroyed` y `energy` (el 9, desde `impact`) solo marcan y cuentan, en `emitEvent`, antes que los consumidores.
 - **`vivos`** son los que no tienen `death` o aún están en `dying`: `die` los pasa a `falling` un tick después del impacto y, en ese mismo tick, los saca de su vehículo.
@@ -358,7 +363,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 
 **Decidido por el usuario:** el código 8 enseña `IAMU` y deja continuar o reiniciar (**nuestro**: el texto del original no existe). En lo demás, como el original: la 1 usa `IOK2` y `ALOL`, no sus `FAIL` y `MIOK`, y los avisos llevan el título «JUEGO TERMINADO».
 
-**Tests:** [missionGoals.spec.ts](../../src/engine/game/__tests__/missionGoals.spec.ts) (§8.1 y §8.2 con los datos de la 1 y la 2), [mission.spec.ts](../../src/sim/__tests__/mission.spec.ts) (la máquina), [score.spec.ts](../../src/sim/__tests__/score.spec.ts) (§8.3) y [mission.spec.ts](../../src/formats/__tests__/mission.spec.ts) (el lector, con la tabla de §7 si están los originales).
+**Tests:** [MissionScreen.spec.ts](../../src/components/__tests__/MissionScreen.spec.ts) (las pantallas), [missionTexts.spec.ts](../../src/components/__tests__/missionTexts.spec.ts) (la carga de textos), [missionGoals.spec.ts](../../src/engine/game/__tests__/missionGoals.spec.ts) (§8.1 y §8.2 con los datos de la 1 y la 2), [mission.spec.ts](../../src/sim/__tests__/mission.spec.ts) (la máquina), [score.spec.ts](../../src/sim/__tests__/score.spec.ts) (§8.3) y [mission.spec.ts](../../src/formats/__tests__/mission.spec.ts) (el lector, con la tabla de §7 si están los originales).
 
 ## 10. Abierto
 
