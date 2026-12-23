@@ -550,7 +550,7 @@ Con el prototipo, de las 6 semillas del camión, 4 acaban bien (73, 119, 143 y 1
 
 **En el port:** los seis ejemplos son tests (`missionHulls.spec.ts`, `walker.spec.ts`; las reglas de `AcpAndar`, en `walkOrder.spec.ts`). De las semillas, vuelven a su ruta 73, 88, 119, 134 y 145, y los soldados de 20 y 157, a su sitio. **La 143 no**: el cabo va solo a donde vio al comando antes de que subiera al camión, (1060, 2991,4), a 11 del vértice (1067,1, 2983) del casco. Es el atasco 2 de los que quedan. El prototipo la pasaba porque el comando había quedado en otro sitio.
 
-De las 220 semillas de la prueba (la patrulla y un rato de comandos al azar, y 4000 ticks después), siguen atascadas 53, 130, 133 y 205 (`BARRIL5`), 143 y 167 (el sitio bajo el camión) y 150 (el tronco y la pared). La 25, la 78, la 114 y la 220 no son atascos: siguen disparando a los comandos, a los que la prueba hace inmortales y deja a la vista.
+De las 220 semillas de la prueba (la patrulla y un rato de comandos al azar, y 4000 ticks después), siguen atascadas 25, 53, 130, 133 y 205 (`BARRIL5`; en la 25, un soldado que va a por su blanco), 143 y 167 (el sitio bajo el camión) y 150 (el tronco y la pared). La 78, la 114 y la 220 no son atascos: siguen disparando a los comandos, a los que la prueba hace inmortales y deja a la vista.
 
 La capa de depuración "Obstáculos CHOQ" los pinta, y "Ruta y sectores del comando" enseña el camino de la rejilla mientras se recorre.
 

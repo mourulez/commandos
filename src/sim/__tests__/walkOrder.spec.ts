@@ -140,7 +140,7 @@ describe("AcpAndar's orders and its ways out of a jam", () => {
       expect(w.mode).toBe(WALK_MODE.goRoute)
     })
 
-    it('it finds a route, walks it, and at its end goes straight again: there, it tells', () => {
+    it('finds a route, walks it, and at its end goes straight again: there, it tells', () => {
       walkFailed(w, 'crisis')
       expect(tick()).toEqual(['search 300,0 at 5'])
       expect(w).toMatchObject({ mode: WALK_MODE.crisis, searching: true })
