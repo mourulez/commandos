@@ -5,6 +5,7 @@ import { brainHit } from '../../brain'
 import { gunnerHit } from '../../gunner'
 import { KNIFE_SOUND, WOUND_SOUND } from '../../sound'
 import { say } from '../actions'
+import { emitEvent } from '../events'
 import type { Sim } from '../internals'
 import { requestPose, SEQ } from '../poses'
 import type { Unit } from '../unit'
@@ -22,6 +23,9 @@ export interface Impact {
 /** The impact types ClassAcMuerte takes as a death on the spot (FUN_005135c0 → FUN_00512790). */
 const INSTANT_DEATH = new Set([1, 9, 0xa, 0xd, 0xe])
 
+/** `.BANDO ALIADO`. */
+const ALLY = 2
+
 /** The knife's impact (ClassAUAcuchillar, FUN_0041edc0): type 7, power 120. */
 export const KNIFE_IMPACT = { type: 7, power: 120 } as const
 
@@ -36,12 +40,17 @@ export const KNIFE_IMPACT = { type: 7, power: 120 } as const
  *   energy goes down by the power, it plays HERIDO1 (not in a vehicle) and is TOCADO until it is
  *   over; a commando says SD, and HERI sounds for anyone else.
  *
+ * Before all that, the mission is told of one on an ally (FUN_00465300, type 9), also while it is
+ * dying.
+ *
  * The invincible and the tutorial's (`+0x34`, `+0x2c`) are not modelled; nor type 8, the death
  * that waits 100 ticks (FUN_005126d0), which nothing sends yet and is taken as the 7.
  */
 export function impact(w: Sim, u: Unit, hit: Impact): void {
   const energy = u.energy
-  if (u.deathCharisma === null || !energy || u.death || u.holder !== null) return
+  if (u.deathCharisma === null || !energy || u.holder !== null) return
+  if (u.side === ALLY) emitEvent(w, { type: 'energy', who: u.id, lost: hit.power })
+  if (u.death) return
   // AcBap's messages (FUN_004dd910): MSGA_IMPACTO alerts it.
   if (u.brain) brainHit(u.brain, u)
   if (u.gunner) gunnerHit(u.gunner)

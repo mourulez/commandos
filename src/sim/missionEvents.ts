@@ -6,7 +6,7 @@ import type { World } from './world'
 
 /**
  * Plain data. `type` stands for the number FUN_00465300 takes. Not here yet: 8, the wire cutters
- * about to cut (FUN_00420670), and 9, the energy lost (FUN_005135c0).
+ * about to cut (FUN_00420670).
  */
 export type MissionEvent =
   | {
@@ -30,6 +30,11 @@ export type MissionEvent =
   | { type: 'dead'; who: string }
   /** The fire of a house, a tree or a vehicle is over: only its ruins are left (type 4). */
   | { type: 'destroyed'; who: string }
+  /**
+   * An impact on the ally `who` (type 9): `lost`, its whole power, whatever energy was left and even
+   * if it is already dying.
+   */
+  | { type: 'energy'; who: string; lost: number }
 
 /**
  * Who takes the events: the script of a mission, its objectives. It is called in the middle of the

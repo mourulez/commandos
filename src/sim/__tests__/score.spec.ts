@@ -6,8 +6,12 @@ import { damageStars, merits, rankOf, rankProgress, timeStars, type MissionScore
 
 const none = { soldiers: 0, vehicles: 0, buildings: 0 }
 const score = (ticks: number, parTicks: number, lost: number, commandos: number): MissionScore => ({
-  ...{ ticks, parTicks, lost, commandos },
-  ...{ destroyed: none, total: none },
+  ticks,
+  parTicks,
+  lost,
+  commandos,
+  destroyed: none,
+  total: none,
 })
 
 describe('the score of a mission', () => {

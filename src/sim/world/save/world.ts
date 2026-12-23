@@ -4,8 +4,10 @@ import type { SoldierBrains } from '../../soldiers'
 import type { Debris } from '../../debris'
 import type { TileSwap } from '../../destructible'
 import type { FootprintGround, FootprintPool } from '../../footprints'
+import type { MissionMark, MissionNotice, MissionState } from '../../mission'
 import type { NavMesh } from '../../nav/navMesh'
 import type { Noise, OneShotNoise } from '../../noise'
+import type { MissionScore, MissionTally } from '../../score'
 import type { Shake } from '../../shake'
 import type { Puff } from '../../shot'
 import type { PlayedSound } from '../../sound'
@@ -27,6 +29,7 @@ import {
   each,
   flag,
   four,
+  key,
   type Json,
   type Later,
   list,
@@ -56,7 +59,7 @@ export { SaveError } from './codec'
  * The version of the format. One more every time a save written before would not mean the same:
  * a field more or less, or one that means something else.
  */
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 
 /** Plain JSON: `JSON.stringify` and `JSON.parse` leave it as it is. */
 export interface WorldSave {
@@ -260,6 +263,49 @@ function ringSlots(tail: number, head: number, capacity: number): number[] {
   return Array.from({ length: count }, (_, i) => (tail + i) % capacity)
 }
 
+// How the mission goes (docs/motor/mision.md).
+
+const missionCode = oneOf(1, 2, 3, 4, 5, 6, 7, 8)
+const missionMark = part<MissionMark>({ id: key, sound: MISSION, marked: flag, done: flag })
+const tally = record<MissionTally>({ soldiers: num, vehicles: num, buildings: num })
+const mission = part<MissionState>({
+  script: MISSION,
+  parTicks: MISSION,
+  exit: MISSION,
+  commandos: each(missionMark),
+  objectives: each(missionMark),
+  vehicles: each(missionMark),
+  total: MISSION,
+  on: flag,
+  waiting: flag,
+  countdown: num,
+  pending: orNull(missionCode),
+  held: orNull(missionCode),
+  toldDead: flag,
+  toldVehicle: flag,
+  rearmed: flag,
+  over: flag,
+  ticks: num,
+  lost: num,
+  destroyed: tally,
+  counted: texts,
+  // The ones the engine has not taken yet, as what is said and what sounds.
+  notices: list(
+    record<MissionNotice>({
+      code: missionCode,
+      result: oneOf('won', 'lost', 'warning'),
+      score: record<MissionScore>({
+        ticks: num,
+        parTicks: num,
+        lost: num,
+        commandos: num,
+        destroyed: tally,
+        total: tally,
+      }),
+    }),
+  ),
+})
+
 /** The mission's map, which is not saved: only how many sectors it has, to know it again. */
 const mesh: Codec<NavMesh> = {
   dump: (m) => m.sectors.length,
@@ -314,6 +360,7 @@ const world = part<Sim>({
   // The last tick's can still be heard in the next one.
   noises: list(record<OneShotNoise>({ ...noise, age: num })),
   lastingNoises: list(record<Noise>(noise)),
+  mission: orNull(mission),
   // They have been handed out already: every tick starts with none (`World.step`).
   events: REBUILT,
   // Functions, that whoever makes the new world gives it again.

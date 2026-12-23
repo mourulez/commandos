@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest'
 import type { AnmFile } from '@/formats/anm'
 import type { EntitiesFile } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
-import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
+import type { MisList, MissionHouseExplosions, MissionWater } from '@/formats/mis'
+import { resolveMissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { BRAIN_STATE } from '@/sim/brain'
@@ -30,7 +31,7 @@ const FOLLOWED = 1000
 const isCompared = (ticks: number) => ticks <= 50 || ticks % 10 === 0
 
 const files = import.meta.glob<unknown>(
-  '@assets/missions/*/{entities,interface,anims,sec,vol,choq,mission}.json',
+  '@assets/missions/*/{entities,interface,anims,sec,vol,choq,mission,mis}.json',
   { eager: true, import: 'default' },
 )
 function load<T>(id: string, name: string): T {
@@ -60,6 +61,7 @@ function mission(id: string): World {
     characters: cast.characters,
     water: info.water ?? undefined,
     destructibles: missionRuins(polygons, entities, info.houseExplosions),
+    goals: resolveMissionGoals(load<MisList>(id, 'mis')),
   }).sim
 }
 

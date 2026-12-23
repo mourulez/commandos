@@ -26,6 +26,7 @@ import {
 } from '@/formats/entities'
 import { commandoLoadout, type MissionInterface } from '@/formats/interface'
 import { misGet } from '@/formats/mis'
+import type { MissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolPoly } from '@/formats/vol'
 import { frameAt, sequenceTable } from '@/sim/animation'
@@ -524,6 +525,8 @@ export interface MissionWorldInput {
   houses?: readonly HouseInit[]
   /** What an explosion destroys (`missionRuins`). */
   destructibles?: readonly DestructibleInit[]
+  /** What the mission asks for (`resolveMissionGoals`). Without it, nothing is won or lost. */
+  goals?: MissionGoals
 }
 
 export interface MissionWorld {
@@ -601,6 +604,10 @@ export function createMissionWorld(input: MissionWorldInput): MissionWorld {
       obstacles: obstaclesFromVol(input.obstacles),
       water: input.water,
       project: worldToScreen,
+      mission: input.goals && {
+        goals: input.goals,
+        commandos: input.commandos.map((c) => c.token),
+      },
       objects: input.objects.map((o) => {
         const anm = anims[o.anim]
         // A bomb or a barrel plays its explosion with EXPLOS1, a vehicle that blows up its flames

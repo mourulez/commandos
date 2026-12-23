@@ -12,6 +12,7 @@ import {
   RUIN,
   type TileSwap,
 } from './destructible'
+import type { MissionNotice, MissionState } from './mission'
 import type { EventConsumer, MissionEvent } from './missionEvents'
 import { type FootprintGround, footprintSeed } from './footprints'
 import { DEEP_WATER, locate, type NavMesh } from './nav/navMesh'
@@ -41,6 +42,7 @@ import { burnOnContact, stepRuin, stepWreckOf } from './world/impacts/ruins'
 import type { ShotReport } from './world/impacts/shots'
 import type { Sim, WorldState } from './world/internals'
 import { leaveFootprints, leaveTrails, makeWake, stepWakes } from './world/marks'
+import { createMission, type MissionInit, stepWorldMission } from './world/mission'
 import { apply, type Command } from './world/orders'
 import { placeObject } from './world/placing'
 import { atGun } from './world/soldiers/nests'
@@ -78,6 +80,7 @@ export type { Crater } from './world/impacts/explosions'
 export type { Flash } from './world/impacts/flashes'
 export { type Impact, KNIFE_IMPACT } from './world/impacts/impact'
 export type { ShotReport } from './world/impacts/shots'
+export type { MissionInit } from './world/mission'
 export type { Command } from './world/orders'
 export { SEQ } from './world/poses'
 export { SAVE_VERSION, SaveError, type WorldSave } from './world/save/world'
@@ -136,6 +139,8 @@ export interface WorldOptions {
    * makes the world again from a saved one gives them again.
    */
   eventConsumers?: readonly EventConsumer[]
+  /** What the mission asks for (`world/mission.ts`). Without it, nothing is won or lost. */
+  mission?: MissionInit
 }
 
 /**
@@ -190,6 +195,8 @@ class WorldCore extends WorldDoors implements WorldState {
    * been handed out (`emitEvent`); this is for whoever looks once the tick is over.
    */
   readonly events: MissionEvent[] = []
+  /** What the mission asks for and how it goes (mission.ts), or null without one. */
+  readonly mission: MissionState | null
   /** The logical footprints the commandos have left (AcDejarRastro), oldest first. */
   readonly trail: TrailPrint[] = []
   /** What the soldiers' brains share. */
@@ -257,6 +264,7 @@ class WorldCore extends WorldDoors implements WorldState {
     for (const u of this.units) askActions(this, u)
     this.footprints = options.footprints ?? null
     this.water = options.water ? createWater(options.water) : null
+    this.mission = options.mission ? createMission(this, options.mission) : null
   }
 
   unit(id: string): Unit | undefined {
@@ -282,6 +290,11 @@ class WorldCore extends WorldDoors implements WorldState {
     const sounds = this.sounds
     this.sounds = []
     return sounds
+  }
+
+  /** The mission's ends and warnings since the last call, in order; it empties them. */
+  takeNotices(): MissionNotice[] {
+    return this.mission?.notices.splice(0) ?? []
   }
 
   /**
@@ -345,6 +358,8 @@ class WorldCore extends WorldDoors implements WorldState {
    */
   step(): void {
     this.startTick()
+    // The first of the actions (FUN_005977f0): it sees what the last tick left.
+    stepWorldMission(this)
     expireFlashes(this)
     const queue = this.queue
     this.queue = []
