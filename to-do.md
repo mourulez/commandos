@@ -444,41 +444,16 @@ P0 · L · Depende de: SOL-01 · Modelo: Opus
 
 ### [ ] SOL-04 · Reacción de las patrullas
 
-P0 · XL · Depende de: BASE-02; las entregas 4 y 5, también de SOL-01 · Modelo: Opus, tras investigar
+P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Modelo: Opus
 
-**Falta:** la máquina de estados del sargento y de sus soldados. Hoy solo andan. Partir en estas entregas:
+**Investigado** lo común y las entregas 1 a 3: [patrullas-reaccion.md](docs/motor/patrullas-reaccion.md). Solo piensa el cabo: los soldados le cuentan lo que ven y él reparte órdenes. No es el cerebro de los soldados sueltos, y `brain.ts` no sirve. Hoy solo andan.
 
-1. **Ver y atacar:** detectar, romper la formación, disparar, perder al enemigo, buscar, volver a formar y seguir la ruta.
-2. **Cuerpos y bajas:** encontrar un cuerpo, y nombrar otro cabo cuando muere el suyo.
-3. **Pisadas** (`SIGUEHUELLAS`).
-4. **Sonidos y señuelo.**
-5. **Alarma:** `REACT_EVENTS`, `NONSTOP` y `LOOKBACK`.
-
-**Original:**
-- `ClassAcpSargento`, vt `0x6f093c`, lector `5466c0`, tick `552740`, msg `5511a0`, cambio de estado `547c10`.
-- Sus 18 estados, con los nombres de depuración de `546270`: Back To Patrol, Formar, Patrol, Siguiendo Pisadas, Seguir Ruta, Ir a, Go Exit Point, Explorando Lugar, Mirando un punto, Killing Señuelo, Conflicto, Llevar Prisioneros a Cárcel, Dejar Prisioneros en Cárcel, Dentro de casa, Saliendo de casa, Volviendo a casa, Volviendo a casa por refuerzos, Asesinando a alguien. El número de cada uno es el orden de la lista (inf.).
-- Funciones por asunto (obs. a qué mensaje responden; el detalle, por leer):
-
-| Asunto | Función |
-| --- | --- |
-| enemigo visto | `541c40`, `5509c0` |
-| conflicto | `54d900` |
-| enemigo perdido | `54f8c0`, `54fb60` |
-| apuntado | `54fd10` |
-| sonidos | `54eb00` |
-| señuelo | `54c510` |
-| pisada | `54a7c0` |
-| muerte de un miembro | `54aa40` |
-| cabo nuevo | `5472f0` |
-| alta y baja de miembros | `5495f0`, `5497b0` |
-| cambio de ruta | `5476e0` |
-
-- El soldado: `ClassAcpPatrullero`, vt `0x6f02c0`, lector `542a70`, tick `545450`, msg `5445c0`. Modos Inactivo, En Casa, Going Home, Exiting Home, Target At Home, Patrullando, Ir A Por Aliado y Atacando. Ve en `5421a0`, ve pisadas en `5423e0` y ataca en `542a80`.
-- **Sonidos** (`54eb00`, obs.): solo atiende atención y peligro. Con un arma o una voz alemana, pregunta al que la hizo por su objetivo. Con `DCOY`, evento de señuelo. Ignora `LADR`. Sin objetivo, va al punto si está en su área; si no, explora.
-- Claves del MIS, leídas en `FUN_005bec90`: `STARTATHOME`, `REGENERATE`, `SIGUEHUELLAS`, `NONSTOP`, `LOOKBACK`, `REGENERATEPATROL`, `HOME`, `JAIL`, `NSOLDIERSATTACK`, `TOLERANCIA`, `EXITHOME_EVENTS`, `REACT_EVENTS`, `DISTANCIA`, `DISPARARCABO`, `DISPARARSOLDADO` y `TIEMPORECARGA`. Hoy el port no lee casi ninguna.
-- Paso de la patrulla: sonido `PASO` (`54b210`).
-
-**Hecho cuando:** en la 1, la patrulla norte ve a un comando, dispara, lo persigue, lo pierde, vuelve a formar y retoma la ruta; muerto el cabo, sigue con otro.
+- [ ] **SOL-04.1 · Ver y disparar** (L). La máquina del cabo y los modos del soldado, el conflicto de las patrullas que no detienen (`NONSTOP`, o sin cárcel, como las dos de la 1), perder al comando, volver a formar y retomar la ruta. Con las claves de combate en `entities.json`. *Hecho cuando:* en la 1, la patrulla norte ve a un comando, dispara, lo persigue, lo pierde, vuelve a formar y retoma la ruta.
+- [ ] **SOL-04.2 · Rodear y apuntar** (M). El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. Hasta SOL-07 no hay detención: qué hacen mientras tanto lo decide el usuario. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001.
+- [ ] **SOL-04.3 · Cuerpos y bajas** (M). El primer cuerpo que ven, mirar alrededor tras una baja (`LOOKBACK`, siempre activo), el cabo nuevo y el cabo que se queda solo y sale del mapa por un `.EXITPOINTS`. Con los `HOME` y `.EXITPOINTS` en los datos. *Hecho cuando:* pasan los ejemplos de §3.5; muerto el cabo, la patrulla sigue con otro.
+- [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
+- [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
+- [ ] **SOL-04.6 · Alarma:** acudir con `REACT_EVENTS` (S, con SOL-03, tras investigar).
 
 ### [ ] SOL-05 · Compañeros: ayudar y vigilarse
 
@@ -1271,7 +1246,7 @@ P3 · S · Modelo: Sonnet. Lo sustituye esta lista. Borrarlo requiere el visto b
 
 ### [ ] DOC-04 · Documentos nuevos
 
-P2 · Van con sus tareas: `oido.md` (SOL-01 y 02), `alarma.md` (SOL-03 y 08), `sargento.md` (SOL-04), `mision.md` (FLU-01) y `barrera.md` (NIV-01) · Modelo: Sonnet. La tabla de funciones conocidas, en [ejecutable-gameplay.md](docs/motor/ejecutable-gameplay.md).
+P2 · Van con sus tareas: `oido.md` (SOL-01 y 02), `alarma.md` (SOL-03 y 08), `patrullas-reaccion.md` (SOL-04, hecho), `mision.md` (FLU-01) y `barrera.md` (NIV-01) · Modelo: Sonnet. La tabla de funciones conocidas, en [ejecutable-gameplay.md](docs/motor/ejecutable-gameplay.md).
 
 ---
 
@@ -1286,7 +1261,7 @@ Lo que hay que leer antes de programar. Quien lo resuelva lo escribe en `docs/mo
 | ¿Qué significan `$n` y el primer número en los guiones del briefing? ¿El juego corre por detrás? | FLU-08 |
 | ¿Qué se puede elegir después de ganar o de perder (`FUN_00572940`)? | FLU-02 |
 | ¿Cómo busca el original la misión siguiente en `MISIONES.DAT`? | FLU-02 |
-| ¿Qué número tiene cada estado del sargento? | SOL-04 |
+| ¿Qué hace `REGENERATEPATROL`? | SOL-08 |
 | ¿Cuándo arrestan y cuándo disparan? | SOL-07 |
 | ¿Qué delata al espía y quién reconoce el disfraz? | VER-07 |
 | ¿Qué son los tiros de tipo 7 y 8 del arpón? | VER-02 |

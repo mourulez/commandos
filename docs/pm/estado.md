@@ -12,7 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | SOL-01 | implementador, Sonnet | `tarea/SOL-01` | `18dbd12` | 0 | Terminada, con los dos ruidos como en el original, y rebasada (copia `agent-a7ee82063e813c0b0`). En revisión desde el 2026-12-23. Al integrar: corregir en `to-do.md` el `DCOY` y el `TKTK` (VER-09, la bomba y SOL-01) y la frase del oído en `CLAUDE.md`; avisar a FLU-01 para su punto 6. Sube `SAVE_VERSION` a 2: FLU-01 pasa a 3 |
 | FLU-01 | implementador, Opus | `tarea/FLU-01` | `f2067e6` | 0 | Puntos 1 a 5 y el conversor, hechos (`a246a65`, copia `agent-ae15df347bdef57a3`); esa parte, en revisión desde el 2026-12-23. **Falta el punto 6** (finales por el bus: `mapViewer.ts` pasa `goals` y `gameSession.ts` emite `takeNotices()`), cuando SOL-01 esté integrada: rebasar, `SAVE_VERSION` a 3 y avisarle. Después, el mismo revisor mira solo eso. Al integrar: FLU-05 (los ganchos de veto y de tick ya existen) y `CLAUDE.md` |
-| SOL-04 (investigación) | investigador, Opus | `investiga/SOL-04` | el commit que apunta este encargo | 0 | Lanzada el 2026-12-23. La máquina de estados del sargento y del patrullero, y el detalle de las entregas 1 y 2 (ver y atacar; cuerpos y bajas), en `docs/motor/patrullas.md`. Las entregas 3 a 5, después. Es quien tiene REA y Ghidra |
+| SOL-04.1 | implementador, Opus | `tarea/SOL-04.1` | el commit que apunta este encargo | 0 | Investigación de SOL-04 integrada (`docs/motor/patrullas-reaccion.md`; faltan las entregas 4 a 6). Programación lanzada el 2026-12-23. Suyos: `squad.ts`, un módulo nuevo del sargento, `src/formats/entities.ts` y los `entities.json`. SOL-02, cuando empiece, tiene `brain.ts` |
 | UI-08 | ninguno | `tarea/UI-08` | `2e3d869` | 0 | Terminada (`491c165`, copia `agent-a2584579736eb2a4f`) y revisada por el PM. Espera el visto bueno del usuario; si lo da, integrar |
 
 «Desde» es el commit del que sale la rama.
@@ -22,6 +22,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 - **UI-08:** el fondo del menú en WebP con calidad 100 (984 kB; el PNG, 5155 kB). Se le ha enseñado la comparación el 2026-12-22. La alternativa es calidad 95 (702 kB): otra vez el mismo comando con `-quality 95`.
 - **FLU-03:** el visto bueno a las frases de los objetivos: «Destruye el repetidor» (0000), «Vuela el depósito de combustible» y «Escapa en el camión» (0001). No bloquea: se cambian en una línea.
 - **FLU-02 (textos de los finales):** tres decisiones, con propuesta: el aviso del primer comando muerto usa `IAMU`, porque el texto del original no existe; la 1 usa sus propios `FAIL` y `MIOK`, que el original trae y no enseña; y los avisos no llevan el título «JUEGO TERMINADO». No bloquea hasta FLU-02.
+- **SOL-04.2:** qué hacen las cuatro patrullas de la misión 2, que en el original detienen, hasta que exista la detención (SOL-07). Propuesta: disparar, como las de la 1. La alternativa: rodear y apuntar sin detener. No bloquea la 4.1. Decidido por fidelidad al original: el cabo que se queda solo sale del mapa (SOL-04.3).
 
 ## Hecho
 

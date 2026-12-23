@@ -383,7 +383,7 @@ Al llegar (a menos de 10; también si no puede llegar), **7**: el cabo da una vu
 
 Si lo ve en el estado 7 u otro mayor, no va: dice `VMUE`, y `ALRM` en el cambio siguiente. En conflicto pasa lo mismo.
 
-El `ALRM` es un ruido de tipo 3 (pánico): qué despierta es de la alarma (SOL-08).
+El `ALRM` es un ruido de tipo 3 (pánico): qué despierta es de la alarma (SOL-03).
 
 ### 3.2 Herido o muerto un soldado
 
