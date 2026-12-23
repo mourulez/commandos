@@ -6,7 +6,8 @@ import App from '@/App.vue'
 import { bus, type MissionReport } from '@/bridge/bus'
 import { createEngine } from '@/engine'
 import { useUiStore } from '@/stores/ui'
-import { ACCEPT_DELAY_MS, messageSize } from '../missionScreen'
+import { menuFontSize, menuGrid } from '../menuGrid'
+import { ACCEPT_DELAY_MS, LETTER_EMS, MESSAGE_MIN_PIXELS, messageSize } from '../missionScreen'
 
 vi.mock('@/engine', () => ({ createEngine: vi.fn<typeof createEngine>() }))
 enableAutoUnmount(afterEach)
@@ -41,7 +42,11 @@ beforeEach(() => {
   vi.spyOn(window, 'addEventListener')
   tracks.length = 0
   events.length = 0
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  })
   vi.stubGlobal('Audio', AudioTrackStub)
   vi.stubGlobal(
     'fetch',
@@ -104,27 +109,27 @@ async function play() {
     await found.trigger('click')
     await flushPromises()
   }
-  const options = () => wrapper.findAll('.actions button').map((b) => b.text())
+  const options = () => wrapper.findAll('[data-actions] button').map((b) => b.text())
   return { wrapper, button, click, options, destroy }
 }
 
-async function load() {
+async function load(mission = '0000') {
   await flushPromises()
   const pending: Promise<void>[] = []
   bus.emit('engine:prepare', (task) => pending.push(task))
   await Promise.all(pending)
-  bus.emit('engine:map-loaded', { mission: '0000', tiles: 1, entities: 1 })
+  bus.emit('engine:map-loaded', { mission, tiles: 1, entities: 1 })
   await flushPromises()
 }
 
 const count = { soldiers: 0, vehicles: 0, buildings: 0 }
-function report(code: MissionReport['code']): MissionReport {
+function report(code: MissionReport['code'], stars = 0): MissionReport {
   const result = code === 1 ? 'won' : [3, 5, 8].includes(code) ? 'warning' : 'lost'
   return {
     code,
     result,
     score: { ticks: 1, parTicks: 1, lost: 0, commandos: 3, destroyed: count, total: count },
-    stars: { time: 0, damage: 0, merits: 0 },
+    stars: { time: stars, damage: stars, merits: stars },
   }
 }
 
@@ -192,7 +197,7 @@ describe('Mission screens', () => {
     await wait()
     expect(options()).toEqual(['Continuar'])
     await click('Continuar')
-    expect(events).toEqual(['ui:pause', 'menu true', 'menu false', 'ui:resume'])
+    expect(events).toEqual(['ui:pause', 'menu true', 'ui:resume', 'menu false'])
     expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
     expect(wrapper.get('.ui-layer').isVisible()).toBe(true)
     expect(failureTracks()[0]!.pause).toHaveBeenCalledOnce()
@@ -286,13 +291,36 @@ describe('Mission screens', () => {
     expect(useUiStore().isPaused).toBe(false)
   })
 
-  it('shows the victory, quiet, with its two ways out', async () => {
+  it('shows the score of the victory, with its music and its ways on', async () => {
     const { wrapper, click, options } = await play()
-    await announce(1)
+    bus.emit('engine:mission', {
+      ...report(1, 3),
+      score: {
+        ...report(1).score,
+        destroyed: { soldiers: 7, vehicles: 1, buildings: 2 },
+      },
+    })
+    await flushPromises()
     expect(message(wrapper)).toEqual(['IOK2 uno', 'IOK2 dos'])
+    expect(wrapper.findAll('.loss .value').map((v) => v.text())).toEqual(['7', '1', '2'])
+    expect(wrapper.findAll('[role="img"]').map((v) => v.attributes('aria-label'))).toEqual([
+      'Tiempo de mision: 3 de 3',
+      'Daño recibido: 3 de 3',
+      'Merito de la mision: 3 de 3',
+      'Merito: 3 de 5',
+    ])
+    expect(wrapper.get('.name').text()).toBe('Cabo furriel')
+    expect(wrapper.find('.promotion').exists()).toBe(false)
     await wait()
-    expect(options()).toEqual(['Reiniciar nivel', 'Menú principal'])
+    expect(options()).toEqual(['Siguiente misión', 'Reiniciar nivel', 'Menú principal'])
+    expect(document.activeElement?.textContent).toBe('Siguiente misión')
+    await key('ArrowRight')
+    expect(document.activeElement?.textContent).toBe('Reiniciar nivel')
     expect(failureTracks()).toEqual([])
+    const music = tracks.filter((t) => t.src.includes('FELIZ1'))
+    expect(music).toHaveLength(1)
+    expect(music[0]!.loop).toBe(false)
+    expect(music[0]!.volume).toBe(0.75)
     expect(tracks[0]!.pause).toHaveBeenCalledOnce()
     await click('Menú principal')
     expect(wrapper.get('h1').text()).toBe('Menú principal')
@@ -300,13 +328,89 @@ describe('Mission screens', () => {
     expect(useUiStore().isPaused).toBe(false)
     expect(location.search).toBe('')
   })
+
+  it('goes on to the next mission, carries the merits and does not add a replay', async () => {
+    const { wrapper, click, options, destroy } = await play()
+    const total = () => JSON.parse(localStorage.getItem('commandos.campaign')!).after
+    for (let i = 0; i < 2; i++) {
+      await announce(1)
+      bus.emit('engine:mission', report(1))
+      await flushPromises()
+      await wait()
+      await click('Reiniciar nivel')
+      await load()
+    }
+    bus.emit('engine:mission', report(1, 3))
+    await flushPromises()
+    await wait()
+    await click('Siguiente misión')
+    expect(location.search).toBe('?nivel=2')
+    await load('0001')
+    bus.emit('engine:mission', report(1, 3))
+    await flushPromises()
+    await wait()
+    // 3 and 3 merits: the sixth gives the next rank. There is no third mission yet.
+    expect(total()).toEqual({ 1: 3, 2: 6 })
+    expect(wrapper.get('.name').text()).toBe('Cabo')
+    expect(wrapper.find('.promotion').exists()).toBe(true)
+    expect(options()).toEqual(['Reiniciar nivel', 'Menú principal'])
+    await click('Reiniciar nivel')
+    expect(location.search).toBe('?nivel=2')
+    await load('0001')
+    bus.emit('engine:mission', report(1, 1))
+    await flushPromises()
+    expect(total()).toEqual({ 1: 3, 2: 4 })
+    expect(destroy).toHaveBeenCalledTimes(4)
+  })
+
+  it('does not stay paused when a new engine drops the notice (HMR)', async () => {
+    const { wrapper } = await play()
+    await announce(3)
+    bus.emit('engine:ready')
+    await flushPromises()
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(useUiStore().isPaused).toBe(false)
+    expect(events[events.length - 1]).not.toBe('ui:pause')
+  })
+
+  it('takes the place of the pause menu when an end arrives with it open', async () => {
+    const { wrapper, click, options } = await play()
+    await wrapper.get('[aria-label="Abrir menú de pausa"]').trigger('click')
+    expect(wrapper.get('h1').text()).toBe('Pausa')
+    await announce(3)
+    expect(wrapper.find('[aria-label="Pausa"]').exists()).toBe(false)
+    await wait()
+    expect(options()).toEqual(['Continuar'])
+    await click('Continuar')
+    // The pause was the menu's: the game goes on.
+    expect(useUiStore().isPaused).toBe(false)
+    expect(events).toContain('ui:resume')
+  })
+
+  it('fetches the music of the ends once the game is running', async () => {
+    await play()
+    const fetched = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+    for (const name of ['FRACASO1', 'FRACASO3', 'FELIZ1', 'FELIZ3'])
+      expect(fetched.filter((url) => url.includes(name))).toHaveLength(1)
+    await announce(4)
+    expect(failureTracks()[0]!.src).toMatch(/^blob:.*FRACASO1/)
+  })
 })
 
 describe('messageSize', () => {
-  it('keeps the size while the longest line fits, and shrinks it after', () => {
-    expect(messageSize(['corta', 'x'.repeat(58)], 800, 0.47)).toBe(32)
-    const narrow = messageSize(['x'.repeat(58)], 600, 1)
-    expect(narrow).toBeLessThan(32)
-    expect(narrow * 0.65 * 58).toBeLessThanOrEqual(600)
+  const long = 'x'.repeat(58)
+  const sizes = [
+    [568, 320, 2],
+    [667, 375, 2],
+    [800, 360, 3],
+    [1920, 1080, 1],
+  ] as const
+
+  it.each(sizes)('fits the longest line at %i x %i, minimum letters included', (w, h, ratio) => {
+    const grid = menuGrid({ width: w, height: h, pixelRatio: ratio, coarse: w < 1000 })
+    const size = messageSize(['corta', long], w, grid)
+    const css = menuFontSize(size, grid, MESSAGE_MIN_PIXELS) * grid.pixel
+    expect(css * LETTER_EMS * long.length).toBeLessThanOrEqual(w)
+    expect(size).toBeLessThanOrEqual(32)
   })
 })

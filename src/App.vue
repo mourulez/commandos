@@ -13,6 +13,9 @@ import VictoryScreen from '@/components/VictoryScreen.vue'
 import { enterFullscreen } from '@/components/fullscreen'
 import { useMissionTexts } from '@/components/missionTexts'
 import { useMusic } from '@/components/music'
+import score from '@assets/ui/score.json'
+import { TEXT_MISSIONS } from '@/components/missionTexts'
+import { useCampaignStore, type CampaignWin } from '@/stores/campaign'
 import { useDebugStore } from '@/stores/debug'
 import { useGameStore } from '@/stores/game'
 import { useUiStore } from '@/stores/ui'
@@ -23,6 +26,8 @@ const ui = useUiStore()
 const debug = useDebugStore()
 const game = useGameStore()
 const missionTexts = useMissionTexts()
+const campaign = useCampaignStore()
+const missions: Readonly<Record<string, string>> = score.campaign
 
 // A level URL remains a direct entry point for development. The engine resolves the mission.
 const session = ref(query.has('nivel') ? 1 : 0)
@@ -37,6 +42,16 @@ let pausedBeforeNotice = false
 const notice = computed(() => game.notices[0] ?? null)
 /** Each notice gets its own screen, with its own wait before it takes anything. */
 const noticeKey = ref(0)
+/** What the last victory added to the campaign. */
+const victory = ref<CampaignWin>({ before: 0, total: 0 })
+/** The loaded mission's `.NUMMISION`, or 0. */
+const missionNumber = computed(() =>
+  Number(Object.keys(missions).find((n) => missions[n] === game.missionId) ?? 0),
+)
+/** The campaign's next mission can be played only once it is imported. */
+const hasNext = computed(() =>
+  TEXT_MISSIONS.includes(missions[String(missionNumber.value + 1)] ?? ''),
+)
 
 // Backgrounding a phone can drop Vite's socket. Vite waits for disconnect listeners
 // before reconnecting and reloading the page, which would discard the running mission.
@@ -67,7 +82,14 @@ const screen = computed(() => {
 watch(
   notice,
   (current, previous) => {
-    if (!current) return
+    if (!current) {
+      // Closed, or dropped by a new engine (HMR): the game must not stay paused behind nothing.
+      if (previous && !pausedBeforeNotice) ui.resume()
+      return
+    }
+    // Here and not on the screen: it counts once, however many times the screen is painted.
+    if (current.result === 'won' && missionNumber.value)
+      victory.value = campaign.win(missionNumber.value, current.stars.merits)
     noticeKey.value++
     if (!previous) pausedBeforeNotice = menuOpen.value ? pausedBeforeMenu : ui.isPaused
     menuOpen.value = false
@@ -90,9 +112,9 @@ useMusic(
   },
   // The title has no session to pause, so its music also stops with the page in the background.
   () => ui.musicEnabled && !ui.isPaused && !hidden.value,
-  // Warnings and defeats have their own music, which plays while everything else is paused.
+  // The end screens have their own music, which plays while everything else is paused.
   {
-    screen: () => (notice.value && notice.value.result !== 'won' ? notice.value : null),
+    screen: () => notice.value,
     enabled: () => ui.musicEnabled && !hidden.value,
   },
 )
@@ -196,7 +218,6 @@ async function closeNotice() {
   void restoreFullscreen()
   game.dismissNotice()
   if (notice.value) return
-  if (!pausedBeforeNotice) ui.resume()
   await nextTick()
   burger.value?.focus({ preventScroll: true })
 }
@@ -213,6 +234,14 @@ function endSession() {
 function restart() {
   endSession()
   session.value++
+}
+
+/** The URL names the level, so restarting stays in it. */
+function nextMission() {
+  const url = new URL(location.href)
+  url.searchParams.set('nivel', String(missionNumber.value + 1))
+  history.replaceState(history.state, '', url)
+  restart()
 }
 
 function returnToTitle() {
@@ -252,6 +281,10 @@ function returnToTitle() {
       v-if="notice.result === 'won'"
       :key="noticeKey"
       :texts="missionTexts(game.missionId)"
+      :report="notice"
+      :campaign="victory"
+      :has-next="hasNext"
+      @next="nextMission"
       @restart="restart"
       @leave="returnToTitle"
     />

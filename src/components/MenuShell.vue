@@ -25,14 +25,16 @@ function onKeydown(event: KeyboardEvent) {
     if (!event.repeat) emit('escape')
     return
   }
-  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+  // Options one under the other or side by side.
+  const back = event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+  if (!back && event.key !== 'ArrowDown' && event.key !== 'ArrowRight') return
   const buttons = Array.from(
     root.value?.querySelectorAll<HTMLButtonElement>('[data-actions] button:enabled') ?? [],
   )
   if (!buttons.length) return
   event.preventDefault()
   const index = buttons.findIndex((button) => button === document.activeElement)
-  const next = event.key === 'ArrowDown' ? index + 1 : (index < 0 ? 0 : index) - 1
+  const next = back ? (index < 0 ? 0 : index) - 1 : index + 1
   buttons[(next + buttons.length) % buttons.length]?.focus({ preventScroll: true })
 }
 
