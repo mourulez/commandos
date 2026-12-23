@@ -61,7 +61,7 @@ export interface GunnerState {
   /** `+0xb0..` and `+0xbc..`: where it aims, and that commando's step in a tick. */
   aim: Vec3
   step: Vec3
-  /** `+0xd4..`: where it last saw it. */
+  /** `+0xd4..`: where it last saw it, or a body. */
   seen: Vec3
   /** `+0xe0`: the nest's angle when it got in. */
   rest: number | null
@@ -200,15 +200,17 @@ function aimAt(g: GunnerState, s: GunnerSeen, host: GunnerHost): boolean {
 
 /**
  * MSGA_VISTA_ELEMENTOVISIBLE (FUN_00511550), for what it sees in this tick: a body (`& 0x60`),
- * marked for ¡un muerto! and the alarm; a commando, if it ever got into its nest (FUN_005109f0):
- * one being arrested or dying is no target (FUN_005101e0, the arrest is not modelled); one that
- * moves alerts it; it aims at it (`aimAt`), makes it its target and looks at it for 5 ticks.
+ * marked for ¡un muerto! and the alarm, and where it is (`+0xd4`, the target's too); a commando, if
+ * it ever got into its nest (FUN_005109f0): one being arrested or dying is no target
+ * (FUN_005101e0, the arrest is not modelled); one that moves alerts it; it aims at it (`aimAt`),
+ * makes it its target and looks at it for 5 ticks.
  */
 export function gunnerSees(g: GunnerState, seen: readonly GunnerSeen[], host: GunnerHost): void {
   if (g.state === GUNNER_STATE.dead) return
   for (const s of seen) {
     if (s.kind === 'body') {
       g.body = true
+      g.seen = [s.x, s.y, s.z]
       continue
     }
     if (g.rest === null || s.dying) continue

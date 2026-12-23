@@ -208,6 +208,8 @@ describe('the gunner (ClassAcMetrallero)', () => {
     gunnerSees(g, [{ ...enemy(200, 0), kind: 'body' }], host)
     for (let t = 0; t < 30; t++) stepGunner(g, host)
     expect(log.sounds).toEqual(['VMUE', 'ALRM'])
+    // Where it says its target is, to who hears its shouts (MSGA_DONDE_ESTA_TU_OBJETIVO).
+    expect(g.seen).toEqual([200, 0, 0])
   })
 
   it('leaves alone a commando out of its RANGOVISION', () => {
