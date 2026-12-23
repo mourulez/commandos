@@ -4,7 +4,7 @@
 
 ## Sintaxis (observado en los datos)
 
-Una entrada por línea: un código de 4 caracteres, un espacio y el texto. El texto puede faltar. `\n`, escrito con sus dos caracteres, es un salto de línea. `GLOBAL.STR` usa además `%d`, `%s`, `%1` y `%2` para lo que rellena el juego. No hay códigos repetidos en un fichero.
+Una entrada por línea: un código de 4 caracteres, un espacio y el texto. El texto puede faltar. `\n`, escrito con sus dos caracteres, es un salto de línea. `GLOBAL.STR` usa además `%d`, `%ld`, `%s`, `%1` y `%2` para lo que rellena el juego. No hay códigos repetidos en un fichero.
 
 ## Ficheros y su número
 

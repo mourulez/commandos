@@ -667,20 +667,12 @@ P1 · M · Depende de: FLU-01 · Modelo: Sonnet
 
 **Falta:** la pantalla de victoria con la puntuación, la de derrota con «Reiniciar», los avisos que no acaban la partida y pasar a la siguiente según `NUMMISION`, que está en `DATOS/MISIONES/MISIONES.DAT`. Los textos, la música, las fórmulas de las estrellas y lo que enseña el original están en [mision.md](docs/motor/mision.md) §4 y §6: puntúan los daños sufridos y el tiempo; las bajas se enseñan, pero no puntúan. Con un texto en pantalla, la simulación está parada. Seguir las decisiones de menús de CLAUDE.md.
 
-### [ ] FLU-03 · Textos y objetivos de cada misión
+### [x] FLU-03 · Textos y objetivos de cada misión
 
-P1 · M · Depende de: BASE-04 · Modelo: Sonnet
+Hecho en `f6342a8`. Cada misión tiene su `texts.json` ([str.md](docs/formatos/str.md)); las frases de los objetivos y de la huida se escriben a mano en [tools/objectives-es.json](tools/objectives-es.json).
 
-**Falta:** convertir los textos de la misión y preparar su lista de objetivos en castellano. Los enseñan UI-02, FLU-02 y FLU-04.
-
-**Original (obs.):**
-- Los textos ya están en castellano, en Latin-1. `MBnn.STR`, con el número del mapa, trae el título, la fecha, el lugar y las pistas: la 0000 es «Bautismo de Fuego», en Stavanger, el 20 de febrero de 1941. `MAPAnnnn.STR`, donde lo hay, trae los mensajes de éxito y de fracaso. Los comunes están en `GLOBAL.STR`.
-- `.OBJETIVOS` solo da nombres internos (`RADIOEXP`, `STUKA01`…). `GLOBAL.STR` tiene cinco nombres de objetivo, `OBJ1` a `OBJ5` (radar, almacén norte…), que por su contenido son de la 0009 (inf.).
-- Los mapas 0003, 0012 y 0013 no tienen `.OBJETIVOS`: lo que hay que hacer sale de su guion propio y de la huida.
-
-**Los objetivos, escritos a mano.** Un fichero versionado con una frase corta por objetivo, más la de la huida («Escapa en el camión»). Se redactan con lo que dicen el briefing y `MBnn.STR`. Si a un objetivo le falta la frase, la conversión falla. Se añaden con cada mapa.
-
-**Hecho cuando:** las misiones 1 y 2 tienen en su JSON título, fecha, lugar y objetivos, con las tildes bien.
+- La interfaz no puede importar `src/engine/map/missionAssets.ts`. UI-02, FLU-02 y FLU-04 leen `texts.json` desde un módulo de la interfaz; la primera que se haga lo crea, y quita `texts` de `missionAssets.ts` si el motor no lo usa.
+- Las erratas de los originales («zóna», «Ïcaro», «Febero») se conservan. El título de la 0009 es distinto en `MB09.STR` y en `GLOBAL.STR`: vale el de `MBnn.STR`.
 
 ### [ ] FLU-04 · Jugar una misión suelta: carrusel de misiones
 
@@ -1115,7 +1107,7 @@ La campaña son los mapas 0000 a 0020. El `MAPA0014` no existe. El número de mi
 1. Comprueba que sus dependencias están integradas.
 2. Lee el MIS y la subclase `ClassIntendenciaNN` de la misión. Si aparece una mecánica que no está en MEC, añádela a esta lista antes de seguir.
 3. `pnpm convert:mission <id>`. No debe haber ningún `MISSING:`.
-4. Añádela a `LEVELS` en [src/engine/map/missionAssets.ts](src/engine/map/missionAssets.ts), y sus retratos, voces y sonidos si son nuevos.
+4. Escribe sus frases en [tools/objectives-es.json](tools/objectives-es.json) y vuelve a convertirla: un test las exige en `LEVELS`. Después, añádela a `LEVELS` en [src/engine/map/missionAssets.ts](src/engine/map/missionAssets.ts), y sus retratos, voces y sonidos si son nuevos.
 5. Escribe su guion propio sobre FLU-05.
 6. Añade su briefing (FLU-08), con sus voces restauradas (UI-07) y sus subtítulos en castellano, su título y sus objetivos (FLU-03) y su ilustración (FLU-04).
 7. Prueba: orden de pintado, navegación, agua, patrullas, casas, y todos los verbos de sus comandos.
