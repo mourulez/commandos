@@ -325,6 +325,8 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Falta:** la mochila del vehículo, el rebote sin piloto, la física con la que se coloca (hoy supuesta) y el bit `0x1000000` del marine que la lleva.
 
+**Morir a bordo (obs.):** quien muere en un vehículo no siempre sale en el mismo tick. `FUN_0053a240`: si su `acUsaHab` tiene `+0x74`, lo coloca fuera, pasa al estado 5 y sale en el tick siguiente (`FUN_005388a0`); si no, sale en el acto. El port lo saca siempre en el acto. Mientras dura ese tick hay más comandos dentro que vivos, y el aviso 3 de la misión (`NOOB`) puede repetirse. Hace falta antes del primer mapa en el que se huye en un vehículo donde llegan los tiros. Falta saber qué pone `+0x74`.
+
 ### [ ] VER-15 · Detalles de movimiento, buceo y escalada
 
 P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
