@@ -11,7 +11,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | VEH-08.2 | implementador, Opus | `tarea/VEH-08.2` | el de este apunte | 0 | Encargada el 2026-12-23: salir de los atascos. La siguiente `SAVE_VERSION` es la 9 |
-| VER-03 | implementador, Sonnet | `tarea/VER-03` | el de este apunte | 1 | Terminada (`5ce42c6`, copia `agent-acc07258903cd9a92`), sin cambiar el guardado. Revisión 1 (`ac5f15fcc97b1b4c4`): CORREGIR, curaba a los alemanes y se negaba con los muertos. En manos de `acc07258903cd9a92`; después, segunda revisión. Al integrar: `CLAUDE.md` (el verbo, y quitarlo de los que no hacen nada) |
+| VER-03 | implementador, Sonnet | `tarea/VER-03` | el de este apunte | 1 | Terminada (`5ce42c6`, copia `agent-acc07258903cd9a92`), sin cambiar el guardado. Revisión 1 (`ac5f15fcc97b1b4c4`): CORREGIR, curaba a los alemanes y se negaba con los muertos. Corregida en `f727caa`; en segunda revisión. Al integrar: `CLAUDE.md` (el verbo, y quitarlo de los que no hacen nada) |
 | UI-02 | implementador, Sonnet | `tarea/UI-02` | el de este apunte | 0 | Encargada el 2026-12-23: «Mapa y objetivos» en la pausa. Capturas para el visto bueno del usuario antes de integrar. Al integrar: `CLAUDE.md` («Menús», opciones de la pausa) |
 
 «Desde» es el commit del que sale la rama.
