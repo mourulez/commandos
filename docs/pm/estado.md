@@ -12,7 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | SOL-07.1 | investigador, Opus | `tarea/SOL-07.1` | `04739d5` | 0 | Encargada la investigación el 2026-12-23: la detención, en `docs/motor/detencion.md`. El documento lo revisa el PM. Después, programarla (Opus), y detrás SOL-04.2 |
 | FLU-02.2 | implementador, Sonnet (el de la 02.1, `a316f046749e4ed63`) | `tarea/FLU-02.2` | `4d37a3b` | 0 | Encargada el 2026-12-23, en la misma copia (`agent-a316f046749e4ed63`). Lleva también lo menor de la revisión de la 02.1. Antes de integrar, **enseñar capturas al usuario y esperar su visto bueno** |
-| SOL-04.1 | implementador, Opus | `tarea/SOL-04.1` | `24c7818` | 0 | Programada (`8c4edba`, copia `agent-adaa575d7e9cc20bd`), sin revisar. Vuelta el 2026-12-23 para rebasar (`SAVE_VERSION`, uno más que la última integrada), conectar los gritos con el oído (`addVoice`) y seguir al original donde se apartó por una condición del PM (la marcha al empezar). Después, revisar. De aquí salieron SOL-04.7 y VEH-08 (P0: una patrulla se atasca contra el camión) |
+| SOL-04.1 | implementador, Opus | `tarea/SOL-04.1` | `bee25df` | 0 | Terminada y rebasada (`fc49025`, copia `agent-adaa575d7e9cc20bd`, `SAVE_VERSION` 5). En revisión desde el 2026-12-23. Al integrar: `CLAUDE.md` (las dos patrullas de la 1 atacan, persiguen y vuelven; las cuatro de la 2, todavía no) y la tabla «Patrullas» de `to-do.md` |
 
 «Desde» es el commit del que sale la rama.
 
