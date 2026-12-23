@@ -11,7 +11,7 @@ import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
 import type { MissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
-import { BRAIN_STATE } from '@/sim/brain'
+import { BRAIN_EVENT, BRAIN_STATE } from '@/sim/brain'
 import { TURRET_STATE } from '@/sim/turret'
 import { RUIN } from '@/sim/destructible'
 import { IMPACT } from '@/sim/explosion'
@@ -197,11 +197,17 @@ const SCENES: Record<string, Scene> = {
         'the green beret climbs': (w) => w.unit('COMANDO')!.climb!.state === 4,
         'a house burns and its debris flies': (w) => burning(w, 'CASA02A'),
         'a soldier shoots': (w) => thinks(w, 'VIGI_LANCH2', 'shooting'),
+        'another goes to the explosion he has heard': (w) => {
+          const { state, event, noise } = w.unit('CUARTEL0')!.brain!
+          return state === BRAIN_STATE.scanWalking && event === BRAIN_EVENT.sound && !!noise
+        },
         'a sound waits to be played': (w) => unheard(w) > 0,
       },
       {
         'the marine dives': (w) => w.unit('LANCHERO')!.diving,
-        'a soldier goes after him': (w) => thinks(w, 'VIGI_LANCH3', 'scanWalking'),
+        'a soldier goes after a commando': (w) => thinks(w, 'CUARTEL0', 'scanWalking'),
+        'another keeps a noise for later': (w) =>
+          w.unit('VIGI_LANCH3')!.brain!.pendingNoise !== null,
         'the truck burns': (w) => {
           const wreck = w.object('CAMION')!.wreck!
           return wreck.state === RUIN.burning && wreck.counter > 0

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { BRAIN_EVENT, BRAIN_STATE, createBrain } from '../brain'
+import { BRAIN_EVENT, BRAIN_STATE, createBrain, LEAVE_SPEED, RETURN_SPEED } from '../brain'
+import { addNoise, NOISE, startNoise, type Noise, type NoiseCode, type NoiseKind } from '../noise'
 import { patrolRoute } from '../patrol'
 import { visionCone } from '../vision'
 import { KNIFE_IMPACT, type World } from '../world'
-import { beret, run, sentry, until, world } from './fixtures'
+import { beret, run, sentry, until, world, worldOn } from './fixtures'
 
 /** The effects played since the last call, by code. */
 const sounds = (w: World) => w.takeSounds().map((s) => s.effect)
@@ -316,7 +317,7 @@ describe('bodies and footprints', () => {
   })
 
   it('scanning on snow, goes after a pending footprint of the last enemy it saw', () => {
-    const w = world([beret(420, 280), posted('S', 850)], [], () => 2)
+    const w = world([beret(420, 230), posted('S', 850)], [], () => 2)
     const s = w.unit('S')!
     run(w, 12)
     w.impact(w.unit('A')!, { type: 0, power: 1000, from: null })
@@ -415,5 +416,256 @@ describe('AcBap (BAP1, BANPE1)', () => {
     until(w, () => s.brain!.state === BRAIN_STATE.patrolling, 120)
     run(w, 5)
     expect(s.angle).toBe(180)
+  })
+})
+
+describe('what it hears (FUN_004dd910, FUN_004dafe0)', () => {
+  const { danger, attention, ambient } = NOISE
+  const noise = (
+    kind: NoiseKind,
+    code: NoiseCode,
+    x: number,
+    y = 150,
+    by = 'nobody there',
+  ): Noise => ({ kind, code, by, at: [x, y, 0], sector: -1 })
+  const make = (w: World, ...of: Parameters<typeof noise>) => addNoise(w.noises, noise(...of))
+
+  /** AcBap2 with an ear, looking east: away from everything. */
+  const bap2 = (id: string, x: number, y = 150, extra = {}) =>
+    posted(id, x, y, { angle: 0, ears: true, ...extra })
+  const bap1 = (id: string, x: number, y = 150, extra = {}) =>
+    unarmed(id, x, y, { angle: 0, ears: true, brain: { kind: 'bap1', nerv: 1 }, ...extra })
+  /** One soldier who has settled. */
+  function alone(unit = bap2('S', 600)) {
+    const w = world([unit])
+    run(w, 3)
+    const s = w.unit('S')!
+    expect(s.brain!.state).toBe(BRAIN_STATE.patrolling)
+    return { w, s, b: s.brain! }
+  }
+  /** Shown an enemy that stands still, 300 ahead: in state 7, not firing. */
+  function aiming(extra = {}) {
+    const w = world([beret(900), bap2('S', 600, 150, extra)])
+    const s = w.unit('S')!
+    until(w, () => s.brain!.state === BRAIN_STATE.withTarget)
+    until(w, () => s.alert === 0)
+    return { w, s, b: s.brain! }
+  }
+
+  it('AcBap2, a danger in calm: runs to it, scans four sides and walks back to its post', () => {
+    const { w, s, b } = alone()
+    make(w, danger, 'PIPA', 200)
+    w.step()
+    // Heard in this tick; its brain takes it in the next one.
+    expect(b.state).toBe(BRAIN_STATE.patrolling)
+    w.step()
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanWalking, BRAIN_EVENT.sound])
+    expect(b.noise).toEqual({ x: 200, y: 150, z: 0, sector: -1 })
+    // Not the alert: only with an enemy.
+    expect(s.alert).toBe(0)
+    run(w, 20)
+    expect(s.stepDistance).toBeCloseTo(LEAVE_SPEED, 2)
+    expect(s.sequence).toBe('CORRE')
+    until(w, () => b.state === BRAIN_STATE.scanFourSides)
+    expect(Math.hypot(s.x - 200, s.y - 150)).toBeLessThan(4)
+    until(w, () => b.state === BRAIN_STATE.backToPatrol)
+    expect(b.pendingNoise).toBeNull()
+    run(w, 20)
+    expect(s.stepDistance).toBeCloseTo(RETURN_SPEED, 2)
+    expect(s.sequence).toBe('ANDAR')
+    until(w, () => b.state === BRAIN_STATE.patrolling)
+    expect(Math.hypot(s.x - 600, s.y - 150)).toBeLessThan(3)
+  })
+
+  it('AcBap, a danger in calm: turns to it, scans 100 ticks from where it stands, and calm', () => {
+    const { w, s, b } = alone(bap1('S', 600))
+    make(w, danger, 'PIPA', 400, 250)
+    run(w, 2)
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanning, BRAIN_EVENT.sound])
+    run(w, 10)
+    expect(s.angle).toBeCloseTo((Math.atan2(100, -200) * 180) / Math.PI, 6)
+    expect(s.path).toEqual([])
+    expect(until(w, () => b.state === BRAIN_STATE.patrolling, 120)).toBe(90)
+    expect(b.event).toBe(BRAIN_EVENT.none)
+    run(w, 5)
+    expect([Math.round(s.x), s.angle]).toEqual([600, 0])
+  })
+
+  it('takes a shout for attention the same way, and an ambient noise for nothing', () => {
+    const { w, b } = alone()
+    make(w, ambient, 'TNKS', 300)
+    run(w, 3)
+    expect([b.state, b.noise]).toEqual([BRAIN_STATE.patrolling, null])
+    make(w, attention, 'DCOY', 400)
+    run(w, 2)
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanWalking, BRAIN_EVENT.sound])
+    // Only a danger is kept for later.
+    expect(b.pendingNoise).toBeNull()
+  })
+
+  it('the two ticks a shot is heard for are one reaction', () => {
+    const { w, b } = alone(bap1('S', 600))
+    make(w, danger, 'PIPA', 400)
+    run(w, 2)
+    const { counter } = b
+    w.step()
+    expect(b.dangerHeard).toBe(false)
+    expect(b.counter).toBe(counter - 1)
+  })
+
+  it('takes notice of a danger that lasts every 15 ticks, and of the last place it was at', () => {
+    const { w, b } = alone()
+    startNoise(w.lastingNoises, noise(danger, 'MET0', 300, 150))
+    const taken: number[] = []
+    for (let t = 0; t < 50; t++) {
+      w.lastingNoises[0]!.at = [300, 150 + t, 0]
+      w.step()
+      if (b.dangerHeard) taken.push(t)
+    }
+    expect(taken).toEqual([1, 16, 31, 46])
+    expect(b.noise!.y).toBe(150 + 45)
+  })
+
+  it('counts the waits of danger and attention apart: a danger wins over an attention', () => {
+    const { w, b } = alone()
+    make(w, attention, 'DCOY', 400)
+    run(w, 4)
+    expect(b.attentionWait).toBeGreaterThan(0)
+    // Another attention is nothing to it: not in the wait, nor after it, already at one.
+    make(w, attention, 'ALTO', 550)
+    run(w, 30)
+    expect(b.noise!.x).toBe(400)
+    make(w, danger, 'FUSL', 700)
+    run(w, 2)
+    expect(b.noise!.x).toBe(700)
+    expect(b.dangerWait).toBe(14)
+  })
+
+  it('goes for a noise in the middle of a body or a footprint (event 4 over 3 and 2)', () => {
+    const w = world([bap2('S', 600, 150, { angle: 180 }), unarmed('T', 300, 150, { angle: 0 })])
+    const { brain: b } = w.unit('S')!
+    run(w, 3)
+    w.impact(w.unit('T')!, { ...KNIFE_IMPACT, from: null })
+    run(w, 5)
+    expect([b!.event, b!.state]).toEqual([BRAIN_EVENT.body, BRAIN_STATE.scanWalking])
+    make(w, danger, 'PIPA', 900)
+    run(w, 2)
+    expect([b!.event, b!.state]).toEqual([BRAIN_EVENT.sound, BRAIN_STATE.scanWalking])
+    expect(b!.noise!.x).toBe(900)
+  })
+
+  it('stops smoking for it', () => {
+    const { w, s, b } = alone()
+    let stopped = 0
+    Object.assign(b, { smoke: { start() {}, tick() {}, stop: () => stopped++ } })
+    make(w, danger, 'PIPA', 200)
+    run(w, 2)
+    expect(b.state).toBe(BRAIN_STATE.scanWalking)
+    expect(s.path).not.toEqual([])
+    expect(stopped).toBe(1)
+  })
+
+  it('with an enemy it is not firing at, a danger is the alert to NERVIOSISMO·20, waiting or not', () => {
+    const { w, s, b } = aiming({ gun: { weapon: 0, reload: 15 } })
+    make(w, attention, 'ALTO', 620)
+    run(w, 3)
+    expect([b.state, s.alert]).toEqual([BRAIN_STATE.withTarget, 0])
+    b.dangerWait = 10
+    make(w, danger, 'FUSL', 620)
+    run(w, 2)
+    expect(b.state).toBe(BRAIN_STATE.shooting)
+    expect(b.event).toBe(BRAIN_EVENT.enemy)
+  })
+
+  it('a danger heard while it has an enemy waits for the end of the four sides', () => {
+    const { w, s, b } = aiming()
+    make(w, danger, 'FUSL', 300)
+    run(w, 3)
+    expect(b.state).toBe(BRAIN_STATE.withTarget)
+    expect(b.pendingNoise).toMatchObject({ x: 300 })
+    w.impact(w.unit('A')!, { type: 0, power: 1000, from: null })
+    until(w, () => b.state === BRAIN_STATE.scanFourSides)
+    expect(b.pendingNoise).toMatchObject({ x: 300 })
+    until(w, () => b.state !== BRAIN_STATE.scanFourSides)
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanWalking, BRAIN_EVENT.sound])
+    expect(b.pendingNoise).toBeNull()
+    until(w, () => b.state === BRAIN_STATE.scanFourSides)
+    expect(Math.hypot(s.x - 300, s.y - 150)).toBeLessThan(4)
+    until(w, () => b.state !== BRAIN_STATE.scanFourSides)
+    expect(b.state).toBe(BRAIN_STATE.backToPatrol)
+  })
+
+  it('looking for the enemy it has lost, it hears a danger only once it scans', () => {
+    const { w, b } = aiming()
+    w.impact(w.unit('A')!, { type: 0, power: 1000, from: null })
+    until(w, () => b.state === BRAIN_STATE.scanWalking)
+    make(w, danger, 'PIPA', 300)
+    run(w, 3)
+    // Still walking to where the enemy was (event 7, not `+0xd8`).
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanWalking, BRAIN_EVENT.enemy])
+    until(w, () => b.state === BRAIN_STATE.scanFourSides)
+    make(w, danger, 'PIPA', 350)
+    run(w, 2)
+    expect([b.state, b.event]).toEqual([BRAIN_STATE.scanWalking, BRAIN_EVENT.sound])
+    expect(b.noise!.x).toBe(350)
+  })
+
+  it('asks who made it where his target is, and goes there', () => {
+    // T aims at the commando at 900; S, with its back to them, hears T's rifle.
+    const w = world([beret(900), bap2('T', 600), bap2('S', 400, 150, { angle: 180 })])
+    const [t, s] = [w.unit('T')!, w.unit('S')!]
+    until(w, () => t.brain!.state === BRAIN_STATE.withTarget)
+    run(w, 40)
+    expect(s.brain!.state).toBe(BRAIN_STATE.patrolling)
+    make(w, danger, 'FUSL', t.x, t.y, 'T')
+    run(w, 2)
+    expect(s.brain!.state).toBe(BRAIN_STATE.scanWalking)
+    expect(s.brain!.noise).toMatchObject({ x: 900, y: 150 })
+    expect(s.brain!.noiseTarget).toBe(true)
+  })
+
+  it('does not ask for a ¿quién va?, nor gets an answer from who has no target', () => {
+    const ask = (code: NoiseCode, dies: boolean) => {
+      const w = world([beret(900), bap2('T', 600), bap2('S', 540, 150, { angle: 180 })])
+      const [t, s] = [w.unit('T')!, w.unit('S')!]
+      // So near, deaf to the real ¡alto! of T until all is quiet.
+      s.heard = null
+      until(w, () => t.brain!.state === BRAIN_STATE.withTarget)
+      run(w, 40)
+      s.heard = []
+      if (dies) w.impact(t, { ...KNIFE_IMPACT, from: null })
+      make(w, attention, code, t.x, t.y, 'T')
+      run(w, 2)
+      expect(s.brain!.state).toBe(BRAIN_STATE.scanWalking)
+      return [s.brain!.noiseBy, s.brain!.noise!.x, s.brain!.noiseTarget]
+    }
+    expect(ask('ALTO', false)).toEqual(['T', 900, true])
+    expect(ask('QIEN', false)).toEqual([null, 600, false])
+    expect(ask('ALTO', true)).toEqual(['T', 600, false])
+  })
+
+  it('touching who made it is getting there, unless it goes to his target', () => {
+    const w = world([bap2('T', 300, 150, { ears: false }), bap2('S', 600)])
+    const b = w.unit('S')!.brain!
+    run(w, 3)
+    make(w, danger, 'FUSL', 300, 150, 'T')
+    until(w, () => b.state === BRAIN_STATE.scanFourSides)
+    const [t, s] = [w.unit('T')!, w.unit('S')!]
+    const apart = Math.hypot(s.x - t.x, s.y - t.y)
+    expect(apart).toBeGreaterThan(t.radius)
+    expect(apart).toBeLessThan(t.radius + s.radius + 2 * LEAVE_SPEED)
+  })
+
+  it('with no way there, scans where it stands, turned to it', () => {
+    // No ground in the column at 300.
+    const w = worldOn([bap2('S', 600)], (c) => (c === 3 ? null : {}))
+    const s = w.unit('S')!
+    run(w, 3)
+    make(w, danger, 'PIPA', 150)
+    run(w, 15)
+    expect([s.brain!.state, s.brain!.event]).toEqual([BRAIN_STATE.scanning, BRAIN_EVENT.sound])
+    expect(s.angle).toBe(180)
+    until(w, () => s.brain!.state !== BRAIN_STATE.scanning, 120)
+    expect(s.brain!.state).toBe(BRAIN_STATE.patrolling)
   })
 })

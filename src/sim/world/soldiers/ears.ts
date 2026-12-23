@@ -1,6 +1,7 @@
 // The ears, and the noises that depend on how something is (docs/motor/ruidos-eventos.md): once a
 // tick, after everyone has acted and before the noises age, each listener is left with what it
-// hears. Nobody reacts yet (SOL-02, SOL-04).
+// hears, which its brain takes in the next one (soldiers.ts). The nests' gunners (SOL-09) and the
+// patrols (SOL-04) do not react yet.
 //
 // OURS: one pass for all of them. In the game each ear listens at the end of its character's own
 // turn (FUN_0055c0a0), so a noise made once reaches twice the ones whose turn comes after it and

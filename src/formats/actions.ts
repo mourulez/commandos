@@ -19,13 +19,13 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   AcVigilar: 'other sights and warnings, and what occludes them (SOL-11)',
   AcDisparar: 'no muzzle flash of the rifle (VER-12)',
   AcBap1:
-    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
+    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
   AcBanpe1:
-    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
+    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
   AcBap2:
-    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
+    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
   AcBanpe2:
-    'no reaction to noises, alarm, companions, houses or arrest (SOL-02, SOL-03, SOL-05 to 07)',
+    'no reaction to alarm, companions, houses or arrest (SOL-03, SOL-05 to 07)',
   // Not read from the MIS: the walk is inside the brain (sim/brain.ts).
   AcBuscador:
     'only the walks of the brains of AcBap and AcBanpe; its flag [1] is open ' +
@@ -47,7 +47,7 @@ export const MODELLED_ACTIONS: Readonly<Record<string, string | null>> = {
   AcNidoMetralleta: 'AUTOMATICO, ARCO_RAFAGA and BUNKER are partial (SOL-09, MEC-06)',
 
   // Objects, houses and what an explosion destroys.
-  acSegnuelo: 'heard, but nobody reacts to it (VER-09, SOL-02)',
+  acSegnuelo: 'soldiers go to its noise, but do not know it when they see it (VER-09)',
   acBarrilExpl: null,
   acBomba: 'no clock over it (VER-13)',
   acCepo: null,

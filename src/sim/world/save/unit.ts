@@ -1,7 +1,7 @@
 // What a save keeps of each character. The fields are explained where their types are.
 
 import type { MotorArbiter, MotorClaim } from '../../arbiter'
-import type { BrainState } from '../../brain'
+import type { BrainState, Spot } from '../../brain'
 import type { Burst } from '../../burst'
 import type { ClimbEdge, ClimbMotor } from '../../climb'
 import type { FootprintWalker } from '../../footprints'
@@ -258,6 +258,7 @@ const lookout = record<LookoutState>({
 })
 
 type Of<T, K extends keyof T> = NonNullable<T[K]>
+const spot = record<Spot>({ x: num, y: num, z: num, sector: num })
 const brain = part<BrainState>({
   kind: MISSION,
   nerv: MISSION,
@@ -288,7 +289,7 @@ const brain = part<BrainState>({
   enemies: list(text),
   deadSeen: flag,
   bodySeen: flag,
-  body: orNull(record<Of<BrainState, 'body'>>({ x: num, y: num, z: num, sector: num })),
+  body: orNull(spot),
   mustAlarm: flag,
   hit: flag,
   footprintSeen: flag,
@@ -313,6 +314,14 @@ const brain = part<BrainState>({
       owner: text,
     }),
   ),
+  dangerHeard: flag,
+  attentionHeard: flag,
+  dangerWait: num,
+  attentionWait: num,
+  noise: orNull(spot),
+  noiseBy: orNull(text),
+  noiseTarget: flag,
+  pendingNoise: orNull(spot),
   footprintLook: flag,
   sides: num,
   attacking: flag,

@@ -3,9 +3,10 @@
 // ClassAcBanpe2 (0x6eab5c), which change some of them: what it makes of what its vision sees
 // (sight.ts), its alert (`bicho+0x11c`), and the states it goes through: calm, turning and
 // shouting ALTO at an enemy, firing (soldierGun.ts), looking at a body or a footprint (AcBap2
-// walks to it) and scanning round. Pure: the world carries out its orders (`BrainHost`). See
-// docs/motor/soldados.md.
+// walks to it), what it hears (AcBap turns to it, AcBap2 goes to it) and scanning round. Pure: the
+// world carries out its orders (`BrainHost`). See docs/motor/soldados.md.
 
+import { NOISE, type Noise, type NoiseCode } from './noise'
 import type { SightKind, SightTarget } from './sight'
 import { aimAt, aimOff, fireAt, fireOff, fireOn } from './soldierGun'
 import type { SmokeClock } from './soldiers'
@@ -79,6 +80,11 @@ const SCAN_SIDE_TICKS = 30
  * nothing else says, and the second part of looking at a footprint (state 0x11).
  */
 export const SCAN_TICKS = 100
+/**
+ * After it has attended to a noise (FUN_004dafe0), the ticks it takes no notice of another one of
+ * that kind: one count for the danger (`+0x5c`) and one for the attention (`+0x60`).
+ */
+const NOISE_WAIT = 15
 /** Ticks it scans in place, at a body (AcBap's m16) or where it goes to look (FUN_004e0cd0). */
 const LOOK_TICKS = 100
 /** Ticks AcBap's head follows a footprint before the body turns to it (m20, `+0x1d8` = 0x19). */
@@ -102,6 +108,13 @@ const CLOSE_ENEMY = 50
 const BODY_ZOOM_MARGIN = 30
 /** How far ahead of itself, along the footprint, AcBap2 goes on looking (FUN_004e0e00, 50.0). */
 const FOOTPRINT_AHEAD = 50
+/**
+ * AcBap2's speeds, from its constructor (FUN_004e0430): `.VELDEJARPATRULLA` (`+0x2b4`), going to
+ * look at something, and `.VELVOLVERPATRULLA` (`+0x2b8`), going back. No data of the game has either
+ * key. From 3 up it runs (CORRE, FUN_004e00b0).
+ */
+export const LEAVE_SPEED = 3
+export const RETURN_SPEED = 1.5
 /** The sentry's clock (FUN_004de720): ticks between two looks, and after a walk home. */
 const SENTRY_TICKS = 70
 const SENTRY_WALK_TICKS = 7
@@ -141,8 +154,18 @@ export interface BrainParams {
 export const isBap2 = (b: { kind: BrainParams['kind'] }): boolean =>
   b.kind === 'bap2' || b.kind === 'banpe2'
 
+/**
+ * FUN_004d9c10: the noises whose maker it remembers, to ask him where his target is: the weapons
+ * (a commando's pistol too: PIPA), the shouts and the bark. It has QUIE where the voice's code is
+ * QIEN, so nobody is asked for a ¿quién va?.
+ */
+const KNOWN_MAKER: ReadonlySet<NoiseCode> = new Set<NoiseCode>([
+  ...(['PIPA', 'FUSL', 'MET0', 'MET1', 'METL', 'METT'] as const),
+  ...(['ALRM', 'VMUE', 'ALTO', 'ATAK', 'LADR'] as const),
+])
+
 /** A place the brain remembers: where, its sector and, for a footprint, its angle and owner. */
-interface Spot {
+export interface Spot {
   x: number
   y: number
   z: number
@@ -210,6 +233,20 @@ export interface BrainState {
   footprint: (Spot & { id: string; angle: number }) | null
   /** `+0x214..+0x230`: a footprint seen while busy with something higher, and its owner. */
   pending: (Spot & { id: string; angle: number; owner: string }) | null
+  /** `+0x120` and `+0x124`: a noise of danger, or of attention, heard in this tick. */
+  dangerHeard: boolean
+  attentionHeard: boolean
+  /** `+0x5c` and `+0x60`: the ticks it still takes no notice of another one. */
+  dangerWait: number
+  attentionWait: number
+  /** `+0x128..+0x134`: where the last noise it took notice of was, or its maker's target. */
+  noise: Spot | null
+  /** `+0x1f4`: who made it, if it is one of `KNOWN_MAKER`. */
+  noiseBy: string | null
+  /** `+0x1d4`: its maker has said where his target is: it goes there, not to him. */
+  noiseTarget: boolean
+  /** `+0x204..+0x210`, `+0x228`: the last danger heard and not attended to yet. */
+  pendingNoise: Spot | null
   /** `+0xe8`: AcBap's head still follows the footprint (state 0x11). */
   footprintLook: boolean
   /** `+0x2c4`: the sides scanned (state 0xc). */
@@ -256,6 +293,14 @@ export function createBrain(params: BrainParams, smoke: SmokeClock | null): Brai
     footprintSeen: false,
     footprint: null,
     pending: null,
+    dangerHeard: false,
+    attentionHeard: false,
+    dangerWait: 0,
+    attentionWait: 0,
+    noise: null,
+    noiseBy: null,
+    noiseTarget: false,
+    pendingNoise: null,
     footprintLook: false,
     sides: 0,
     attacking: false,
@@ -284,14 +329,21 @@ export interface BrainHost {
   face(u: Unit, angle: number): void
   /** MSGO_MOTOR_PARAR: it stops where it is. */
   stop(u: Unit): void
-  /** A walk to the point, with a route (AcBuscador): none, already there, or on its way. */
-  walkTo(u: Unit, x: number, y: number): 'none' | 'there' | 'walking'
+  /** A walk to the point at that speed, with a route (AcBuscador): none, already there, or going. */
+  walkTo(u: Unit, x: number, y: number, speed: number): 'none' | 'there' | 'walking'
   /** MSGO_MOTOR_GOTO: straight to the point, with no route. */
   goTo(u: Unit, x: number, y: number): void
   /** MSGA_PATRULLA_GETNEXTPOINT: the point its patrol walks to; null with none to answer. */
   patrolPoint(u: Unit): Point3 | null
   /** The sector it stands on is snow (its type `& 2`). */
   onSnow(u: Unit): boolean
+  /**
+   * MSGA_DONDE_ESTA_TU_OBJETIVO to who made a noise, a character or an object: where its target is;
+   * null if it does not say.
+   */
+  targetOf(id: string): Spot | null
+  /** MSGA_COLISION_DINAMICA with it in this tick. */
+  touches(u: Unit, id: string): boolean
   /** A voice or a sound at its place (FUN_005da680, 0.75). */
   sound(u: Unit, effect: string): void
 }
@@ -303,13 +355,20 @@ function angleTo(u: Unit, x: number, y: number): number {
 
 /**
  * The messages of one tick (FUN_004dd910), from the elements its vision saw (MSGA_VISTA_
- * ELEMENTOVISIBLE and what the watcher made of them), before its tick. Dead or off, nothing.
+ * ELEMENTOVISIBLE and what the watcher made of them) and the noises its ear heard, before its tick.
+ * Dead or off, nothing.
  * What it saw in the last tick is forgotten first, as method 10 does at the end of the tick
- * (FUN_004d9b90: the target `+0x8c`, `+0x150`, `+0x154`, `+0xcc`, `+0x234`, the body `+0x110` and
- * the footprint `+0x138`): the brain only has a target while it sees one, and a body or a
- * footprint only in the tick it sees it.
+ * (FUN_004d9b90: the target `+0x8c`, `+0x150`, `+0x154`, `+0xcc`, `+0x234`, the body `+0x110`,
+ * the footprint `+0x138` and the noises `+0x120` and `+0x124`): the brain only has a target while it
+ * sees one, and a body, a footprint or a noise only in the tick it sees or hears it.
  */
-export function perceive(b: BrainState, u: Unit, seen: readonly Seen[], host: BrainHost): void {
+export function perceive(
+  b: BrainState,
+  u: Unit,
+  seen: readonly Seen[],
+  heard: readonly Noise[],
+  host: BrainHost,
+): void {
   if (b.state === BRAIN_STATE.dead || b.state === BRAIN_STATE.off) return
   b.target = null
   b.moving = false
@@ -318,6 +377,9 @@ export function perceive(b: BrainState, u: Unit, seen: readonly Seen[], host: Br
   b.enemies = []
   b.bodySeen = false
   b.footprintSeen = false
+  b.dangerHeard = false
+  b.attentionHeard = false
+  for (const n of heard) hearNoise(b, u, n)
   for (const s of seen) {
     if (s.kind === 'deadGerman') seeBody(b, u, s.target, host)
     else if (s.kind === 'enemy' || s.kind === 'enemyVehicle') seeEnemy(b, u, s)
@@ -393,6 +455,53 @@ function seeFootprint(b: BrainState, p: TrailPrint): void {
   } else b.pending = { ...spot, owner: p.owner }
 }
 
+/**
+ * MSGA_SONIDO_PELIGRO and MSGA_SONIDO_ATENCION (FUN_004dd910, `0x4ddf5e` and `0x4de0b1`); the
+ * ambient ones are nothing to it. Unless it is still waiting after another of its kind, where the
+ * noise is and, for some (`KNOWN_MAKER`), who made it: the last one of the tick is the one that
+ * stays, whatever its kind. A danger is also kept for later (`+0x204`) and, with an enemy it is not
+ * firing at yet (state 7), waiting or not, the alert goes to NERVIOSISMO·20: it fires. NOT DONE:
+ * an attention from where the decoy it has seen stands (`+0x160`, VER-09) is not heard again.
+ */
+function hearNoise(b: BrainState, u: Unit, n: Noise): void {
+  if (n.kind === NOISE.ambient) return
+  const danger = n.kind === NOISE.danger
+  if (danger && b.state === BRAIN_STATE.withTarget) u.alert = b.nerv * 20
+  if ((danger ? b.dangerWait : b.attentionWait) > 0) return
+  const [x, y, z] = n.at
+  b.noise = { x, y, z, sector: n.sector }
+  b.noiseBy = KNOWN_MAKER.has(n.code) ? n.by : null
+  b.noiseTarget = false
+  if (danger) {
+    b.dangerHeard = true
+    b.pendingNoise = { ...b.noise }
+  } else b.attentionHeard = true
+}
+
+/**
+ * MSGA_DONDE_ESTA_TU_OBJETIVO (FUN_004dd910, `0x4de225`): with an enemy (states 6, 7 and 0xf),
+ * where it last saw the nearest one; firing at the ground (0x10), where it last aimed; scanning or
+ * going to look (8 and 0xa), the body, if it has seen one. In any other state it says nothing.
+ */
+export function whereIsTarget(b: BrainState): Spot | null {
+  switch (b.state) {
+    case BRAIN_STATE.turning:
+    case BRAIN_STATE.withTarget:
+    case BRAIN_STATE.shooting: {
+      if (!b.lastSeen) return null
+      const [x, y, z] = b.lastSeen.at
+      return { x, y, z, sector: -1 }
+    }
+    case BRAIN_STATE.scanning:
+    case BRAIN_STATE.scanWalking:
+      return b.deadSeen ? b.body : null
+    case BRAIN_STATE.shootingGround:
+      return b.lastTarget
+    default:
+      return null
+  }
+}
+
 /** MSGA_IMPACTO on the soldier: the alert to NERVIOSISMO·20, and hit (`+0xd8`). */
 export function brainHit(b: BrainState, u: Unit): void {
   u.alert = b.nerv * 20
@@ -409,8 +518,8 @@ export function brainDies(b: BrainState, u: Unit): void {
 
 /**
  * AcBap's tick (FUN_004dc990), after `perceive`: the state machine (method 11), then the patrol's
- * pace (FUN_004da970) and the alert of an enemy that keeps moving. The evaluator (FUN_004dc660)
- * runs inside some states only (`machine`).
+ * pace (FUN_004da970), the alert of an enemy that keeps moving and the waits between noises. The
+ * evaluator (FUN_004dc660) runs inside some states only (`machine`).
  */
 export function stepBrain(b: BrainState, u: Unit, host: BrainHost): void {
   if (b.state === BRAIN_STATE.dead || b.state === BRAIN_STATE.off) return
@@ -419,12 +528,14 @@ export function stepBrain(b: BrainState, u: Unit, host: BrainHost): void {
   else if (u.alert < b.nerv) b.fast = false
   u.patrolSpeed = b.fast ? ALERT_PATROL_SPEED : null
   if (b.seenCount > 2 && b.moving) u.alert = b.nerv * 20
+  if (b.dangerWait > 0) b.dangerWait--
+  if (b.attentionWait > 0) b.attentionWait--
 }
 
 /**
- * FUN_004dc660: the first that acts of m17 (an enemy), m16 (a body) and m20 (a footprint); true
- * if one did. The houses (m19), the Germans attacking (FUN_004dae50), the sounds (FUN_004dafe0)
- * and the chatter (m22) are not modelled. It only runs in the states that call it (4, 8, 9, 0xa,
+ * FUN_004dc660: the first that acts of m17 (an enemy), the noises (FUN_004dafe0), m16 (a body) and
+ * m20 (a footprint); true if one did. The houses (m19), the Germans attacking (FUN_004dae50) and
+ * the chatter (m22) are not modelled. It only runs in the states that call it (4, 8, 9, 0xa,
  * 0xc, 0x10, 0x11 and 0x12 here; not 6, 7 nor 0xf), so m17 (FUN_004d9ea0) looks at nothing but
  * the target.
  */
@@ -435,8 +546,55 @@ function evaluate(b: BrainState, u: Unit, host: BrainHost): boolean {
     setState(b, u, BRAIN_STATE.turning, host)
     return true
   }
+  if (attendNoise(b, u, host)) return true
   if (isBap2(b) ? bodyBap2(b, u, host) : bodyBap(b, u, host)) return true
   return isBap2(b) ? footprintBap2(b, u, host) : footprintBap(b, u, host)
+}
+
+/**
+ * FUN_004dafe0, a noise heard in this tick: one of attention with nothing as high as a noise on its
+ * mind (event < 4), one of danger with nothing higher (≤ 4) or, with an enemy (7), if it has been
+ * hit or is scanning (`+0xd8`). For the next 15 ticks it takes no notice of others of its kind.
+ * Knowing who made it, and not with an enemy, it asks him where his target is, and that is where
+ * the noise is from then on (`+0x1d4`, if it is another place). Then m21, with the event 4 and
+ * nothing kept for later:
+ * - AcBap's (FUN_004db180) scans where it stands, turned to the noise (state 8, 100 ticks);
+ * - AcBap2's (FUN_004e0f60) goes to look (FUN_004e0cd0).
+ * `.DELANTEMURO` (`+0x84`, AcBap's: only noises within 90° of its angle) and `.PERSIGUESONIDO`
+ * (`+0x298`, AcBap2's: 0, it only turns to it) are in no data of the game: 0 and 1.
+ */
+function attendNoise(b: BrainState, u: Unit, host: BrainHost): boolean {
+  const attends =
+    (b.attentionHeard && b.event < BRAIN_EVENT.sound) ||
+    (b.dangerHeard && (b.event <= BRAIN_EVENT.sound || (b.event === BRAIN_EVENT.enemy && b.hit)))
+  if (!attends || !b.noise) return false
+  if (b.attentionHeard) b.attentionWait = NOISE_WAIT
+  if (b.dangerHeard) b.dangerWait = NOISE_WAIT
+  if (b.noiseBy !== null && b.event <= BRAIN_EVENT.sound) {
+    const at = host.targetOf(b.noiseBy)
+    if (at) {
+      if (at.x !== b.noise.x || at.y !== b.noise.y || at.z !== b.noise.z) b.noiseTarget = true
+      b.noise = { x: at.x, y: at.y, z: at.z, sector: at.sector }
+    }
+  }
+  b.event = BRAIN_EVENT.sound
+  b.pendingNoise = null
+  if (isBap2(b)) investigate(b, u, b.noise, host)
+  else setState(b, u, BRAIN_STATE.scanning, host, { at: b.noise })
+  return true
+}
+
+/**
+ * The end of the four sides' scan (`0x4e13e7`): a danger it could not attend to (`+0x204`) is as if
+ * heard now. True if it goes to it.
+ */
+function takePendingNoise(b: BrainState, u: Unit, host: BrainHost): boolean {
+  if (!b.pendingNoise) return false
+  b.noise = b.pendingNoise
+  b.dangerHeard = true
+  const acted = attendNoise(b, u, host)
+  b.pendingNoise = null
+  return acted
 }
 
 /** m16 of AcBap2 (FUN_004e0fc0): the body, unless something higher is on: it goes to look. */
@@ -503,19 +661,30 @@ function followFootprint(b: BrainState, u: Unit, host: BrainHost): void {
     sector: -1,
   }
   setState(b, u, BRAIN_STATE.scanWalking, host)
-  seek(b, u, at.x, at.y, host)
+  seek(b, u, at.x, at.y, LEAVE_SPEED, host)
   if (b.seeking) return
   setState(b, u, BRAIN_STATE.scanning, host, { ticks: LOOK_TICKS, at })
   setState(b, u, BRAIN_STATE.scanFourSides, host)
 }
 
 /** AcBuscador (FUN_004e00b0) sent to the point: whether it has a walk on. */
-function seek(b: BrainState, u: Unit, x: number, y: number, host: BrainHost): void {
-  b.seeking = host.walkTo(u, x, y) !== 'none'
+function seek(b: BrainState, u: Unit, x: number, y: number, speed: number, host: BrainHost): void {
+  b.seeking = host.walkTo(u, x, y, speed) !== 'none'
 }
 
 /** AcBuscador's walk is over (its flag `[0]`): only with one on (`seek`). */
 const arrived = (b: BrainState, u: Unit): boolean => b.seeking && u.path.length === 0
+
+/**
+ * AcBap2's MSGA_COLISION_DINAMICA (FUN_004dfd00, `0x4dfef3`): walking to a noise, touching who made
+ * it is getting there, unless it is going to where his target is.
+ */
+const reachedMaker = (b: BrainState, u: Unit, host: BrainHost): boolean =>
+  b.seeking &&
+  b.event === BRAIN_EVENT.sound &&
+  b.noiseBy !== null &&
+  !b.noiseTarget &&
+  host.touches(u, b.noiseBy)
 
 /**
  * m20 of AcBap (FUN_004d9f60): the footprint, with nothing above it on its mind (event < 2), or
@@ -548,7 +717,7 @@ function halt(b: BrainState, u: Unit, host: BrainHost): void {
  */
 function investigate(b: BrainState, u: Unit, spot: Spot, host: BrainHost): void {
   setState(b, u, BRAIN_STATE.scanWalking, host)
-  seek(b, u, spot.x, spot.y, host)
+  seek(b, u, spot.x, spot.y, LEAVE_SPEED, host)
   if (!b.seeking) {
     setState(b, u, BRAIN_STATE.scanning, host, { ticks: LOOK_TICKS, at: spot })
   }
@@ -711,7 +880,7 @@ function enter(b: BrainState, u: Unit, state: number, host: BrainHost, entry: En
         } else b.returnPoint = host.patrolPoint(u) ?? b.returnPoint
         b.event = BRAIN_EVENT.none
         watchOn(u)
-        seek(b, u, b.returnPoint[0], b.returnPoint[1], host)
+        seek(b, u, b.returnPoint[0], b.returnPoint[1], RETURN_SPEED, host)
         b.away = true
         return
       }
@@ -851,9 +1020,9 @@ function machine(b: BrainState, u: Unit, host: BrainHost): void {
       evaluate(b, u, host)
       break
     case BRAIN_STATE.scanWalking:
-      if (evaluate(b, u, host) || !arrived(b, u)) break
+      if (evaluate(b, u, host) || !(arrived(b, u) || reachedMaker(b, u, host))) break
       // Got there: at a footprint, the first time, on along it (FUN_004e0e00); else the four
-      // sides. (A sound, the event 4, is not modelled.)
+      // sides.
       if (b.event === BRAIN_EVENT.footprint && !b.extended) followFootprint(b, u, host)
       else setState(b, u, BRAIN_STATE.scanFourSides, host)
       break
@@ -871,11 +1040,10 @@ function machine(b: BrainState, u: Unit, host: BrainHost): void {
         b.sides++
         break
       }
-      // Done: any pending footprint, then back to its patrol (the pending sound, `+0x204`, is
-      // not modelled).
+      // Done: any pending footprint, then the pending noise or back to its patrol.
       b.event = BRAIN_EVENT.none
       if (b.pending) takePending(b, u, host)
-      setState(b, u, BRAIN_STATE.backToPatrol, host)
+      if (!takePendingNoise(b, u, host)) setState(b, u, BRAIN_STATE.backToPatrol, host)
       b.sides++
       break
     }

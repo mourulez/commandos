@@ -192,8 +192,8 @@ describe.each([...LEVELS])('level %s (mission %s)', (_level, id) => {
   it('the green beret walks until it has a soldier in range and in line, and fells him with three shots', () => {
     const { sim, commandos } = mission(id)
     const beret = commandos.find((u) => u.id === 'COMANDO')!
-    // The soldiers stand still for it.
-    for (const u of sim.units) if (!u.kit) Object.assign(u, { behaviour: null })
+    // The soldiers stand still for it, and do not hear it.
+    for (const u of sim.units) if (!u.kit) Object.assign(u, { behaviour: null, heard: null })
     const mesh = sim.meshOf(beret)
     const soldiers = sim.units.filter((u) => !u.kit && !u.vehicle && u.deathCharisma !== null)
     const inLine = (u: Unit) => {

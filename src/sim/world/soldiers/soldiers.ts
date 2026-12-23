@@ -1,7 +1,14 @@
 // The soldiers' brains and weapons (docs/motor/soldados.md): what brain.ts and soldierGun.ts ask of
 // the World.
 
-import { type BrainHost, perceive, type Seen, stepBrain } from '../../brain'
+import {
+  type BrainHost,
+  perceive,
+  type Seen,
+  type Spot,
+  stepBrain,
+  whereIsTarget,
+} from '../../brain'
 import { ARRIVED_DISTANCE } from '../../constants'
 import { addNoise, addVoice, NOISE, noiseOf } from '../../noise'
 import {
@@ -19,6 +26,7 @@ import { classify, FL, type SightTarget } from '../../sight'
 import { GUN_SEQ, type GunHost, type GunState, WEAPON } from '../../soldierGun'
 import { SMG_SOUND } from '../../sound'
 import { footprintNews } from '../../watch'
+import { inPhysics, touching } from '../bodies'
 import { shotSink } from '../impacts/shots'
 import type { Sim } from '../internals'
 import { setSequence } from '../poses'
@@ -26,7 +34,10 @@ import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
 import { walkTo } from '../walking/route'
 
-/** The soldiers' brains take what they have seen (`perceive`) and have their tick. */
+/**
+ * The soldiers' brains take what they have seen in this tick and heard in the last one
+ * (`perceive`), and have their tick.
+ */
 export function stepBrains(w: Sim, byId: ReadonlyMap<string, SightTarget>): void {
   const host = brainHost(w)
   for (const u of w.units) {
@@ -39,7 +50,7 @@ export function stepBrains(w: Sim, byId: ReadonlyMap<string, SightTarget>): void
       if (print && u.watch && !footprintNews(u.watch, print)) return []
       return [{ target, kind: classify(target), unit: w.unit(id), print }]
     })
-    perceive(u.brain, u, seen, host)
+    perceive(u.brain, u, seen, u.heard ?? [], host)
     stepBrain(u.brain, u, host)
   }
 }
@@ -49,20 +60,67 @@ function brainHost(w: Sim): BrainHost {
   return {
     face: (u, angle) => w.order({ type: 'face', unit: u.id, angle }),
     stop: (u) => w.order({ type: 'stop', unit: u.id }),
-    walkTo: (u, x, y) => {
-      if (Math.hypot(x - u.x, y - u.y) < ARRIVED_DISTANCE) return 'there'
+    walkTo: (u, x, y, speed) => {
+      const straight = Math.hypot(x - u.x, y - u.y)
+      if (straight < ARRIVED_DISTANCE) {
+        endOrder(u)
+        return 'there'
+      }
       u.turnTo = null
-      walkTo(w, u, x, y, false)
-      return u.path.length > 0 ? 'walking' : 'none'
+      walkTo(w, u, x, y, speed >= RUN_FROM, speed)
+      if (u.path.length === 0) return 'none'
+      if (pathLength(u) <= straight * MAX_DETOUR) return 'walking'
+      endOrder(u)
+      return 'none'
     },
     goTo: (u, x, y) => w.order({ type: 'moveTo', unit: u.id, x, y, run: false, direct: true }),
     patrolPoint: (u) => u.behaviour?.nextPoint?.() ?? null,
     onSnow: (u) => ((w.mesh.sectors[u.sector]?.typeId ?? 0) & 2) !== 0,
+    targetOf: (id) => targetOf(w, id),
+    touches: (u, id) => {
+      const other = w.unit(id)
+      return !!other && inPhysics(other) && touching(u, other)
+    },
     sound: (u, effect) => {
       addVoice(w.noises, u, effect)
       w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] })
     },
   }
+}
+
+/** AcBuscador (FUN_004e00b0): from this speed up it asks for CORRE. */
+const RUN_FROM = 3
+/**
+ * AcBuscador: a route longer than this many times the straight line is no route. (INFERRED: what
+ * the follower answers, `+0x5c`, is the route's length; OURS: along the funnel's points.)
+ */
+const MAX_DETOUR = 20
+
+function pathLength(u: Unit): number {
+  let [x, y] = [u.x, u.y]
+  let length = 0
+  for (const [px, py] of u.path) {
+    length += Math.hypot(px - x, py - y)
+    x = px
+    y = py
+  }
+  return length
+}
+
+/**
+ * MSGA_DONDE_ESTA_TU_OBJETIVO to a character or an object: a soldier's brain (`whereIsTarget`); the
+ * nest's gunner, where it last saw its target or a body (FUN_00511550), also when it is the nest
+ * that is asked (FUN_00514320 hands it on to who sits at it); the boat's acclancha (FUN_004f81c0;
+ * OURS: its target, not the last one it saw). Nobody else says anything: not the commandos nor, for
+ * now, the patrols (SOL-04).
+ */
+function targetOf(w: Sim, id: string): Spot | null {
+  const nest = w.object(id)
+  const asked = w.unit(nest ? (nest.craft?.occupants[0] ?? '') : id)
+  if (!asked || asked.death) return null
+  if (asked.brain) return whereIsTarget(asked.brain)
+  const at = asked.gunner ? asked.gunner.seen : asked.crew?.target ? asked.crew.aim : null
+  return at && { x: at[0], y: at[1], z: at[2], sector: -1 }
 }
 
 /** What a soldier's weapon asks of the world. */
