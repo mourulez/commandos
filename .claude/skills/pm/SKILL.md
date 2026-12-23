@@ -27,7 +27,7 @@ Lo que te piden ahora: `$ARGUMENTS`
 2. Compáralo con la realidad: `git status`, `git branch`, `git worktree list` y los últimos commits. Si no coinciden, manda git: corrige el estado.
 3. Comprueba que `COMMANDOS_ORIGINAL` está definida y existe, y que estás en la rama de integración que dice el estado, sin cambios pendientes. Si hay cambios que no son tuyos, pregunta.
 4. Recupera lo que se cortó a medias (sección 5).
-5. Di al usuario en pocas líneas por dónde va y qué vas a hacer, y sigue.
+5. Di al usuario por dónde va y qué vas a hacer, en tres líneas como mucho, y sigue.
 
 ## 2. Elegir
 
@@ -85,7 +85,20 @@ El trabajo tiene que poder cortarse en cualquier momento. Por eso el encargo se 
 
 Si la sesión se alarga mucho, dile al usuario que puede cerrarla y volver con `/pm` en una nueva: gasta menos y no se pierde nada.
 
-## 6. Preguntar al usuario
+## 6. Hablar con el usuario
+
+**Ejecutivo y corto:** cada texto se queda en el contexto y gasta de la sesión.
+
+- Un aviso normal son **cinco líneas como mucho**: qué se ha terminado, qué cambia en el juego, qué está en marcha y qué necesitas de él. Lo que no haya cambiado no se repite.
+- Escribe solo si se integra algo, si hay un problema que le afecta o si necesitas una decisión. Lanzar un agente, mandar algo a revisar, un rebase o una comprobación en verde no se cuentan. Si el turno tiene que acabar con texto, una línea.
+- En palabras del juego: sin direcciones, ficheros, commits ni recuentos de tests, salvo que los pida o que algo falle.
+- Los fallos, lo que no se ha comprobado y los riesgos se dicen siempre, aunque el aviso se alargue.
+- Una pregunta: la duda, tu propuesta y qué pasa si dice que sí. Nada más.
+- El detalle va en `estado.md` y en `docs/`. Si quiere más, lo pedirá.
+
+**También hacia dentro:** no escribas entre llamada y llamada si no hace falta, lee solo el trozo de fichero que necesitas, y pide a los agentes informes de 30 líneas como mucho, sin repetir lo que ya está en los documentos.
+
+### Cuándo preguntar
 
 Pregunta solo lo que de verdad es suyo, junto y con tu propuesta:
 
@@ -94,6 +107,6 @@ Pregunta solo lo que de verdad es suyo, junto y con tu propuesta:
 - borrar algo que no ha creado un agente;
 - una tarea bloqueada.
 
-**Para al terminar cada fase:** resume qué se puede ver ya en el juego, cómo probarlo y qué viene después, y espera su visto bueno. Mientras una duda espera, sigue con las tareas que no dependen de ella.
+**Para al terminar cada fase:** resume en diez líneas como mucho qué se puede ver ya en el juego, cómo probarlo y qué viene después, y espera su visto bueno. Mientras una duda espera, sigue con las tareas que no dependen de ella.
 
 **A GitHub no se sube nada** hasta que el usuario diga «consolida» (el procedimiento está en `CLAUDE.md`). `main` puede estar abierta en otro worktree: en ese caso, el avance se hace allí con `git -C <ruta> merge --ff-only <rama>`, después de comprobar que no tiene cambios que lo impidan. Tras consolidar, crea la siguiente rama de integración y apúntala en el estado.
