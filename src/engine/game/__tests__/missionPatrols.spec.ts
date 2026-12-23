@@ -10,6 +10,7 @@ import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
 import { IMPACT } from '@/sim/explosion'
 import { locate } from '@/sim/nav/navMesh'
+import { NOISE } from '@/sim/noise'
 import { GUN_MODE } from '@/sim/soldierGun'
 import {
   type CorporalMemory,
@@ -107,6 +108,11 @@ describe('PATR_NORTE of the mission 0000: two soldiers, and it arrests nobody', 
     sim.step()
     expect(corporal.sight!.seen).toContain('COMANDO')
     expect(voices(sim)).toEqual(['ALTO', 'ATAK'])
+    // The soldiers hear them: both are noises to pay attention to.
+    expect(sim.noises.filter((n) => n.code === 'ALTO' || n.code === 'ATAK')).toMatchObject([
+      { kind: NOISE.attention, code: 'ALTO', by: corporal.id },
+      { kind: NOISE.attention, code: 'ATAK', by: corporal.id },
+    ])
     const m = corporalOf(corporal)
     expect(m).toMatchObject({ state: SQUAD_STATE.conflict, speed: 1.5 })
     expect(m.targets).toMatchObject([{ id: 'COMANDO', mode: TARGET_MODE.attack }])

@@ -84,10 +84,7 @@ function brainHost(w: Sim): BrainHost {
       const other = w.unit(id)
       return !!other && inPhysics(other) && touching(u, other)
     },
-    sound: (u, effect) => {
-      addVoice(w.noises, u, effect)
-      w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] })
-    },
+    sound: (u, effect) => shout(w, u, effect),
   }
 }
 
@@ -126,6 +123,12 @@ function targetOf(w: Sim, id: string): Spot | null {
   return at && { x: at[0], y: at[1], z: at[2], sector: -1 }
 }
 
+/** FUN_005da680: a soldier's voice or sound, and its noise if it makes one. */
+function shout(w: Sim, u: Unit, effect: string): void {
+  addVoice(w.noises, u, effect)
+  w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] })
+}
+
 /** The patrols act on what their members have seen (`stepSquad`). */
 export function stepSquads(w: Sim, byId: ReadonlyMap<string, SightTarget>): void {
   const host = squadHost(w, byId)
@@ -162,7 +165,7 @@ function squadHost(w: Sim, byId: ReadonlyMap<string, SightTarget>): SquadHost {
       const straight = Math.hypot(x - u.x, y - u.y)
       return pathLength(u) > FAR_FACTOR * straight ? 'far' : 'walking'
     },
-    sound: (u, effect) => w.sounds.push({ effect, volume: 0.75, at: [u.x, u.y] }),
+    sound: (u, effect) => shout(w, u, effect),
   }
 }
 

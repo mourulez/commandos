@@ -70,6 +70,7 @@ El **tic-tac no es un ruido**. La bomba tiene en `+0x12c` un objeto con `#TKTK` 
 | Barril (`0x4e42f0`), bomba (`0x4e5480`), granada (`0x508200`) | `XPLO`, tipo 3 |
 | Gasolina (`0x507fe0`) | `XPLO`, tipo 1 |
 | Los gritos del cerebro (`0x4d9ca0`, `0x4d9e00`, `0x4d9e40`, `0x4d9e70`) y los del artillero del nido (`0x510f4d`, `0x5112a0`, `0x5112da`) | `ALTO`, `QIEN` y `VMUE`, tipo 2; `ALRM`, tipo 3. Cargar el fusil (`CAFU`) no está en la tabla |
+| El cabo de una patrulla (`FUN_0054c720`): blanco nuevo y blanco que pasa a atacarse | `ALTO` y `ATAK`, tipo 2 |
 | Ráfaga de la metralleta de un soldado (`0x4fd270`) | `MET0`, tipo 3 |
 | Ladrido (`0x518b90`, `0x519090`) | `LADR`, tipo 2 |
 | Bocina (`0x51ca00`) | tipo 1 |
@@ -122,7 +123,7 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 | --- | --- |
 | el del arma y el `PING` | `resolveShot` |
 | `XPLO` | el barril y la bomba (`blowUp`) |
-| `ALTO`, `QIEN`, `VMUE`, `ALRM` | los gritos de los soldados y del artillero (`addVoice`, en `world/soldiers/soldiers.ts` y `nests.ts`) |
+| `ALTO`, `ATAK`, `QIEN`, `VMUE`, `ALRM` | los gritos de los soldados, del cabo de una patrulla (`ALTO` y `ATAK`) y del artillero (`addVoice`, en `world/soldiers/soldiers.ts` y `nests.ts`) |
 | `MET0` de una vez | la ráfaga de un soldado (`soldiers.ts`) |
 | `MET0`, `MET1`, `METL` que duran | la ráfaga de un comando (`guns.ts`), el nido (`nests.ts`) y la lancha (`patrolBoat.ts`): mientras dura su sonido, donde esté quien lo hace (`holdNoise`) |
 | `DCOY` que dura | el señuelo encendido (`holdDecoys`, `world/verbs/decoy.ts`): desde que se enciende hasta que se apaga o se recoge. Al soltarlo sale apagado |

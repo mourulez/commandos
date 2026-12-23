@@ -77,8 +77,15 @@ describe('making noises', () => {
 
   it('a voice is a noise, another sound is not', () => {
     const list: OneShotNoise[] = []
-    for (const effect of ['ALTO', 'QIEN', 'VMUE', 'ALRM', 'CAFU']) addVoice(list, who, effect)
-    expect(list.map((n) => `${n.code} ${n.kind}`)).toEqual(['ALTO 2', 'QIEN 2', 'VMUE 2', 'ALRM 3'])
+    for (const effect of ['ALTO', 'ATAK', 'QIEN', 'VMUE', 'ALRM', 'CAFU'])
+      addVoice(list, who, effect)
+    expect(list.map((n) => `${n.code} ${n.kind}`)).toEqual([
+      'ALTO 2',
+      'ATAK 2',
+      'QIEN 2',
+      'VMUE 2',
+      'ALRM 3',
+    ])
     expect(list[0]).toMatchObject({ by: 'S', at: [1, 2, 3], sector: 4, age: 0 })
   })
 

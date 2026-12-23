@@ -66,10 +66,12 @@ export interface Noise extends NoiseMade {
 /**
  * The soldiers' voices that are a noise too (FUN_005da680 makes both at once, with the kind each
  * caller gives): ¡alto! and ¿quién va? (FUN_004d9ca0, FUN_004d9e40, the gunner's FUN_00510dd0),
- * ¡un muerto! and ¡alarma! (FUN_004d9e70, FUN_004d9e00, FUN_00511170).
+ * ¡un muerto! and ¡alarma! (FUN_004d9e70, FUN_004d9e00, FUN_00511170), and the corporal's order to
+ * attack (FUN_0054c720).
  */
 const VOICES: Readonly<Record<string, NoiseMade>> = {
   ALTO: { kind: NOISE.attention, code: 'ALTO' },
+  ATAK: { kind: NOISE.attention, code: 'ATAK' },
   QIEN: { kind: NOISE.attention, code: 'QIEN' },
   VMUE: { kind: NOISE.attention, code: 'VMUE' },
   ALRM: { kind: NOISE.danger, code: 'ALRM' },
