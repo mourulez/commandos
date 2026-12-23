@@ -368,6 +368,10 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 
 **Tests:** [MissionScreen.spec.ts](../../src/components/__tests__/MissionScreen.spec.ts) (las pantallas), [missionTexts.spec.ts](../../src/components/__tests__/missionTexts.spec.ts) (la carga de textos), [missionGoals.spec.ts](../../src/engine/game/__tests__/missionGoals.spec.ts) (§8.1 y §8.2 con los datos de la 1 y la 2), [mission.spec.ts](../../src/sim/__tests__/mission.spec.ts) (la máquina), [score.spec.ts](../../src/sim/__tests__/score.spec.ts) (§8.3) y [mission.spec.ts](../../src/formats/__tests__/mission.spec.ts) (el lector, con la tabla de §7 si están los originales).
 
+### La pantalla «Mapa y objetivos» (nuestro)
+
+El original enseña las pistas en un cuaderno. El port las enseña desde la pausa, con los objetivos (los cumplidos, marcados) y el mapa reducido de la misión (`minimap.png`). Al abrirla, la interfaz pide `ui:map-positions` y el motor contesta con `engine:map-positions`, en píxeles del mapa: los comandos vivos (el que va en un vehículo, donde esté el vehículo), los objetivos del MIS y el punto de `PUNTOHUIDA`. No salen soldados. Es una foto de ese momento: la partida está en pausa. El código está en [MapScreen.vue](../../src/components/MapScreen.vue) y [missionReport.ts](../../src/engine/game/missionReport.ts).
+
 ## 10. Abierto
 
 - Qué se puede elegir después de una derrota o una victoria: las pantallas que siguen a los modos 6 a 10 (`FUN_00572940`) no se han leído.

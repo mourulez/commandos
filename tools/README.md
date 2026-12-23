@@ -15,6 +15,7 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 | Fichero | Contenido |
 | --- | --- |
 | `texts.json` | título, fecha, lugar y pistas (`MBnn.STR`), objetivos y huida ([objectives-es.json](objectives-es.json)) y mensajes de final ([str.md](../docs/formatos/str.md)) |
+| `minimap.png` | el mapa entero reducido (lado mayor de 1024 px como mucho), compuesto con los tiles visibles del VOL en su orden de dibujado, para la pantalla «Mapa y objetivos» ([minimap.ts](minimap.ts)) |
 | `briefing.png` | la ilustración de la misión para el carrusel «Jugar misión»: el recorte de 377 × 282 px desde `(13, 30)` de `BRIEFING/BRnn_RE.BMP`, sin sus rótulos; `nn` es el del guion (`.INTROSCRIPT`), no el del mapa |
 | `mission.json` | ficheros enlazados por el MIS, WAD usado, tamaño del mapa, agua animada (`water`, ver [agua.md](../docs/motor/agua.md)), lo que pide la misión (`goals`: objetivos, vehículo y punto de huida y tiempo de referencia, ver [mision.md](../docs/motor/mision.md)), recuentos |
 | `mis.json` | el MIS como árbol genérico |
@@ -110,6 +111,7 @@ Revisa los WAV nuevos, modificados y eliminados. Si cambian pistas ajenas a la t
 ## Ficheros
 
 - `convert-mission.ts`: el comando.
+- `minimap.ts`: `minimap.png`.
 - `missionTexts.ts`: `texts.json`, con las frases de `objectives-es.json`.
 - `png.ts`: codificador PNG RGBA mínimo.
 - `atlas.ts`: empaquetado en una página de 2048 px de ancho y como mucho 4096 de alto, para el mapa y para los elementos (los elementos de `MAPA0001` con la explosión de la bomba y los mapas de `MAPA0004`, `MAPA0013` y `MAPA0020` no caben en 2048), con 2 px de borde por imagen. El borde repite la textura en las BMP, para que el suelo en mosaico no tenga costuras, y repite el píxel de borde en las RLE.
