@@ -203,6 +203,50 @@ describe('Jugar misión', () => {
     expect(focused()).toBe('1')
   })
 
+  /** A keyboard move to the second mission, with the row still on the first. */
+  async function moving() {
+    const rendered = await row()
+    const second = rendered.cards[1]!
+    vi.spyOn(second, 'matches').mockReturnValue(true)
+    second.scrollIntoView = vi.fn<() => void>()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    second.focus()
+    await flushPromises()
+    const lit = () => rendered.cards.map((c) => c.classList.contains('middle'))
+    const wait = async () => {
+      vi.advanceTimersByTime(1000)
+      await flushPromises()
+    }
+    return { ...rendered, lit, wait }
+  }
+
+  it('gives up a move the row never finishes: light and focus stay together', async () => {
+    const { lit, wait, scrollTo } = await moving()
+    await scrollTo(0)
+    expect(lit()).toEqual([false, true])
+    await wait()
+    expect(lit()).toEqual([true, false])
+    expect(focused()).toBe('1')
+  })
+
+  it('looks again at the middle after a resize, though nothing scrolled', async () => {
+    const { lit, wait } = await moving()
+    await wait()
+    window.dispatchEvent(new Event('resize'))
+    await wait()
+    expect(lit()).toEqual([true, false])
+    expect(focused()).toBe('1')
+  })
+
+  it('keeps the move when the focus leaves the lit mission and comes back', async () => {
+    const { wrapper, cards, lit, scrollTo } = await moving()
+    ;(wrapper.get('.back').element as HTMLElement).focus()
+    cards[1]!.focus()
+    await scrollTo(0)
+    expect(lit()).toEqual([false, true])
+    expect(focused()).toBe('2')
+  })
+
   it('takes a scroll that arrives once the list is gone', async () => {
     const { track, click } = await row()
     const errors = vi.fn<(event: ErrorEvent) => void>((event) => event.preventDefault())

@@ -2,7 +2,7 @@
 // «Jugar misión» (ours): the imported missions side by side, one of them in the middle. A finger
 // drags the row, which stops at each mission; the arrows move the focus and the row follows.
 
-import { onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
 
 import type { MissionTexts } from '@/formats/str'
 import MenuShell from './MenuShell.vue'
@@ -29,6 +29,18 @@ const track = useTemplateRef<HTMLElement>('track')
 const broken = shallowRef<ReadonlySet<string>>(new Set())
 /** The mission the keyboard is taking the row to: until it gets there, it is the chosen one. */
 let target: number | null = null
+/** Longer than any pause between two steps of a smooth scroll. */
+const SETTLE_MS = 400
+let settling: ReturnType<typeof setTimeout> | undefined
+
+/** A row that stops, or changes size, short of the target: what is in the middle wins. */
+function settle() {
+  clearTimeout(settling)
+  settling = setTimeout(() => {
+    target = null
+    onScroll()
+  }, SETTLE_MS)
+}
 
 /** The mission in the middle of the row is the lit one, and takes the focus of another. */
 function onScroll() {
@@ -45,6 +57,7 @@ function onScroll() {
   const number = Number(middle.dataset.mission)
   if (target !== null) {
     if (number === target) target = null
+    else settle()
     return
   }
   current.value = number
@@ -56,17 +69,21 @@ function onScroll() {
 /** Only the keyboard moves the row: moving it under a pointer that is down would lose the tap. */
 function onFocus(number: number, event: FocusEvent) {
   // Already in the middle: it is the row that brought the focus here.
-  if (number === current.value) {
-    target = null
-    return
-  }
+  if (number === current.value) return
   const card = event.currentTarget as HTMLElement
   if (!card.scrollIntoView || !card.matches(':focus-visible')) return
   target = current.value = number
+  settle()
   card.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
 }
 
+onUnmounted(() => {
+  window.removeEventListener('resize', settle)
+  clearTimeout(settling)
+})
+
 onMounted(() => {
+  window.addEventListener('resize', settle)
   const card = track.value?.querySelector<HTMLButtonElement>('[data-primary]')
   card?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
   card?.focus({ preventScroll: true })
