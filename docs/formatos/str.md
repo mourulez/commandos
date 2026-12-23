@@ -37,6 +37,8 @@ Lo genera `pnpm convert:mission` en `assets/missions/<id>/`. Su tipo es `Mission
 | `messages.own`                    | todo `MAPAnnnn.STR`, por código                                                                                                                                                                                              |
 | `messages.common`                 | los códigos de final de `GLOBAL.STR` (`COMMON_MESSAGES` en [tools/missionTexts.ts](../../tools/missionTexts.ts))                                                                                                             |
 
+Una misión sin entrada en `objectives-es.json` se convierte igual, con un aviso `MISSING TEXT:`: sus objetivos llevan `text: null` y `escape` es `null`. Si tiene entrada, la conversión falla cuando falta o sobra una frase. Las misiones de `LEVELS` no pueden llevar ningún `null` en los objetivos, y en `escape` solo si su MIS no tiene `.VEHICULOHUIDA` ni `.PUNTOHUIDA`: lo comprueba [missionTexts.spec.ts](../../src/engine/map/__tests__/missionTexts.spec.ts).
+
 Quien enseñe un mensaje por su código mira primero `own` y después `common`: `MAPA0006.STR` vuelve a definir `IND2`, `INTE` e `IOK2`.
 
 ## Abierto

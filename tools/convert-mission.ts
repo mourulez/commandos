@@ -40,7 +40,7 @@ import { parseVol, type VolFile } from '../src/formats/vol.ts'
 import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
 import { packAtlas, spritesheetJson } from './atlas.ts'
 import { convertElements, debrisAnims } from './elements.ts'
-import { missionTexts, type ObjectivesFile } from './missionTexts.ts'
+import { missingText, missionTexts, type ObjectivesFile } from './missionTexts.ts'
 import { encodePng } from './png.ts'
 import { buildSpriteIndex } from './spriteIndex.ts'
 
@@ -86,11 +86,12 @@ function main(id: string | undefined) {
   const objectivesFile = JSON.parse(
     readFileSync(join(ROOT, 'tools', 'objectives-es.json'), 'utf8'),
   ) as ObjectivesFile
+  const objectives = resolveObjectives(misTree)
   const texts = missionTexts(id, {
     notes: readStr(briefingTexts),
     own: files.texts ? readStr(files.texts) : [],
     global: readStr('GLOBAL.STR'),
-    objectives: resolveObjectives(misTree),
+    objectives,
     entry: objectivesFile[id],
   })
 
@@ -201,6 +202,7 @@ function main(id: string | undefined) {
   console.log(`   atlas ${atlas.width}×${atlas.height}`)
   console.log(`   elem-atlas ${elemAtlas.width}×${elemAtlas.height}`)
   for (const what of elements.missing) console.log(`   MISSING: ${what}`)
+  if (!objectivesFile[id]) console.log(`   ${missingText(id, objectives)}`)
   for (const warning of elements.warnings) console.log(`   warning: ${warning}`)
   for (const line of actionWarnings(elements.entities)) console.log(line)
   for (const [what, names] of Object.entries(spriteIndex.missing)) {

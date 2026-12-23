@@ -26,14 +26,14 @@ Lee `source-data/original/DATOS` (o `DATOS` dentro de la carpeta que diga `COMMA
 | `anims.json` | los ANM de `ELEM` que usan esas entidades |
 | `elem-atlas.json` + `elem-atlas.png` | sus sprites; las claves son `ANM/SPRITE` |
 
-Falla antes de borrar o escribir nada si a un `.OBJETIVO` del MIS le falta su frase en `objectives-es.json` o sobra una (y dice cuál), si falta la huida, si un tile visible usa un sprite que no está en el WAD o si un atlas no cabe: la carpeta de la misión queda como estaba. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
+Falla antes de borrar o escribir nada si la misión tiene entrada en `objectives-es.json` y a un `.OBJETIVO` del MIS le falta su frase o sobra una (y dice cuál) o falta `escape`, si un tile visible usa un sprite que no está en el WAD o si un atlas no cabe: la carpeta de la misión queda como estaba. Los que faltan en tiles ocultos (`-`) o en CHOQ solo se avisan, porque no se pintan. En las entidades, las macros, ANM, WAD o sprites que faltan se avisan con `MISSING:`, y las variables de macro sin valor, con `warning:`. Una misión sin entrada en `objectives-es.json` se convierte igual y avisa con `MISSING TEXT:`; en su `texts.json` los objetivos quedan con el texto a `null`. La salida es determinista: regenerar sin cambios en el origen no produce diff.
 
 Al final avisa de las acciones del MIS que el port no modela (`not modelled:`), cada una con cuántas entidades la llevan y la tarea de [to-do.md](../to-do.md) que la cubre, y aparte, destacadas (`UNKNOWN ACTIONS`), de las que no están en ninguna de las dos listas de [src/formats/actions.ts](../src/formats/actions.ts). Las que se modelan solo en parte no se avisan: lo que les falta está en `MODELLED_ACTIONS`.
 
 ### Añadir un mapa
 
-1. Escribe en [objectives-es.json](objectives-es.json), con el número del mapa, una frase por cada `.OBJETIVO` de su MIS (por su nombre) y la de la huida (`escape`, o `null` si no la tiene). Una misión sin `.OBJETIVOS` lleva sus frases en `loose`. Las frases salen de su briefing y de su `MBnn.STR`: cortas, en imperativo y sin detalles inventados.
-2. Conviértelo: `pnpm convert:mission <id>`. No debe quedar ningún `MISSING:`.
+1. Conviértelo: `pnpm convert:mission <id>`. No debe quedar ningún `MISSING:`. El aviso `MISSING TEXT:` no impide probarlo.
+2. Antes de ponerlo en `LEVELS`, escribe en [objectives-es.json](objectives-es.json), con el número del mapa, una frase por cada `.OBJETIVO` de su MIS (por su nombre) y la de la huida (`escape`, o `null` si no la tiene). Una misión sin `.OBJETIVOS` lleva sus frases en `loose`. Las frases salen de su briefing y de su `MBnn.STR`: cortas, en imperativo y sin detalles inventados. Después, vuelve a convertirlo.
 3. Ponlo en `LEVELS` ([src/engine/map/missionAssets.ts](../src/engine/map/missionAssets.ts)), con su número de nivel, y abre el juego con `?nivel=<n>`.
 4. Mira qué le falta:
    - el aviso de acciones de la conversión, para las mecánicas que no hace;

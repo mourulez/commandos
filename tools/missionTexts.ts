@@ -39,14 +39,24 @@ export const COMMON_MESSAGES = [
   'NOVE',
 ]
 
-/** The objectives and the escape of mission `id`. Throws if they do not match the MIS's names. */
+/** The warning for a mission with no entry in objectives-es.json, which converts anyway. */
+export function missingText(id: string, names: readonly string[]): string {
+  const objectives = names.length > 0 ? `no phrase for ${names.join(', ')}` : 'no phrases'
+  return `MISSING TEXT: mission ${id} has no entry in tools/objectives-es.json: ${objectives}; no escape phrase`
+}
+
+/**
+ * The objectives and the escape of mission `id`. Without an entry, the phrases are null: the
+ * mission is only converted to try it. With one, throws if it does not match the MIS's names.
+ */
 export function missionObjectives(
   id: string,
   names: readonly string[],
   entry: ObjectivesEntry | undefined,
 ): Pick<MissionTexts, 'objectives' | 'escape'> {
-  const phrases = entry?.objectives ?? {}
-  const loose = entry?.loose ?? []
+  if (!entry) return { objectives: names.map((name) => ({ id: name, text: null })), escape: null }
+  const phrases = entry.objectives ?? {}
+  const loose = entry.loose ?? []
   const written = (text: unknown) => typeof text === 'string' && text.trim() !== ''
   const problems: string[] = []
 
@@ -57,7 +67,7 @@ export function missionObjectives(
   if (loose.length > 0 && names.length > 0)
     problems.push('loose phrases are only for a MIS without .OBJETIVOS')
   if (!loose.every(written)) problems.push('empty loose phrase')
-  if (!entry || (entry.escape !== null && !written(entry.escape)))
+  if (entry.escape !== null && !written(entry.escape))
     problems.push('no escape phrase (null if the mission has no escape)')
   if (problems.length > 0)
     throw new Error(`tools/objectives-es.json, mission ${id}: ${problems.join('; ')}`)
@@ -67,7 +77,7 @@ export function missionObjectives(
       ...names.map((name) => ({ id: name, text: phrases[name]! })),
       ...loose.map((text) => ({ id: null, text })),
     ],
-    escape: entry!.escape,
+    escape: entry.escape,
   }
 }
 

@@ -79,10 +79,11 @@ export interface MissionTexts {
   hints: string[]
   /**
    * In the MIS's order, with the name of its `.OBJETIVO`; a null `id` is a phrase of ours for a
-   * mission whose MIS has no `.OBJETIVOS`.
+   * mission whose MIS has no `.OBJETIVOS`. A null `text` is a phrase not written yet, only in a
+   * mission that is not playable yet.
    */
-  objectives: { id: string | null; text: string }[]
-  /** Null when the mission has no escape. */
+  objectives: { id: string | null; text: string | null }[]
+  /** Null when the mission has no escape, or its phrases are not written yet. */
   escape: string | null
   /** End-of-mission messages by their code: the mission's own go before the common ones. */
   messages: { own: Record<string, string>; common: Record<string, string> }

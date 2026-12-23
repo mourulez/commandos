@@ -6,6 +6,7 @@ import { resolveObjectives, type MisList } from '../../src/formats/mis.ts'
 import { parseStr, type MissionTexts } from '../../src/formats/str.ts'
 import {
   COMMON_MESSAGES,
+  missingText,
   missionObjectives,
   missionTexts,
   type ObjectivesFile,
@@ -28,7 +29,19 @@ describe('missionObjectives', () => {
     expect(() => missionObjectives('0042', ['A', 'C'], entry)).toThrow(
       /0042: no phrase for C; not an \.OBJETIVO of the MIS: B/,
     )
-    expect(() => missionObjectives('0042', ['A'], undefined)).toThrow(/no phrase for A.*escape/)
+    expect(() => missionObjectives('0042', ['A'], { escape: null })).toThrow(/no phrase for A/)
+  })
+
+  it('leaves the phrases null for a mission without an entry, and says what is missing', () => {
+    expect(missionObjectives('0042', ['A', 'B'], undefined)).toEqual({
+      objectives: [
+        { id: 'A', text: null },
+        { id: 'B', text: null },
+      ],
+      escape: null,
+    })
+    expect(missingText('0042', ['A', 'B'])).toMatch(/^MISSING TEXT: .*0042.*no phrase for A, B/)
+    expect(missingText('0042', [])).toMatch(/^MISSING TEXT: .*no phrases; no escape/)
   })
 
   it('takes loose phrases only for a MIS without objectives', () => {
