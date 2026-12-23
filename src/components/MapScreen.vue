@@ -19,7 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ back: [] }>()
 
 // Only the addresses: a mission's map is fetched when this screen shows it.
-const maps = import.meta.glob<string>('@assets/missions/*/minimap.png', {
+const maps = import.meta.glob<string>('@assets/missions/*/minimap.webp', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -27,7 +27,7 @@ const maps = import.meta.glob<string>('@assets/missions/*/minimap.png', {
 const minimap = computed(
   () =>
     Object.entries(maps).find(([path]) =>
-      path.endsWith(`/missions/${props.mission}/minimap.png`),
+      path.endsWith(`/missions/${props.mission}/minimap.webp`),
     )?.[1],
 )
 

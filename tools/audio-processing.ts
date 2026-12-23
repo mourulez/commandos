@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const portable = join(root, 'node_modules/.cache/audio-preview/ffmpeg.exe')
-const ffmpeg = process.env.FFMPEG_PATH || (existsSync(portable) ? portable : 'ffmpeg')
+export const ffmpeg = process.env.FFMPEG_PATH || (existsSync(portable) ? portable : 'ffmpeg')
 /** The rate of the voices and effects; the failure music is twice this. */
 export const rate = 11025
 const rates = [rate, 2 * rate]

@@ -15,7 +15,7 @@
 //   entities.json  MIS elements and patrols, macros expanded, still pose resolved; alarm sensors
 //   texts.json     title, date, place, hints, objectives and end messages (docs/formatos/str.md)
 //   briefing.png   the mission's picture for the menu, cropped from BRIEFING/BRnn_RE.BMP
-//   minimap.png    the whole map reduced, for the «Mapa y objetivos» screen
+//   minimap.webp   the whole map reduced, for the «Mapa y objetivos» screen
 //   interface.json `.INTERFACE`: each commando's verbs, the multiple interface, the faces' order
 //   anims.json     the ELEM ANMs those entities use
 //   elem-atlas.json, elem-atlas.png   their sprites; keys are `ANM/SPRITE`
@@ -43,11 +43,13 @@ import { parseVol, type VolFile } from '../src/formats/vol.ts'
 import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
 import { packAtlas, spritesheetJson } from './atlas.ts'
 import { briefingImageName, cropBriefing } from './briefingArt.ts'
+import { runWithFFmpeg } from './audio-processing.ts'
 import { convertElements, debrisAnims } from './elements.ts'
 import { renderMinimap } from './minimap.ts'
 import { missingText, missionTexts, type ObjectivesFile } from './missionTexts.ts'
 import { encodePng } from './png.ts'
 import { buildSpriteIndex } from './spriteIndex.ts'
+import { encodeWebp } from './webp.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DATA = join(process.env.COMMANDOS_ORIGINAL || join(ROOT, 'source-data', 'original'), 'DATOS')
@@ -150,6 +152,10 @@ function main(id: string | undefined) {
   // The houses the header makes destructible (`.AUTOEXPCASAS`, `.CASASFUERTES`).
   const houseExplosions = resolveHouseExplosions(misTree)
 
+  // Before the folder is emptied: it needs FFmpeg.
+  const images = new Map(decoded.map(({ image, rgba }) => [image.name, { ...image, rgba }]))
+  const minimap = encodeWebp(renderMinimap(vol, images))
+
   // 7. Write the mission.
   rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'sprites'), { recursive: true })
@@ -182,9 +188,7 @@ function main(id: string | undefined) {
   writeJson(join(out, 'entities.json'), entitiesFile)
   writeJson(join(out, 'interface.json'), missionInterface)
   writeJson(join(out, 'texts.json'), texts)
-  const images = new Map(decoded.map(({ image, rgba }) => [image.name, { ...image, rgba }]))
-  const minimap = renderMinimap(vol, images)
-  writeFileSync(join(out, 'minimap.png'), encodePng(minimap.rgba, minimap.width, minimap.height))
+  writeFileSync(join(out, 'minimap.webp'), minimap)
   writeFileSync(
     join(out, 'briefing.png'),
     encodePng(briefing.rgba, briefing.width, briefing.height),
@@ -230,4 +234,4 @@ function main(id: string | undefined) {
   }
 }
 
-main(process.argv[2])
+runWithFFmpeg(() => main(process.argv[2]))

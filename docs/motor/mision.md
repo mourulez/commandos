@@ -370,7 +370,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 
 ### La pantalla «Mapa y objetivos» (nuestro)
 
-El original enseña las pistas en un cuaderno. El port las enseña desde la pausa, con los objetivos (los cumplidos, marcados) y el mapa reducido de la misión (`minimap.png`). Al abrirla, la interfaz pide `ui:map-positions` y el motor contesta con `engine:map-positions`, en píxeles del mapa: los comandos vivos (el que va en un vehículo, donde esté el vehículo), los objetivos del MIS y el punto de `PUNTOHUIDA`. No salen soldados. Es una foto de ese momento: la partida está en pausa. El código está en [MapScreen.vue](../../src/components/MapScreen.vue) y [missionReport.ts](../../src/engine/game/missionReport.ts).
+El original enseña las pistas en un cuaderno. El port las enseña desde la pausa, con los objetivos (los cumplidos, marcados) y el mapa reducido de la misión (`minimap.webp`). Al abrirla, la interfaz pide `ui:map-positions` y el motor contesta con `engine:map-positions`, en píxeles del mapa: los comandos vivos (el que va en un vehículo, donde esté el vehículo), los objetivos del MIS y el punto de `PUNTOHUIDA`. No salen soldados. Es una foto de ese momento: la partida está en pausa. El código está en [MapScreen.vue](../../src/components/MapScreen.vue) y [missionReport.ts](../../src/engine/game/missionReport.ts).
 
 ## 10. Abierto
 
