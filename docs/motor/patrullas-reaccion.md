@@ -460,6 +460,7 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 - Faltan también: los blancos en vehículos (modo 4) y en casas (modo 5) — un comando que se mete en una casa o en el camión es uno que se pierde de vista —, el aviso al chocar con un comando y `PASO`.
 - La **tolerancia** está en los datos, pero no se usa: en una patrulla que no detiene, un blanco no pasa ni un tick vigilado.
 - Lo que un soldado **en formación** hace al ver a su referencia (fijar la vista en ella, `FUN_005421a0`) no está: cambiaría hacia dónde miran en la marcha.
+- **Una patrulla se puede quedar atascada en línea recta.** Con la línea libre en el SEC, `AcpAndar` repite `MSGO_MOTOR_GOTO` cada tick y no atiende `DESTINOINALCANZABLE` (observado; `MSGA_MOTOR_CRISIS`, solo tras una crisis suya, `+0x54`), así que todo depende del rodeo del motor. Visto en pruebas al azar en la 0000: contra **el camión**, si el comando se perdió de vista detrás, el cabo y su soldado empujan sin fin y la patrulla no sale del conflicto, porque en el port el motor de los soldados no rodea los cascos ([obstaculos-choq.md](obstaculos-choq.md), es **nuestro**: el original usa el método 34, sin leer del todo); y contra `BARRIL5`, que está junto a una pared, si el cabo vuelve a su ruta por ese lado (ahí el rodeo es el del original, según lo leído).
 
 ### 4.4 Lo que falta por entregas
 
