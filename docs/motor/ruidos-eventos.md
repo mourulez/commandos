@@ -51,12 +51,12 @@ Así que **un ruido vive en su tick y en el siguiente**. Quien escucha una vez p
 
 | Quién | Registro |
 | --- | --- |
-| Señuelo (`FUN_005289d0`, al encender y apagar; también lo para `MSGA_ENTRADAENCONTENEDOR`) | tipo 2, `DCOY` |
+| Señuelo (`FUN_005289d0`, al encender y apagar; también lo para `MSGA_ENTRADAENCONTENEDOR`, y `MSGA_SALIDADECONTENEDOR` apaga el que quedó encendido) | tipo 2, `DCOY` |
 | Ráfaga de un comando (`ClassAUDisparar`, `0x426fa3`) | tipo 3, `MET0` |
 | Torreta (`0x5343b0`) | tipo 3; `LANCHA` → `METL`, `TANQUE` → `METT`, `NORMAL` → `MET0`, `PESADA` → `MET1` |
 | Nido (constructor `0x514a80`, `+0x128`; empieza y para en `0x514e80`, con su sonido) | tipo 3, `MET1` |
 
-El **tic-tac no es un ruido**. La bomba tiene en `+0x12c` un objeto con `#TKTK` (`0x4e4a80`), pero lo crea `FUN_005d8b20`, que hace solo un sonido (lo mueve `FUN_005d7300` y lo enciende `FUN_005d8570`); no hay otra referencia a `#TKTK`. El señuelo, además de su ruido que dura, baja cada tick los contadores de `.INTERVALOSND` (`FUN_00528700`, `+0x2c` y `+0x30`), que no se ha visto que nadie lea.
+El **tic-tac no es un ruido**. La bomba tiene en `+0x12c` un objeto con `#TKTK` (`0x4e4a80`), pero lo crea `FUN_005d8b20`, que hace solo un sonido (lo mueve `FUN_005d7300` y lo enciende `FUN_005d8570`); no hay otra referencia a `#TKTK`. El señuelo, además de su ruido que dura, baja cada tick el contador de `.INTERVALOSND` (`FUN_00528700`, `+0x2c` y `+0x30`): no se ha visto que nadie lo lea.
 
 **El oído** (`ClassOido01`, `FUN_005b5530` → `FUN_005d9d20` → `FUN_005b5360`) recorre los de una vez y después los que duran, se salta los propios y, según el tipo, manda `MSGA_SONIDO_AMBIENTE`, `_ATENCION` o `_PELIGRO`. Oye el ruido cuya distancia **en planta** es **estrictamente** menor que su radio (`FUN_005d9a00`, `FUN_005d9ae0`): justo a esa distancia, no. Su lector (`0x5b50f0`) no lee claves: el `.UMBRAL` del MIS no entra por él.
 
@@ -123,10 +123,9 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 | `ALTO`, `QIEN`, `VMUE`, `ALRM` | los gritos de los soldados y del artillero (`addVoice`, en `world/soldiers/soldiers.ts` y `nests.ts`) |
 | `MET0` de una vez | la ráfaga de un soldado (`soldiers.ts`) |
 | `MET0`, `MET1`, `METL` que duran | la ráfaga de un comando (`guns.ts`), el nido (`nests.ts`) y la lancha (`patrolBoat.ts`): mientras dura su sonido, donde esté quien lo hace (`holdNoise`) |
-| `DCOY` | el señuelo encendido (`beatDecoys`, `world/verbs/decoy.ts`; §2.4) |
-| `TKTK` que dura | la bomba mientras hace tic-tac (`holdTickTocks`, `world/verbs/bomb.ts`; §2.4) |
+| `DCOY` que dura | el señuelo encendido (`holdDecoys`, `world/verbs/decoy.ts`): desde que se enciende hasta que se apaga o se recoge. Al soltarlo sale apagado |
 
-Los que duran, `DCOY` y `TKTK` se ponen en `stepEars` (`world/soldiers/ears.ts`), al final del tick, cuando todos se han movido. **Faltan** `LADR` y `CLXN` (no hay perros ni bocinas) y los demás códigos de lo que aún no existe.
+Los que duran se ponen en `stepEars` (`world/soldiers/ears.ts`), al final del tick, cuando todos se han movido. El tic-tac de la bomba es solo un sonido, como en el original (§1.1): `TKTK` está en la tabla de radios y nadie lo emite. **Faltan** `LADR` y `CLXN` (no hay perros ni bocinas) y los demás códigos de lo que aún no existe.
 
 **El oído** ([hearing.ts](../../src/sim/hearing.ts)): `NOISE_RADIUS`, `canHear` (no es suyo y la distancia en planta es menor que el radio) y `hear`, que da copias de lo oído en el orden de `heardNoises`. `Unit.heard` es `null` en quien no tiene oído (`UnitInit.ears`: el `.OIDO` del MIS y los soldados de patrulla, `missionWorld.ts`) y, en los demás, lo oído en el último tick: `{ kind, code, by, at, sector }`. `stepEars` lo rehace después de `see` y antes de `ageNoises`; quien reacciona lo lee en el tick siguiente:
 
@@ -160,16 +159,13 @@ Lo hace `World.dump` ([guardado.md](guardado.md)).
 | --- | --- |
 | `noises` | sí: los del último tick aún se oyen en el siguiente |
 | `lastingNoises` | sí |
-| `Unit.heard` | sí: lo lee el tick siguiente |
-| el contador `beat` del señuelo | sí (formato 2 del guardado) |
+| `Unit.heard` | sí: lo lee el tick siguiente (formato 2 del guardado) |
 | `events` | no: ya se han repartido y se vacían al empezar el tick |
 | `eventConsumers` | no: es configuración |
 
 ### 2.4 Nuestro
 
 - El oído es una sola pasada al final del tick: cada oyente recibe cada ruido de una vez en los dos ticks; el original, una o dos según el turno.
-- **El señuelo** hace `DCOY` de una vez al encenderlo y después cada `.INTERVALOSND` ticks (30). El original hace un `DCOY` **que dura** mientras está encendido (§1.1). Para seguirlo, `beatDecoys` usaría `holdNoise`.
-- **La bomba** hace `TKTK` (atención, que dura) mientras hace tic-tac. El original **no hace ese ruido** (§1.1). Para seguirlo, se quita `holdTickTocks`.
 - Un muerto y un cuerpo que alguien lleva no oyen, como no ven. El que va en un vehículo o está en una casa sí.
 - El punto A del ruido no se guarda: no se ha visto quién lo lea.
 - Un ruido que dura se reconoce por quién lo hace y su código; el original, por su registro.
