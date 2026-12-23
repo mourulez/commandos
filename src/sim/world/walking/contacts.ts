@@ -41,12 +41,13 @@ const OBJECT_PRIORITY = 2
  * Then, if neither is FL_NOSOLIDO (`+0x228` bit 1: none of these is), the
  * bumper answers (a pedestrian's only one, `sim+0x24`; ParachoquesPeaton method 6, FUN_00460840):
  * 0 against a pedestrian (its simulator's priority, `+4`, is 1) while its own motor asks to move
- * (`parachoques+0x20`, the simulator's `+0xa4`); 3 otherwise, whatever the other is (its answers turned off, `+0x24 = ~sim+0xb8 | sim+0xbc`, never have bit 0x10: the motors'
- * masks are 0xff or 0xfb, `setPhaseMask`, and `+0xbc` only takes bits 0xe). With 3 the velocity of
+ * (`parachoques+0x20`, the simulator's `+0xa4`); 3 otherwise, whatever the other is (its answers
+ * turned off, `+0x24 = ~sim+0xb8 | sim+0xbc`, never have bit 0x10: the motors' masks are 0xff or
+ * 0xfb, `setPhaseMask`, and `+0xbc` only takes bits 0xe). With 3 the velocity of
  * the step already taken is corrected as against a CHOQ volume (FUN_0043e9d0, `deflect`), from
  * where it was (`position − velocity`): an orbit round the other's centre at both radii + 0.01, or
- * round a hull's vertex, a slide along its edge, or none left inside it. The simulator moves it by that on the next ticks (`integrateWalker`), so the
- * ones that stand are pushed apart and out of the way of those that walk. Between pedestrians,
+ * round a hull's vertex, a slide along its edge, or none left inside it. The simulator moves it by
+ * that on the next ticks (`integrateWalker`), so the ones that stand are pushed apart and out of the way of those that walk. Between pedestrians,
  * whatever the answer, the other is asked to step aside across this one's way if it stands (its
  * method 22, `makeWay`); and after an answer that is not 0, this one, if it stands, is asked to get
  * away from the other (its method 21, `standOff`): both are asked of the next tick's step.

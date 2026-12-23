@@ -41,9 +41,10 @@ export interface WalkerSim {
   wallTouched: boolean
   /**
    * What the contacts' pass asked of it for the next tick (`sim+0x68`, `+0x6c`, the step the
-   * motor asks through, `[sim+0x8c]+0x2c`): methods 21 (`shove`, `standOff`) and 22 (`makeWay`) add to it
-   * after method 14 has emptied it, and the motor's next step adds to it in turn (FUN_004354e0),
-   * so the next integration makes up the velocity along both (`integrateWalker`).
+   * motor asks through, `[sim+0x8c]+0x2c`): methods 21 (`shove`, `standOff`) and 22
+   * (`makeWay`) add to it after method 14 has emptied it, and the motor's next step adds to it in
+   * turn (FUN_004354e0), so the next integration makes up the velocity along both
+   * (`integrateWalker`).
    */
   pushX: number
   pushY: number
