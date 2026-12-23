@@ -12,7 +12,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | SOL-04.3 | implementador, Opus | `tarea/SOL-04.3` | `22a0783` | 0 | Terminada y rebasada (copia `agent-aed789e784865ce9e`, `SAVE_VERSION` 6). En revisión desde el 2026-12-23. Al integrar: `CLAUDE.md` (cuerpos, bajas y relevo del cabo) y SOL-08 (`calmDown` no pide refuerzos: un cabo solo de `PATR_BUNKER` se iría del mapa si SOL-07.2 llega antes). Después, en serie: VEH-08.2, SOL-07.1, SOL-04.2 y SOL-07.2 |
 | SOL-03 | implementador, Opus | `tarea/SOL-03` | `88fb14f` | 0 | Encargada el 2026-12-23: sensores, sirena, indicador y reparto. Tiene `gameSession.ts`. `SAVE_VERSION`, 7 (la 6 es de SOL-04.3). La reacción de las patrullas (`REACT_EVENTS`) es de SOL-04.6, y salir de casa, de SOL-08 |
-| VEH-08.1 | implementador, Opus | `tarea/VEH-08.1` | `4769b97` | 0 | Encargada el 2026-12-23. Después de ella y de SOL-04.3, la VEH-08.2, que va antes que SOL-07.1 (las dos tocan `squad.ts` y `squadBrain.ts`) |
+| VEH-08.1 | implementador, Opus | `tarea/VEH-08.1` | `4769b97` | 0 | Terminada y rebasada (`cf07f85`, copia `agent-a068c0c87a74a5290`; no cambia el formato guardado). En revisión desde el 2026-12-23. Al integrar: `CLAUDE.md` (los soldados rodean los vehículos parados; vehículos, barriles y cepos empujan) y VEH-08.2 (la semilla 143). **Después, investigar VEH-01 cuanto antes**: sin atropellos, el camión y la lancha arrastran a quien pillan, incluso fuera del mapa. Luego, la VEH-08.2, que va antes que SOL-07.1 |
 
 «Desde» es el commit del que sale la rama.
 
