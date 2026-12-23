@@ -137,7 +137,7 @@ Con la bandera 2 puesta no vuelve a cancelar nada. **Volver al modo 0 no la quit
 | Pistola y metralleta | sí | **las guarda** (`MSGA_ARMA_ENFUNDADA`); `NM`, o `IM` sin munición | `FUN_004261e0` |
 | Cuchillo | sí | lo guarda; `NM` | `FUN_0041f080` |
 | Barril a cuestas | sí | lo suelta en el primer hueco a 21 de él; si no cabe en ninguno, `IM` y **lo sigue llevando** | `FUN_00423ed0` |
-| Cuerpo a cuestas (`AUGarfio`) | sí | igual, `FUN_0042a490`; `NM` | `FUN_0042a950` |
+| Cuerpo a cuestas (`AUGarfio`) | sí | lo suelta en el primer hueco de 8, cada 45° (`FUN_0042a490`); si no cabe, lo sigue llevando; en los dos casos `NM` | `FUN_0042a950` |
 | Mano (coger, usar), subir a un vehículo | sí | se queda a medias, sin voz | `FUN_004244c0`, `FUN_00432050`, `FUN_00433170` |
 | Escalar | sí, salvo en la fase 4 | se queda donde está | `FUN_004285a0` |
 | Bucear | solo si puede salir a flote allí (`FUN_004221a0`) | emerge; `NM` | `FUN_00422d50` |
@@ -172,7 +172,7 @@ El «¡alto!» de una patrulla o de un soldado manda `MSGA_ALTO` al comando (`0x
 La da `FUN_00550290` al ver que el comando ya es suyo (modo 2, dueño él, blanco en modo ≠ 0), o `FUN_0054c720`. **Se manda una sola vez.**
 
 - `DETE`; la tolerancia gastada sube a 95 como poco (`TOLERANCIA − 5`); blanco en modo 0.
-- Referencia: el cabo. **Detrás: `FORMY` (30).** Derecha, con n blancos e i su puesto en la lista:
+- Referencia: el cabo. **Detrás: `FORMY` (30).** Derecha, con n blancos en la lista (presos o no) e i su puesto en ella:
 
 ```
 n = 1:  0
