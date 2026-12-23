@@ -401,7 +401,7 @@ Su lector (`FUN_00521750`) lee la lista `.CHISPAS`: un sistema de partículas po
 2. Ese bicho, al empezar a destruirse (`FUN_00500750`), le manda `MSGA_EXPLOTA_AHORAEXPLOTO`.
 3. Con él:
    - manda `MSGA_ARGG` a su bicho. Su `acCasa` (`FUN_004efd50` → `FUN_004eec60`) deja a 0 los soldados que regenera (`+0x78`) y a cada uno de los que tiene dentro (`+0x84`, la lista de `+0x9c`) le manda un impacto `BOMBA` de potencia 100, de sí mismo (`FUN_00587990`): mueren en el acto;
-   - avisa a la misión con su propia casa (`0x4f0dab`: `ClassIntendencia`, evento 3, `FUN_00466650`, que la cuenta por el bando de `bicho+0x22c`; [ruidos-eventos.md](ruidos-eventos.md#12-los-eventos-obs));
+   - avisa a la misión con su propia casa (`0x4f0dab`: `ClassIntendencia`, evento 3, `FUN_00466650`, que la cuenta por su clase; [ruidos-eventos.md](ruidos-eventos.md#12-los-eventos-obs));
    - se manda `MSG_DESACTUAR`: `ClassBicho` (`FUN_0055b380`) destruye sus acciones (la lista de `bicho+0x164`), así que ya no hay `acCasa` y nadie entra ni sale;
    - sale de las listas de `FUN_00619940`, `FUN_006197b0`, `FUN_006197f0` y `FUN_00619810`.
 

@@ -89,10 +89,10 @@ function blow(w: World, id: string): number {
   )
   return untilTold(w, 'dead', id)
 }
-/** They start to die in the tick just run, once the mission has been evaluated: T. */
+/** They are hit to death between two ticks, and start to fall in the next one: T. */
 function kill(w: World, ...ids: string[]): number {
   for (const id of ids) w.impact(w.unit(id)!, { type: IMPACT.bomb, power: 200, from: null })
-  return w.tick - 1
+  return w.tick
 }
 
 function put(w: World, id: string, x: number, y: number): void {
@@ -154,16 +154,17 @@ describe('mission 1 (§8.1)', () => {
     expect(run(w, 300)).toEqual([[out + 1, 1, 'won']])
   })
 
-  it("the radio's explosion kills one in the same T: 2, when the fire is out", () => {
+  it("the radio's explosion kills one in the same T: 1, as it does not fall until T+1", () => {
     const w = begun()
     put(w, 'CONDUC', 330, 420)
     const T = blow(w, 'RADIOEXP')
     expect(w.tick - 1).toBe(T)
     expect(w.unit('CONDUC')!.death?.phase).toBe('dying')
     run(w, 1)
-    expect(w.mission!.held).toBe(2)
+    expect(w.unit('CONDUC')!.death?.phase).toBe('falling')
+    expect(w.mission!.held).toBe(1)
     const out = untilTold(w, 'destroyed', 'RADIOEXP')
-    expect(run(w, 300)).toEqual([[out + 1, 2, 'lost']])
+    expect(run(w, 300)).toEqual([[out + 1, 1, 'won']])
   })
 
   it('one dies before: warning 8 in the tick after, and it goes on; the radio, then, is 2', () => {
@@ -184,7 +185,7 @@ describe('mission 1 (§8.1)', () => {
       untilTold(w, 'dead', 'CONDUC')
       expect(run(w, 5).map(([, code]) => code)).toEqual([8])
       const T = kill(w, 'COMANDO')
-      run(w, 1)
+      run(w, 2)
       expect(w.mission).toMatchObject({ waiting: true, pending: 4 })
       if (radio) blow(w, 'RADIOEXP')
       expect(run(w, 400)).toEqual([[T + 102, 4, 'lost']])
@@ -301,6 +302,21 @@ describe('mission 2 (§8.2)', () => {
     expect(run(w, 300)).toEqual([[T, 2, 'lost']])
   })
 
+  it('one dies in the truck: out of it as it stops being alive, so the 3 does not repeat', () => {
+    const w = parked()
+    toExit(w)
+    getIn(w, ...ALL)
+    const T = w.tick
+    expect(run(w, 5)).toEqual([[T, 3, 'warning']])
+    kill(w, 'FRANCOT')
+    expect(w.unit('FRANCOT')!.aboard).not.toBeNull()
+    run(w, 1)
+    expect(w.unit('FRANCOT')!).toMatchObject({ aboard: null, death: { phase: 'falling' } })
+    // Nor does the 8 come out: the 3 was the last warning, and nothing has rearmed them.
+    expect(run(w, 300)).toEqual([])
+    expect(w.mission).toMatchObject({ rearmed: false, toldDead: true })
+  })
+
   it('all of them die: 4, 101 ticks after it is seen', () => {
     const w = parked()
     const T = kill(w, ...ALL)
@@ -375,7 +391,7 @@ describe('a save of the mission', () => {
     const w = mission('0001')
     const T = kill(w, 'COMANDO', 'FRANCOT', 'LANCHERO', 'ARTIFIC', 'CONDUC')
     run(w, 40)
-    expect(w.mission).toMatchObject({ waiting: true, pending: 4, countdown: 61 })
+    expect(w.mission).toMatchObject({ waiting: true, pending: 4, countdown: 62 })
     expect(same('0001', w, 100)).toEqual([[T + 102, 4, 'lost']])
   })
 

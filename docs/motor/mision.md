@@ -83,7 +83,9 @@ La espera se arma con 100: si se arma en el tick E, el final sale en **E + 101**
 
 ### 3.2 `FUN_004656a0`, paso a paso
 
-`vivos` (`FUN_005f4f40`) = los de C que ni están muertos (la bandera `+0x228 & 0x1000`, puesta al **empezar** a morir) ni son presos encerrados (dentro de algo, `+0x138`, y con el estado `+0x180` a 2). `total` = cuántos hay en C.
+`vivos` (`FUN_005f4f40`) = los de C que ni están muertos (la bandera `+0x228 & 0x1000`) ni son presos encerrados (dentro de algo, `+0x138`, y con el estado `+0x180` a 2). `total` = cuántos hay en C.
+
+Esa bandera no la pone el impacto (`FUN_00512790`, que solo deja a `ClassAcMuerte` en el estado 3), sino su tick siguiente, al empezar a caer (`0x512d66`, en `FUN_005129d0`).
 
 ```
 evaluar():
@@ -285,7 +287,7 @@ Fondo por rango, `PUNT001.BMP` a `PUNT011.BMP`; los nombres de rango, `4000` a `
 
 ## 8. Ejemplos para tests
 
-T es el tick en que algo cede; la primera evaluación que lo ve es la de T+1.
+T es el tick en que algo cede; la primera evaluación que lo ve es la de T+1. Un comando deja de contar como vivo cuando **empieza a caer**, un tick después del impacto.
 
 ### 8.1 Misión 1 (3 comandos; `RADIOEXP` en (298, 357), `TIEMPO` 50, explosión de radio 150 y daño 200)
 
@@ -293,9 +295,9 @@ T es el tick en que algo cede; la primera evaluación que lo ve es la de T+1.
 | --- | --- |
 | `RADIOEXP` empieza a arder en T, los tres vivos | en T+1 queda decidido el **1**; sale en la primera pasada con el fuego apagado |
 | lo mismo, y un comando muere entre T+2 y el final del fuego | sigue siendo **1** |
-| la explosión de la radio mata a un comando en el mismo T | **2** (`ALOL`), también al apagarse: la bandera de muerto ya está puesta en T+1 |
+| la explosión de la radio mata a un comando en el mismo T | **1**: no empieza a caer hasta T+1, después de la evaluación, que aún ve tres vivos |
 | un comando muere antes | aviso **8** en el tick siguiente a su «muerto», y se sigue jugando; al volar la radio, **2** |
-| mueren los tres antes de volarla: el último empieza a morir en T | se arma la espera en T+1 y sale el **4** en T+102 |
+| mueren los tres antes de volarla: el último empieza a caer en T | se arma la espera en T+1 y sale el **4** en T+102 |
 | lo mismo, y la radio vuela durante la espera | **4**: ya no se evalúa |
 
 Los códigos 3, 5, 6 y 7 no pueden salir: no hay vehículo.
@@ -309,9 +311,10 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 | `DEPOSITO` ardió, los cinco en `CAMION` y el camión entra en el sector 83 | **1**, en la primera evaluación, sin espera |
 | lo mismo, pero uno de los cinco no ha subido, o el camión no está en el 83 | nada: se sigue jugando |
 | los cinco en el camión, en el 83, sin volar `DEPOSITO` | aviso **3** una vez; si alguien baja y vuelve a subir, otra |
+| y uno de ellos muere dentro | nada: sale del camión en el mismo tick en que deja de contar como vivo ([§9](#9-en-el-port)) |
 | y desde dentro, sin moverse, `DEPOSITO` vuela | **1**: el orden da igual |
 | uno murió (aviso **8**), `DEPOSITO` ardió y los cuatro suben al camión | **2** en el acto, **en cualquier sitio** del mapa |
-| mueren todos | **4** a los 101 ticks de verlo |
+| mueren todos: el último empieza a caer en T | **4** en T+102 |
 | el camión revienta en T con `DEPOSITO` en pie | aviso **5** en T+102 y se sigue jugando; cuando `DEPOSITO` arde **y se apaga**, otra espera y **7** |
 | el camión revienta en T con `DEPOSITO` ya apagado | **6** en T+102 |
 | el camión revienta con `DEPOSITO` aún ardiendo | como en pie: **5** y después **7** |
@@ -335,7 +338,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 - **Entrada:** `goals` de `mission.json`, que escribe el conversor, por `createMissionWorld`. Sin él, `World.mission` es `null` y no se gana ni se pierde nada.
 - **Salida:** `World.takeNotices()` da lo que se ha anunciado desde la última vez y lo olvida: `{ code, result, score }`. `result` es `won`, `lost` o `warning`; `won` y `lost` acaban la misión, y después no sale nada más. `score` lleva los ticks, `PAR_TICKS`, la energía perdida, cuántos comandos había y lo destruido de cada clase, con cuántos había.
 - **Cuándo:** es lo primero de `World.step`. Los eventos `dead`, `destroyed` y `energy` (el 9, desde `impact`) solo marcan y cuentan, en `emitEvent`, antes que los consumidores.
-- **`vivos`** son los que no tienen `death`: cuenta desde el impacto.
+- **`vivos`** son los que no tienen `death` o aún están en `dying`: `die` los pasa a `falling` un tick después del impacto y, en ese mismo tick, los saca de su vehículo.
 - **«Terminado»:** lo que arde, con su `destroyed`; una persona, una casa del MIS que cae y lo demás, con su `dead` (**inf.**).
 - **`who`:** el objetivo se busca por el nombre del personaje (`PATR_0001`) o del elemento, y se guarda su id. Las casas y los árboles del VOL llevan el de su polígono, que es también el de sus eventos.
 - **Se guarda** todo menos lo que viene de la misión ([guardado.md](guardado.md)).
@@ -349,6 +352,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 
 - si un objetivo o un vehículo no es nada en el mundo, porque el port aún no lo modela, el mapa se juega sin objetivos ni final (`World.mission` es `null`) y la consola dice qué nombre falta (`World.missingGoals`). En el original, la misión no se podría ganar. En los niveles de `LEVELS` tienen que estar todos: lo exige un test;
 - un final sale una sola vez, también la victoria, y con él la misión deja de contar. El original pararía ahí el juego;
+- quien muere en el vehículo de huida sale de él en el tick en que deja de contar como vivo. En el original sale al menos un tick después (obs.: `FUN_0053a370` ve la bandera y `FUN_0053a240` lo pasa al estado 5; el tick siguiente, `FUN_005388a0` pone `+0x138` a 0). Durante ese tick hay más dentro que vivos, así que `rearmado` vuelve a 1 y el aviso 3 saldría otra vez (**inf.**);
 - cada destruido cuenta una vez. `CASA_CARCEL` (0001) cae con `CARCEL01` y además arde por su cuenta: aquí manda dos `dead`.
 
 **Decidido por el usuario:** el código 8 enseña `IAMU` y deja continuar o reiniciar (**nuestro**: el texto del original no existe). En lo demás, como el original: la 1 usa `IOK2` y `ALOL`, no sus `FAIL` y `MIOK`, y los avisos llevan el título «JUEGO TERMINADO».

@@ -68,7 +68,7 @@ describe('stepMission', () => {
     expect(step(m, out, 50)).toEqual([[1, 3, 'warning']])
     expect(step(m, { inside: 1, atExit: true })).toEqual([])
     expect(step(m, out, 50)).toEqual([[1, 3, 'warning']])
-    // One of the commandos in it is still dying: they are as many as inside, not as alive.
+    // As many as in the list, but not as many as are alive.
     expect(step(m, { alive: 1, inside: 2, atExit: true })).toEqual([])
     expect(m.rearmed).toBe(true)
   })

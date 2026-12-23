@@ -95,9 +95,10 @@ export function stepWorldMission(w: Sim): void {
   const first = m.vehicles[0]?.id
   const vehicle = first === undefined ? undefined : (w.object(first) ?? w.unit(first))
   const view = {
-    // Dying begins with the impact, before it falls. The imprisoned (FUN_005f4f40) are not
-    // modelled.
-    alive: commandos.filter((u) => !u.death).length,
+    // FUN_005f4f40 looks at `bicho+0x228 & 0x1000`: acMuerte sets it in the tick after the impact,
+    // when it falls (`die`), and with it takes the commando out of its vehicle. The imprisoned are
+    // not modelled.
+    alive: commandos.filter((u) => !u.death || u.death.phase === 'dying').length,
     inside: vehicle ? commandos.filter((u) => u.aboard?.craft === vehicle.id).length : 0,
     atExit: vehicle?.sector === m.exit,
   }

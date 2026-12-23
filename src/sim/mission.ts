@@ -86,7 +86,7 @@ export interface MissionState {
 
 /** What the evaluation asks the world. */
 export interface MissionView {
-  /** The commandos who have not begun to die (FUN_005f4f40). */
+  /** The commandos who have not begun to fall dead (FUN_005f4f40). */
   alive: number
   /** The commandos in the first vehicle (FUN_005f5420). */
   inside: number
