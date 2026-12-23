@@ -21,6 +21,8 @@ import {
 } from '@/sim/walkOrder'
 import type { Behaviour, Unit, World } from '@/sim/world'
 import type { Sim } from '@/sim/world/internals'
+import { board } from '@/sim/world/vehicles/boarding'
+import { leaveCraft } from '@/sim/world/vehicles/exits'
 import { createMissionWorld, missionCast } from '../missionWorld'
 
 const files = import.meta.glob<unknown>(
@@ -258,6 +260,66 @@ describe('the raft of the mission 0000, solid now', () => {
       expect(u.aboard).toMatchObject({ craft: 'BALSA' })
       expect(sim.takeSaid().filter((s) => s.line === 'NM')).toEqual([])
     },
+  )
+})
+
+describe('the truck of the 0001 with the driver at the wheel, on the road', () => {
+  /**
+   * It has come some of its way with its German, who gets out; the driver and the sniper take it,
+   * towards who stands 200 ahead, on its axis. `fast`, the double tap.
+   */
+  function onTheRoad(who: string, fast: boolean) {
+    const sim = mission('0001', ['COND_CAMION'])
+    const truck = sim.object('CAMION')!
+    const start = [truck.x, truck.y] as const
+    const gone = () => Math.hypot(truck.x - start[0], truck.y - start[1])
+    for (let t = 0; t < 600 && gone() < 300; t++) sim.step()
+    const w = sim as unknown as Sim
+    const german = sim.unit('COND_CAMION')!
+    leaveCraft(w, german, german.aboard!, true)
+    Object.assign(german, { behaviour: null })
+    truck.craft!.order = null
+    for (const id of ['CONDUC', 'FRANCOT']) board(w, sim.unit(id)!, truck, truck.craft!)
+    const a = (truck.angle * Math.PI) / 180
+    const ahead = (d: number) => [truck.x + d * Math.cos(a), truck.y + d * Math.sin(a)] as const
+    const u = sim.unit(who)!
+    put(sim, u, ...ahead(200))
+    const [x, y] = ahead(400)
+    sim.command({ type: 'moveTo', unit: 'CONDUC', x, y, run: fast })
+    const energy = [u.energy!.current]
+    for (let t = 0; t < 80; t++) {
+      sim.step()
+      if (u.energy!.current !== energy[energy.length - 1]) energy.push(u.energy!.current)
+    }
+    expect(Math.hypot(truck.x - x, truck.y - y)).toBeLessThan(150)
+    // Nothing happens to who is in it.
+    expect(['CONDUC', 'FRANCOT'].map((id) => sim.unit(id)!.energy!.current)).toEqual([130, 100])
+    return { u, energy }
+  }
+
+  const soldier = () => mission('0001').units.find((u) => u.side === 1 && !u.aboard && u.energy)!.id
+
+  it('at a run it kills a soldier; at 5 it only pushes him', () => {
+    const id = soldier()
+    const { u, energy } = onTheRoad(id, true)
+    expect(energy).toEqual([100, 0])
+    expect(u.death?.phase).toBe('body')
+    const slow = onTheRoad(id, false)
+    expect(slow.energy).toEqual([100])
+    expect(slow.u.death).toBeNull()
+  }, 30_000)
+
+  it.each([
+    ['COMANDO', [200, 50, 0]],
+    ['LANCHERO', [160, 10, 0]],
+    ['ARTIFIC', [130, 0]],
+  ] as const)(
+    '%s: %j',
+    (id, left) => {
+      expect(onTheRoad(id, true).energy).toEqual(left)
+      expect(onTheRoad(id, false).energy).toEqual([left[0]])
+    },
+    30_000,
   )
 })
 

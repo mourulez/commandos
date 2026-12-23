@@ -731,6 +731,7 @@ describe('the raft of level 1 (BALSA)', () => {
     expect(cast.characters.filter(isVehicle)).toEqual([])
     const raft = sim.object('BALSA')!
     expect(raft.craft).toMatchObject({ type: 8, normalSpeed: 5, fastSpeed: 10, canShoot: true })
+    expect(raft.craft!.runsOver).toBe(false)
     expect(raft.craft!.seats.map((s) => [s.entry, s.angle, s.exitAngle])).toEqual([
       [[15, 0, 0], 180, 30],
       [[-15, 6, 0], 0, -60],
@@ -922,6 +923,16 @@ describe('the trucks (CAMION)', () => {
     expect(truck.sequences.EXPLOTADO).toBeDefined()
     expect(truck.sequences.EXPL_SOLIDA2).toMatchObject({ frames: 11, duration: 11 })
     expect(sim.objects.filter((o) => o.wreck).map((o) => o.id)).toEqual(['CAMION'])
+  })
+
+  it.each(['0000', '0001'])('mission %s: it runs over, with .FUERZA 150', (id) => {
+    const { sim } = mission(id)
+    expect(sim.object('CAMION')!.craft).toMatchObject({
+      normalSpeed: 5,
+      fastSpeed: 10,
+      runsOver: true,
+      force: 150,
+    })
   })
 
   it('level 1: the driver gets in at the wheel, drives it, and CAMION gets him out on foot', () => {
