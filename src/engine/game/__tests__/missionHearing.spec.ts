@@ -331,23 +331,29 @@ describe('the soldiers react (docs/motor/soldados.md)', () => {
     return { x, y }
   }
 
-  it.each([500, 700])('mission 1: a calm BAP2 and a pistol shot at %i', (from) => {
+  /** The green beret's shot, `from` away from a calm BAP2 of mission 1, and the tick after. */
+  function shotAt(from: number) {
     const w = mission('0000')
     const soldier = only(w, 'VIGI_LANCH0')
-    const beret = w.unit('COMANDO')!
     expect(soldier.brain!.kind).toBe('bap2')
+    const beret = w.unit('COMANDO')!
     behind(w, beret, soldier, from)
-    const { x, y } = shoot(w, beret)
+    const at = shoot(w, beret)
     w.step()
-    const b = soldier.brain!
-    if (from > NOISE_RADIUS.PIPA) {
-      for (let i = 0; i < 100; i++) w.step()
-      expect([b.state, b.event, b.noise]).toEqual([BRAIN_STATE.patrolling, BRAIN_EVENT.none, null])
-      return
-    }
+    return { w, soldier, b: soldier.brain!, at }
+  }
+
+  it('mission 1: a pistol shot at 500 takes a calm BAP2 to where it was', () => {
+    const { w, soldier, b, at } = shotAt(500)
     expect([b.state, b.event]).toEqual([BRAIN_STATE.scanWalking, BRAIN_EVENT.sound])
     until(w, () => b.state === BRAIN_STATE.scanFourSides, 1000)
-    expect(Math.hypot(soldier.x - x, soldier.y - y)).toBeLessThan(5)
+    expect(Math.hypot(soldier.x - at.x, soldier.y - at.y)).toBeLessThan(5)
+  })
+
+  it('mission 1: at 700 it is nothing to him', () => {
+    const { w, b } = shotAt(700)
+    for (let i = 0; i < 100; i++) w.step()
+    expect([b.state, b.event, b.noise]).toEqual([BRAIN_STATE.patrolling, BRAIN_EVENT.none, null])
   })
 
   it('mission 1: the knife, at the same distance, is nothing to him', () => {
