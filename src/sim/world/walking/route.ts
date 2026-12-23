@@ -13,6 +13,7 @@ import { inContacts, inPhysics } from '../bodies'
 import { meshOf, slowedByWater } from '../ground'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
+import { vehicleBodies } from '../vehicles/hulls'
 import { seekGoto } from './gotoMotor'
 import { baseSpeed, dropGoto, endOrder, freshFollower, type MotorStep } from './motor'
 
@@ -341,23 +342,24 @@ export function bumped(w: Sim, u: Unit, obstacle: string): void {
  * (FUN_0043f410 takes the physics' grid's bichos, FUN_0043f300, before the quadtree's elements).
  * Its filter (FUN_0048a390) leaves out the FL_NOSOLIDO ones and those whose simulator has a
  * priority of 1 or less (its method 6, `+4`): every pedestrian, so the other characters are not
- * obstacles to it. What has no simulator stays: the barrels and the traps (`inContacts`), as
- * cylinders of their volume where they are.
+ * obstacles to it. The barrels and the traps (`inContacts`) and the vehicles (`vehicleBodies`),
+ * with a higher one, stay, with their volume where they are.
  */
 function searchField(w: Sim, u: Unit): ObstacleField {
   const others: Obstacle[] = []
   for (const o of w.units) {
-    if (o === u || !inPhysics(o) || o.priority <= 1) continue
+    if (o === u || o.vehicle || !inPhysics(o) || o.priority <= 1) continue
     others.push(dynamicObstacle(`unit:${o.id}`, o))
   }
   for (const o of w.objects) {
     if (inContacts(o)) others.push(dynamicObstacle(`obj:${o.id}`, o))
   }
+  for (const v of vehicleBodies(w)) others.push(dynamicObstacle(v.id, v, v.polygon))
   if (others.length === 0) return w.obstacles ?? w.noObstacles
   return new ObstacleField([...others, ...(w.obstacles?.obstacles ?? [])])
 }
 
-function dynamicObstacle(id: string, b: Body): Obstacle {
+function dynamicObstacle(id: string, b: Body, polygon: Point[] | null = null): Obstacle {
   return {
     id,
     dynamic: true,
@@ -365,7 +367,7 @@ function dynamicObstacle(id: string, b: Body): Obstacle {
     y: b.y,
     z: b.z,
     height: b.height,
-    polygon: null,
+    polygon,
     radius: b.radius,
   }
 }

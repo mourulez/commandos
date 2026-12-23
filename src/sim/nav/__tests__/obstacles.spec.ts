@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 
 import { backToPathSectors, GRID_CELL, seekBackToPath, seekToPoint } from '../gridSeek'
 import { buildNavMesh, segmentWalkable, traceSegment, type Point } from '../navMesh'
-import { deflect, obstaclesFromVol, ObstacleField, orbit, slide, type Obstacle } from '../obstacles'
+import {
+  deflect,
+  obstaclesFromVol,
+  ObstacleField,
+  orbit,
+  polygonContact,
+  slide,
+  type Obstacle,
+} from '../obstacles'
 import { gridSec, ringSec } from './fixtures'
 
 /** The commando's cylinder (`.VOLCOLISION [ CILINDRO [ .R 10 .H 40 ] ]`). */
@@ -126,6 +134,40 @@ describe('contact', () => {
   })
 })
 
+describe('a circle against a polygon (FUN_0043db30)', () => {
+  // The truck of MAPA0000 in its place (docs/motor/obstaculos-choq.md, example 1).
+  const HULL: Point[] = [
+    [1105.661, 2937.024],
+    [1228.228, 3039.87],
+    [1189.66, 3085.832],
+    [1067.093, 2982.986],
+  ]
+
+  it('is the edge in front of the centre, with its ends as the game writes them', () => {
+    const edge = polygonContact(HULL, 1077.24, 2957.42, 10)
+    if (edge?.kind !== 'edge') throw new Error('not an edge')
+    expect([edge.ax, edge.ay, edge.bx, edge.by]).toEqual([1105.661, 2937.024, 1067.093, 2982.986])
+    expect(edge.nx).toBeCloseTo(-0.766, 3)
+    expect(edge.ny).toBeCloseTo(-0.643, 3)
+    expect(Math.hypot(edge.x - 1077.24, edge.y - 2957.42)).toBeCloseTo(8.66, 2)
+  })
+
+  it('is the vertex past the ends of the edges, nearer than the radius', () => {
+    expect(polygonContact(HULL, 1109.3, 2928.6, 10)).toEqual({
+      kind: 'vertex',
+      x: 1105.661,
+      y: 2937.024,
+    })
+    expect(polygonContact(HULL, 1109.3, 2926, 10)).toBeNull()
+  })
+
+  it('with the centre inside, is a vertex near it or neither, and that leaves no step', () => {
+    expect(polygonContact(HULL, 1140, 3005, 10)).toEqual({ kind: 'inside' })
+    expect(polygonContact(HULL, 1105.8, 2938, 10)).toMatchObject({ kind: 'vertex' })
+    expect(deflect({ kind: 'inside' }, [1140, 3005], 2, 1, BODY)).toEqual([0, 0])
+  })
+})
+
 describe('step correction', () => {
   it('orbits a trunk: onto the circle, as far as the step was long, on its side', () => {
     const p: Point = [285, 50]
@@ -169,7 +211,7 @@ describe('step correction', () => {
     // Hardly any progress along the edge: no step.
     expect(slide([281, 50], 2, 0.05, edge, 10)).toEqual([0, 0])
     // A vertex is orbited like a point.
-    const [ox, oy] = deflect({ obstacle: 0, kind: 'vertex', x: 290, y: 40 }, [282, 34], 2, 0, BODY)
+    const [ox, oy] = deflect({ kind: 'vertex', x: 290, y: 40 }, [282, 34], 2, 0, BODY)
     expect(dist([282 + ox, 34 + oy], [290, 40])).toBeCloseTo(10.01)
   })
 })

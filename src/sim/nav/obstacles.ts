@@ -36,17 +36,18 @@ export interface Body {
 }
 
 /**
- * Where a step touches an obstacle, as the game's contact record of the obstacle
- * (FUN_0043e170): a circle (its centre and radius: type 5), a polygon vertex (type 3), or a
- * polygon edge (type 4: a point on it, its unit normal pointing out, towards the character, and
- * its ends as FUN_0043db30 writes them, `a` the later vertex in the polygon's order and `b` the
- * earlier one, so that the normal is `a − b` turned a quarter clockwise, `(e.y, −e.x)/|e|`).
+ * Where a round body touches another shape, as the game's contact record of that shape
+ * (FUN_0043e170): a circle (its centre and radius: type 5), a polygon's vertex (type 3), a
+ * polygon's edge (type 4: a point on it, its unit normal pointing out, towards the body, and its
+ * ends as FUN_0043db30 writes them, `a` the later vertex in the polygon's order and `b` the
+ * earlier one, so that the normal is `a − b` turned a quarter clockwise, `(e.y, −e.x)/|e|`), or
+ * the body's centre inside a polygon and away from its vertices (type 1).
  */
-export type Contact =
-  | { obstacle: number; kind: 'circle'; x: number; y: number; radius: number }
-  | { obstacle: number; kind: 'vertex'; x: number; y: number }
+export type ShapeContact = { kind: 'circle'; x: number; y: number; radius: number } | PolygonContact
+
+export type PolygonContact =
+  | { kind: 'vertex'; x: number; y: number }
   | {
-      obstacle: number
       kind: 'edge'
       x: number
       y: number
@@ -57,6 +58,10 @@ export type Contact =
       bx: number
       by: number
     }
+  | { kind: 'inside' }
+
+/** Where a step touches an obstacle, and which one. */
+export type Contact = { obstacle: number } & ShapeContact
 
 /**
  * The CHOQ volumes as obstacles: a `POLY` with points is a polygon, one without is a circle of
@@ -279,17 +284,19 @@ export class ObstacleField {
 /**
  * The step `(vx, vy)` from `p` corrected after touching an obstacle, as the peaton's answer 3
  * (FUN_0043e9d0): an orbit around a circle (radius of both + 0.01, FUN_0043cd70) or a polygon
- * vertex (the body's radius + 0.01), or a slide along a polygon edge (FUN_0043c720). `random`
- * is the physics' generator, for a body right on the centre (`orbit`).
+ * vertex (the body's radius + 0.01), or a slide along a polygon edge (FUN_0043c720); inside a
+ * polygon, no step at all (FUN_004356b0). `random` is the physics' generator, for a body right on
+ * the centre (`orbit`).
  */
 export function deflect(
-  contact: Contact,
+  contact: ShapeContact,
   p: Point,
   vx: number,
   vy: number,
-  body: Body,
+  body: Pick<Body, 'radius'>,
   random?: () => number,
 ): Point {
+  if (contact.kind === 'inside') return [0, 0]
   if (contact.kind === 'circle')
     return orbit(p, vx, vy, contact.x, contact.y, body.radius + contact.radius + 0.01, random)
   if (contact.kind === 'vertex')
@@ -377,62 +384,55 @@ export function slide(
 }
 
 /**
- * Contact of a round body with a convex polygon: the nearest point of the outline is a vertex or
- * on an edge. ASSUMPTION: FUN_0043db30 (circle against polygon) has not been read; this is the
- * plain geometric reading of the vertex (3) and edge (4) contacts the game answers to.
+ * FUN_0043db30: a circle of radius `r` at (x, y) against a convex polygon whose vertices go round
+ * the way the game's do (`(e.y, −e.x)` of an edge, from a vertex to the next one, points out: every
+ * CHOQ volume and hull of the missions). From the edge that ends on the first vertex on, the
+ * first one with the centre out in front of it, no farther than `r` and strictly between its ends
+ * is the contact. Otherwise it is the nearest vertex, if it is nearer than `r`; and otherwise,
+ * with the centre inside, 'inside'.
  */
-function polygonContact(
+export function polygonContact(
   poly: readonly Point[],
   x: number,
   y: number,
   r: number,
-):
-  | Omit<Extract<Contact, { kind: 'vertex' }>, 'obstacle'>
-  | Omit<Extract<Contact, { kind: 'edge' }>, 'obstacle'>
-  | null {
-  const inside = containsPoint(poly, x, y)
-  let best = Infinity
-  let bestEdge = 0
-  let bestPoint: Point = poly[0]!
-  for (let k = 0; k < poly.length; k++) {
-    const q = closestOnSegment([x, y], poly[k]!, poly[(k + 1) % poly.length]!)
-    const d = Math.hypot(x - q[0], y - q[1])
-    if (d < best) {
-      best = d
-      bestEdge = k
-      bestPoint = q
+): PolygonContact | null {
+  let inside = true
+  let nearest: Point | null = null
+  let nearest2 = r * r
+  let b = poly[poly.length - 1]!
+  for (const a of poly) {
+    const ex = a[0] - b[0]
+    const ey = a[1] - b[1]
+    const length = Math.hypot(ex, ey) || 1
+    const nx = ey / length
+    const ny = -ex / length
+    const out = (x - b[0]) * nx + (y - b[1]) * ny
+    if (out > 0) inside = false
+    const along = (x - b[0]) * ex + (y - b[1]) * ey
+    if (out >= 0 && out <= r && along > 0 && (x - a[0]) * ex + (y - a[1]) * ey < 0) {
+      const t = along / (length * length)
+      return {
+        kind: 'edge',
+        x: b[0] + t * ex,
+        y: b[1] + t * ey,
+        nx,
+        ny,
+        ax: a[0],
+        ay: a[1],
+        bx: b[0],
+        by: b[1],
+      }
     }
+    const d2 = (x - a[0]) ** 2 + (y - a[1]) ** 2
+    if (d2 < nearest2) {
+      nearest2 = d2
+      nearest = a
+    }
+    b = a
   }
-  if (!inside && best >= r) return null
-  const vertex = poly.find(
-    (v) => Math.abs(v[0] - bestPoint[0]) < EPS && Math.abs(v[1] - bestPoint[1]) < EPS,
-  )
-  if (vertex && !inside) return { kind: 'vertex', x: vertex[0], y: vertex[1] }
-  const a = poly[bestEdge]!
-  const b = poly[(bestEdge + 1) % poly.length]!
-  const el = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-  let nx = -(b[1] - a[1]) / el
-  let ny = (b[0] - a[0]) / el
-  // Outward: away from the polygon's middle.
-  const mx = poly.reduce((s, v) => s + v[0], 0) / poly.length
-  const my = poly.reduce((s, v) => s + v[1], 0) / poly.length
-  if (nx * (a[0] - mx) + ny * (a[1] - my) < 0) {
-    nx = -nx
-    ny = -ny
-  }
-  // The game's record: the normal is (later − earlier) turned a quarter clockwise.
-  const [later, earlier] = (b[1] - a[1]) * nx - (b[0] - a[0]) * ny > 0 ? [b, a] : [a, b]
-  return {
-    kind: 'edge',
-    x: bestPoint[0],
-    y: bestPoint[1],
-    nx,
-    ny,
-    ax: later[0],
-    ay: later[1],
-    bx: earlier[0],
-    by: earlier[1],
-  }
+  if (nearest) return { kind: 'vertex', x: nearest[0], y: nearest[1] }
+  return inside ? { kind: 'inside' } : null
 }
 
 /** Distance from a point outside a polygon to its outline. */

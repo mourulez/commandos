@@ -3,6 +3,8 @@
 // (FUN_00461220 → FUN_004354e0); the simulator damps what it had, makes up what is missing along
 // what was asked and mixes in what it ended the last tick with. Pure: no world, no randomness.
 
+import type { ShapeContact } from './nav/obstacles'
+
 /**
  * What the simulator keeps of a character between ticks (`sim+0x78`, `sim+0x90`, `sim+0xa4`,
  * `sim+0xb4`, `sim+0xbc`): its velocity, the one it ended the last tick with, whether its motor
@@ -39,7 +41,7 @@ export interface WalkerSim {
   wallTouched: boolean
   /**
    * What the contacts' pass asked of it for the next tick (`sim+0x68`, `+0x6c`, the step the
-   * motor asks through, `[sim+0x8c]+0x2c`): methods 21 (`standOff`) and 22 (`makeWay`) add to it
+   * motor asks through, `[sim+0x8c]+0x2c`): methods 21 (`shove`, `standOff`) and 22 (`makeWay`) add to it
    * after method 14 has emptied it, and the motor's next step adds to it in turn (FUN_004354e0),
    * so the next integration makes up the velocity along both (`integrateWalker`).
    */
@@ -191,8 +193,8 @@ export function makeWay(
  * tick and its velocity, corrected by the contact, is under 0.1 (`|v|² < 0.01`, 0x6ddb50), it is
  * asked to get away from the other, 7.5 (0x6e0088) along `−d` (`d` = the other − this one;
  * `(tie, tie)` if `|dx| + |dy| < 0.01`). Its FUN_00435af0 does nothing between pedestrians: the
- * motor's method 34 (FUN_00446110, FUN_0044a370) and the impulse (method 27, FUN_00460ab0) only
- * look at what has a higher priority.
+ * motor's method 34 (FUN_00446110, FUN_0044a370) and the shove (`shove`) are only for what has a
+ * higher priority.
  */
 export function standOff(sim: WalkerSim, dx: number, dy: number, tie: number): void {
   if (sim.moving || sim.vx * sim.vx + sim.vy * sim.vy >= 0.01) return
@@ -203,6 +205,72 @@ export function standOff(sim: WalkerSim, dx: number, dy: number, tie: number): v
   const f = 7.5 / Math.sqrt(dx * dx + dy * dy)
   sim.pushX -= f * dx
   sim.pushY -= f * dy
+}
+
+/** What gives a pedestrian the shove: a body of a higher priority, with its step of the tick. */
+export interface Shover {
+  x: number
+  y: number
+  radius: number
+  vx: number
+  vy: number
+}
+
+/** The most a shove moves, on top of the other's step (the double of `0x6ddeb0`). */
+const SHOVE_REACH = 10
+
+/**
+ * The shove a contact with something of a higher priority gives a pedestrian (SimPeaton's method 21
+ * → FUN_00435af0, if its method 27, FUN_00460ab0, says that `sim+0xc` is below the other's: any
+ * vehicle, a barrel or a trap), whether it was moving or not: a step asked of the next tick that
+ * takes it out of where the other will be (FUN_00438c80), `v` its step of this one:
+ * - a circle or a vertex (FUN_004381b0): out from its centre, moved `v`, to both radii + 0.01 (a
+ *   vertex has none). Nothing if it is that far already; right on it (`d² < 0.0001`), to a point
+ *   up to 1 away on each axis, by the physics' generator (`random`, FUN_004363a0);
+ * - an edge (`0x438381`): to its radius + 0.01 out from the edge moved `v`, where it is along it;
+ * - inside a hull: as a circle, with the hull's centre and radius (its farthest vertex).
+ * None if it goes towards the other's centre; and no longer than `|v|` + SHOVE_REACH.
+ */
+export function shove(
+  sim: WalkerSim,
+  body: { x: number; y: number; radius: number },
+  contact: ShapeContact,
+  other: Shover,
+  random: () => number,
+): void {
+  const { vx, vy } = other
+  let ox = 0
+  let oy = 0
+  if (contact.kind === 'edge') {
+    const { nx, ny } = contact
+    const out = (body.x - contact.x) * nx + (body.y - contact.y) * ny
+    const push = vx * nx + vy * ny + body.radius + 0.01 - out
+    ox = push * nx
+    oy = push * ny
+  } else {
+    const centre = contact.kind === 'inside' ? other : contact
+    const radius =
+      contact.kind === 'vertex' ? 0 : contact.kind === 'circle' ? contact.radius : other.radius
+    const reach = body.radius + radius + 0.01
+    const dx = body.x - (centre.x + vx)
+    const dy = body.y - (centre.y + vy)
+    const d2 = dx * dx + dy * dy
+    if (d2 >= reach * reach) return
+    if (d2 < 0.0001) {
+      ox = 1 - (2 * random()) / 32767 - dx
+      oy = 1 - (2 * random()) / 32767 - dy
+    } else {
+      const k = reach / Math.sqrt(d2) - 1
+      ox = k * dx
+      oy = k * dy
+    }
+  }
+  if ((other.x - body.x) * ox + (other.y - body.y) * oy > 0) return
+  const most = Math.hypot(vx, vy) + SHOVE_REACH
+  const length = Math.hypot(ox, oy)
+  const k = length > most ? most / length : 1
+  sim.pushX += k * ox
+  sim.pushY += k * oy
 }
 
 /**

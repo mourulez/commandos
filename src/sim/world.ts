@@ -55,7 +55,6 @@ import { dumpWorld, restoreWorld, type WorldSave } from './world/save/world'
 import type { Unit, UnitInit } from './world/unit'
 import { board, followCraft } from './world/vehicles/boarding'
 import { driveCrafts } from './world/vehicles/driving'
-import { placeHulls } from './world/vehicles/hulls'
 import {
   arrivedAt,
   inside,
@@ -165,8 +164,8 @@ class WorldCore extends WorldDoors implements WorldState {
   /** The objects: carried by a commando or on the map. */
   readonly objects: WorldObject[]
   readonly footprints: FootprintGround | null
-  /** The CHOQ obstacles and the vehicles' hulls (`placeHulls`). */
-  obstacles: ObstacleField | null
+  /** The CHOQ obstacles. */
+  readonly obstacles: ObstacleField | null
   /** The sea's ripple clock, or null if the mission has no `.WATER`. */
   readonly water: WaterState | null
   /** Ticks run so far. */
@@ -212,8 +211,6 @@ class WorldCore extends WorldDoors implements WorldState {
   /** What the soldiers' brains share. */
   readonly brains: SoldierBrains
   // The state only src/sim/world/ sees (`WorldState`, where each one is explained).
-  readonly choq: readonly Obstacle[]
-  hullKey = ''
   readonly houses: readonly HouseInit[]
   readonly fallenHouses = new Set<string>()
   queue: Command[] = []
@@ -252,14 +249,12 @@ class WorldCore extends WorldDoors implements WorldState {
     this.alarm = options.alarm ?? NO_ALARM
     this.climbable = climbableEdges(mesh)
     this.brains = options.brains ?? new SoldierBrains()
-    this.choq = obstacles ?? []
     this.obstacles = obstacles?.length ? new ObstacleField(obstacles) : null
     this.units = inits.map((init) => createUnit(this, init))
     this.objects = (options.objects ?? []).map(createObject)
     for (const o of this.objects) placeObject(this, o)
     // `.AUTOMATICO`: nobody gets into it (FUN_005155d0 leaves its use mask without 0x10).
     for (const o of this.objects) if (o.nest && o.craft) o.craft.blocked = o.nest.automatic
-    placeHulls(this)
     ;(options.objects ?? []).forEach((init, i) => {
       if (init.wake) this.objects[i]!.wake = makeWake(this, init.wake)
     })
@@ -405,7 +400,6 @@ class WorldCore extends WorldDoors implements WorldState {
     // The vehicles the commandos get into move with the characters (OURS: after them, so that
     // their pilots' orders of this tick reach them), and their passengers go with them.
     driveCrafts(this)
-    placeHulls(this)
     for (const u of this.units) if (u.aboard) followCraft(this, u, u.aboard)
     touchOthers(this, walkers)
     touchDusts(this)

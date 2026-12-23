@@ -4,7 +4,7 @@ import type { AlarmInit } from '../alarm'
 import type { WallFace } from '../climb'
 import type { EventConsumer } from '../missionEvents'
 import type { NavMesh } from '../nav/navMesh'
-import { type Obstacle, ObstacleField } from '../nav/obstacles'
+import type { ObstacleField } from '../nav/obstacles'
 import type { PlayedSound } from '../sound'
 import type { World, WorldOptions } from '../world'
 import type { Said } from './actions'
@@ -48,17 +48,13 @@ export interface WorldState {
   readonly houses: readonly HouseInit[]
   /** The houses that have fallen (`houseFalls`): their acCasa is gone, nobody goes in or out. */
   readonly fallenHouses: Set<string>
-  /** The CHOQ obstacles alone. */
-  readonly choq: readonly Obstacle[]
-  /** Where the hulls were when `obstacles` was last built. */
-  hullKey: string
   /** For a local search on a map without CHOQ obstacles. */
   readonly noObstacles: ObstacleField
   /**
    * The physics' random numbers (`0x7772c8`): seeded again with `"FISICA_SEED"` at the start of
-   * every physics step (FUN_004367d0 → FUN_005c08f0). Only the orbit's tie-break on a centre draws
-   * from it here (FUN_0043cd70); its other users, the impacts' push (FUN_00438c80 from the
-   * simulator's method 21), FUN_0059a1d0 and FUN_0056c960, are not modelled.
+   * every physics step (FUN_004367d0 → FUN_005c08f0). The orbit's tie-break on a centre
+   * (FUN_0043cd70) and the shove's (FUN_004381b0) draw from it here; its other users,
+   * FUN_0059a1d0 and FUN_0056c960, are not modelled.
    */
   physicsSeed: number
   /** The sequences of each ANM a house's debris may use (`WorldOptions.debrisSequences`). */

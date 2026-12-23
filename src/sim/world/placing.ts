@@ -18,6 +18,7 @@ import { waterMesh } from './ground'
 import type { Sim } from './internals'
 import { SEQ } from './poses'
 import type { Unit } from './unit'
+import { vehicleAt } from './vehicles/hulls'
 import { endOrder } from './walking/motor'
 
 /** Puts an object on the map at the start: on its sector, at its height. */
@@ -44,7 +45,7 @@ export function placeObject(w: Sim, o: WorldObject): void {
  * FUN_00559ed0's check: where the object would stand, put down by `u` at `angle` (`dropPoint`),
  * if it fits there: a sector it can be on, less than 20 above or below the commando. The decoy
  * needs ground a walker can stand on and its body clear of the walls; the raft (`onWater`) water
- * under its centre, and its body clear of the CHOQ obstacles and the characters
+ * under its centre, and its body clear of the CHOQ obstacles, the vehicles and the characters
  * (`solidWhenPut`), but not of the shore: thrown from the bank it overlaps it, as MAPA0000 puts
  * it, 41 from where the marine stands. `solid` is FUN_00559ed0's last argument: the raft's
  * action passes 1, the decoy's 0, and the barrel's tries 1 and then 0; AuGarfio's, 0, for a
@@ -69,6 +70,7 @@ export function fitsAt(
   if (!water && wallContact(mesh, x, y, z, o.radius, sector, sector)) return null
   if (solid) {
     if (w.obstacles?.contact(x, y, z, o)) return null
+    if (vehicleAt(w, { x, y, z, radius: o.radius, height: o.height })) return null
     for (const other of w.units) {
       if (!isSolid(other)) continue
       const reach = other.radius + o.radius

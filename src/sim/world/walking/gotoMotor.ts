@@ -4,12 +4,13 @@
 import { ARRIVAL_TICKS, GOTO_REACH, WATER_SPEED_FACTOR } from '../../constants'
 import { driveRound, planCircle, planEdge } from '../../goRound'
 import { locate, walkerWall } from '../../nav/navMesh'
-import type { Contact } from '../../nav/obstacles'
+import type { ShapeContact } from '../../nav/obstacles'
 import { degrees, wrap180 } from '../angles'
 import { inContacts } from '../bodies'
 import { meshOf, slowedByWater } from '../ground'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
+import { vehicleAt } from '../vehicles/hulls'
 import { baseSpeed, endOrder, freshFollower, type MotorStep } from './motor'
 
 /**
@@ -155,15 +156,12 @@ export function gotoStalled(u: Unit): void {
  * from the contacts' pass (SimPeaton method 21 → FUN_00435af0), for what is not under way. With
  * a GOTO under way (`+0x9c`, never along a route: `+0x74`), whatever it is doing, it plans the
  * go-round: round a circle or a vertex (`planCircle`), along an edge (`planEdge`, which may stop
- * the GOTO: state 0 and MSGA_MOTOR_CRISIS, which nobody here listens to).
+ * the GOTO: state 0 and MSGA_MOTOR_CRISIS, which nobody here listens to); nothing with its centre
+ * inside the other.
  */
-export function gotoContact(
-  w: Sim,
-  u: Unit,
-  c: Contact | { kind: 'circle'; x: number; y: number; radius: number },
-): void {
+export function gotoContact(w: Sim, u: Unit, c: ShapeContact): void {
   const m = u.goto
-  if (!going(u)) return
+  if (!going(u) || c.kind === 'inside') return
   if (c.kind === 'edge') {
     if (planEdge(m, u, c.ax, c.ay, c.bx, c.by, c.nx, c.ny) === 'stop') endOrder(u)
     return
@@ -176,7 +174,7 @@ export function gotoContact(
  * Whether the body could stand at (x, y), for the way round a circle (FUN_00440270 with the
  * point, no step and all the simulator's phases, `0xff`). INFERRED (the phases with no step are
  * not read): its centre on a sector a walker can be on, no wall stopping it (phase 4), no CHOQ
- * volume (phase 8) and no barrel or trap lying there (phase 0x10: the pedestrians, which the
+ * volume (phase 8) and no barrel, trap or vehicle there (phase 0x10: the pedestrians, which the
  * bumper does not answer while the motor asks to move, are left out).
  */
 function roundFits(w: Sim, u: Unit, x: number, y: number): boolean {
@@ -191,5 +189,5 @@ function roundFits(w: Sim, u: Unit, x: number, y: number): boolean {
     if ((o.x - x) ** 2 + (o.y - y) ** 2 >= reach * reach) continue
     if (o.z <= u.z + u.height && u.z < o.z + o.height) return false
   }
-  return true
+  return !vehicleAt(w, { x, y, z: u.z, radius: u.radius, height: u.height })
 }

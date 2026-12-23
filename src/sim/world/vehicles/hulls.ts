@@ -1,9 +1,12 @@
-// The vehicles as bodies on the map: whether they can be got into, and their hulls as obstacles.
+// The vehicles as bodies on the map: whether they can be got into, and their hulls and cylinders
+// as what the characters touch.
 
 import { RUIN } from '../../destructible'
 import type { Point } from '../../nav/navMesh'
-import { type Obstacle, ObstacleField } from '../../nav/obstacles'
-import { RAFT, type WorldObject } from '../../objects'
+import { polygonContact, type ShapeContact } from '../../nav/obstacles'
+import { type Body, RAFT, type WorldObject } from '../../objects'
+import type { Pose, VehicleKind, VehicleParams, VehicleState } from '../../vehicle'
+import { inPhysics } from '../bodies'
 import type { Sim } from '../internals'
 
 /**
@@ -26,42 +29,83 @@ function wrecked(o: WorldObject): boolean {
 
 /** Its hull (`.VOLCOLISION`), turned by its angle, where it is; null without one. */
 export function hullOf(o: WorldObject): Point[] | null {
-  const hull = o.craft?.vehicle.hull
-  if (!hull || hull.length < 3) return null
-  const a = (o.angle * Math.PI) / 180
+  return o.craft ? hullAt(o.craft.vehicle, o) : null
+}
+
+function hullAt({ hull }: VehicleParams, at: Pose): Point[] | null {
+  if (hull.length < 3) return null
+  const a = (at.angle * Math.PI) / 180
   const cos = Math.cos(a)
   const sin = Math.sin(a)
-  return hull.map(([x, y]) => [o.x + x * cos - y * sin, o.y + x * sin + y * cos] as Point)
+  return hull.map(([x, y]) => [at.x + x * cos - y * sin, at.y + x * sin + y * cos] as Point)
+}
+
+/** A vehicle as the physics' list has it: what the characters touch in the contacts' pass. */
+export interface VehicleBody extends Body {
+  /** The route follower's name for it (`Obstacle.id`). */
+  id: string
+  /** Its hull where it is; null, a cylinder of `radius` (the raft). */
+  polygon: Point[] | null
+  /** Its simulator's (`sim+0xc`). */
+  priority: number
+  /** Its step of the tick (`sim+0x78`), after the first pass of the physics. */
+  vx: number
+  vy: number
+  /** Under way (MSGO_MOTOR_GETENMARCHA: `motor+0x1c` bit 2). */
+  moving: boolean
 }
 
 /**
- * The vehicles' hulls (their `.VOLCOLISION` polygons, turned by their angle, where they are),
- * as obstacles the walkers bump into and go round: OURS, for phase 0x10 of the physics (a
- * walker against a polygonal bicho, FUN_0043db30, not read) with what phase 8 does with a CHOQ
- * polygon. They are `dynamic`: lines of sight and of fire go through them, as the game's
- * straight-line test only sees the SEC and the CHOQ. Rebuilt when one moves.
+ * The priority the simulators' constructors take (`sim+0xc`, FUN_00436310): SimLancha
+ * (FUN_0045edc0), SimBalsa (FUN_0045d820) and SimAutoOrg (FUN_0045c870). A pedestrian's is 1.
  */
-export function placeHulls(w: Sim): void {
-  const hulls: Obstacle[] = []
-  for (const o of w.objects) {
-    // A wreck stays where it is, solid (OURS).
-    if (o.kind === 'raft' || !(drivable(o) || (wrecked(o) && o.shown))) continue
-    const polygon = hullOf(o)
-    if (!polygon) continue
-    hulls.push({
-      id: `object:${o.id}`,
-      dynamic: true,
-      x: o.x,
-      y: o.y,
-      z: o.z,
-      height: o.height,
-      polygon,
-      radius: o.craft!.vehicle.radius,
+const PRIORITY: Record<VehicleKind, number> = { boat: 4, raft: 2, car: 2 }
+
+/**
+ * The vehicles of the physics' list (`CHOC` in their `.LISTAS`): the ones the commandos get into,
+ * where they can be got into (`drivable`: the raft, only afloat) or, blown up, where they stay
+ * (OURS: whether the game takes a wreck out of the list has not been read), and the patrol boat,
+ * which is a character. Not the machine-gun nests, which are FL_NOSOLIDO.
+ */
+export function vehicleBodies(w: Sim): VehicleBody[] {
+  const out: VehicleBody[] = []
+  const add = (id: string, b: Body & Pose, v: VehicleState, still: boolean) =>
+    out.push({
+      id,
+      x: b.x,
+      y: b.y,
+      z: b.z,
+      height: b.height,
+      radius: v.radius,
+      polygon: hullAt(v, b),
+      priority: PRIORITY[v.kind],
+      vx: still ? 0 : v.lastStep.dx,
+      vy: still ? 0 : v.lastStep.dy,
+      moving: !still && v.moving,
     })
+  for (const o of w.objects) {
+    if (!o.craft || o.nest) continue
+    const wreck = wrecked(o)
+    if (drivable(o) || (wreck && o.shown)) add(`obj:${o.id}`, o, o.craft.vehicle, wreck)
   }
-  const key = hulls.map((h) => `${h.x},${h.y},${h.polygon![0]}`).join(';')
-  if (key === w.hullKey) return
-  w.hullKey = key
-  const all = [...w.choq, ...hulls]
-  w.obstacles = all.length ? new ObstacleField(all) : null
+  for (const u of w.units) if (u.vehicle && inPhysics(u)) add(`unit:${u.id}`, u, u.vehicle, false)
+  return out
+}
+
+/**
+ * Where a character's cylinder touches the vehicle, as the vehicle's half of the contact record
+ * (FUN_0043f4a0 → FUN_0043e170): their heights overlap, and the cylinder meets the raft's or the
+ * hull (`polygonContact`). Null, it does not.
+ */
+export function touchVehicle(u: Body, v: VehicleBody): ShapeContact | null {
+  const d2 = (u.x - v.x) ** 2 + (u.y - v.y) ** 2
+  const reach = u.radius + v.radius
+  if (d2 >= reach * reach || v.z > u.z + u.height || u.z >= v.z + v.height) return null
+  if (v.polygon) return polygonContact(v.polygon, u.x, u.y, u.radius)
+  return { kind: 'circle', x: v.x, y: v.y, radius: v.radius }
+}
+
+/** Some vehicle is where the body would stand (the physics' phase 0x10 at a point). */
+export function vehicleAt(w: Sim, body: Body): boolean {
+  return vehicleBodies(w).some((v) => touchVehicle(body, v) !== null)
 }

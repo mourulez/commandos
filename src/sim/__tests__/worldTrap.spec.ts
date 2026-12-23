@@ -211,10 +211,11 @@ describe('the trap', () => {
     const s = w.unit('S')!
     walkThrough(w, 'S')
     run(w, 5)
-    // It sprang on the way, and caught the soldier: MSGA_IMPACTO of type 0xe.
+    // It sprang on the way, and caught the soldier: MSGA_IMPACTO of type 0xe. Falling, he is still
+    // pushed out of it, as of any other body (`shove`): to where they no longer touch.
     expect(trap).toMatchObject({ state: TRAP.sprung, frame: 2, playback: 1 })
     expect(s.death).not.toBeNull()
-    expect(Math.hypot(s.x - trap.x, s.y - trap.y)).toBeLessThan(s.radius + trap.radius)
+    expect(Math.hypot(s.x - trap.x, s.y - trap.y)).toBeLessThan(s.radius + trap.radius + 0.1)
     // Sprung once: one sound.
     expect(w.takeSounds()).toEqual([{ ...TRAP_SOUND, at: [171, 150] }])
   })

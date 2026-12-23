@@ -8,6 +8,7 @@ import {
   integrateWalker,
   makeWay,
   setPhaseMask,
+  shove,
   standOff,
 } from '../walker'
 
@@ -192,5 +193,81 @@ describe('the contacts between pedestrians (SimPeaton methods 21 and 22)', () =>
     pushed.pushX = 7.5
     expect(tick(pushed, 0, 0)).toBe(false)
     expect(pushed.vx).toBeCloseTo(6)
+  })
+})
+
+describe('the shove of what has a higher priority (FUN_00435af0, FUN_00438c80)', () => {
+  const never = () => {
+    throw new Error('no random number is needed')
+  }
+  const still = { vx: 0, vy: 0 }
+  /** What it asks of the next tick. */
+  function pushOf(
+    body: { x: number; y: number },
+    contact: Parameters<typeof shove>[2],
+    other: Parameters<typeof shove>[3],
+    random: () => number = never,
+  ) {
+    const sim = freshWalkerSim()
+    shove(sim, { ...body, radius: 10 }, contact, other, random)
+    return [sim.pushX, sim.pushY] as const
+  }
+
+  it('takes it out of a barrel to both radii + 0.01 (BARRIL5 of MAPA0000)', () => {
+    const at = { x: 517, y: 255, radius: 10 }
+    const [x, y] = pushOf({ x: 500.9, y: 245 }, { kind: 'circle', ...at }, { ...at, ...still })
+    expect(x).toBeCloseTo(-0.9, 2)
+    expect(y).toBeCloseTo(-0.56, 2)
+  })
+
+  const edge = { kind: 'edge', x: 0, y: 0, nx: -1, ny: 0, ax: 0, ay: 30, bx: 0, by: -30 } as const
+  const truck = { x: 70, y: 0, radius: 95 }
+
+  it('takes it out of an edge at right angles to it, to its radius + 0.01', () => {
+    const [x, y] = pushOf({ x: -8.66, y: 12 }, edge, { ...truck, ...still })
+    expect(x).toBeCloseTo(-1.35)
+    expect(y).toBeCloseTo(0)
+  })
+
+  it('adds to what the tick already asks, whether it was moving or not', () => {
+    const sim = { ...freshWalkerSim(), moving: true, pushX: 1, pushY: 1 }
+    shove(sim, { x: -8, y: 0, radius: 10 }, edge, { ...truck, ...still }, never)
+    expect(sim.pushX).toBeCloseTo(1 - 2.01)
+    expect(sim.pushY).toBeCloseTo(1)
+  })
+
+  it('counts on the step of the other: ahead of it, more; behind it, less or nothing', () => {
+    expect(pushOf({ x: -8, y: 0 }, edge, { ...truck, vx: -5, vy: 0 })[0]).toBeCloseTo(-7.01)
+    expect(pushOf({ x: -8, y: 0 }, edge, { ...truck, vx: 1, vy: 0 })[0]).toBeCloseTo(-1.01)
+    // It would go towards it.
+    expect(pushOf({ x: -8, y: 0 }, edge, { ...truck, vx: 5, vy: 0 })).toEqual([0, 0])
+  })
+
+  it('is at most 10 plus the step of the other', () => {
+    const raft = { x: 0, y: 0, radius: 30 }
+    const contact = { kind: 'circle', ...raft } as const
+    expect(pushOf({ x: 5, y: 0 }, contact, { ...raft, ...still })[0]).toBeCloseTo(10)
+    expect(pushOf({ x: 5, y: 0 }, contact, { ...raft, vx: 0, vy: 3 })[0]).toBeGreaterThan(10)
+    // Inside a hull: out from its centre.
+    const [x, y] = pushOf({ x: 40, y: 0 }, { kind: 'inside' }, { ...truck, ...still })
+    expect(x).toBeCloseTo(-10)
+    expect(y).toBeCloseTo(0)
+  })
+
+  it('round a vertex is out from the vertex alone', () => {
+    const [x, y] = pushOf(
+      { x: -6, y: -36 },
+      { kind: 'vertex', x: 0, y: -30 },
+      { ...truck, ...still },
+    )
+    expect(Math.hypot(-6 + x, -6 + y)).toBeCloseTo(10.01)
+    expect(x).toBeCloseTo(y)
+  })
+
+  it('right on the centre, up to 1 away on each axis by the physics generator', () => {
+    const at = { x: 0, y: 0, radius: 10 }
+    const draws = [0, 32767]
+    const random = () => draws.shift()!
+    expect(pushOf(at, { kind: 'circle', ...at }, { ...at, ...still }, random)).toEqual([1, -1])
   })
 })

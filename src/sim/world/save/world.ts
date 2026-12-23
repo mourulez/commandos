@@ -23,7 +23,6 @@ import type { Flash } from '../impacts/flashes'
 import type { ShotReport } from '../impacts/shots'
 import type { Sim } from '../internals'
 import type { Command } from '../orders'
-import { placeHulls } from '../vehicles/hulls'
 import {
   type Codec,
   damaged,
@@ -334,10 +333,7 @@ const world = part<Sim>({
   footprints: orNull(
     part<FootprintGround>({ pools: each(pool), baseOfSector: MISSION, project: MISSION }),
   ),
-  // The CHOQ's (`choq`) and the vehicles' hulls (`placeHulls`).
-  obstacles: REBUILT,
-  hullKey: REBUILT,
-  choq: MISSION,
+  obstacles: MISSION,
   noObstacles: MISSION,
   // The destructibles' own: `swapsOf`.
   tileSwaps: REBUILT,
@@ -454,5 +450,4 @@ export function restoreWorld(w: Sim, save: unknown): void {
   })
   for (const change of later) change()
   w.tileSwaps.push(...tiles)
-  placeHulls(w)
 }

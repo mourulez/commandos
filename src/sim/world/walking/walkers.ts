@@ -121,11 +121,9 @@ function walkerStep(w: Sim, u: Unit, motor: MotorStep, walking: boolean): void {
   const dx = u.x - x0
   const dy = u.y - y0
   if (walking || dx !== 0 || dy !== 0) updateSector(w, u)
-  // Each contact goes to the motor (method 33, `gotoContact`; OURS: not a vehicle's hull, whose
-  // contact in the game is a bicho's, method 34, with its simulator's priority, not read) and
-  // to the route follower.
+  // Each contact goes to the motor (method 33, `gotoContact`) and to the route follower.
   for (const contact of step.contacts) {
-    if (!w.obstacles?.obstacles[contact.obstacle]?.dynamic) gotoContact(w, u, contact)
+    gotoContact(w, u, contact)
     bumped(w, u, `choq:${contact.obstacle}`)
   }
   u.stepDistance = Math.hypot(dx, dy)
@@ -153,7 +151,7 @@ function walkerStep(w: Sim, u: Unit, motor: MotorStep, walking: boolean): void {
  * After more than STALL_TICKS stuck ticks (with no more than FREE_TICKS free ones in between)
  * the simulator stops (its velocity to nothing) and the motor gives up (FUN_004441a0): it stops
  * with its point pending, which sends MSGA_MOTOR_DESTINOINALCANZABLE to the route follower
- * (FUN_004421c0).
+ * (FUN_004421c0). What the contacts asked of the next tick (`[sim+0x8c]+0x2c`) turns round.
  */
 function countStall(w: Sim, u: Unit, stuck: boolean): void {
   if (stuck) u.stall.stuck++
@@ -164,6 +162,8 @@ function countStall(w: Sim, u: Unit, stuck: boolean): void {
     u.sim.vy = 0
     if (u.goto.pending) gotoStalled(u)
     else unreachable(w, u)
+    u.sim.pushX = -u.sim.pushX
+    u.sim.pushY = -u.sim.pushY
   }
   if (u.stall.free > FREE_TICKS) u.stall = { stuck: 0, free: 0 }
 }
