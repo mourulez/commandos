@@ -311,7 +311,9 @@ describe('Mission screens', () => {
     ])
     expect(wrapper.get('.name').text()).toBe('Cabo furriel')
     // Every row has its places, the ones not earned faint.
-    expect(wrapper.findAll('[role="img"]').map((v) => v.findAll('img').length)).toEqual([3, 3, 3, 5])
+    expect(wrapper.findAll('[role="img"]').map((v) => v.findAll('img').length)).toEqual([
+      3, 3, 3, 5,
+    ])
     expect(wrapper.findAll('[role="img"] img.empty')).toHaveLength(2)
     expect(wrapper.find('.promotion').exists()).toBe(false)
     await wait()
