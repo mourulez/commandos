@@ -1,6 +1,6 @@
-import type { VolPoly, VolTile } from '@/formats/vol'
+import type { VolPoly, VolTile } from '../../formats/vol.ts'
 
-import { tileScreenY } from './projection'
+import { tileScreenY } from './projection.ts'
 
 /**
  * Draw order of the map volumes, as Commandos.exe computes it when it loads the VOL

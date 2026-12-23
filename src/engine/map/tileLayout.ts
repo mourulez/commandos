@@ -1,4 +1,4 @@
-import type { VolTile } from '@/formats/vol'
+import type { VolTile } from '../../formats/vol.ts'
 
 /** A rectangle of the sprite drawn somewhere inside the tile's destination rectangle. */
 export interface TilePiece {

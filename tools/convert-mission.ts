@@ -15,6 +15,7 @@
 //   entities.json  MIS elements and patrols, macros expanded, still pose resolved; alarm sensors
 //   texts.json     title, date, place, hints, objectives and end messages (docs/formatos/str.md)
 //   briefing.png   the mission's picture for the menu, cropped from BRIEFING/BRnn_RE.BMP
+//   minimap.png    the whole map reduced, for the «Mapa y objetivos» screen
 //   interface.json `.INTERFACE`: each commando's verbs, the multiple interface, the faces' order
 //   anims.json     the ELEM ANMs those entities use
 //   elem-atlas.json, elem-atlas.png   their sprites; keys are `ANM/SPRITE`
@@ -43,6 +44,7 @@ import { decodeWadImage, parseWad } from '../src/formats/wad.ts'
 import { packAtlas, spritesheetJson } from './atlas.ts'
 import { briefingImageName, cropBriefing } from './briefingArt.ts'
 import { convertElements, debrisAnims } from './elements.ts'
+import { renderMinimap } from './minimap.ts'
 import { missingText, missionTexts, type ObjectivesFile } from './missionTexts.ts'
 import { encodePng } from './png.ts'
 import { buildSpriteIndex } from './spriteIndex.ts'
@@ -180,6 +182,9 @@ function main(id: string | undefined) {
   writeJson(join(out, 'entities.json'), entitiesFile)
   writeJson(join(out, 'interface.json'), missionInterface)
   writeJson(join(out, 'texts.json'), texts)
+  const images = new Map(decoded.map(({ image, rgba }) => [image.name, { ...image, rgba }]))
+  const minimap = renderMinimap(vol, images)
+  writeFileSync(join(out, 'minimap.png'), encodePng(minimap.rgba, minimap.width, minimap.height))
   writeFileSync(
     join(out, 'briefing.png'),
     encodePng(briefing.rgba, briefing.width, briefing.height),
