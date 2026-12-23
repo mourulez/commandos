@@ -28,7 +28,7 @@ Método y herramientas en [docs/formatos/ejecutable.md](../formatos/ejecutable.m
 
 ### 1.2 Entrar al empezar
 
-Se crea como cualquier otra, en su `.XYZ` (sin ella, en el primer punto de la ruta) y con la formación de siempre. Nada más crear a todos, `FUN_00465950` manda `MSGA_ORDEN_INITIALIZEPATROL` (`FUN_0054c430`); con el bit 2 llama a `FUN_0054a3f0(casa)`. **Sin casa no hace nada**: esa patrulla empieza fuera y anda su ruta.
+Se crea como cualquier otra, en su `.XYZ` y con la formación de siempre. **Sin `.XYZ`, en (0, 0, 0)**: es lo que pone el constructor de la ficha (`0x4661b8`), y el lector no lo toca si falta la clave (`FUN_0056bf60`). Le pasa a `PATR_CARCEL` y a otras 25 de las que empiezan en casa, y da igual, porque salen por la puerta. Nada más crear a todos, `FUN_00465950` manda `MSGA_ORDEN_INITIALIZEPATROL` (`FUN_0054c430`); con el bit 2 llama a `FUN_0054a3f0(casa)`. **Sin casa no hace nada**: esa patrulla empieza fuera y anda su ruta.
 
 Con casa, en este orden:
 
@@ -92,7 +92,7 @@ En `0xd` el cabo pide `MSGA_PUEDO_BAJAR` cada tick (`FUN_00547230`); el soldado,
 
 La puerta tarda 6 ticks en abrirse, está 5 abierta y tarda 6 en cerrarse: unos 17. Como los soldados salen cada 20, la encuentran cerrada. Abierta solo la pillan con otra patrulla, o con alguien que entra, en la misma casa.
 
-Al salir se enseña, vuelve a las listas y conserva el ángulo que tenía.
+Al salir se enseña y vuelve a las listas. `FUN_005388a0` no le cambia el ángulo.
 
 ### 2.3 El cabo y los soldados
 
@@ -264,7 +264,7 @@ De `MAPA0000` a `MAPA0020`, sin la 0014. Las de entrenamiento (0021 a 0026) no t
 | Sale con | | | `REXT` | `RINT` |
 | `REGENERATEPATROL` | 0 | 0 | 0 | 1 |
 | La casa cae con | `CARCEL01` | `CARCEL01` | `CARCEL01` | nada |
-| `.XYZ` | (349, 72) | (1672, 499) | no: (1712, 896) | (842, 708) |
+| `.XYZ` | (349, 72) | (1672, 499) | no: (0, 0, 0) | (842, 708) |
 
 En la 0000 no hay nada de esto: sus patrullas empiezan fuera y sin casa.
 
@@ -273,3 +273,106 @@ En la 0000 no hay nada de esto: sus patrullas empiezan fuera y sin casa.
 - Una variable de macro sin definir (`$NumRegenSoldiers`) vale 0. No se ha seguido cómo la lee el original.
 - La patrulla nueva sigue el contador de nombres de su token: la segunda de `PATR_BUNKER` empezaría en `PATR_BUNKER_0006`.
 - El conductor del camión de la 0001 ocupa una plaza de `BUNKER` y no estorba: caben 20.
+
+## 9. Para el port
+
+Hoy `PATR_BUNKER` está fuera desde el principio, y **`PATR_CARCEL` no existe**: no tiene `.XYZ`, y `isCharacter` ([missionWorld.ts](../../src/engine/game/missionWorld.ts)) descarta a quien no tiene posición. El código `REXT` no le llega a nadie. Y todo cabo que se queda solo sale del mapa, tenga o no cuartel.
+
+### 9.1 Datos que faltan
+
+`entities.json` ya trae `home` y `jail` en `formation.combat`, los eventos en `tree` (`patrolEvents`) y `NUMREGENSOLDIERS` en las acciones de la casa. Faltan:
+
+| Dato | Dónde |
+| --- | --- |
+| `startAtHome`, `regeneratePatrol` | `EntityPatrolCombat` ([entities.ts](../../src/formats/entities.ts)), y volver a convertir las misiones. Están en `tree`: también se pueden leer de ahí, como los eventos |
+| `soldiers` de la casa | `HouseInit`, en `missionHouses` ([missionWorld.ts](../../src/engine/game/missionWorld.ts)), que hoy solo lo usa para el tipo |
+| La posición de una patrulla sin `.XYZ` | [0, 0, 0] en `entities.ts`, y los soldados en formación desde ahí. Hoy es nula, e `isCharacter` descarta a la patrulla entera |
+
+### 9.2 Dónde va cada cosa
+
+| Pieza | Dónde |
+| --- | --- |
+| La puerta: cuatro estados y su cuenta por casa, y «sale ya» si está abierta | `houses.ts`. La usan también `stepHouseExit` (comandos) y `linkLeave` (hoy saca al momento) |
+| Meter al empezar, sin puerta: soldados y luego el cabo | al crear el mundo, con `enterHouse` |
+| Los estados `0xc`, `0xd` y `0x10`; los modos 1 y 2; «en casa» e invencible | `SQUAD_STATE`, `SOLDIER_MODE` y las memorias de [squad.ts](../../src/sim/squad.ts) |
+| `exitHome` del cabo, y la orden al siguiente cada 20 ticks | `squadBehaviours` (`lead`), y en conflicto `stepCorporal` |
+| Pedir refuerzos, antes de `wayOut` | `calmDown` de [squadBrain.ts](../../src/sim/squadBrain.ts) |
+| Elegir sucesor entre los de fuera, y crear otra patrulla si no hay | `succeed` y `replaceCorporals` ([patrols.ts](../../src/sim/world/soldiers/patrols.ts)) |
+| El invencible no recibe el impacto | `impact` ([impact.ts](../../src/sim/world/impacts/impact.ts)), que hoy no lo tiene |
+
+**Ojo con lo que ya hay:**
+
+- `looks` ([seeing.ts](../../src/sim/world/soldiers/seeing.ts)) y `stepEars` no miran `Unit.house`: tal como están, el que está en casa vería y oiría. En el original no.
+- El corte `arrests` deja sin reacción a las cuatro patrullas de la 0001 hasta SOL-07.2. **Salir de casa y crear otra patrulla funcionan con él; pedir refuerzos, no**: `calmDown` no se llama. Hasta entonces se prueba con una patrulla `NONSTOP` de test.
+- Al caer la casa, el cabo se queda con `house` puesto y vivo. No hace falta nada más: `standingHouse` ya no lo deja salir.
+- El orden de los soldados (`order`) es el de la formación, y puede haber cambiado antes de pedir refuerzos: sale «el primero que siga en casa», no el de menor número.
+
+### 9.3 Personajes nuevos durante la partida
+
+Es lo que no tiene precedente en el port: `World.units` se crea una vez, y las vistas de [gameSession.ts](../../src/engine/game/gameSession.ts), también. Dos maneras:
+
+- **Crearlos de verdad.** El mundo guarda la plantilla de cada patrulla (cabo y soldado) y añade unidades, y el motor crea la vista de las que no conoce. Al restaurar, antes de leer las unidades, hay que volver a crear las que falten.
+- **Tenerlos de reserva.** Al cargar, tantos ocultos como dé la casa. En la 0001 son 6 más. Con una casa compartida haría falta la cuenta entera por patrulla: en la 0019, 80.
+
+Las dos dan el mismo juego. Se propone la primera: el coste no crece con los datos, y MEC y las demás misiones la van a necesitar.
+
+Los gráficos no son un problema: son los mismos de la patrulla, ya cargados.
+
+### 9.4 Lo que hay que guardar
+
+Y subir `SAVE_VERSION`:
+
+- de cada casa, los soldados que le quedan y su puerta (estado y cuenta);
+- del cabo, los estados nuevos, si es invencible y el `NSOLDIERS` de la ficha;
+- de cada soldado, si está en casa y su modo;
+- la cuenta de la salida de cada uno (5 ticks);
+- las unidades creadas: patrulla, si es cabo o soldado, y nombre; las patrullas nuevas y su orden; el contador de nombres.
+
+`house` ya se guarda.
+
+### 9.5 Cómo partirlo
+
+Es más grande que una L. Tres entregas:
+
+1. **SOL-08.1 · En casa y salir** (M). §1, §2 y la puerta. No crea a nadie. Con ella, en la 2, `RINT` y `REXT` ya sacan a las dos patrullas, aunque no reaccionen.
+2. **SOL-08.2 · Crear personajes en marcha** (M). §9.3 y §5: la patrulla entera. Se puede ver en la 2 con el corte puesto.
+3. **SOL-08.3 · Los refuerzos** (S). §4. **Antes de SOL-07.2**, para que el cabo de `PATR_BUNKER` no se vaya del mapa.
+
+El comando en una casa con alemanes (§6.1) no entra: es de SOL-06 y SOL-04.7. En la 1 y la 2 no se da con patrullas.
+
+### 9.6 Pruebas
+
+1. **En casa.** `PATR_BUNKER` no se ve, no ve a un comando en la puerta y no le afecta una bomba en (754, 692).
+2. **La salida**, con los números de §2.4: cabo en T + 6; soldados en T + 32, T + 52 y T + 72, sin fijar el último.
+3. **El segundo `RINT`**, a mitad de la salida o después: no cambia nada.
+4. **Invencible**: un tiro al cabo entre T + 6 y T + 31 no le hace nada; en T + 33, sí.
+5. **Cae `CARCEL01`** con `PATR_CARCEL` dentro: 4 bajas, el cabo vivo e invisible, y `REXT` ya no saca a nadie.
+6. **La tabla de §5.1**, fila a fila.
+7. **Una casa con sitio para otra patrulla**: dos que comparten cuenta (como `CUARTEL1` de la 0007, con 5) no sacan más de 5 entre las dos.
+8. **Guardar** a mitad de la salida y con soldados creados.
+
+## 10. Abierto
+
+- **Comprobar jugando** la salida en la 2: el ritmo de 20 ticks y los 29 que el cabo espera en la puerta.
+- Si el último soldado de `PATR_BUNKER` recibe la orden antes o después de que el cabo llegue a su ruta (§2.4).
+- Qué ángulo tiene la puerta al empezar y cuál deja al acabar de abrirse. Solo se ve en `PBUNK01`: es de NIV-04.
+- Cómo lee el original una variable de macro sin definir (§8).
+- El orden entre el `REXT` de una explosión en `CARCEL01` y la caída de la casa. No cambia el resultado: el cabo no llega a salir.
+
+## 11. Direcciones
+
+| Qué | Dónde |
+| --- | --- |
+| Lector de `.PATRULLAS` / inicio de la patrulla | `FUN_005bec90` / `FUN_00465950`, `FUN_0054c430` |
+| Empezar en casa: cabo / soldado | `FUN_0054a3f0` / `FUN_00543c10` |
+| Salir: orden / tick del cabo / orden y tick del soldado | `FUN_0054e3d0` / `FUN_00547230` / `FUN_00543d60`, `FUN_00541d20` |
+| Uno cada 20 ticks: marcha / conflicto | `FUN_0054cd70` / `FUN_0054d900` |
+| Ya está fuera / espera a la primera fila | `FUN_005477d0` / `FUN_00549380` |
+| Entrar / pedir salir / cuenta / salir | `FUN_00538530` / `FUN_0053a470`, `FUN_005377f0` / `FUN_00538c30` / `FUN_005388a0` |
+| Casa: mensajes / tick y puerta / salir / caer | `FUN_004efd50` / `FUN_004f07e0` / `FUN_004ef690` / `FUN_004eec60` |
+| Casa: comandos dentro / a la vista / echarlos | `FUN_004f05f0` / `FUN_004ef600` / `FUN_004ef820` |
+| Sucesor / siguiente estado en calma | `FUN_0054c130` / `FUN_0054b6e0` |
+| Refuerzos: pedir / crear los que faltan / crear uno / registrarlo | `FUN_0054a650` / `FUN_0046b4c0` / `FUN_0046b170` / `FUN_005495f0` |
+| Otra patrulla / crear una patrulla / cabo / soldado | `FUN_0046adf0` / `FUN_0046aac0` / `FUN_004684d0` / `FUN_00468da0` |
+| Volver a casa (no se usa) | `FUN_0054a610`, `FUN_0054e0b0` |
+| Tick del bicho: motor y vista apagados | `FUN_0055c0a0` (`+0x210`, `+0x20c`) |
