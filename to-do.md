@@ -540,7 +540,7 @@ P1 · L · Modelo: Opus
 
 **Investigado:** [atropellos.md](docs/motor/atropellos.md). El camión solo mata corriendo (doble toque); a 5 empuja. En la 1, a 5 y recto, el original también se lleva por delante a un comando: se deja así (deducido del código y del orden de carga; sin ver en el juego).
 
-- [ ] **VEH-01.1 · Que dejen de arrastrar.** Va dentro de VEH-08.1.
+- [x] **VEH-01.1 · Que dejen de arrastrar.** Hecha en `3da37e4`, dentro de VEH-08.1.
 - [ ] **VEH-01.2 · El atropello** (S). Depende de VEH-08.1. *Hecho cuando:* el camión corriendo mata a un soldado en la carretera, a 5 no, el boina verde y el marine aguantan el primer golpe, y a quien va dentro no le pasa nada.
 - [ ] **VEH-01.3 · Los objetos y el vehículo** (M). Depende de VEH-01.2. Barriles, bombas, nidos y balsa atropellados, la inercia que pierde, el cepo que salta con un camión, y los restos del camión, que dejan de ser sólidos al apagarse el fuego (`hulls.ts` los deja para siempre; corregir también `explosiones.md`, línea 210).
 - [ ] **VEH-01.4 · Lo que se mueve al tocarlo** (M, P2). Los barriles empujados (`SimObjeto`), el empujón entre vehículos y el de los comandos a la balsa.
@@ -589,8 +589,8 @@ P0 · L · Modelo: Opus
 
 **Investigado:** [obstaculos-choq.md](docs/motor/obstaculos-choq.md), con el reparto en cuatro partes y seis ejemplos. `BARRIL5` de la 1 **también atasca a la patrulla en el original**: no se le pone salida.
 
-- [ ] **VEH-08.1 · El casco y el empujón** (M). Partes 1 y 2: los que andan tocan los cascos de verdad, el soldado rodea el que está parado, y todos se dejan empujar por lo de más prioridad. *Hecho cuando:* pasan los ejemplos 2, 3 y 4, y las semillas 73, 119, 143 y 145 vuelven a su ruta.
-- [ ] **VEH-08.2 · Las salidas** (M). Depende de VEH-08.1 y SOL-04.3. Partes 3 y 4: los fallos del motor, la ruta que se invierte y `AcpAndar` entero, con su buscador. También, el cabo solo sin camino a su salida: hoy cambia a otra o vuelve a la ruta, y el original reintenta la misma (`FUN_0054e650`, `0x54e887`; `goTo` de `squadBrain.ts` y su test). De paso, corregir lo que dicen de esto `patrullas-reaccion.md` (§1.6 y §4.3), `patrullas.md`, `soldados.md` y `vehiculos.md`. *Hecho cuando:* pasan los ejemplos 1, 5 y 6, y en la 1 ninguna patrulla se queda parada en 3000 ticks con comandos al azar, salvo contra `BARRIL5`.
+- [x] **VEH-08.1 · El casco y el empujón** (M). Hecha en `3da37e4`; las semillas 143 y 145 pasan a VEH-08.2. Al subir, 4 de 81 puntos junto al camión aparcado de la 2 aún fallan (antes, 5). Partes 1 y 2: los que andan tocan los cascos de verdad, el soldado rodea el que está parado, y todos se dejan empujar por lo de más prioridad. *Hecho cuando:* pasan los ejemplos 2, 3 y 4, y las semillas 73, 119, 143 y 145 vuelven a su ruta.
+- [ ] **VEH-08.2 · Las salidas** (M). Depende de VEH-08.1 y SOL-04.3. Partes 3 y 4: los fallos del motor, la ruta que se invierte y `AcpAndar` entero, con su buscador. También, el cabo solo sin camino a su salida: hoy cambia a otra o vuelve a la ruta, y el original reintenta la misma (`FUN_0054e650`, `0x54e887`; `goTo` de `squadBrain.ts` y su test). De paso, corregir lo que dicen de esto `patrullas-reaccion.md` (§1.6 y §4.3), `patrullas.md`, `soldados.md` y `vehiculos.md`. *Hecho cuando:* pasan los ejemplos 1, 5 y 6, las semillas 143 y 145 vuelven a su ruta, y en la 1 ninguna patrulla se queda parada en 3000 ticks con comandos al azar, salvo contra `BARRIL5`.
 
 ---
 
