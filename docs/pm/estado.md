@@ -4,14 +4,13 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** llevar VEH-08.2, VER-03 y UI-02 hasta integrarlas; después, en serie, SOL-07.1, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VEH-01.2 y 01.3. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** llevar VEH-08.2 y UI-02 hasta integrarlas; después, en serie, SOL-07.1, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VEH-01.2 y 01.3. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | VEH-08.2 | implementador, Opus | `tarea/VEH-08.2` | el de este apunte | 0 | Encargada el 2026-12-23: salir de los atascos. La siguiente `SAVE_VERSION` es la 9 |
-| VER-03 | implementador, Sonnet | `tarea/VER-03` | el de este apunte | 1 | Terminada (`5ce42c6`, copia `agent-acc07258903cd9a92`), sin cambiar el guardado. Revisión 1 (`ac5f15fcc97b1b4c4`): CORREGIR, curaba a los alemanes y se negaba con los muertos. Corregida en `f727caa`; en segunda revisión. Al integrar: `CLAUDE.md` (el verbo, y quitarlo de los que no hacen nada) |
 | UI-02 | implementador, Sonnet | `tarea/UI-02` | el de este apunte | 0 | Encargada el 2026-12-23: «Mapa y objetivos» en la pausa. Capturas para el visto bueno del usuario antes de integrar. Al integrar: `CLAUDE.md` («Menús», opciones de la pausa) |
 
 «Desde» es el commit del que sale la rama.
@@ -26,6 +25,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| VER-03 | `035a45c` | Botiquín. Una revisión fallida: curaba a los alemanes. Con los muertos, como el original |
 | FLU-04 | `3b83574` | «Jugar misión», aprobada por el usuario. Una revisión fallida: Enter abría otra misión que la iluminada |
 | UI-04 | `4cc7299` | 33 sonidos convertidos, sin conectar. Revisión: INTEGRAR a la primera |
 | VEH-08.1 | `3da37e4` | Vehículos sólidos que empujan, con VEH-01.1. Una revisión fallida: no apartaba, y no se podía subir a la balsa desde algunos sitios. `SAVE_VERSION` 8 |
@@ -35,4 +35,3 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 | FLU-02.2 | `88fb14f` | Pantalla de logros, con los méritos guardados. Vuelta del PM por el aspecto; revisión: INTEGRAR a la primera. Aprobada por el usuario |
 | SOL-04.1 | `fea211a` | Las patrullas de la 1 atacan. Vuelta del PM para seguir al original en la salida; revisión: INTEGRAR a la primera. `SAVE_VERSION` 5 |
 | FLU-02.1 | `4d37a3b` | Avisos y derrota, con la música de fracaso. Revisión: INTEGRAR a la primera. Visto bueno del usuario |
-| SOL-02 | `04739d5` | Los soldados sueltos reaccionan a lo que oyen. Revisión: INTEGRAR a la primera. `SAVE_VERSION` 4. |

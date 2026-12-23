@@ -91,7 +91,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 | Asunto | Hecho | Falta |
 | --- | --- | --- |
-| Verbos | postura, pistola, metralleta, cuchillo, mano, señuelo, balsa, bomba, cepo, camuflaje, buzo, escalar | mirilla, arpón, botiquín, granada, cartucho y detonador, jeringuilla, insignia, uniforme, alicate |
+| Verbos | postura, pistola, metralleta, cuchillo, mano, señuelo, balsa, bomba, cepo, camuflaje, buzo, escalar, botiquín | mirilla, arpón, granada, cartucho y detonador, jeringuilla, insignia, uniforme, alicate |
 | Soldados sueltos | vista, persecución, disparo, cuerpos, pisadas, centinelas | oído, alarma general, compañeros, arresto, espía |
 | Patrullas | ruta y formación en calma | toda su reacción |
 | Objetivos y final de misión | las reglas, en la 1 y la 2 | las pantallas (FLU-02), el guion de los demás mapas |
@@ -217,15 +217,9 @@ P1 · M · Depende de: BASE-01 · Misiones 0000 0001 0002 0003 0005 0010 0011 00
 
 **Hecho cuando:** el marine mata con el arpón en la 1, no puede repetir antes de 60 ticks y su silencio o su ruido coinciden con el original.
 
-### [ ] VER-03 · Botiquín
+### [x] VER-03 · Botiquín
 
-P1 · M · Depende de: BASE-01 · Las 20 misiones · Modelo: Sonnet
-
-**Falta:** ir hasta el herido, curarlo y gastar un uso; curarse a uno mismo. Como el original: con quien está entero no gasta, a un alemán no lo cura y con un comando muerto gasta la dosis en balde. `applyDose` ya existe en [src/sim/verbs.ts](src/sim/verbs.ts), sin usar.
-
-**Original (obs.):** `ClassAUBotiquin`, vt `0x6dc72c`, lector `4218d0`, msg `421980`, tick `421d90`. Estados INACTIVA, EN CAMINO y ACTIVA. Animación `JERINGA`. `FUN_004215f0` suma 34 de energía. `.USOS` vale 6 si falta.
-
-**Hecho cuando:** el conductor cura a un compañero herido (sin animación: `JERINGA` no está en su ANM), la barra de energía sube 34 sin pasar del máximo y el contador baja de 6 a 5.
+Hecha en `035a45c` ([verbos.md](docs/motor/verbos.md) §1.4 y §2.10). Sin los cursores propios del original (`0x2d` y `0x2e`). Mientras espera a un herido al que no puede llegar, nada en la pila marca que sigue en marcha; al cuchillo le pasa lo mismo.
 
 ### [ ] VER-04 · Granada
 
