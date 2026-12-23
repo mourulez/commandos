@@ -4,7 +4,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `docs/agents-a-claude`
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** llevar VEH-08.2, FLU-04 y UI-04 hasta integrarlas; después, en serie, SOL-07.1, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VEH-01.2 y 01.3. En los huecos que no choquen, UI-02 y UI-04. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** llevar VEH-08.2 y FLU-04 hasta integrarlas; después, en serie, SOL-07.1, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VEH-01.2 y 01.3. En los huecos que no choquen, VER-03, UI-01 y, tras FLU-04, UI-02. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
@@ -12,7 +12,6 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | --- | --- | --- | --- | --- | --- |
 | VEH-08.2 | implementador, Opus | `tarea/VEH-08.2` | el de este apunte | 0 | Encargada el 2026-12-23: salir de los atascos. La siguiente `SAVE_VERSION` es la 9 |
 | FLU-04 | implementador, Sonnet | `tarea/FLU-04` | `c6875f2` | 1 | Terminada (`af9a447`, copia `agent-a1f24c3b0ff8b94e5`), con los retoques del PM. Capturas enviadas al usuario el 2026-12-23: **aprobado por el usuario el 2026-12-23**. Revisión 1: CORREGIR (error de `onScroll` al salir, y Enter abre otra misión que la iluminada); corregida en `16d32cc`. En segunda revisión (`a89b6535509758c72`); con su INTEGRAR, se integra sin preguntar más. Al integrar: `CLAUDE.md` («Menús»: opciones del inicio y partida suelta; «Estructura»: `MissionCarousel.vue`, `missionList.ts`). Luego, UI-02, que toca los mismos menús |
-| UI-04 | implementador, Sonnet | `tarea/UI-04` | el de este apunte | 0 | Terminada (`5795bbf`, copia `agent-a35d1ee2ab9bfb2b0`): 33 WAV, 1,16 MB, en `PENDING_EFFECTS`, que ninguna misión carga. En revisión desde el 2026-12-23. Al integrar, UI-05 investiga quién pide `GRIL`, `BIRD`, `MBIR` y `WIND` |
 
 «Desde» es el commit del que sale la rama.
 
@@ -26,6 +25,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| UI-04 | `4cc7299` | 33 sonidos convertidos, sin conectar. Revisión: INTEGRAR a la primera |
 | VEH-08.1 | `3da37e4` | Vehículos sólidos que empujan, con VEH-01.1. Una revisión fallida: no apartaba, y no se podía subir a la balsa desde algunos sitios. `SAVE_VERSION` 8 |
 | SOL-08 (documento) | `d67b2c3` | `guarnicion.md`, revisado por el PM. Partida en tres: en casa y salir, crear patrullas en marcha, refuerzos |
 | SOL-03 | `ca87518` | Alarma general. Revisión: INTEGRAR a la primera; confirmó que la 1 no la tiene. `SAVE_VERSION` 7 |
@@ -35,4 +35,3 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 | FLU-02.1 | `4d37a3b` | Avisos y derrota, con la música de fracaso. Revisión: INTEGRAR a la primera. Visto bueno del usuario |
 | SOL-02 | `04739d5` | Los soldados sueltos reaccionan a lo que oyen. Revisión: INTEGRAR a la primera. `SAVE_VERSION` 4. |
 | FLU-01 | `fa42d2c` | Objetivos, finales y puntuación. Una revisión fallida: `vivos` se descontaba un tick antes que en el original |
-| SOL-01 | `d370ea4` | Ruidos y oído. Devuelta una vez por el PM, sin contar como fallo, para seguir al original en el señuelo y el tic-tac. Revisión: INTEGRAR a la primera |

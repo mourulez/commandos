@@ -752,21 +752,9 @@ P2 · S · Depende de: FLU-03 · Modelo: Sonnet
 
 **Falta:** convertir y enseñar el nombre de los elementos (`.TIP`, `TOLTIP_*`), adaptado al dedo.
 
-### [ ] UI-04 · Sonidos que faltan
+### [x] UI-04 · Sonidos que faltan
 
-P1 · M · Depende de: nada; cada sonido se conecta en su tarea · Modelo: Sonnet
-
-**Falta:** convertir estos efectos de la tabla `0x770c00`.
-
-| Para | Códigos |
-| --- | --- |
-| Soldados | `ATAK` `DETE` `SOLD` `ESPI` `PASO` `LADR` `MUER` |
-| Comandos | `ARGH` `PASW` `SBAL`; comprobar `SBAR` y `CBAR` contra `RABS` y `RABC` |
-| Alarma | `SIRN` `TELF` |
-| Armas | `MIRI` `DIS1` `XGRA` `TNKS` `METT` `MXPL` |
-| Vehículos | `CLXN` `CLBA` `CLTR` `TREN` `FTRN` `AUGI` `AUG2` `AVIO` `SMIS` |
-| Mecanismos | `ELEC` `ELSH` `APEL` `PRES` `ESCL` `HANG` `CHOR` |
-| Ambiente | `GRIL` `BIRD` `MBIR` `WIND` |
+Hecha en `4cc7299`. Toda la tabla `0x770c00` está convertida. Lo que aún no suena está en `PENDING_EFFECTS` ([effects.ts](src/audio/effects.ts)), que ninguna misión carga: quien conecta un sonido pasa su entrada a `EFFECTS`. Nadie pide `GRIL`, `BIRD`, `MBIR` ni `WIND` en el código ni en los MIS (UI-05).
 
 ### [ ] UI-05 · Sonido ambiente
 
