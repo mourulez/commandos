@@ -5,16 +5,23 @@ import { computed } from 'vue'
 
 import MenuText from './MenuText.vue'
 import type { MenuGrid } from './menuGrid'
-import { messageSize } from './missionScreen'
+import { MESSAGE_MIN_PIXELS, messageSize } from './missionScreen'
 
 const props = defineProps<{ text: string; grid: MenuGrid; width: number }>()
 const lines = computed(() => props.text.split('\n'))
-const size = computed(() => messageSize(lines.value, props.width, props.grid.layout))
+const size = computed(() => messageSize(lines.value, props.width, props.grid))
 </script>
 
 <template>
   <p class="message">
-    <MenuText v-for="(line, i) in lines" :key="i" :text="line" :grid="grid" :size="size" />
+    <MenuText
+      v-for="(line, i) in lines"
+      :key="i"
+      :text="line"
+      :grid="grid"
+      :size="size"
+      :min="MESSAGE_MIN_PIXELS"
+    />
   </p>
 </template>
 

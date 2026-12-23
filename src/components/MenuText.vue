@@ -4,8 +4,8 @@ import { computed, ref, watchEffect } from 'vue'
 import { menuFontSize, type MenuGrid } from './menuGrid'
 import { useSharpImage } from './sharp'
 
-const props = defineProps<{ text: string; grid: MenuGrid; size?: number }>()
-const fontSize = computed(() => menuFontSize(props.size ?? 41, props.grid))
+const props = defineProps<{ text: string; grid: MenuGrid; size?: number; min?: number }>()
+const fontSize = computed(() => menuFontSize(props.size ?? 41, props.grid, props.min))
 const bitmap = ref<string | null>(null)
 const width = ref(0)
 const { src, sharp } = useSharpImage(

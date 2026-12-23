@@ -27,7 +27,7 @@ export function menuGrid({ width, height, pixelRatio, coarse }: ViewportInfo): M
 }
 
 /** Size in whole game pixels before sharp bilinear enlargement. */
-export function menuFontSize(size: number, grid: MenuGrid): number {
+export function menuFontSize(size: number, grid: MenuGrid, min = 13): number {
   // Below 13 pixels the counters of the version digits close up on short touch screens.
-  return Math.max(13, Math.round((size * grid.layout) / grid.pixel))
+  return Math.max(min, Math.round((size * grid.layout) / grid.pixel))
 }
