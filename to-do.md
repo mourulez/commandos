@@ -1259,5 +1259,4 @@ Las listas de «Abierto» de cada documento de [docs/motor](docs/motor/) y [docs
 ### Decisiones que son del usuario
 
 - El visto bueno a las voces restauradas del briefing (UI-07) y a sus subtítulos traducidos (FLU-08).
-- El visto bueno a la pantalla de logros (FLU-02.2).
 - Git LFS para los assets (BASE-04). Por ahora no se activa; se revisa cuando entren los primeros mapas nuevos.

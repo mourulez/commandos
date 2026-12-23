@@ -11,7 +11,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | SOL-04.3 | implementador, Opus | `tarea/SOL-04.3` | `22a0783` | 0 | Encargada el 2026-12-23. Después, en serie: SOL-07.1, SOL-04.2 y SOL-07.2 (ficha de SOL-07). `SAVE_VERSION`, 6 |
-| FLU-02.2 | implementador, Sonnet (el de la 02.1, `a316f046749e4ed63`) | `tarea/FLU-02.2` | `4d37a3b` | 0 | Encargada el 2026-12-23, en la misma copia (`agent-a316f046749e4ed63`). Terminada (`f97c097`), con los retoques del PM. En revisión, y las capturas enviadas al usuario el 2026-12-23: **falta su visto bueno**. Al integrar: `CLAUDE.md` (pantalla de logros, clave `commandos.campaign`). Antes de integrar, **enseñar capturas al usuario y esperar su visto bueno** |
+| FLU-02.2 | implementador, Sonnet (el de la 02.1, `a316f046749e4ed63`) | `tarea/FLU-02.2` | `4d37a3b` | 0 | Encargada el 2026-12-23, en la misma copia (`agent-a316f046749e4ed63`). Terminada (`f97c097`), con los retoques del PM. En revisión, y el usuario la ha aprobado el 2026-12-23: se integra en cuanto pase. Al integrar: `CLAUDE.md` (pantalla de logros, clave `commandos.campaign`). Antes de integrar, **enseñar capturas al usuario y esperar su visto bueno** |
 | VEH-08.1 | implementador, Opus | `tarea/VEH-08.1` | `4769b97` | 0 | Encargada el 2026-12-23. Después de ella y de SOL-04.3, la VEH-08.2, que va antes que SOL-07.1 (las dos tocan `squad.ts` y `squadBrain.ts`) |
 
 «Desde» es el commit del que sale la rama.
