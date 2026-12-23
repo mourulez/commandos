@@ -194,9 +194,10 @@ Del cabo a cada soldado: `ORDEN_MUEVETE` (el sitio), `ORDEN_IRAPORALIADO`, `ORDE
 
 `MSGA_ANDAR_IRA(punto, directo)` (`FUN_00540ed0`, tick `FUN_005419b0`):
 
-- va en línea recta si `directo` o si la línea está libre en el SEC (`FUN_005b3ab0`); si no, con el buscador;
+- va en línea recta si `directo` o si la línea está libre en el SEC y el CHOQ (`FUN_005b3ab0`); si no, con el buscador, y sin camino, recto también;
 - anda al **doble de su velocidad**: el cabo en conflicto (1,5), a **3** por tick; en los demás estados (1,25), a 2,5; el soldado, que tiene la de su última orden de sitio (0,5 + la del cabo; 2 con el cabo a 1,5), a **4**, o a 3,5 si aún va con la primera orden de la marcha (1,75). Por encima de 2,8, con `CORRE`;
-- llega a menos de **10** (`IRA_ALCANZADO`, `FUN_005409b0`). Al que repite la orden cada tick, como el soldado en 6, no se le para el motor, que acaba su último tramo (inferido: así llega a los 5 de §2.5). Si no puede, `ANDAR_CRISIS`, y lo reintenta cada 10 ticks.
+- llega a menos de **10** (`IRA_ALCANZADO`, `FUN_005409b0`). Al que repite la orden cada tick, como el soldado en 6, no se le para el motor, que acaba su último tramo (inferido: así llega a los 5 de §2.5). 
+- si su motor no puede seguir (`MOTOR_CRISIS`) o el buscador deja la ruta a medias, pasa a **crisis**: busca una ruta al punto y, si no la hay y la línea está tapada, manda `ANDAR_CRISIS`. **Sigue intentándolo cada 10 ticks, sin fin**, hasta otra orden: todo, en [obstaculos-choq.md](obstaculos-choq.md#salidas-de-un-atasco-observado).
 
 ## 2. Ver y atacar
 
@@ -449,11 +450,12 @@ Con soldados, los refuerzos se piden sin blancos y con **menos soldados que baja
 ### 4.1 Las piezas
 
 - [squad.ts](../../src/sim/squad.ts): la marcha, y la memoria del cabo y de cada soldado. `SQUAD_STATE` (0, 1, 2, 6, 7, 9, `0xf` y `0x11`) y `SOLDIER_MODE` (0, 5, 6, 7 y 8) llevan los números del original.
+- [walkOrder.ts](../../src/sim/walkOrder.ts): `AcpAndar`, cómo van el cabo y los soldados fuera de la ruta (§1.6). El cabo atiende sus noticias en `heed` (squadBrain.ts).
 - [squadBrain.ts](../../src/sim/squadBrain.ts): el conflicto, los cuerpos y las bajas, puro. `stepSquad` corre en `see` ([seeing.ts](../../src/sim/world/soldiers/seeing.ts)) después de la vista y de los cerebros, y antes de las armas: lo que ha visto cada soldado, lo que ve el cabo, el tick del cabo y el de los soldados. Los mensajes son llamadas. Lo que pide al mundo es `SquadHost` ([patrols.ts](../../src/sim/world/soldiers/patrols.ts)); su `sound` dice las voces: `ALTO`, `ATAK`, `VMUE` y `ALRM`.
 - **Las bajas llegan del mundo**, fuera de ese tick, por tres funciones de patrols.ts: `memberHurt`, desde el impacto (`soldierHurt`, §3.2); `memberDies`, desde `die`, un tick después (`soldierDied`: sale de la formación), y `replaceCorporals`, al final del tick (`succeed`, §3.3).
 - **Quién es el cabo** está en su memoria (`CorporalMemory.corporal`, y `Squad.corporal`), no es siempre `members[0]`. La memoria del cabo es una para toda la patrulla y no se mueve al relevarlo: la guarda siempre el comportamiento del primer miembro. El vigía del muerto sí pasa a su sucesor (`Unit.watch`).
 - **El que se va del mapa** queda en `World.units` con `Unit.gone`: no actúa, no ve ni lo ven, no choca y no se puede tocar. Lo que ya iba a por él sí le llega: un tiro ya apuntado lo hiere, y un cuchillo que lo perseguía lo mata y cuenta como baja (probable también en el original, `FUN_0041f570`; sin comprobar).
-- **La condición de las que detienen** está en un solo sitio, `arrests` (squadBrain.ts): sin `NONSTOP` y con cárcel. Con ella, `stepSquad` solo lleva al cabo a su punto en el estado 1.
+- **La condición de las que detienen** está en un solo sitio, `arrests` (squadBrain.ts): sin `NONSTOP` y con cárcel. Con ella, `stepSquad` solo atiende al cabo que ha llegado a su punto en el estado 1.
 - Los datos, en `formation.combat` de `entities.json` ([entidades.md](../formatos/entidades.md)). `jail` ya viene resuelta: `null` si ningún elemento se llama así (la comparación es exacta, `FUN_004665a0`). El arma de cada uno, `entityGun`.
 - La memoria se guarda entera en la partida ([guardado.md](guardado.md)).
 
@@ -470,7 +472,7 @@ De los cuerpos y las bajas:
 - **Un alemán ya cuenta como cuerpo al empezar a caer**: `FUN_005129d0` le pone `0x1000` y `0x40` en el mismo tick que `MSGA_ARGG`. El `VMUE` va con el estado 6.
 - `HERIDO` llega **en el momento del impacto**, y `MUERTO` con `MSGA_ARGG`, el tick siguiente. Si el soldado muere de un impacto, el primero ya pone el estado 7. El cabo atiende hasta su propio `MSGA_ARGG`; muerto, solo quita de la lista a los que mueran.
 - Los 80 ticks de la vuelta son 360° justos: el contador sube antes de girar. Al acabar (7 → 0) no reparte los sitios en ese tick, a diferencia de la vuelta de un conflicto. En 7, los soldados reciben los sitios de la marcha.
-- En 6, tanto si llega como si no encuentra camino (`ANDAR_CRISIS`), pasa a 7. En `0xf`, si no encuentra camino, pide otra vez «siguiente en calma».
+- En 6, tanto si llega como si no encuentra camino (`ANDAR_CRISIS`), pasa a 7. En `0xf`, si no encuentra camino, pide otra vez «siguiente en calma» (`0x54e887`): si a alguna salida se llega aún, el estado es el mismo, `0xf`, y `FUN_00547c10` no manda nada, así que **`AcpAndar` sigue intentando la misma salida** (cambia el destino guardado, `+0xbc`, pero no la orden); solo sin ninguna vuelve a 0.
 - **Los `.EXITPOINTS` están todos justo fuera de la imagen del mapa.** `FUN_00547670` saca al cabo de las listas de lo que actúa, choca, se ve y se selecciona, pero no apaga su dibujo.
 - **La marca de «atacando» del sucesor** (`0x400`) no la baja nadie al relevar (`FUN_005eef40`; `FUN_00547990(0)` no hace nada si el cabo no tiene el arma fuera): la conserva como estaba hasta que, ya de cabo, saca y guarda el arma. Los demás siguen disparando, y la pierden como siempre, un cambio de modo tarde.
 
@@ -486,13 +488,12 @@ La marcha en calma sale de esas mismas reglas (squad.ts). Al empezar, los soldad
 - Los **blancos en vehículos** (modo 4) **y en casas** (modo 5), el aviso al chocar con un comando y `PASO` son de SOL-04.7: hoy, un comando que se mete en una casa o en el camión es uno que se pierde de vista.
 - La **tolerancia** está en los datos, pero no se usa: en una patrulla que no detiene, un blanco no pasa ni un tick vigilado.
 - Los gritos del cabo son también ruidos y se oyen ([ruidos-eventos.md](ruidos-eventos.md)); las patrullas no oyen nada aún (SOL-04.5).
-- **Una patrulla se puede quedar atascada en línea recta.** Con la línea libre en el SEC, `AcpAndar` repite `MSGO_MOTOR_GOTO` cada tick y no atiende `DESTINOINALCANZABLE` (observado; `MSGA_MOTOR_CRISIS`, solo tras una crisis suya, `+0x54`), así que todo depende del rodeo del motor. Visto en pruebas al azar en la 0000: contra **el camión**, si el comando se perdió de vista detrás, el cabo y su soldado empujan sin fin y la patrulla no sale del conflicto, porque en el port el motor de los soldados no rodea los cascos (**nuestro**, [obstaculos-choq.md](obstaculos-choq.md); es la tarea VEH-08); y contra `BARRIL5`, que está junto a una pared, si el cabo vuelve a su ruta por ese lado (ahí el rodeo es el del original, según lo leído).
+- **Una patrulla se puede quedar atascada**, como en el original: contra `BARRIL5` de la 0000, al volver a su ruta por ese lado; el cabo solo, si el último sitio donde vio a un comando ha quedado bajo el camión, y uno que va recto entre un tronco y una pared. De lo demás salen, por el buscador o dando la vuelta a la ruta: [obstaculos-choq.md](obstaculos-choq.md#los-atascos-que-quedan).
 
 ### 4.4 Lo que falta por entregas
 
 | Pieza | Para qué |
 | --- | --- |
-| `PATRULLA_INVERT_ROUTE` en [patrol.ts](../../src/sim/patrol.ts) | la marcha |
 | `+0xc8` en la memoria (el destino ya está: `CorporalMemory.destination`) | los ruidos y «alemán atacando» |
 | `NUMREGENSOLDIERS` de la casa y el estado `0x10`, en `calmDown` | los refuerzos (SOL-08) |
 | `DETENIDO.WAV`, con la detención; `PASOS.WAV` (`PASO`), que no se convierte aún. Por la [guía de audio](../../tools/README.md#pnpm-convertaudio) | los sonidos |

@@ -313,10 +313,12 @@ El motor no busca camino ni espera. **La salida es de la acción que lo manda:**
 
 **2. La ruta se invierte.** `MSGA_PATRULLA_INVERT_ROUTE` a `acPatrulla` (`FUN_00517cd0`, `0x51827d`): andando un tramo (estado 5) o en el punto (4), si no la ha invertido ya en este tramo (`+0x64`), cambia el sentido (`+0x3c`) y, andando, pasa al punto siguiente en ese sentido, o sea **el punto del que venía**. `+0x64` se borra al llegar a un punto (`0x517d6c`): **una inversión por tramo**; si tampoco puede volver, insiste sin fin. Lo mandan, con `MOTOR_CRISIS` **o** `DESTINOINALCANZABLE`:
 
-- el cabo (`AcpSargento`): el mensaje, en cualquier estado, pone `+0x78` = 1 (`0x551464`), y el tick de marcha lo gasta **solo en el estado 2** (`0x54d033`). Uno que quedó del conflicto o de la vuelta se gasta, pues, al volver a la ruta (inferido: nadie más lo borra);
-- el soldado suelto (`AcBap` y los suyos): `+0x170` = 1 (`0x4dd9ce`), gastado en el estado 4, en calma (`0x4debaf`), y borrado al final de cada tick.
+- el cabo (`AcpSargento`): el mensaje, en cualquier estado, pone `+0x78` = 1 (`0x551464`), y el tick de marcha lo gasta **solo en el estado 2** (`0x54d033`). El final de cada tick del cabo (`FUN_00552740`) lo borra, sea cual sea el estado: lo que chocó en un conflicto no invierte después la ruta;
+- el soldado suelto (`AcBap` y los suyos): `+0x170` = 1 (`0x4dd9ce`), gastado en el estado 4, en calma (`0x4debaf`), y borrado al final de cada tick (método 10, `FUN_004d9b90`).
 
-**3. El soldado suelto que va a mirar algo** (`AcBuscador`, `FUN_004df890`): cualquiera de los tres fallos (`MOTOR_CRISIS`, `DESTINOINALCANZABLE`, `CRISIS_POR_SABOTAJE`) le da el camino por acabado, y pone además la bandera de fallo (`[1]`).
+**3. El soldado suelto que va a mirar algo** (`AcBuscador`, `FUN_004df890`): cualquiera de los tres fallos (`MOTOR_CRISIS`, `DESTINOINALCANZABLE`, `CRISIS_POR_SABOTAJE`) le da el camino por acabado, y pone además la bandera de fallo (`[1]`). Esa bandera solo la mira el estado 0x12 de `AcBap2` (`FUN_004e10a0`): vuelve a empezar 0x12, o sea otra ruta al mismo punto. Las otras máquinas la tratan como haber llegado.
+
+**Cómo se entera la acción** (`FUN_004e85d0`): `AcBuscador` pregunta cada tick al seguidor; con la orden cumplida manda `MSGA_BUSCADOR_LLEGADA`, y acabada de otro modo, `CRISIS_POR_SABOTAJE_EN_SECTOR`. El radio que lleva `MSGA_BUSCADOR_IRA` (`+0x50`, `MSGA_ANDAR_SETRADIO`; por defecto, dos veces el del bicho) solo separa de las paredes los puntos de paso de la ruta (`FUN_0048b930`); no acerca ni aleja la meta.
 
 **4. El cabo que espera** (`FUN_00549380`): solo a la primera fila, y 30 de cada 120 ticks ([patrullas.md](patrullas.md)). No espera a nadie más, ni busca al que se ha quedado atrás.
 
@@ -326,6 +328,7 @@ El motor no busca camino ni espera. **La salida es de la acción que lo manda:**
 
 - **Objetivo detrás del camión aparcado.** El motor solo rodea si la proyección del objetivo cae fuera de la cara que toca. Si cae dentro, va a ponerse frente a él y al volver a tocar da `MOTOR_CRISIS`. **El original sale: con `AcpAndar`, por el buscador**; en su ruta, da media vuelta.
 - **`BARRIL5` de la 1: el original también se atasca** (deducido de las reglas leídas; no visto en el juego). La pared está a 21,5 del centro del barril: quedan 11,5 y el soldado mide 20. Los dos puntos de prueba del círculo caben, porque no son los de los lados, así que elige el lado en que está, el de la pared. Rebota, vuelve a tocar el mismo círculo y se rinde sin dejar el rodeo: no hay ningún mensaje, y `AcpAndar` nunca se entera. El empujón no lo cambia. No hay que ponerle salida.
+- **Otros dos atascos del original** (deducidos igual, y vistos en el port): [abajo](#los-atascos-que-quedan).
 - **El soldado que no vuelve a su sitio** (20 y 157): en el port lo para una **pared del SEC**, porque va siempre recto. En las primeras órdenes de volver a formar la línea no está libre (seis seguidas en la 20, todas en la 157), así que en el original **va con el buscador** (modo 4) y no llega a ese punto.
 
 ### Choque entre bichos (fase `0x10`, observado)
@@ -474,7 +477,6 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
 | | Original | Port |
 | --- | --- | --- |
 | Orden de los contactos | recorrido del quadtree | por índice |
-| Quitar obstáculos de la meta (`FUN_00487ff0`) | prueba `FUN_0043c110`, sin leer | el obstáculo contiene la meta |
 | Contador de mensajes | todos los mensajes del seguidor | contactos y puntos alcanzados |
 | Fase `0x10`: quién entra y en qué orden | la lista de la física, con sus huecos; cada uno encuentra a los demás por la rejilla (`FUN_00583e70`) | la misma lista y los mismos huecos. **Nuestro**: las entradas y salidas de un tick se hacen juntas, justo antes de la pasada (primero las salidas), y cada uno encuentra a los demás en el orden de la lista, sin celdas. No están los `FL_NOSOLIDO` (bombas, señuelo, nidos, casas), que también ocupan sitio, ni la barrera de la 2 (polígono sólido con `CHOC`), que aún no es un objeto del port. **Inferido**: el que empieza dentro de un vehículo deja su hueco |
 | Prioridad del otro bicho en `MSGA_COLISION_DINAMICA` | `sim+0xc`: 1 en los peatones (`SimPeaton`), [la tabla](#un-personaje-contra-un-vehículo-un-barril-o-un-nido-observado) en lo demás | igual: `Unit.priority`, 1 en todos los personajes; 2 en barriles, cepos, camión y balsa; 4 en la lancha |
@@ -484,9 +486,9 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
 | Empujar la balsa (un comando) y entre vehículos y objetos (prioridad igual) | sí | **falta**: no se mueven; tampoco se miran los contactos entre dos vehículos |
 | El casco de un camión reventado | sin leer si sigue en la física | **nuestro**: sigue siendo sólido, parado |
 | Dónde cabe el cuerpo, para elegir el lado del círculo | `FUN_00440270` con el punto, sin paso y con todas las fases | **inferido**: un sector por el que se anda, sin pared que lo frene, sin tronco del CHOQ ni barril, cepo o vehículo (no los peatones) |
-| Mensajes del motor de los soldados | `PUNTOALCANZADO`, `DESTINOINALCANZABLE`, `CRISIS` | **nuestro**: los tres acaban la orden igual; se guarda el último punto alcanzado (`GotoMotor.reached`). Nadie atiende los fallos: falta, VEH-08 |
-| `AcpAndar` | con la línea tapada sigue con el buscador, y sale de una `CRISIS` con él | seguir es siempre recto; ir a, recto o con ruta, sin crisis. Falta, VEH-08 |
-| Una ruta que no se puede andar | se invierte (`PATRULLA_INVERT_ROUTE`) | insiste sin fin. Falta, VEH-08 |
+| Mensajes del motor de los soldados | `PUNTOALCANZADO`, `DESTINOINALCANZABLE`, `CRISIS` | **nuestro**: se guarda el último punto alcanzado (`GotoMotor.reached`) y los dos fallos son una llamada (`motorFailed`), al cerebro del suelto y a `Behaviour.motorFailed` |
+| Mensajes de `AcpAndar` al cabo (`IRA_ALCANZADO`, `ANDAR_CRISIS`, `FARGOTO`) | en el momento | **nuestro**: quedan en `WalkMemory.news` y el cabo los lee en su tick, el mismo; la orden que da entonces llega al motor en el siguiente |
+| `MSGA_ANDAR_STOP` | el motor se para en el tick siguiente de `AcpAndar` | **nuestro**: en el momento |
 | Bichos que no chocan (`FUN_004365c0`, `FL_NOSOLIDO`) | mismo grupo (`sim+0x10`) y rango (`sim+0x14`) menor; en los peatones los dos valen 0 | no se usa |
 | Cintas transportadoras en la fase 4 | excepciones del parachoques y empuje de 8 (`FUN_00460de0`, `FUN_00461790`) | no hay cintas |
 | Lista de sectores tocados del motor | `FUN_00440ff0`, sin uso conocido | no se guarda |
@@ -501,9 +503,25 @@ Código: [obstacles.ts](../../src/sim/nav/obstacles.ts) (formas, contacto y corr
 
 **Medido antes** de clonar el simulador del peatón y la máscara de fases, cuando los puntos se apartaban de las paredes con un ajuste propio (`fitBody`, ya quitado); hay que repetirlo. **Con MAPA0000** (300 toques al azar sobre la zona del comando, desde su posición del MIS, con troncos y paredes): 148 caen donde no hay ruta y el comando no se mueve. De los 125 destinos exactos en suelo abierto, 119 llegan, 3 acaban a menos de 20 y 3 lejos; de los 27 pegados a una pared o corregidos, todos acaban junto a ella, salvo uno. Ninguno se queda congelado. Los 4 que acaban lejos empiezan con un choque con un tronco: o la rejilla acaba en un sector que no está en la ruta y la orden termina (`FUN_0048dfb0`), o la rejilla tiene más de 8 celdas y el seguro del seguidor la termina (`[5]`). Las dos cosas son lo que dice el código; no se han comprobado en el juego.
 
-### Propuesta para VEH-08
+### Las salidas de un atasco, en el port
 
-Cuatro partes, que se pueden integrar por separado y en este orden. **La 1 y la 2 están hechas** (VEH-08.1; [En el port](#en-el-port)); faltan la 3 y la 4.
+- **El motor dice cómo ha fallado.** `motorFailed(u, 'crisis' | 'unreachable')` ([motor.ts](../../src/sim/world/walking/motor.ts)), desde `gotoContact` (`planEdge` da `'stop'`), `gotoStalled`, `seekGoto` (llegar a un destino intermedio con menos de 4° de giro) y, por la ruta, `unreachable` ([route.ts](../../src/sim/world/walking/route.ts)).
+- **La ruta se invierte.** `RouteMemory.inverted` y `invert()` en [patrol.ts](../../src/sim/patrol.ts): una vez por tramo. El cabo la pide en el estado 2 con `CorporalMemory.blocked`, que se borra al final de cada tick suyo; el suelto, en calma, con `SoldierBrain.blocked`.
+- **`AcpAndar`** es [walkOrder.ts](../../src/sim/walkOrder.ts), puro: los cinco modos (`WALK_MODE`), las órdenes (`walkGo`, `walkFollow`, `walkStop`, `walkPause`), la crisis y las noticias al cabo (`takeNews`). Su memoria, `WalkMemory`, está en la del cabo y en la de cada soldado (`walk`). Lo que pide al mundo es `WalkHost` ([walkHost.ts](../../src/sim/world/soldiers/walkHost.ts)): la línea libre (SEC y CHOQ), la ruta y su longitud, y el motor.
+- **El soldado suelto** que va a mirar algo da el camino por acabado con cualquiera de los tres fallos, y desde 0x12 vuelve a pedirlo.
+
+### Los atascos que quedan
+
+Con las reglas leídas, el original se atasca también en estos tres casos (deducido; no visto en el juego). No tienen salida nuestra.
+
+1. **`BARRIL5`** de la 0000 ([arriba](#salidas-de-un-atasco-observado)): alrededor de (533, 242).
+2. **El último sitio donde el cabo solo vio a un comando está bajo el camión o pegado a él.** Pasa cuando el comando se subió al camión o este acabó aparcado encima. En `0x11` el blanco se olvida solo al llegar, y `ANDAR_CRISIS` no hace nada. `AcpAndar` encuentra una ruta (el A\* no ve el camión), el seguidor toca el casco, y su rejilla no arranca porque la celda de la meta no está libre: hace falta que su centro quede a más de 14,75 del casco (`FUN_00489f40`, en `FUN_00487dc0`). La orden acaba, vuelve la crisis y 10 ticks después lo intenta otra vez, sin fin, hasta que alguien se deje ver o el camión se vaya. Al soldado que va a por el blanco (modo 6) le puede pasar igual: también lo da por perdido solo al llegar, o con `ANDAR_CRISIS`; no se ha visto en la prueba.
+3. **Entre un tronco y una pared a menos de 20 de él**, en línea recta. Para elegir el lado, el motor prueba si el cuerpo cabe en `centro ± ρ·(cos φ, −sin φ)`, que no son los puntos de los lados ([arriba](#el-motor-de-los-soldados-rodea-lo-que-toca-motorandante-observado)), así que puede mandarlo por el hueco estrecho. Ahí toca otra vez el mismo tronco, se rinde (`DESTINOINALCANZABLE`, que `AcpAndar` no atiende) y vuelve a empezar. Visto en la 0000 con el tronco de (1400, 3053) y la pared (1366,7, 3061,3)–(1395,4, 3028,1): se queda en (1400,3, 3037,8).
+
+### El plan de VEH-08
+
+
+Cuatro partes, **hechas**: la 1 y la 2 en VEH-08.1; la 3 y la 4 en VEH-08.2. Los nombres del código, [arriba](#las-salidas-de-un-atasco-en-el-port).
 
 1. **El casco en la segunda pasada** (`contacts.ts`). `touchOthers` recorre también los vehículos de la física, tras los barriles: camión y lancha (`hullOf`) y balsa desplegada (círculo de radio 30). El primer contacto respondido acaba los del personaje. Hace falta el contacto círculo–polígono de `FUN_0043db30` tal cual (con el tipo 1, que `polygonContact` da hoy como arista), y sirve también para el CHOQ. Después: `followerContact` con prioridad 2, corregir (`orbit` o `slide`), `gotoContact` si no está en marcha y el empujón. En `NO_SIMULATOR_PRIORITY`, 2 en lugar de 5 (no cambia nada).
    - Los cascos dejan de ser obstáculos de la fase 8 (`w.obstacles`) para los que andan, pero **siguen en la rejilla del seguidor**, como en el original (`FUN_0043f300`).
@@ -525,23 +543,23 @@ El **camión de `MAPA0000`**, en su sitio (1140, 3005), a 220°: vértices (1105
 2. **Fuera de la cara: rodeo.** De (1085, 2880) a (1200, 3110), línea libre: toca el vértice (1105,661, 2937,024) (círculo de radio 0, `ρ` = 12) en (1109,3, 2928,6), luego la cara larga en (1118,65, 2935,74), y llega sin crisis (126 ticks). También, de (1100, 2900) a (1287, 3140) y a (1180, 3110), y de (1200, 3110) a (1085, 2880).
 3. **El empujón de un barril:** en (500,9, 245) contra `BARRIL5` (517, 255): `|d|` = 18,95, `R` = 20,01, `out` = (−0,90, −0,56).
 4. **`BARRIL5`: atasco del original.** De (470, 260) a (626, 217), línea libre: se queda alrededor de (497, 244), con y sin empujón. De (626, 217) a (470, 235), alrededor de (532,6, 242,4), pero esa línea no está libre y `AcpAndar` iría con el buscador.
-5. **Volver a formar con pared por medio** (modo 4). Líneas tapadas por el SEC: (1428,3, 2881,5) → (1380,7, 3090), del soldado de `pat_cond0`, que hoy se para en (1400,1, 3038); y (956,1, 476,8) → (432,8, 638), de `PATR_NORTE`, que se para en (780,9, 503,3).
-6. **La ruta se invierte.** Con el camión aparcado en (1005, 3031) y la cara (966,3, 3096,3)–(1095,6, 3002) delante, `pat_cond0` va hacia (862, 2938), toca en (978,3, 3098,3) y se rinde frente a él, en (980,7, 3100,7). Hoy insiste sin fin; el original vuelve hacia el otro punto de su ruta.
+5. **Volver a formar con pared por medio** (modo 4). Líneas tapadas por el SEC: (1428,3, 2881,5) → (1380,7, 3090), del soldado de `pat_cond0`, que hoy se para en (1400,1, 3038); y (956,1, 476,8) → (432,8, 638), de `PATR_NORTE`, que se para en (780,9, 503,3). Con `AcpAndar`, los dos vuelven a su sitio detrás del cabo, que sigue andando. El primero, con el sitio **quieto** en (1380,7, 3090), no: a los 64 ticks la línea ya está libre, sigue recto y cae en el hueco del tronco ([los atascos que quedan](#los-atascos-que-quedan), 3).
+6. **La ruta se invierte.** Con el camión aparcado en (1005, 3031) y la cara (966,3, 3096,3)–(1095,6, 3002) delante, `pat_cond0` va hacia (862, 2938), toca en (978,3, 3098,3) y se rinde frente a él, en (980,7, 3100,7). Vuelve hacia el otro punto de su ruta.
 
 Con el prototipo, de las 6 semillas del camión, 4 acaban bien (73, 119, 143 y 145). Las otras dos son los ejemplos 1 (134: le falta la crisis de `AcpAndar`) y 6 (88: la inversión). Las dos de `BARRIL5` (25 y 130) se atascan igual.
 
-**En el port** (VEH-08.1): los ejemplos 2, 3 y 4 salen y son tests (`missionHulls.spec.ts`, `walker.spec.ts`). De las semillas, vuelven a su ruta 73, 119 y 134; la 143 y la 145 no. En la 145, desde que se sube al tocar el camión, este acaba aparcado en (1054, 2999) a 310°, en medio del tramo de `pat_cond0`, y el cabo insiste contra él junto a (986, 3014): le falta invertir la ruta (ejemplo 6). En la 143 el cabo va solo a donde vio al comando antes de subir al camión, (1060, 2991,4), en la prolongación de la cara corta: su proyección sobre la cara larga cae a 0,03 de acabarse (`s` = 159,97, `L` = 160), toca esa cara en (1110,2, 2931,7) y da `MSGA_MOTOR_CRISIS` una y otra vez. Es el caso del ejemplo 1: le falta `AcpAndar`. El prototipo la pasaba porque el comando había quedado en otro sitio.
+**En el port:** los seis ejemplos son tests (`missionHulls.spec.ts`, `walker.spec.ts`; las reglas de `AcpAndar`, en `walkOrder.spec.ts`). De las semillas, vuelven a su ruta 73, 88, 119, 134 y 145, y los soldados de 20 y 157, a su sitio. **La 143 no**: el cabo va solo a donde vio al comando antes de que subiera al camión, (1060, 2991,4), a 11 del vértice (1067,1, 2983) del casco. Es el atasco 2 de los que quedan. El prototipo la pasaba porque el comando había quedado en otro sitio.
+
+De las 220 semillas de la prueba (la patrulla y un rato de comandos al azar, y 4000 ticks después), siguen atascadas 53, 130, 133 y 205 (`BARRIL5`), 143 y 167 (el sitio bajo el camión) y 150 (el tronco y la pared). La 25, la 78, la 114 y la 220 no son atascos: siguen disparando a los comandos, a los que la prueba hace inmortales y deja a la vista.
 
 La capa de depuración "Obstáculos CHOQ" los pinta, y "Ruta y sectores del comando" enseña el camino de la rejilla mientras se recorre.
 
 ## Abierto
 
-- La prueba de punto en forma de `FUN_00487ff0` (`FUN_0043c110`).
-- `FUN_00440270` con un punto y sin paso (el lado del rodeo de un círculo de los soldados): qué hacen las fases 1, 2 y `0x10` sin paso.
-- **En el juego:** que un soldado con el camión en medio de su ruta da media vuelta, que `BARRIL5` atasca a `PATR_NORTE` y que un cabo que chocó en el conflicto da media vuelta al volver a su ruta.
-- El orden entre el contacto (la física) y el borrado de `AcBap+0x170` (método 10): si la marca de un soldado suelto dura hasta el tick siguiente. La del cabo no se borra sola.
+- `FUN_00440270` con un punto y sin paso (el lado del rodeo de un círculo de los soldados). Leído: la fase 1 (`FUN_00439030`) recorre los sectores **desde el bicho hasta el punto**; la 2 (`FUN_00439350`) lo rechaza si queda más de 0,01 por debajo del suelo y el parachoques responde; la 4 y la `0x10` prueban en el punto. Falta el final de la 1 (qué pasa al cortar un borde) y, en el port, mirar ese recorrido, las alturas y a los peatones.
+- **En el juego:** que un soldado con el camión en medio de su ruta da media vuelta, que `BARRIL5` atasca a `PATR_NORTE` y que un cabo solo no se va del camión que ha tapado a su blanco.
+- El orden entre el contacto (la física) y el borrado de `AcBap+0x170` y de `AcpSargento+0x78`, al final de su tick: si la marca dura hasta el tick siguiente (en el port, sí).
 - La prioridad de `SimTanque`, `SimPasivo` y `SimRail`, y qué hace un vehículo que toca a otro, tras la respuesta de su parachoques ([arriba](#un-personaje-contra-un-vehículo-un-barril-o-un-nido-observado)).
-- A qué soldados sueltos les importa la bandera de fallo del buscador (`[1]`).
 - Para qué usa el motor la lista de sectores tocados (`FUN_00440ff0`) y qué hace `FUN_005f0d80` con las aristas de bit `0x100`.
 - **En el juego:** cuánto apartan los soldados de una patrulla a su cabo al reunirse. La creación los pone delante de él y su sitio de salida está detrás, cruzados ([patrullas.md](patrullas.md)): pasan por donde está. El cabo, parado, corrige su velocidad contra ellos y se hace a un lado (método 22); aquí acaba a unas 40 de su sitio en `PATR_BUNKER` (`MAPA0001`) y en `PATR_NORTE` (`MAPA0000`), y en 3000 ticks nadie se atasca.
 - **En el juego:** si una rejilla larga (9 celdas o más, tras chocar con un tronco) termina la orden, y si el comando rebota cuando su punto queda justo tras la esquina de una pared.

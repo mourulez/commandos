@@ -236,7 +236,7 @@ Supuestos:
 - Cómo pinta el gráfico la petición (bucle de la secuencia y vuelta a `REPOSO` desde el principio).
 - **Nuestro:** sin mensajes. La vista, el vigía, el cerebro y el arma van uno detrás de otro, en el tick del mundo, después de que se muevan todos.
 - **Nuestro:** sin objetivo apuntado, la última posición a la que apuntó es la suya.
-- **Nuestro:** el `VMUE` sin mirar `flags & 0x60` del propio bicho; la longitud de la ruta se mide por los puntos del embudo; el buscador «ha llegado» cuando, con una ruta, el camino se acaba; sin la bandera `[1]` del buscador (volver a 0x12 al llegar).
+- **Nuestro:** el `VMUE` sin mirar `flags & 0x60` del propio bicho; la longitud de la ruta se mide por los puntos del embudo; el buscador «ha llegado» cuando, con una ruta, el camino se acaba.
 - **Nuestro:** `ENEMIGO_PERDIDODEVISTA` no se manda: el cerebro no lo atiende (ni `FUN_004dd910` ni el método 4 de `AcBap2`, `FUN_004dfd00`). `FUN_004db360(0)` y `FUN_004db4c0(0)` al entrar en 0x12 no se hacen.
 - **Nuestro:** la lancha contesta con el objetivo que tiene, no con el último que vio. Tocar un nido no cuenta como tocar a quien ha hecho el ruido: solo un personaje.
 - Se copian tres rarezas del original: la vista fija mira a (0, 0, 0) los tres ticks en que no ve al fijado (`FUN_0053c1d0` recibe el punto vacío); la tabla de pisadas del vigía compara y escribe la entrada siguiente a la del dueño; y un `AcBap2` sin patrulla vuelve hacia (0, 0, 0).
@@ -247,7 +247,7 @@ Supuestos:
 - Quién recorre la lista de peticiones de animación del bicho (`+0x190`) y qué significa `+0x250 = 2`.
 - El valor inicial del contador compartido (se supone 0) y si algo más lo usa.
 - `FUN_004dad90`, `FUN_004dc800` y `FUN_004db360`.
-- `.SIGUEHUELLAS`, `FUN_004db4c0` y la bandera `[1]` del buscador.
+- `.SIGUEHUELLAS` y `FUN_004db4c0`.
 - Los compañeros (`FUN_004dc140`: cada 250 ticks, 62 con alerta, se gira hacia un `COMPANERO` y escanea 50).
 - El detenido (`bicho+0x180`, `FUN_004dc210`, `MSGA_DETENIDO_SETMODE`) y la alarma general (`ClassIntendencia`, `MSG_ALARMA`).
 
