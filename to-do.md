@@ -615,24 +615,9 @@ Hecho en `f6342a8`. Cada misión tiene su `texts.json` ([str.md](docs/formatos/s
 - La interfaz no puede importar `src/engine/map/missionAssets.ts`. UI-02, FLU-02 y FLU-04 leen `texts.json` desde un módulo de la interfaz; la primera que se haga lo crea, y quita `texts` de `missionAssets.ts` si el motor no lo usa.
 - Las erratas de los originales («zóna», «Ïcaro», «Febero») se conservan. El título de la 0009 es distinto en `MB09.STR` y en `GLOBAL.STR`: vale el de `MBnn.STR`.
 
-### [ ] FLU-04 · Jugar una misión suelta: carrusel de misiones
+### [x] FLU-04 · Jugar una misión suelta: carrusel de misiones
 
-P1 · M · Depende de: BASE-04, FLU-03 · **Nuestro**, decidido por el usuario · Modelo: Sonnet
-
-**Falta:** una opción «Jugar misión» en el menú de inicio, que abre un carrusel horizontal con la ilustración y el nombre de cada misión. Tocar una ilustración empieza esa misión, con su briefing.
-
-- **La ilustración:** la del original, `BRIEFING/BRnn_RE.BMP`. Están las 20. Son de 640 × 480 y a la derecha llevan texto: hay que recortar la ilustración. El recorte que sirve para todas, sin borde ni rótulos, es de 377 × 282 px desde `(13, 30)`.
-  - El número `nn` es el del guion de la misión (`.INTROSCRIPT`), no el del mapa ni el de la misión: la 3 y la 4 van cruzadas (FLU-08).
-  - La recorta `pnpm convert:mission` y se guarda en `assets/`, como el resto.
-- **El nombre:** el título de `MBnn.STR` (FLU-03), con el número de misión, la fecha y el lugar.
-- **El orden:** el de la campaña (`NUMMISION`). Salen solo las misiones ya importadas.
-- **Manejo:** arrastrar con el dedo, con parada en cada misión; flechas y Enter en el teclado; Esc vuelve al menú.
-- **Aspecto:** el de los menús actuales ([CLAUDE.md](CLAUDE.md)), con la misma letra y sin cajas.
-- **Carga:** las ilustraciones no retrasan el arranque: se piden al abrir el carrusel.
-
-**Decidido por ahora:** todas las misiones importadas están abiertas desde el principio. **Supuesto:** jugar una suelta no cambia el avance de la campaña, y al terminarla se vuelve al carrusel.
-
-**Hecho cuando:** las dos misiones salen con su ilustración recortada, sin restos de texto, y en un móvil apaisado y en escritorio se elige la 2 y empieza; volver y elegir la 1 también funciona. `?nivel=` sigue sirviendo.
+Hecha en `3b83574`, aprobada por el usuario. Una misión nueva sale sola en cuanto se importa. Queda, para cuando haya muchas: con un ratón sin rueda horizontal, la fila solo se mueve con las flechas. Y un detalle: el plazo de 400 ms (`SETTLE_MS`) cuenta desde la tecla y no desde el primer `scroll`; con la máquina muy cargada, la luz vuelve un momento a la anterior.
 
 ### [ ] FLU-05 · Guion propio de cada misión
 
