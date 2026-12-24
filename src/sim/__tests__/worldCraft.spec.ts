@@ -273,7 +273,7 @@ describe('back into the raft', () => {
       w.command({ type: 'use', unit: u.id, object: 'BALSA' })
       w.step()
       until(w, () => u.use === null)
-      expect(u.aboard, u.id).not.toBeNull()
+      expect(u.aboard).not.toBeNull()
     }
     expect(w.takeSaid().map((s) => s.line)).not.toContain('IM')
     expect(raft.craft!.pilot).toBe('LANCHERO')
