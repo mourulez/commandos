@@ -91,7 +91,7 @@ Las direcciones son virtuales, con la base en `0x400000`. En las clases, `vt` es
 
 | Asunto | Hecho | Falta |
 | --- | --- | --- |
-| Verbos | postura, pistola, metralleta, cuchillo, mano, señuelo, balsa, bomba, cepo, camuflaje, buzo, escalar, botiquín | mirilla, arpón, granada, cartucho y detonador, jeringuilla, insignia, uniforme, alicate |
+| Verbos | postura, pistola, metralleta, rifle con mirilla (menos desde la balsa), cuchillo, mano, señuelo, balsa, bomba, cepo, camuflaje, buzo, escalar, botiquín | arpón, granada, cartucho y detonador, jeringuilla, insignia, uniforme, alicate |
 | Soldados sueltos | vista, persecución, disparo, cuerpos, pisadas, centinelas | oído, alarma general, compañeros, arresto, espía |
 | Patrullas | ruta y formación en calma | toda su reacción |
 | Objetivos y final de misión | las reglas, en la 1 y la 2 | las pantallas (FLU-02), el guion de los demás mapas |
@@ -200,7 +200,7 @@ P1 · L · Depende de: BASE-01 · Misiones 0001 0002 0004 0005 0007 0008 0009 00
 **Investigado:** [mirilla.md](docs/motor/mirilla.md). Es la tercera arma de `ClassAUDisparar`; lo costoso es la lente.
 
 - [x] **VER-01.1 · El rifle en la simulación.** Hecha en `1ed70ae`: [guns.ts](src/sim/world/verbs/guns.ts), `SCOPE_SHOT` en [shot.ts](src/sim/shot.ts) y, para todas las armas, a qué se puede apuntar en [aimable.ts](src/sim/world/verbs/aimable.ts).
-- [ ] **VER-01.2 · La lente y el gesto** (M). Depende de VER-01.1 para probarla entera. §1.3 y §3.1. Decidido por el usuario el 2026-12-24 (**nuestro**; sustituye a «soltar dispara»): al tocar el verbo aparece la lente; roja si no se puede disparar; se arrastra con el dedo cogiéndola; fuera de ella, mover el mapa y el zoom, como siempre; doble toque sobre la lente que no está roja, dispara; roja, no. Capturas para el usuario. *Hecho cuando:* pasan las pruebas 13 y 14, y en la 2 se mata a un soldado a más de 400 con el dedo.
+- [x] **VER-01.2 · La lente y el gesto.** Hecha en `017831c`: [scope.ts](src/engine/game/scope.ts), las reglas, y [scopeLayer.ts](src/engine/game/scopeLayer.ts), el pintado. Cuesta de 2 a 3 ms por fotograma en un PC. Falta: medirla en un móvil físico y dar tests propios al reparto de toques de `gameSession.ts`.
 - [ ] **VER-01.3 · Desde la balsa** (S). Depende de VER-01.1. §1.7. *Hecho cuando:* pasa la prueba 11.
 
 ### [ ] VER-16 · El camión corta la línea de tiro y la vista

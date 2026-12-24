@@ -4,13 +4,13 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `integracion/fase-b-3`, desde `main` (`4089892`). Lo anterior se consolidó en `main` el 2026-12-24 (segunda versión, con el atropello y el comando detenido)
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** VER-01.1 y 01.2, lo último de esta sesión (pedido por el usuario el 2026-12-24): enseñarle la lente y publicar otra versión. Después, en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.1 a 01.3, VER-16, VER-17, VEH-01.3 y VEH-01.5. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** **consolidar** (VER-01.1 y 01.2 integradas; falta el visto bueno del usuario a las capturas de la lente, enseñadas el 2026-12-24). Después, en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.3, VER-16, VER-17, VEH-01.3 y VEH-01.5. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VER-01.2 | implementador, Opus | `tarea/VER-01.2` | `7746ced` | 0 | Revisión de `12a4507`: INTEGRAR. `a551290cff4d811f2` (copia `agent-a551290cff4d811f2`) hace tres retoques menores (parpadeo, límite de pantalla, coste). Después: integrar, y consolidar cuando el usuario dé el visto bueno a las capturas |
+| — | | | | | Ninguno |
 
 «Desde» es el commit del que sale la rama.
 
@@ -24,6 +24,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| VER-01.2 | `017831c` | La lente, con el gesto del usuario. Revisión: INTEGRAR a la primera, y tres retoques. Suite: 1539 pasan, 4 omitidos |
 | VER-01.1 | `1ed70ae` | El rifle, y a qué se puede apuntar con cualquier arma. Revisión: INTEGRAR a la primera; el camión reventado como blanco, corregido después |
 | VEH-01.2 | `2541401` | El atropello. Una revisión fallida: el camión parado contra un tronco mataba. Suite entera sobre SOL-07.1: 1507 pasan, 4 omitidos |
 | SOL-07.1 | `cc0a957` | El comando detenido y el hostil. Revisión: INTEGRAR a la primera, con la suite entera. `SAVE_VERSION` 10 |
@@ -33,4 +34,3 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 | VER-03 | `035a45c` | Botiquín. Una revisión fallida: curaba a los alemanes. Con los muertos, como el original |
 | FLU-04 | `3b83574` | «Jugar misión», aprobada por el usuario. Una revisión fallida: Enter abría otra misión que la iluminada |
 | UI-04 | `4cc7299` | 33 sonidos convertidos, sin conectar. Revisión: INTEGRAR a la primera |
-| VEH-08.1 | `3da37e4` | Vehículos sólidos que empujan, con VEH-01.1. Una revisión fallida: no apartaba, y no se podía subir a la balsa desde algunos sitios. `SAVE_VERSION` 8 |
