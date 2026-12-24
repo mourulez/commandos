@@ -6,7 +6,6 @@
 // finger has none, so it is a thing on the screen, there while the rifle is out. It is dragged by
 // taking it, and a double tap on it shoots at what its centre shows.
 
-import type { VerbId } from '@/sim/verbs'
 import type { Unit } from '@/sim/world'
 
 import { weaponOut } from './unitPick'
@@ -39,8 +38,7 @@ export function lensOffset(x: number, across = 0): number {
 
 /** Whether the commando has the rifle out. */
 export function scopeOut(u: Unit): boolean {
-  const verb = weaponOut(u) as VerbId | null
-  return verb === 'MIRILLA'
+  return weaponOut(u) === 'MIRILLA'
 }
 
 /**

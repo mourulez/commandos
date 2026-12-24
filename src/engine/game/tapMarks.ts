@@ -26,7 +26,6 @@ export type TapCursor = keyof typeof ui.cursors
 export const GUN_CURSORS: Readonly<Partial<Record<GunVerb, { yes: TapCursor; no: TapCursor }>>> = {
   PISTOLA: { yes: 'PISTOLA', no: 'NPISTOLA' },
   METRALLETA: { yes: 'PTOMIRA', no: 'NPTOMIRA' },
-  MIRILLA: { yes: 'PTOMIRA', no: 'NPTOMIRA' },
 }
 
 /**
