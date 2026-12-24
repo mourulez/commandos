@@ -99,12 +99,15 @@ describe('the pistol', () => {
     expect(a.pose).toEqual({ name: 'DISPARAPISTOLA', speed: 1 })
     expect(state(a)).toBe(GUN_STATE.cooling)
     expect(w.lastShot).toMatchObject({ shooter: 'A', target: 'S', outcome: 'hit' })
+    // One tick of cooling down, and out in the one after it.
+    w.step()
+    expect(state(a)).toBe(GUN_STATE.cooling)
     w.step()
     expect(state(a)).toBe(GUN_STATE.out)
     tap(w, at(w, 'S'))
     w.step()
     expect(s.energy?.current).toBe(20)
-    w.step()
+    run(w, 2)
     tap(w, at(w, 'S'))
     w.step()
     expect(s.energy?.current).toBe(0)
@@ -256,7 +259,7 @@ describe('the pistol', () => {
     expect(w.takeSaid()).toEqual([{ unit: 'B', line: 'SD' }])
   })
 
-  it('at a body or at one with no acMuerte (the boat): the shot, with no effect; a barrel shot explodes', () => {
+  it('at a body or at one with no acMuerte (the boat), it is the ground there; a barrel shot explodes', () => {
     const w = world(
       [gunner(150), soldier('S', 350), soldier('N', 150, 250, { death: undefined })],
       [barrel('BARRIL1', 150, 50)],
@@ -268,12 +271,12 @@ describe('the pistol', () => {
     tap(w, at(w, 'S'))
     w.step()
     expect(w.takeSounds()).toEqual([expect.objectContaining({ effect: 'PIPA' })])
-    expect(w.lastShot).toMatchObject({ target: 'S', outcome: 'hit' })
-    run(w, 2)
+    expect(w.lastShot).toMatchObject({ target: null, outcome: 'miss' })
+    run(w, 3)
     tap(w, at(w, 'N'))
     run(w, 5)
     expect(w.unit('N')!.energy).toBeNull()
-    expect(w.lastShot).toMatchObject({ target: 'N', outcome: 'hit' })
+    expect(w.lastShot).toMatchObject({ target: null, outcome: 'miss' })
     tap(w, { x: 150, y: 50, unit: null, object: 'BARRIL1' })
     run(w, 5)
     expect(w.lastShot).toMatchObject({ target: 'BARRIL1', outcome: 'hit' })

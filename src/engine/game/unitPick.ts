@@ -10,7 +10,14 @@
 import { misGet } from '@/formats/mis'
 import type { MissionEntity } from '@/formats/entities'
 import { lying, type WorldObject } from '@/sim/objects'
-import { isGunVerb, type Command, type GunVerb, type Unit } from '@/sim/world'
+import {
+  aimableObject,
+  aimableUnit,
+  type Command,
+  type GunVerb,
+  isGunVerb,
+  type Unit,
+} from '@/sim/world'
 
 import { screenAnchor } from '../map/entityPose'
 
@@ -196,8 +203,8 @@ export function eyeAt(
 }
 
 /**
- * The weapon the commando has out: its PISTOLA or METRALLETA (`held` verbs) running; null
- * without one.
+ * The weapon the commando has out: its verb (a `GunVerb`, all of them `held`) running; null without
+ * one.
  */
 export function weaponOut(u: Unit): GunVerb | null {
   const running = u.kit?.running
@@ -209,11 +216,31 @@ export function weaponOut(u: Unit): GunVerb | null {
 export const hasWeaponOut = (u: Unit) => weaponOut(u) !== null
 
 /**
+ * What a weapon finds under the map pixel (`mx`, `my`), as its cursor does (FUN_00598430,
+ * docs/motor/mirilla.md §1.5): of the characters and the objects it can be aimed at (`aimableUnit`,
+ * `aimableObject`) whose box holds the pixel, the one in front (the greatest world y). The bodies,
+ * the raft, the decoy, the trap and the boat are not there for it: what is behind them is, or the
+ * ground (both null). `accept` leaves some characters out (the shooter, the hidden ones).
+ */
+export function shotTarget(
+  units: readonly Unit[],
+  objects: readonly WorldObject[],
+  mx: number,
+  my: number,
+  boxes: { units: BoxOf<Unit>; objects: BoxOf<WorldObject> },
+  accept: (unit: Unit) => boolean = () => true,
+): { unit: string | null; object: string | null } {
+  const unit = unitAt(units, mx, my, boxes.units, (u) => aimableUnit(u) && accept(u))
+  const object = unitAt(objects, mx, my, boxes.objects, (o) => aimableObject(o, units))
+  if (unit && object && unit.y > object.y) return { unit: unit.id, object: null }
+  return object ? { unit: null, object: object.id } : { unit: unit?.id ?? null, object: null }
+}
+
+/**
  * A tap on the map with a weapon out (docs/motor/disparo.md): a shot from each selected
- * commando that has one out, with its weapon's verb, at the character under the tap (alive or
- * dead, a commando too, as the game does not look; not itself, nor a body carried; `accept`
- * leaves the hidden ones out) or the object there, and at the point on the ground `point`. Empty
- * when none has one out: the tap is not a shot.
+ * commando that has one out, with its weapon's verb, at the element under the tap (`shotTarget`,
+ * not itself) and at the point on the ground `point`. Empty when none has one out: the tap is not a
+ * shot.
  */
 export function shotOrders(
   selected: readonly Unit[],
@@ -225,17 +252,16 @@ export function shotOrders(
   boxes: { units: BoxOf<Unit>; objects: BoxOf<WorldObject> },
   accept: (unit: Unit) => boolean = () => true,
 ): Command[] {
-  const object = objectAt(objects, mx, my, boxes.objects)?.id ?? null
   return selected.flatMap((shooter): Command[] => {
     const verb = weaponOut(shooter)
     if (!verb) return []
-    const hit = targetAt(units, mx, my, boxes.units, (u) => u !== shooter && accept(u))
+    const hit = shotTarget(units, objects, mx, my, boxes, (u) => u !== shooter && accept(u))
     return [
       {
         type: 'verb',
         unit: shooter.id,
         verb,
-        target: { x: point[0], y: point[1], unit: hit?.id ?? null, object },
+        target: { x: point[0], y: point[1], ...hit },
       },
     ]
   })

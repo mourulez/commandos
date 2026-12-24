@@ -32,6 +32,7 @@ import type { Sim } from '../internals'
 import { clearCrouch, playOnce, requestPose, SEQ, sequenceTicks, setHeight } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
+import { aimableObject, aimableUnit } from './aimable'
 import type { VerbMechanic } from './mechanic'
 
 /**
@@ -136,8 +137,8 @@ function startGun(w: Sim, u: Unit, action: VerbAction): void {
 }
 
 /**
- * A tap on the map with the weapon out (its method 4, FUN_00427800): on a character (alive or
- * not, a commando too: the game does not look) or an object, it aims at that element
+ * A tap on the map with the weapon out (its method 4, FUN_00427800): on a character or an object
+ * that the weapons' cursors find (aimable.ts; a commando too), it aims at that element
  * (FUN_00427200: the pistol's type 1, the rifle's 3, the submachine gun's 9); anywhere else, at the point on
  * the ground (FUN_004272f0: 2, 4, 10). OURS: its own body is a point. Aiming (FUN_004262f0): the
  * angle to it (`+0xe8`), the turn asked for (MSGO_MOTOR_SETANG, at most 45° a tick), 4 ticks of
@@ -163,8 +164,8 @@ function aimGun(w: Sim, u: Unit, action: VerbAction, target: VerbTarget): void {
 }
 
 /**
- * What a tap with the weapon out aims at (`aimGun`): the object there, lying on the map; or
- * else the character there, not itself nor one carried; or else the point on the ground.
+ * What a tap with the weapon out aims at (`aimGun`): the object there or the character there, if
+ * it can be aimed at (aimable.ts) and is not itself; or else the point on the ground.
  */
 function gunAim(
   w: Sim,
@@ -172,9 +173,9 @@ function gunAim(
   target: VerbTarget,
 ): { object: WorldObject | null; unit: Unit | null; point: [number, number, number] | null } {
   const o = target.object ? w.object(target.object) : undefined
-  const object = o && lying(o) ? o : null
+  const object = o && aimableObject(o, w.units) ? o : null
   const s = !object && target.unit ? w.unit(target.unit) : undefined
-  const unit = s && s !== u && s.holder === null ? s : null
+  const unit = s && s !== u && aimableUnit(s) ? s : null
   const point = object || unit ? null : groundPoint(w, target.x, target.y, u.z)
   return { object, unit, point }
 }
@@ -239,7 +240,7 @@ export function firing(w: Sim, id: string): boolean {
  *   (method 13, IM). The pistol never runs out, so it stays out.
  * - 2, aiming: facing its angle within 5°, or once its counter of 4 has run out, it shoots
  *   (`fireGun`).
- * - 3, cooling down: once its ticks (`+0xfc`) are counted, back to 1.
+ * - 3, cooling down: its ticks (`+0xfc`) are counted, and in the one after them it is back to 1.
  * - 5, the burst (`stepBurst`).
  * The pose (OURS: the port does not follow the ANMs' chains): once the weapon's DESENFUNDA… or
  * DISPARA… is over, or once it is no longer hurt, its APUNTA…, while the weapon is out. Returns
@@ -255,7 +256,8 @@ function stepGun(w: Sim, u: Unit, action: VerbAction): boolean {
   holdAim(u, gun)
   switch (action.state) {
     case GUN_STATE.cooling:
-      if (--hold.cooldown <= 0) action.state = GUN_STATE.out
+      // Compared before it is counted down (`0x427dc3`).
+      if (hold.cooldown-- < 1) action.state = GUN_STATE.out
       return false
     case GUN_STATE.burst:
       stepBurst(w, u, action)

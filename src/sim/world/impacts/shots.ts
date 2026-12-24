@@ -2,7 +2,7 @@
 
 import { locate } from '../../nav/navMesh'
 import { addNoise } from '../../noise'
-import { impactBarrel } from '../../objects'
+import { impactBarrel, impactBomb } from '../../objects'
 import { MISS_DUST, type ShotSink } from '../../shot'
 import type { Sim } from '../internals'
 import { makeDust } from './dust'
@@ -25,7 +25,8 @@ export interface ShotReport {
 /**
  * What a shot does to the world (FUN_005d18b0): MSGA_IMPACTO to a character (`impact`: a body
  * or one dying takes nothing, nor the boat, which has no acMuerte); to a barrel, which explodes
- * (`impactBarrel`, a shot is type 0); to a vehicle that blows up, one of its shots
+ * (`impactBarrel`, a shot is type 0); to a bomb, which explodes on its next tick (`impactBomb`);
+ * to a vehicle that blows up, one of its shots
  * (`hitVehicle`); to another object, nothing; the dust where it misses, as an element
  * (`makeDust`), its noises (`addNoise`) and its sound.
  */
@@ -40,6 +41,7 @@ export function shotSink(w: Sim): ShotSink {
       const o = w.object(target)
       if (o?.wreck) hitVehicle(w, o, hit.type, hit.from)
       else if (o?.nest) impactNest(w, o, hit)
+      else if (o?.kind === 'bomb') impactBomb(o)
       else if (o) impactBarrel(o, hit.type)
     },
     effect: (anim, sequence, at, puff) => {

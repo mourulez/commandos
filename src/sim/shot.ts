@@ -7,7 +7,13 @@
 import { containsPoint, exitEdge, locate, sectorZ, type NavMesh } from './nav/navMesh'
 import { NOISE, type Noise, type NoiseMade } from './noise'
 import type { ObstacleField } from './nav/obstacles'
-import { PISTOL_SOUND, RIFLE_SOUND, SCOPE_SOUND, type AttachedSound, type PlayedSound } from './sound'
+import {
+  PISTOL_SOUND,
+  RIFLE_SOUND,
+  SCOPE_SOUND,
+  type AttachedSound,
+  type PlayedSound,
+} from './sound'
 import { sectorVisionFlags } from './visionCone'
 
 export type Vec3 = readonly [number, number, number]

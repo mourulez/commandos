@@ -87,6 +87,7 @@ export const object: Codec<WorldObject> = part<WorldObject>({
   kind: MISSION,
   macro: MISSION,
   masks: MISSION,
+  aimable: MISSION,
   anim: text,
   sequences: MISSION,
   radius: MISSION,

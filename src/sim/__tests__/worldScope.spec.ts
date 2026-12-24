@@ -5,8 +5,11 @@ import { gridSec } from '../nav/__tests__/fixtures'
 import type { ObjectInit } from '../objects'
 import { SCOPE_SOUND } from '../sound'
 import type { VerbTarget } from '../verbAction'
+import { verbShown } from '../verbs'
 import { GUN_STATE, type Unit, type UnitInit, World } from '../world'
-import { lines, run, sentry, sniper, soldier } from './fixtures'
+import type { Sim } from '../world/internals'
+import { sightTargets } from '../world/soldiers/seeing'
+import { lines, run, sentry, SNIPER, sniper, soldier, worldOn } from './fixtures'
 
 /** Thirteen cells of 100 × 100 by three rows: room for a shot of 1000. */
 function field(units: UnitInit[], objects: ObjectInit[] = []) {
@@ -122,5 +125,140 @@ describe("the sniper's rifle", () => {
     }
     expect(shoot(1000)).toEqual({ blocked: null, lines: [], rounds: 4, shot: 'hit' })
     expect(shoot(1000.2)).toEqual({ blocked: 'range', lines: ['IM'], rounds: 5, shot: 'range' })
+  })
+
+  it('cools down 10 ticks: a tap then only turns him, and he can shoot again from the 11th on', () => {
+    const w = field([sniper(550), soldier('S', 950), soldier('T', 150)])
+    const a = w.unit('A')!
+    drawn(w)
+    tap(w, at(w, 'S'))
+    w.step()
+    expect(rounds(a)).toBe(4)
+    run(w, 4)
+    tap(w, at(w, 'T'))
+    // T+5 to T+10.
+    for (let i = 5; i <= 10; i++) {
+      w.step()
+      expect(state(a)).toBe(GUN_STATE.cooling)
+      expect(w.weaponReady('A')).toBe(false)
+    }
+    expect(a.angle).toBe(180)
+    w.step()
+    expect(state(a)).toBe(GUN_STATE.out)
+    expect(w.weaponReady('A')).toBe(true)
+    run(w, 5)
+    expect(rounds(a)).toBe(4)
+    expect(w.unit('T')!.energy?.current).toBe(100)
+    expect(lines(w)).toEqual([])
+    tap(w, at(w, 'T'))
+    w.step()
+    expect(rounds(a)).toBe(3)
+    expect(w.unit('T')!.energy?.current).toBe(0)
+  })
+
+  it('the last round: the verb goes with it, and 12 ticks later he puts the rifle away, saying IM', () => {
+    const w = field([sniper(150, 150, 'A', { ...SNIPER, ammo: { MIRILLA: 1 } }), soldier('S', 600)])
+    const a = w.unit('A')!
+    drawn(w)
+    tap(w, at(w, 'S'))
+    w.step()
+    expect(rounds(a)).toBe(0)
+    expect(verbShown(a.kit!, 'MIRILLA')).toBe(false)
+    run(w, 11)
+    expect(state(a)).toBe(GUN_STATE.out)
+    expect(lines(w)).toEqual([])
+    w.step()
+    expect(a.verb).toMatchObject({ verb: 'MIRILLA', phase: 'end', state: GUN_STATE.none })
+    expect(a.kit!.running).toBeNull()
+    expect(a.height).toBe(40)
+    expect(lines(w)).toEqual(['IM'])
+  })
+
+  it('halves his height while it is out: a step of 30 by him stops his shot and not the pistol', () => {
+    const w = worldOn([sniper(50), soldier('S', 340)], (c) => (c === 1 ? { bz: 30 } : {}))
+    const a = w.unit('A')!
+    w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA' })
+    run(w, 7)
+    expect(a.height).toBe(40)
+    expect(w.weaponBlocked('A', at(w, 'S'))).toBeNull()
+    drawn(w)
+    expect(a.height).toBe(20)
+    expect(sightTargets(w as unknown as Sim).find((t) => t.id === 'A')?.height).toBe(20)
+    expect(w.weaponBlocked('A', at(w, 'S'))).toBe('line')
+    tap(w, at(w, 'S'))
+    w.step()
+    expect(lines(w)).toEqual(['IM'])
+    expect(rounds(a)).toBe(5)
+    rifle(w)
+    w.step()
+    expect(a.height).toBe(40)
+  })
+
+  it('falls with his whole height, however he dies with it out', () => {
+    const w = field([sniper(150)])
+    const a = w.unit('A')!
+    drawn(w)
+    w.impact(a, { type: 1, power: 0, from: null })
+    w.step()
+    expect(a.verb?.phase).toBe('end')
+    expect(a.height).toBe(40)
+  })
+
+  it('crouched, gets up at once to draw it, and stays standing once it is put away', () => {
+    const w = field([sniper(150)])
+    const a = w.unit('A')!
+    w.command({ type: 'verb', unit: 'A', verb: 'AGACHARSE' })
+    run(w, 20)
+    expect(a.crouched).toBe(true)
+    rifle(w)
+    w.step()
+    expect(a).toMatchObject({ crouched: false, transition: null, height: 20 })
+    run(w, 7)
+    rifle(w)
+    run(w, 2)
+    expect(a).toMatchObject({ crouched: false, height: 40 })
+  })
+
+  it('goes past whoever is on the line: it neither stops at him nor hurts him', () => {
+    const w = field([sniper(150), soldier('M', 400), soldier('S', 600)])
+    drawn(w)
+    tap(w, at(w, 'S'))
+    w.step()
+    expect(w.unit('M')!.energy?.current).toBe(100)
+    expect(w.unit('S')!.energy?.current).toBe(0)
+  })
+
+  it('saved while it cools down, it is back out in the same tick as if it had not been', () => {
+    const make = () => field([sniper(150), soldier('S', 600)])
+    const w = make()
+    drawn(w)
+    tap(w, at(w, 'S'))
+    run(w, 6)
+    const other = make()
+    other.restore(JSON.parse(JSON.stringify(w.dump())))
+    const b = other.unit('A')!
+    expect(b.height).toBe(20)
+    expect(state(b)).toBe(GUN_STATE.cooling)
+    for (let i = 6; i <= 12; i++) {
+      w.step()
+      other.step()
+      expect(state(b)).toBe(i < 11 ? GUN_STATE.cooling : GUN_STATE.out)
+      expect(JSON.stringify(other.dump())).toBe(JSON.stringify(w.dump()))
+    }
+  })
+
+  it('touched in a vehicle does nothing yet: it is over at once and fires nothing', () => {
+    const w = field([sniper(150), soldier('S', 600)])
+    const a = w.unit('A')!
+    a.aboard = { craft: 'RAFT', seat: 1, pilot: false }
+    rifle(w)
+    w.step()
+    tap(w, at(w, 'S'))
+    w.step()
+    expect(a.verb).toMatchObject({ phase: 'end', weapon: null })
+    expect(a.kit!.running).toBeNull()
+    expect(a.height).toBe(40)
+    expect(rounds(a)).toBe(5)
+    expect(w.unit('S')!.energy?.current).toBe(100)
   })
 })

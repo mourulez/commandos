@@ -102,6 +102,35 @@ export const ACTION_MASKS: Readonly<Record<string, Masks>> = {
   AUUSARVEHICULO: { pick: 0, use: 0x8 },
 }
 
+/**
+ * The actions whose first mask in that register (`+0x14`, or-ed into `bicho+0x234`) has the bit 1:
+ * what the cursors of the weapons of the hand find (docs/motor/mirilla.md §1.5). Every one of them,
+ * in capitals.
+ */
+const AIMABLE_ACTIONS: ReadonlySet<string> = new Set([
+  'ACALEMAN',
+  'ACBANPE1',
+  'ACBANPE2',
+  'ACBAP1',
+  'ACBAP2',
+  'ACBARRILEXPL',
+  'ACBOMBA',
+  'ACBUSCAAYUDA',
+  'ACCABLEGRUA12',
+  'ACCANON',
+  'ACEXPLOTAVEH',
+  'ACGASOLINA12',
+  'ACINGENIERO10',
+  'ACMETRALLERO',
+  'ACMICCIONA',
+  'ACMUERTE',
+  'ACNIDOMETRALLETA',
+  'ACPERRO',
+  'ACPPATRULLERO',
+  'ACPSARGENTO',
+  'ACTANQUE',
+])
+
 /** The bits the hand hands over by (FUN_00424ea0). */
 export const PICK = { bomb: 0x1, raft: 0x2, decoy: 0x4, trap: 0x40, barrel: 0x80 } as const
 /** The bit a plain tap uses the barrel by (FUN_005de3f0, auUsar). */
@@ -316,6 +345,8 @@ export interface WorldObject extends Body {
   readonly macro: string
   /** What it is taken (`+0x238`) and used (`+0x23c`) as. */
   readonly masks: Readonly<Masks>
+  /** A weapon can be aimed at it (bit 1 of `+0x234`, `AIMABLE_ACTIONS`). */
+  readonly aimable: boolean
   /** The ANM it is drawn with: an exploded bomb's changes to EXPLOS1. */
   anim: string
   readonly sequences: Readonly<Record<string, SequenceInfo>>
@@ -418,12 +449,15 @@ export function createObject(init: ObjectInit): WorldObject {
   const carried = init.holder !== null
   const raft = init.kind === 'raft'
   const kind = init.kind
+  const actions = init.actions ?? [KIND_ACTION[init.kind]]
   return {
     id: init.id,
     name: init.name ?? init.id,
     kind: init.kind,
     macro: init.macro.toUpperCase(),
-    masks: masksOf(init.actions ?? [KIND_ACTION[init.kind]]),
+    masks: masksOf(actions),
+    // Without its actions, the truck's acExplotaVeh is what blows it up.
+    aimable: init.wreck != null || actions.some((a) => AIMABLE_ACTIONS.has(a.toUpperCase())),
     anim: init.anim,
     sequences: init.sequences ?? {},
     radius: init.radius ?? 10,

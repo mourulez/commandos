@@ -117,7 +117,7 @@ describe('the submachine gun: the action', () => {
     expect(ends[2]).toEqual([450, 150, 0])
   })
 
-  it('spends 4 rounds a burst, sounds MET0 while it lasts, then cools down 10 ticks and is out again', () => {
+  it('spends 4 rounds a burst, sounds MET0 while it lasts, then cools down 10 ticks and is out again in the next', () => {
     const w = world([driver(100), soldier('S', 450)])
     const d = w.unit('D')!
     drawn(w)
@@ -128,7 +128,7 @@ describe('the submachine gun: the action', () => {
     expect(verbCount(d.kit!, 'METRALLETA')).toBe(19)
     expect(state(d)).toBe(GUN_STATE.cooling)
     expect(d.sound).toBeNull()
-    expect(until(w, () => state(d) === GUN_STATE.out, 20)).toBe(10)
+    expect(until(w, () => state(d) === GUN_STATE.out, 20)).toBe(11)
   })
 
   it('a tap during the burst changes nothing', () => {

@@ -107,12 +107,20 @@ describe('a tap with the pistol out', () => {
     ({
       ...unit(id, x, 100),
       death: null,
+      energy: { current: 100, max: 100 },
       holder: null,
       kit: { running: out ? 'PISTOLA' : null },
       verb: out ? { verb: 'PISTOLA', phase: 'hold' } : null,
     }) as unknown as Unit
   const soldier = (id: string, x: number) =>
-    ({ ...unit(id, x, 100), death: null, holder: null, kit: null, verb: null }) as unknown as Unit
+    ({
+      ...unit(id, x, 100),
+      death: null,
+      energy: { current: 100, max: 100 },
+      holder: null,
+      kit: null,
+      verb: null,
+    }) as unknown as Unit
 
   it('is a shot from every selected commando with it out, at the body under it or the ground', () => {
     const a = commando('A', 100, true)
@@ -147,6 +155,36 @@ describe('a tap with the pistol out', () => {
         (o) => o.type === 'verb' && o.verb,
       ),
     ).toEqual(['PISTOLA', 'METRALLETA'])
+  })
+
+  it('goes past what the weapons do not find to what is behind, or to the ground', () => {
+    const a = commando('A', 100, true)
+    const [sx, sy] = worldToScreen(400, 100)
+    const under = (units: Unit[], objects: WorldObject[]) => {
+      const box = (): PickBox => ({ x: sx - 10, y: sy - 40, width: 20, height: 44 })
+      const all = { units: box, objects: box }
+      const order = shotOrders([a], [a, ...units], objects, sx, sy - 4, [400, 100], all)[0]!
+      const { unit, object } = (order.type === 'verb' && order.target) || {}
+      return unit ?? object ?? 'ground'
+    }
+    const object = (id: string, kind: string, y: number, more: Partial<WorldObject> = {}) =>
+      ({ id, kind, x: 400, y, z: 0, holder: null, shown: true, ...more }) as WorldObject
+    const front = (u: Unit, more: object) => ({ ...u, y: 120, ...more }) as Unit
+    const body = front(soldier('BODY', 400), { death: { phase: 'body' } })
+    const boat = front(soldier('BOAT', 400), { energy: null })
+    const aboard = front(soldier('INSIDE', 400), { aboard: { craft: 'TRUCK' }, gunner: null })
+    const raft = object('RAFT', 'raft', 130, { aimable: false })
+    expect(under([body, boat, aboard], [raft])).toBe('ground')
+    expect(under([soldier('S', 400), body, boat, aboard], [raft])).toBe('S')
+    // Of a character and an object, the one in front.
+    const barrel = (y: number) => object('BARREL', 'barrel', y, { aimable: true })
+    expect(under([soldier('S', 400)], [barrel(90)])).toBe('S')
+    expect(under([soldier('S', 400)], [barrel(110)])).toBe('BARREL')
+    // A nest, unless a German sits at it: then he is.
+    const nest = object('NEST', 'nest', 130, { aimable: true, nest: {} as WorldObject['nest'] })
+    const gunner = { aboard: { craft: 'NEST' }, gunner: {} }
+    expect(under([], [nest])).toBe('NEST')
+    expect(under([front(soldier('GUNNER', 400), gunner)], [nest])).toBe('GUNNER')
   })
 
   it('at a fellow commando too, never at itself; and is no shot when none has it out', () => {
