@@ -4,13 +4,14 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 - **Rama de integración:** `integracion/fase-b-3`, desde `main` (`4089892`). Lo anterior se consolidó en `main` el 2026-12-24 (segunda versión, con el atropello y el comando detenido)
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.1 a 01.3, VER-16, VER-17, VEH-01.3 y VEH-01.5. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** VER-01.1 y 01.2, lo último de esta sesión (pedido por el usuario el 2026-12-24): enseñarle la lente y publicar otra versión. Después, en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.1 a 01.3, VER-16, VER-17, VEH-01.3 y VEH-01.5. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| — | | | | | Ninguno |
+| VER-01.1 | implementador, Opus | `tarea/VER-01.1` | `integracion/fase-b-3` | 0 | El rifle en la simulación. Lanzada el 2026-12-24 |
+| VER-01.2 | implementador, Opus | `tarea/VER-01.2` | `integracion/fase-b-3` | 0 | La lente y el gesto (diseño nuevo del usuario, `mirilla.md` §3.1). Lanzada el 2026-12-24 a la vez; se integra después, rebasada sobre VER-01.1 |
 
 «Desde» es el commit del que sale la rama.
 

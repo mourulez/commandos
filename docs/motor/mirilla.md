@@ -224,26 +224,29 @@ Las tres, en 8 direcciones. **Ya están convertidas** en `assets/missions/0001/a
 
 ### 3.1 El gesto y las reglas
 
-El gesto es **nuestro**, decidido por el usuario: con el verbo armado, mantener el dedo sobre el mapa abre el círculo encima del dedo, arrastrar apunta, soltar dispara y llevar el dedo al botón del verbo cancela.
+El gesto es **nuestro**, decidido por el usuario el 2026-12-24. La lente es un objeto que está en la pantalla mientras el rifle está fuera, y no el cursor del dedo:
 
-| Gesto | Regla del original que le toca |
-| --- | --- |
-| tocar el verbo | sacar el rifle: se levanta, 6 ticks, `NM`. Es un verbo `held`, como la pistola |
-| dedo abajo o arrastrando | mover el ratón: lente normal o roja. **No manda nada a la simulación**: ni se gira ni gasta |
-| soltar | el clic: entonces se elige el blanco y se manda la orden |
-| soltar en el botón del verbo | soltar sin clic. No hay tiro ni voz |
-| tocar el botón sin arrastrar | guardar el rifle |
+| Gesto | Qué hace | Regla del original que le toca |
+| --- | --- | --- |
+| tocar el verbo | saca el rifle y aparece la lente | se levanta, 6 ticks, `NM`. Es un verbo `held`, como la pistola |
+| la lente, quieta o arrastrada | normal si se puede disparar a su centro, roja si no | mover el ratón. **No manda nada a la simulación**: ni se gira ni gasta |
+| arrastrar **desde dentro** de la lente | la mueve; el mapa no se mueve | mover el ratón |
+| arrastrar o pellizcar **desde fuera** | mueve el mapa o hace zoom, como siempre | — |
+| **doble toque sobre la lente** | dispara a lo que hay en su centro | el clic: entonces se elige el blanco y se manda la orden |
+| un toque suelto sobre la lente | nada | — |
+| tocar otra vez el verbo | guarda el rifle y quita la lente | guardar |
 
-- **El blanco cuenta al soltar.** Se elige con el píxel del mapa que está en el centro de la lente. Desde ahí la orden es al elemento, no al punto: si el soldado anda, el tiro lo sigue los 0–4 ticks que tarda en girarse.
-- **El punto apuntado es el que está bajo el dedo**; el círculo, corrido hacia arriba, lo enseña. Así el soldado que se toca es el que sale en el centro.
-- Se puede soltar mientras desenfunda: el tiro queda pendiente, como en el original.
-- La lente ha de volver a hacer la prueba en cada fotograma, no solo al mover el dedo: el blanco también se mueve.
+- **El blanco cuenta en el segundo toque.** Se elige con el píxel del mapa que está en el **centro de la lente**, no con el que está bajo el dedo. Desde ahí la orden es al elemento, no al punto: si el soldado anda, el tiro lo sigue los 0–4 ticks que tarda en girarse.
+- Se puede disparar mientras desenfunda: el tiro queda pendiente, como en el original. Enfriando, el tiro se pierde, también como en el original.
+- La prueba de poder disparar se hace en cada fotograma, no solo al mover la lente: el blanco también se mueve.
 
-**Decisiones para el PM:**
+Decidido por el PM, para lo que el gesto no dice:
 
-1. *¿Dispara un toque corto?* En el original un clic es un tiro. Propuesta: abrir la lente en cuanto se apoya el dedo y disparar siempre al soltar. La alternativa (ignorar los toques de menos de unos 150 ms) evita gastar balas por error, pero aleja del original.
-2. *¿Qué cancela?* Además del botón del verbo, propuesta: un segundo dedo, que pasa a mover el mapa o a hacer zoom, y la pausa.
-3. *Cómo mover el mapa con el rifle fuera.* Un dedo ya no puede. Propuesta: dos dedos, que `cameraInput.ts` ya admite. El alcance (1000) supera lo que se ve en un móvil.
+1. La lente aparece en el centro de la pantalla y **se queda fija en la pantalla** al mover el mapa o hacer zoom: así no se pierde, y arrastrar el mapa también apunta lejos (el alcance, 1000, supera lo que se ve en un móvil).
+2. Al cogerla conserva la distancia al dedo: no salta a ponerse debajo, y se puede agarrar por el borde para ver el centro. No sale de la pantalla: su centro llega hasta los bordes.
+3. Un toque suelto **fuera** de la lente la lleva ahí, sin disparar. No es un punto al que ir ni enseña el ojo.
+4. La lente está mientras haya seleccionado un comando con el rifle fuera. Un segundo dedo suelta la lente y es un pellizco.
+5. Con ratón, igual: doble clic sobre la lente.
 
 ### 3.2 Ficheros
 
@@ -262,12 +265,11 @@ El gesto es **nuestro**, decidido por el usuario: con el verbo armado, mantener 
 **Motor**
 
 - [unitPick.ts](../../src/engine/game/unitPick.ts): `shotOrders` acepta hoy cuerpos y cualquier objeto. Le falta la máscara de §1.5: comandos y soldados vivos (sin `death`), barriles, bombas, el camión y el nido; lo demás, un punto. Vale para todas las armas.
-- [cameraInput.ts](../../src/engine/map/cameraInput.ts): un modo de apuntar en el que un dedo no arrastra el mapa y avisa de abajo, mover, soltar y cancelar. Con él no hay pulsación larga.
+- [cameraInput.ts](../../src/engine/map/cameraInput.ts): un arrastre que empieza dentro de la lente la mueve a ella y no al mapa, y el doble toque sobre ella. Fuera, la cámara sigue igual.
 - Una capa nueva para la lente, en `hud` ([mapViewer.ts](../../src/engine/scenes/mapViewer.ts), coordenadas de pantalla): el mapa ampliado con la fórmula de §1.3, el rojo y la retícula. El modo de hacerlo en Pixi v8 (filtro propio o malla sobre una textura) está por elegir: consultar Context7. Si usa una `RenderTexture`, cuenta la regla 10 de `CLAUDE.md`.
 - [tapMarks.ts](../../src/engine/game/tapMarks.ts): `GUN_CURSORS` es un registro de todos los `GunVerb`; la mirilla no deja marca, porque la lente ya lo dice.
-- **Soltar sobre el botón:** el canvas captura el puntero y el botón de Vue no se entera. `document.elementFromPoint` al soltar dice si hay un control encima (la capa de interfaz tiene `pointer-events: none`), sin que el motor importe la interfaz.
 
-**Tamaño de la lente.** 40 píxeles del mapa son unos 53 px CSS de radio en un móvil (4/3 por píxel): sirve tal cual, algo más ancha que un dedo. Cerca del borde de arriba no cabe encima: hay que ponerla al lado o recortarla.
+**Tamaño de la lente.** 40 píxeles del mapa son unos 53 px CSS de radio en un móvil (4/3 por píxel): es algo más ancha que un dedo. Si el zoom la deja más pequeña, la zona que se coge no baja de ese tamaño.
 
 ### 3.3 Datos que faltan
 
@@ -295,7 +297,7 @@ Con `MAPA0001`, `FRANCOT` (5 balas) o un mundo de prueba; T es el tick del tiro.
 10. **Blancos:** barril y bomba estallan; el camión cuenta 1 de 30; el artillero muere; sobre un cuerpo, un señuelo, la balsa o la lancha, el tiro va al suelo.
 11. **Balsa:** dos toques en ticks seguidos, dos tiros y dos balas; fuera de alcance, ni voz ni bala; sin media altura; en el camión el verbo no sale.
 12. **Guardar y cargar** en T+5: vuelve al estado 1 en el mismo tick que sin cargar.
-13. **El gesto:** arrastrar no mueve la cámara ni manda órdenes; soltar en el botón no gasta; un segundo dedo cancela.
+13. **El gesto:** arrastrar la lente no mueve la cámara ni manda órdenes; arrastrar fuera mueve el mapa y no la lente; un toque suelto no gasta; un doble toque sobre la lente es un solo tiro, a su centro; un segundo dedo la suelta.
 14. **La lente:** `d(10)` = 4,5, `d(20)` = 9,3 y `d(40)` = 28.
 
 ### 3.6 Cómo partirla
