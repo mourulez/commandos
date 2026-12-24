@@ -211,6 +211,14 @@ P1 · S · Depende de: VER-01.1 · Modelo: Opus
 
 **Hecho cuando:** pasa la prueba 9 de `mirilla.md` §3.5, y un comando detrás del camión no se ve desde el otro lado.
 
+### [ ] VER-17 · Los soldados ven la balsa, no a quien va en ella
+
+P1 · S · Depende de: SOL-07.1 · Modelo: Opus, tras investigar
+
+**Falta:** en el original, quien sube a un vehículo que no sea un nido sale de la vista (`FUN_005375c0`), y los soldados ven la balsa como vehículo enemigo (`VEHICENEMIGO_VISTO`); hoy los de tierra ven a sus pasajeros ([vehiculos.md](docs/motor/vehiculos.md), «Lo que se ve de una balsa»). Que la lancha también la ataque es deducido: leerlo antes.
+
+**Hecho cuando:** un soldado de la 1 reacciona a la balsa ocupada como en el original, y no a cada uno de los que van en ella.
+
 ### [ ] VER-02 · Arpón del marine
 
 P1 · M · Depende de: BASE-01 · Misiones 0000 0001 0002 0003 0005 0010 0011 0012 0016 0017 0018 0019 0020 · Modelo: Sonnet, tras investigar
@@ -352,7 +360,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 | Ayudar a un compañero que dispara | no | SOL-05 |
 | Vigilar al compañero (`COMPANERO`) | no | SOL-05 |
 | Entrar en una casa donde hay un comando | no | SOL-06 |
-| Detener a un comando | no | SOL-07 |
+| Detener a un comando | no: el detenido está hecho, nadie detiene | SOL-04.2, SOL-07.2 |
 | Charlar con el espía, dejarse engañar por el disfraz | no | VER-07 |
 
 **Patrullas**
@@ -404,7 +412,7 @@ P0 · XL · Depende de: BASE-02; las entregas 5 y 6, también de SOL-01 · Model
 **Investigado** lo común y las entregas 1 a 3: [patrullas-reaccion.md](docs/motor/patrullas-reaccion.md). Solo piensa el cabo: los soldados le cuentan lo que ven y él reparte órdenes. No es el cerebro de los soldados sueltos, y `brain.ts` no sirve. Hoy solo andan.
 
 - [x] **SOL-04.1 · Ver y disparar.** Hecha en `fea211a`: [squadBrain.ts](src/sim/squadBrain.ts) y [squad.ts](src/sim/squad.ts). Las dos de la 1 atacan; pueden atascarse al volver (VEH-08).
-- [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Se quedan como hoy hasta la SOL-07.2, que quita el corte; los tests lo prueban sin él. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto. De paso: al acabar el conflicto, las órdenes de volver a formar salen un tick después que en el original.
+- [ ] **SOL-04.2 · Rodear, apuntar y detener** (M). Depende de SOL-07.1. El conflicto de las patrullas que detienen, con la tolerancia y el rodeo: las cuatro de la 2. **Decidido por el usuario:** igual que en el original, sin sustituto. Se quedan como hoy hasta la SOL-07.2, que quita el corte; los tests lo prueban sin él. *Hecho cuando:* pasan los ejemplos de §2.9 de la patrulla este de la 0001, y el cabo detiene al comando quieto. De paso: al acabar el conflicto, las órdenes de volver a formar salen un tick después que en el original; decidir si tocar a un soldado sin arma fuera (en el port, el ojo) suelta al detenido, como en el original al tocar cualquier elemento, o queda como **nuestro**; y probar en el navegador, con un toque real, que una orden lo suelta.
 - [x] **SOL-04.3 · Cuerpos y bajas.** Hecha en `94df9c3`: `squadBrain.ts` y [patrols.ts](src/sim/world/soldiers/patrols.ts).
 - [ ] **SOL-04.4 · Pisadas** (`SIGUEHUELLAS`) (S, tras investigar).
 - [ ] **SOL-04.5 · Sonidos y señuelo** (M, tras investigar): §5 del documento. También, que la patrulla conteste dónde está su objetivo (`targetOf`, SOL-02). La patrulla no reconoce «¿quién va?», por una errata del original (`QUIE`).
@@ -436,10 +444,7 @@ P0 · L · Modelo: Opus
 
 La misión 2 la necesita para ser como el original (decidido por el usuario). **Investigado:** [detencion.md](docs/motor/detencion.md). Orden: SOL-07.1 → SOL-04.2 → SOL-08 → SOL-07.2. El corte `arrests` de `squadBrain.ts`, que deja quietas a las patrullas de la 2, **se quita en la última**: sin cárcel, la patrulla se quedaría parada en la puerta con el preso.
 
-- [ ] **SOL-07.1 · El comando detenido** (L). Depende de SOL-04.3. `custody.ts` y §2 a §5 del documento: modos, seguir al cabo, cancelar lo que hacía, soltarse con una orden, el Hostil de los soldados sueltos, quién no le hace caso, la pila y los grupos, y `DETENIDO.WAV`. Además:
-  - **la lancha y la balsa:** `*(bicho+0x180) == 2` es «detenido», no «va en un habitáculo», así que la lancha sí tomaría de blanco a los de la balsa. Comprobar si su vista se los da, y corregir `aboard` en [patrolBoat.ts](src/sim/patrolBoat.ts), `vehiculos.md` y `CLAUDE.md`;
-  - **documentos por corregir:** `patrullas-reaccion.md` (con blancos, la primera fila va a 75 y no a 30; un blanco en modo 5 se borra; herir a un soldado también ataca a los presos; al cambiar de cabo, el preso se queda parado; sobran §4.3 y la detención de §5), `pisadas.md` (los modos 1 y 2 son Vigilado y Detenido), `mision.md` (solo cuenta como capturado el encerrado) y `soldados.md` (`MSGA_ALTO` avisa en el retrato y no para al comando).
-  *Hecho cuando:* pasan en tests los ejemplos C, D y E del documento, con el comando detenido por el test.
+- [x] **SOL-07.1 · El comando detenido.** Hecha en `cc0a957`: [custody.ts](src/sim/custody.ts) y [world/custody.ts](src/sim/world/custody.ts). En partida aún no detiene nadie; ya cuentan el modo hostil (soldados sueltos, patrullas y nido) y la primera fila a 75. `SAVE_VERSION` 10.
 - [ ] **SOL-07.2 · La cárcel** (M). Depende de SOL-07.1 y SOL-04.2. §7 del documento: llevarlo, encerrarlo, que otro lo libere, que no haya cárcel o esté destruida, y la derrota con todos encerrados. Quita el corte. *Hecho cuando:* en la 2, `PATR_NORTE` detiene a un comando quieto y lo encierra en `CARCEL_EXT`, otro lo saca, y todos encerrados es la derrota 4.
 
 ### [ ] SOL-08 · Guarnición: patrullas en casa y refuerzos
