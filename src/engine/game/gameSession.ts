@@ -55,7 +55,7 @@ import { mapPositions, missionReport, objectiveStatus } from './missionReport'
 import { characterAnim, createMissionWorld, sceneryFrame } from './missionWorld'
 import { NoiseOverlay } from './noiseOverlay'
 import { RouteOverlay } from './routeOverlay'
-import { nextSelection } from './selection'
+import { nextSelection, withoutHeld } from './selection'
 import { TapMarkLayer } from './tapMarkLayer'
 import { gunMarkHolds, shotMarks, type TapCursor } from './tapMarks'
 import {
@@ -283,6 +283,8 @@ export function createGameSession(
    * or the multiple one's (MULTIPLE). Changing the selection disarms it.
    */
   const armed = new Map<string, VerbId>()
+  /** The commandos a patrol held in the last tick. */
+  let heldBefore: string[] = []
 
   /** The one the status and the route overlay follow: the last selected. */
   const primary = (): Unit | null => {
@@ -373,7 +375,7 @@ export function createGameSession(
     const unit = state.commandos.find((u) => u.id === token)
     // A dead commando cannot be selected.
     if (!unit || unit.death) return
-    const selected = nextSelection(state.selected, token, add)
+    const selected = withoutHeld(nextSelection(state.selected, token, add), isHeld)
     // A new selection starts with nothing armed.
     armed.clear()
     state.selected = selected
@@ -385,7 +387,7 @@ export function createGameSession(
     sendStatus(true)
     // The game activates the interface of a lone commando (FUN_005e70a0), whose method 6 says
     // the SE line; with several, the multiple interface's says nothing.
-    if (selected.length === 1) speech?.say(unit.id, unit.name, 'SE')
+    if (selected.length === 1 && selected[0] === token) speech?.say(unit.id, unit.name, 'SE')
   }
 
   const onTick = (ticker: Ticker) => {
@@ -430,6 +432,7 @@ export function createGameSession(
     }
     const { sim, views, objectViews, scenery, live, loop } = state
     dropTheDead()
+    noticeTheHeld()
     // The ruins the world has swapped in since the last frame.
     if (sim.tileSwaps.length > state.swapped) {
       state.context.swapTiles(sim.tileSwaps.slice(state.swapped))
@@ -512,13 +515,32 @@ export function createGameSession(
    */
   function dropTheDead() {
     if (!state) return
-    const alive = state.selected.filter((id) => !state!.sim.unit(id)?.death)
-    if (alive.length === state.selected.length) return
-    state.selected = alive
+    keepSelected(state.selected.filter((id) => !state!.sim.unit(id)?.death))
+  }
+
+  /** What is left of the selection. */
+  function keepSelected(left: string[]) {
+    if (!state || left.length === state.selected.length) return
+    state.selected = left
     armed.clear()
-    state.sim.units.forEach((u, i) => state!.views[i]!.setSelected(alive.includes(u.id)))
+    state.sim.units.forEach((u, i) => state!.views[i]!.setSelected(left.includes(u.id)))
     sendSquad(true)
     sendVerbs(true)
+  }
+
+  /** Whether a patrol holds the commando, for the interface (`Custody.held`). */
+  const isHeld = (id: string) => state?.sim.unit(id)?.custody.held ?? false
+
+  /**
+   * A commando just detained lets go of the verb it was asking a target for (FUN_005dff80, once),
+   * and is in no group.
+   */
+  function noticeTheHeld() {
+    if (!state) return
+    const held = state.commandos.filter((u) => u.custody.held).map((u) => u.id)
+    for (const id of held) if (!heldBefore.includes(id)) armed.delete(id)
+    heldBefore = held
+    keepSelected(withoutHeld(state.selected, isHeld))
   }
 
   /**

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { nextSelection, squadOrder } from '../selection'
+import { nextSelection, squadOrder, withoutHeld } from '../selection'
 
 describe('nextSelection', () => {
   it('selects only that one on a short press', () => {
@@ -14,6 +14,26 @@ describe('nextSelection', () => {
 
   it('moves one already selected to the end on a long press', () => {
     expect(nextSelection(['COMANDO', 'CONDUC'], 'COMANDO', true)).toEqual(['CONDUC', 'COMANDO'])
+  })
+})
+
+describe('withoutHeld', () => {
+  const held =
+    (...tokens: string[]) =>
+    (token: string) =>
+      tokens.includes(token)
+
+  it('leaves the detained out of a group', () => {
+    expect(withoutHeld(['COMANDO', 'LANCHERO', 'CONDUC'], held('LANCHERO'))).toEqual([
+      'COMANDO',
+      'CONDUC',
+    ])
+    expect(withoutHeld(['COMANDO', 'LANCHERO'], held())).toEqual(['COMANDO', 'LANCHERO'])
+  })
+
+  it('leaves one detained alone selected, and the last one if they all are', () => {
+    expect(withoutHeld(['COMANDO'], held('COMANDO'))).toEqual(['COMANDO'])
+    expect(withoutHeld(['COMANDO', 'CONDUC'], held('COMANDO', 'CONDUC'))).toEqual(['CONDUC'])
   })
 })
 

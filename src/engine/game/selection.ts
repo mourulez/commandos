@@ -12,6 +12,16 @@ export function nextSelection(current: readonly string[], token: string, add: bo
 }
 
 /**
+ * The ones a patrol holds are in no group (FUN_005e19e0): of several selected, only the others stay,
+ * and an order for all does not free them. OURS: if it holds them all, the last one stays.
+ */
+export function withoutHeld(selected: readonly string[], held: (token: string) => boolean) {
+  if (selected.length < 2) return [...selected]
+  const free = selected.filter((t) => !held(t))
+  return free.length > 0 ? free : selected.slice(-1)
+}
+
+/**
  * The commandos in the order of their portraits: the game's own order (`order`, its table of
  * characters), then any other in the order given.
  */

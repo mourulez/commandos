@@ -11,6 +11,7 @@ import type { MissionHouseExplosions, MissionWater } from '@/formats/mis'
 import type { MissionGoals } from '@/formats/mission'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
+import { CUSTODY, follows } from '@/sim/custody'
 import { BRAIN_EVENT, BRAIN_STATE } from '@/sim/brain'
 import { TURRET_STATE } from '@/sim/turret'
 import { RUIN } from '@/sim/destructible'
@@ -18,7 +19,13 @@ import { IMPACT } from '@/sim/explosion'
 import { locate } from '@/sim/nav/navMesh'
 import { impactBarrel, type WorldObject } from '@/sim/objects'
 import { CREW_STATE } from '@/sim/patrolBoat'
-import { type CorporalMemory, type PlaceMemory, SOLDIER_MODE, SQUAD_STATE } from '@/sim/squad'
+import {
+  type CorporalMemory,
+  type PlaceMemory,
+  SOLDIER_MODE,
+  SQUAD_STATE,
+  TARGET_MODE,
+} from '@/sim/squad'
 import type { Unit, World } from '@/sim/world'
 import { missionRuins } from '../missionRuins'
 import { createMissionWorld, missionCast } from '../missionWorld'
@@ -251,6 +258,25 @@ const SCENES: Record<string, Scene> = {
       {
         'they go back to the route': (w) => w.tick > 400 && squadOf(w).state === SQUAD_STATE.back,
       },
+    ],
+  },
+  'level 1, a patrol has a prisoner': {
+    id: '0000',
+    start: strengthen,
+    script: {
+      // Nobody detains yet: as its corporal will, a target of his.
+      360: (w) => {
+        const { x, y, z } = w.unit('PATR_NORTE#0')!
+        stand(w, 'CONDUC', x - 60, y)
+        const target = { id: 'CONDUC', mode: TARGET_MODE.watched, unseen: 0, changed: false }
+        squadOf(w).targets.push({ ...target, at: [x - 60, y, z], by: [x, y, z] })
+        w.setCustody('CONDUC', CUSTODY.detained, 'PATR_NORTE#0')
+      },
+      460: (w) => w.command({ type: 'moveTo', unit: 'CONDUC', x: 200, y: 530, run: false }),
+    },
+    saves: [
+      { 'he goes behind the corporal': (w) => follows(w.unit('CONDUC')!.custody) },
+      { 'he is hostile': (w) => w.unit('CONDUC')!.custody.mode === CUSTODY.hostile },
     ],
   },
   'level 1, a patrol loses its men': {

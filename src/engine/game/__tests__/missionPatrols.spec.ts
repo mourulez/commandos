@@ -8,6 +8,7 @@ import type { EntitiesFile } from '@/formats/entities'
 import type { MissionInterface } from '@/formats/interface'
 import type { SecFile } from '@/formats/sec'
 import type { VolFile } from '@/formats/vol'
+import { CUSTODY } from '@/sim/custody'
 import { IMPACT } from '@/sim/explosion'
 import { locate } from '@/sim/nav/navMesh'
 import { NOISE } from '@/sim/noise'
@@ -344,6 +345,49 @@ describe('the patrols of 0001, if they reacted', () => {
       casualties: 1,
       order: ['PATR_ESTE#2', 'PATR_ESTE#3'],
     })
+  })
+
+  it('PATR_NORTE has a prisoner, whom the test detains, until a tap frees him', () => {
+    const { sim, beret } = mission('0001', { uncut: true })
+    const corporal = sim.unit('PATR_NORTE#0')!
+    const members = [0, 1, 2].map((i) => sim.unit(`PATR_NORTE#${i}`)!)
+    const m = corporalOf(corporal)
+    while (m.state !== SQUAD_STATE.route) sim.step()
+    const a = (corporal.angle * Math.PI) / 180
+    put(sim, beret, corporal.x - 40 * Math.cos(a), corporal.y - 40 * Math.sin(a))
+    m.targets.push({
+      id: beret.id,
+      mode: TARGET_MODE.watched,
+      at: [beret.x, beret.y, beret.z],
+      by: [corporal.x, corporal.y, corporal.z],
+      unseen: 0,
+      changed: false,
+    })
+    sim.setCustody(beret.id, CUSTODY.detained, corporal.id)
+    const heard: string[] = []
+    let worst = 0
+    for (let t = 0; t < 150; t++) {
+      sim.step()
+      heard.push(...sim.takeSounds().map((s) => s.effect))
+      if (t > 50) worst = Math.max(worst, Math.hypot(beret.x - corporal.x, beret.y - corporal.y))
+    }
+    expect(heard.filter((e) => ['ALTO', 'ATAK', 'DETE'].includes(e))).toEqual(['DETE'])
+    expect(m.targets).toMatchObject([{ id: beret.id, mode: TARGET_MODE.arrested }])
+    // 30 behind him, wherever he goes; and nobody has drawn.
+    expect(worst).toBeLessThan(45)
+    for (const u of members) expect(u.gun!.mode).toBe(GUN_MODE.none)
+    while (m.targets[0]!.unseen > 1) sim.step()
+    sim.command({ type: 'moveTo', unit: beret.id, x: corporal.x, y: corporal.y + 200, run: false })
+    sim.step()
+    expect(voices(sim)).toEqual(['ATAK'])
+    expect(beret.custody).toMatchObject({ mode: CUSTODY.hostile, owner: corporal.id, held: false })
+    expect(m.state).toBe(SQUAD_STATE.conflict)
+    const drawn = new Set<string>()
+    for (let t = 0; t < 40; t++) {
+      sim.step()
+      for (const u of members) if (u.gun!.mode !== GUN_MODE.none) drawn.add(u.id)
+    }
+    expect(drawn.size).toBe(3)
   })
 
   it('as they are, one that loses its corporal only changes who leads it', () => {
