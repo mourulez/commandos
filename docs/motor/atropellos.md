@@ -239,7 +239,7 @@ Lo que sale de la regla, como en el original:
 
 - a quien va subido, dentro de una casa o camuflado no le llega nada: no está en la lista;
 - el que cae sigue en la lista y recibe un impacto en cada tick de contacto, que no hace nada (ni voz, ni sonido, ni otra muerte); si es un aliado, cada uno cuenta como energía perdida (`FUN_005135c0` manda el tipo 9 a la misión en `0x513781`, antes de mirar cómo está). Al cuerpo ya no le llega ninguno;
-- un camión que **empuja contra una pared** sin avanzar conserva su paso (el método 12 de `SimAutoOrg`, `0x4355e0`, solo marca que está bloqueado; **inf.** lo demás): mandado corriendo, hiere a quien toque su cara delantera aunque no se mueva;
+- un camión **parado contra algo**, aunque siga mandado corriendo, no hiere a quien toca su cara delantera, porque no le queda paso. Contra un elemento del CHOQ, su parachoques responde 2 (`0x45bca0`) y el paso y el giro se ponen a 0 (`FUN_0043ec10` en `0x43f062`, `FUN_004356b0`); el reintento con 0 vale y ese 0 queda en `sim+0x78` (`0x4405d7`). Contra una pared del SEC, el parachoques corrige el paso (en el port queda, hacia delante, entre −1 y 2,3, por debajo de 7,5). Solo si fallan los tres intentos se conserva el paso pedido (el método 12 de `SimAutoOrg`, `0x4355e0`, solo marca que está bloqueado), y entonces sí hiere, en el original y en el port;
 - cuando el centro del otro ya está dentro del casco, sin vértice cerca, `n` va del punto del vehículo a él (`FUN_0043db30`, tipo 1).
 
 `hitWreck`, los barriles y las bombas ya aceptan el tipo 3, pero nadie se lo manda: es VEH-01.3.
