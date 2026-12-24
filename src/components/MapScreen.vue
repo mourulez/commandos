@@ -31,6 +31,9 @@ const minimap = computed(
     )?.[1],
 )
 
+/** A picture that does not load is left out: the marks still tell where things are. */
+const broken = shallowRef(false)
+
 const positions = shallowRef<MapPositions | null>(null)
 const receive = (value: MapPositions) => (positions.value = value)
 
@@ -76,7 +79,13 @@ onUnmounted(() => {
   <MenuShell v-slot="{ grid }" label="Mapa y objetivos" @escape="emit('back')">
     <div class="screen">
       <div v-if="positions" class="map" :style="{ '--ratio': positions.width / positions.height }">
-        <img v-if="minimap" :src="minimap" alt="Mapa de la misión" draggable="false" />
+        <img
+          v-if="minimap && !broken"
+          :src="minimap"
+          alt="Mapa de la misión"
+          draggable="false"
+          @error="broken = true"
+        />
         <span
           v-for="commando in positions.commandos"
           :key="commando.token"
@@ -103,7 +112,9 @@ onUnmounted(() => {
         />
       </div>
       <div class="side">
-        <h1><MenuText text="Mapa y objetivos" :grid="grid" :size="50" /></h1>
+        <h1 aria-label="Mapa y objetivos">
+          <WrappedText text="Mapa y objetivos" :grid="grid" :size="50" />
+        </h1>
         <div ref="notes" class="notes">
           <ul class="objectives" aria-label="Objetivos">
             <li v-for="objective in phrases" :key="objective.text" :class="{ met: objective.met }">
@@ -146,6 +157,8 @@ onUnmounted(() => {
   --bottom: max(8px, env(safe-area-inset-bottom));
   position: absolute;
   inset: 0;
+  /* What the map is measured against: what is seen, whatever the browser's bars take. */
+  container-type: size;
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -159,7 +172,7 @@ onUnmounted(() => {
   position: relative;
   flex: none;
   align-self: center;
-  width: min(58vw, (100vh - var(--top) - var(--bottom)) * var(--ratio));
+  width: min(58cqw, 100cqh * var(--ratio));
   aspect-ratio: var(--ratio);
   background: #10110b;
   outline: 1px solid rgb(255 255 255 / 0.35);
@@ -192,10 +205,14 @@ h1 {
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.5) transparent;
-  background: rgb(0 0 0 / 0.45);
-  padding: calc(16 * var(--px));
+  scrollbar-width: none;
+  /* Level with the title, with room for the corners of the marks. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+
+.notes::-webkit-scrollbar {
+  display: none;
 }
 
 ul {
@@ -236,7 +253,7 @@ li.met :deep(.wrapped) {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(413 * var(--px));
+  min-width: min(100%, 413 * var(--px));
   height: max(44px, 80 * var(--px));
 }
 

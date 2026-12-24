@@ -44,6 +44,8 @@ const chosen = ref<number>()
 // Whether the running mission was chosen in the list, so it is played on its own.
 // Kept in the history entry too: reloading the page must not turn it into a campaign game.
 const loose = ref(query.has('nivel') && history.state?.loose === true)
+/** The level the URL names, whichever history entry the browser is at. */
+let level = query.get('nivel')
 const hidden = ref(document.hidden)
 const burger = useTemplateRef<HTMLButtonElement>('burger')
 let pausedBeforeMenu = false
@@ -150,12 +152,27 @@ async function restoreFullscreen() {
 }
 
 /** The URL names the level the engine loads; without one, the first. */
-function setLevel(level: number | null, alone = false) {
+function setLevel(number: number | null, alone = false) {
   loose.value = alone
+  level = number === null ? null : String(number)
+  writeLevel()
+}
+
+/** Puts the level on the history entry the browser is at. */
+function writeLevel() {
   const url = new URL(location.href)
   if (level === null) url.searchParams.delete('nivel')
-  else url.searchParams.set('nivel', String(level))
-  history.replaceState({ ...history.state, loose: alone }, '', url)
+  else url.searchParams.set('nivel', level)
+  history.replaceState({ ...history.state, loose: loose.value, map: false }, '', url)
+}
+
+/**
+ * Back or forward between the pause and the map's entry: the map closes, and the entry arrived at,
+ * which may still name the level of another mission, takes the current one.
+ */
+function onPopState() {
+  leftMap()
+  writeLevel()
 }
 
 function start() {
@@ -255,7 +272,7 @@ onMounted(() => {
   window.addEventListener('blur', autoPause)
   window.addEventListener('pagehide', autoPause)
   window.addEventListener('keydown', onKeydown)
-  window.addEventListener('popstate', leftMap)
+  window.addEventListener('popstate', onPopState)
   onVisibilityChange()
 })
 
@@ -266,7 +283,7 @@ onUnmounted(() => {
   window.removeEventListener('blur', autoPause)
   window.removeEventListener('pagehide', autoPause)
   window.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('popstate', leftMap)
+  window.removeEventListener('popstate', onPopState)
 })
 
 async function resume() {

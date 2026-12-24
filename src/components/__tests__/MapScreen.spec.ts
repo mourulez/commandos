@@ -41,6 +41,9 @@ beforeEach(() => {
       ok: true,
       blob: async () => new File([], url),
       json: async () => ({
+        title: 'Título',
+        date: 'fecha',
+        place: 'lugar',
         objectives: [{ id: 'RADIOEXP', text: 'Primer objetivo' }],
         escape: 'Frase de huida',
         hints: ['Pista uno', 'Pista dos'],
@@ -69,8 +72,11 @@ afterEach(() => {
   history.replaceState(null, '', '/')
 })
 
-async function openMap() {
-  history.replaceState(null, '', '/?nivel=1')
+type Click = (name: string) => Promise<void>
+type Start = (click: Click, wrapper: ReturnType<typeof mount>) => Promise<void>
+
+async function openMap(url = '/?nivel=1', begin?: Start) {
+  history.replaceState(null, '', url)
   const wrapper = mount(App, {
     attachTo: document.body,
     global: {
@@ -78,12 +84,6 @@ async function openMap() {
       stubs: { SquadPortraits: true, VerbStack: true, DebugPanel: true },
     },
   })
-  await flushPromises()
-  const pending: Promise<void>[] = []
-  bus.emit('engine:prepare', (task) => pending.push(task))
-  await Promise.all(pending)
-  bus.emit('engine:map-loaded', { mission: '0000', tiles: 0, entities: 0 })
-  await flushPromises()
   const click = async (name: string) => {
     const button = wrapper
       .findAll('button')
@@ -92,6 +92,14 @@ async function openMap() {
     await button.trigger('click')
     await flushPromises()
   }
+  await flushPromises()
+  await begin?.(click, wrapper)
+  await flushPromises()
+  const pending: Promise<void>[] = []
+  bus.emit('engine:prepare', (task) => pending.push(task))
+  await Promise.all(pending)
+  bus.emit('engine:map-loaded', { mission: '0000', tiles: 0, entities: 0 })
+  await flushPromises()
   await click('Abrir menú de pausa')
   await click('Mapa y objetivos')
   return { wrapper, click }
@@ -116,6 +124,40 @@ describe('«Mapa y objetivos»', () => {
     expect(wrapper.get('[aria-label="Objetivos"]').text()).toContain('Primer')
     expect(wrapper.findAll('[aria-label="Pistas"] li')).toHaveLength(2)
     expect(document.activeElement?.textContent).toBe('Volver')
+  })
+
+  it('leaves the picture out if it does not load, and keeps the marks', async () => {
+    const { wrapper } = await openMap()
+
+    await wrapper.get('.map img').trigger('error')
+
+    expect(wrapper.find('.map img').exists()).toBe(false)
+    expect(wrapper.findAll('.mark')).toHaveLength(4)
+  })
+
+  it('does not take the level of a mission left behind when the browser goes forward', async () => {
+    const { click } = await openMap('/', async (click, wrapper) => {
+      await click('Jugar misión')
+      await wrapper.get('[data-mission="2"]').trigger('click')
+    })
+    expect(location.search).toBe('?nivel=2')
+    const moved = () =>
+      new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+
+    let arrived = moved()
+    await click('Volver')
+    await arrived
+    await click('Menú principal')
+    await click('Salir al menú')
+    arrived = moved()
+    history.forward()
+    await arrived
+    await flushPromises()
+    expect(location.search).toBe('')
+
+    if (screen() === 'Jugar misión') await click('Volver')
+    await click('Nueva partida')
+    expect(location.search).toBe('')
   })
 
   it('marks the objectives met', async () => {
