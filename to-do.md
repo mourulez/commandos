@@ -711,23 +711,9 @@ P1 · S · Depende de: SOL-03 · Modelo: Sonnet
 
 **Falta:** el dibujo del indicador, que se enciende y se apaga con la sirena: `ClassLinterna`, `ALMR0000` a `ALMR0003` de `GLOBAL.WAD` ([alarma.md](docs/motor/alarma.md)). El motor ya lo avisa con `engine:alarm`. Solo se verá en la 2: en la 1 no hay alarma.
 
-### [ ] UI-02 · Pantalla «Mapa y objetivos» en la pausa
+### [x] UI-02 · Pantalla «Mapa y objetivos» en la pausa
 
-P1 · M · Depende de: FLU-01, FLU-03 · **Nuestro**, decidido por el usuario: el original lo enseña en un cuaderno durante la partida · Modelo: Sonnet
-
-**Falta:** una opción «Mapa y objetivos» en el menú de pausa, que abre una pantalla con tres cosas:
-
-- **El minimapa:** el mapa entero reducido, generado al convertir desde el propio mapa. El del original (`LIBRnnnn.RLE`, con `.MAP [ .SCALE .XY .BITMAP ]`) está dibujado a mano sobre la hoja del cuaderno y no se usa. Encima, los comandos, los objetivos y el punto de huida. Sin soldados: sería ayudar más que el original.
-- **Los objetivos:** la lista de FLU-03, con los cumplidos marcados: están en `useGameStore().objectives` (FLU-01).
-- **Las pistas** de la misión, las de `MBnn.STR` que el original pone en el cuaderno («Puede ser útil robar un bote hinchable»). Son varias frases: tienen que poder desplazarse con el dedo sin tapar el minimapa ni los objetivos.
-
-Con el juego parado, como el resto de la pausa. Se vuelve a la pausa con el botón, con Esc o con el gesto de atrás.
-
-**Cuidado con el sitio:** la pausa pasa de seis a siete opciones. A 44 px cada una ya son 308 px, sin contar el título, en una pantalla de 360 de alto. Hay que comprobar que caben sin bajar de 44, o repartirlas. Orden propuesto: Continuar, Mapa y objetivos, Guardar partida, Cargar partida, Opciones, Reiniciar nivel, Menú principal.
-
-**Al integrar,** el PM cambia en CLAUDE.md la lista de opciones de los menús de inicio y de pausa.
-
-**Hecho cuando:** en la 1, a 800 × 360, se ven el minimapa con los tres comandos en su sitio y el objetivo del repetidor, que aparece cumplido después de volarlo, y se leen todas las pistas.
+Hecha en `a9c4187`, aprobada por el usuario. Queda, para otras misiones: un objetivo que sea una casa del MIS (`COMANDANCIA`, 0016) no tendría marca, porque `mapPositions` ([missionReport.ts](src/engine/game/missionReport.ts)) no busca en las casas. El minimapa no pinta las ruinas ni lo que va aparte del mapa (vehículos, barriles, nido).
 
 ### [ ] UI-03 · Rótulos
 
