@@ -53,7 +53,7 @@ Consecuencia que se nota en la 2: **si un soldado suelto está disparando al com
 | Quién | Con un comando en modo 2 | Con uno en modo 3 |
 | --- | --- | --- |
 | Soldado suelto (`FUN_004dad00`) | nada (tampoco en 1) | alerta NERV·20 |
-| Artillero del nido (`FUN_005101e0`) y sus iguales (`0x4e6ad0`, `0x4ec590`) | nada (tampoco en 1) | como en 0 |
+| Artillero del nido (`FUN_005101e0`) y sus iguales (`0x4e6ad0`, `0x4ec590`) | nada (tampoco en 1) | alertado, y le dispara aunque esté quieto (`+0xd0` del artillero, `0x510227`) |
 | Lancha (`FUN_004f7f80`) y `FUN_004fa950` | no lo toma de blanco | como en 0 |
 | Perro (`ClassAcPerro`, `0x5191d0`, `FUN_00519ce0`) | nada | alerta 600. Con alerta > 199 lo pone él en modo 3 (`FUN_00519a70`) |
 | Rastro lógico (`AcDejarRastro`, `FUN_004fbc80`) | no deja pisadas (tampoco en 1) | las deja |
@@ -328,7 +328,7 @@ La tolerancia gastada es 0 en T+40 y 95 en T+41. El arranque y el giro pueden re
 | Pila sin postura | `askPosture` de running.ts |
 | Fuera de los grupos, y soltar el verbo que se estuviera pidiendo | `withoutHeld` de [selection.ts](../../src/engine/game/selection.ts) y `noticeTheHeld` de `gameSession.ts` |
 
-**Lo que ya cambia en las partidas:** un soldado suelto alertado hace hostil a su objetivo, y otro que lo vea se alerta en el acto aunque esté quieto (§1.2). Lo mismo el artillero del nido. En las patrullas, la primera fila de la formación va a 75 mientras hay blancos.
+**Lo que ya cambia en las partidas:** un soldado suelto alertado hace hostil a su objetivo, y otro que lo vea se alerta en el acto aunque esté quieto (§1.2). Lo mismo el artillero del nido: en la 1 abre fuego contra un comando quieto en cuanto `PATR_NORTE` lo ataca. En las patrullas, la primera fila de la formación va a 75 mientras hay blancos.
 
 **Se guarda** (`SAVE_VERSION` 10): en `Unit.custody`, `mode`, `owner`, `held` (la bandera 2), `step` (el submodo) y `walk` (su `AcpAndar`); en el cerebro del soldado suelto, `marked` (`+0x1dc`). La bandera `0x100` no: el motor compara quién estaba detenido en el tick anterior.
 

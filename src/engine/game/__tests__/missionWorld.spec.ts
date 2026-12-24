@@ -1039,6 +1039,11 @@ describe('the machine-gun nests (NIDOMET)', () => {
     u.path = []
   }
 
+  /** Only the gunner sees: a patrol that attacks makes the commando hostile, and the nest fires. */
+  function onlyTheGunnerSees(sim: ReturnType<typeof mission>['sim']) {
+    for (const u of sim.units) if (!u.gunner) u.vision = null
+  }
+
   it('level 1: AMETRALLADORA2 is a nest of ARMA_ESTATICA with its German gunner at it', () => {
     const { sim } = mission('0000')
     const nest = sim.object('AMETRALLADORA2')!
@@ -1068,7 +1073,7 @@ describe('the machine-gun nests (NIDOMET)', () => {
 
   it('level 1: fires a burst at a commando that moves in front of it, and cries out', () => {
     const { sim } = mission('0000')
-    for (const u of sim.units) if (u.gun && !u.gunner) u.gun = null
+    onlyTheGunnerSees(sim)
     const nest = sim.object('AMETRALLADORA2')!
     const beret = sim.unit('COMANDO')!
     place(sim, beret, 205, 380)
@@ -1107,6 +1112,7 @@ describe('the machine-gun nests (NIDOMET)', () => {
 
   it('level 1: aims at a commando that stands still, but does not fire', () => {
     const { sim } = mission('0000')
+    onlyTheGunnerSees(sim)
     const nest = sim.object('AMETRALLADORA2')!
     const beret = sim.unit('COMANDO')!
     place(sim, beret, 230, 440)
@@ -1114,6 +1120,23 @@ describe('the machine-gun nests (NIDOMET)', () => {
     expect(sim.unit('ART_AMETRALLADORA')!.gunner!.target).toBe('COMANDO')
     expect(nest.nest!.state).toBe(0)
     expect(beret.energy!.current).toBe(beret.energy!.max)
+  })
+
+  it('level 1: fires at a commando that stands still once PATR_NORTE has made him hostile', () => {
+    const { sim } = mission('0000')
+    for (const u of sim.units) if (u.gun && !u.gunner) u.gun = null
+    const beret = sim.unit('COMANDO')!
+    place(sim, beret, 230, 440)
+    let hostile = -1
+    let fired = -1
+    for (let t = 0; t < 200 && !beret.death; t++) {
+      sim.step()
+      if (hostile < 0 && beret.custody.owner === 'PATR_NORTE#0') hostile = t
+      if (fired < 0 && sim.object('AMETRALLADORA2')!.nest!.state !== 0) fired = t
+    }
+    expect(hostile).toBeGreaterThan(0)
+    expect(fired).toBeGreaterThanOrEqual(hostile)
+    expect(beret.death).not.toBeNull()
   })
 
   it('level 1: a tap reaches the gunner at the nest: the knife from behind, or the pistol', () => {

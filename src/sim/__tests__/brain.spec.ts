@@ -50,7 +50,8 @@ describe('the alert and ALTO', () => {
   })
 
   it('the alert goes up by trunc(2·d²) for every tick the enemy is seen moving, down 1 a tick', () => {
-    const w = world([beret(310), unarmed('S', 850)])
+    // NERV 100: not alerted yet, so the commando is not hostile to it.
+    const w = world([beret(310), unarmed('S', 850, 150, { brain: { kind: 'bap2', nerv: 100 } })])
     const s = w.unit('S')!
     run(w, 3)
     w.command({ type: 'moveTo', unit: 'A', x: 500, y: 150, run: false })
@@ -66,6 +67,18 @@ describe('the alert and ALTO', () => {
     const still = s.alert
     run(w, 5)
     expect(s.alert).toBe(still - 5)
+  })
+
+  it('alerted, it makes its target hostile, and from then on starts from NERVIOSISMO·20', () => {
+    const w = world([beret(310), unarmed('S', 850)])
+    const s = w.unit('S')!
+    run(w, 3)
+    w.command({ type: 'moveTo', unit: 'A', x: 500, y: 150, run: false })
+    run(w, 2)
+    expect(w.unit('A')!.custody).toMatchObject({ mode: 3, owner: 'S' })
+    w.step()
+    // FUN_004dad00 sets it, then trunc(2 · 2.48²) = 12 up.
+    expect(s.alert).toBe(20 + 12)
   })
 
   it('nearer than 50, NERVIOSISMO·20 at once', () => {
