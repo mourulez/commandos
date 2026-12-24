@@ -271,19 +271,34 @@ Decidido por el PM, para lo que el gesto no dice:
 - **A bordo** (VER-01.3), el verbo se enseña y termina en el acto (`mechanicOf`, [running.ts](../../src/sim/world/verbs/running.ts)). Falta la mecánica de §1.7: `NM`, fase `hold`, sin `weapon`, y `aim` que dispara en el acto. [boarding.ts](../../src/sim/world/vehicles/boarding.ts) ya da el verbo si `canShoot`. `weaponBlocked` y `weaponReady` exigen hoy `action.weapon`: han de valer también ahí.
 - **El camión en la línea** (VER-16): `shotLine` no mira elementos. Hay que añadirle los que tienen `.OCLU 1` (§1.4), con su planta girada y su altura. Sirve para todas las armas y también para la vista ([sight.ts](../../src/sim/sight.ts)), que hoy lo da por innecesario.
 
-**Motor**
+**Motor** (hecho, VER-01.2)
 
-- [unitPick.ts](../../src/engine/game/unitPick.ts) (hecho): `shotTarget` da el blanco de un píxel, el de más delante de los que lo son; `shotOrders` lo usa para el tiro de cada uno. Vale para todas las armas. Con él, `World.weaponBlocked(id, target)` dice si se puede disparar ahí. Mientras no esté la lente, cada toque dispara, como con la pistola.
-- [cameraInput.ts](../../src/engine/map/cameraInput.ts): un arrastre que empieza dentro de la lente la mueve a ella y no al mapa, y el doble toque sobre ella. Fuera, la cámara sigue igual.
-- Una capa nueva para la lente, en `hud` ([mapViewer.ts](../../src/engine/scenes/mapViewer.ts), coordenadas de pantalla): el mapa ampliado con la fórmula de §1.3, el rojo y la retícula. El modo de hacerlo en Pixi v8 (filtro propio o malla sobre una textura) está por elegir: consultar Context7. Si usa una `RenderTexture`, cuenta la regla 10 de `CLAUDE.md`.
-- [tapMarks.ts](../../src/engine/game/tapMarks.ts): `GUN_CURSORS` es un registro de todos los `GunVerb`; la mirilla no deja marca, porque la lente ya lo dice. Hasta entonces tiene los de la metralleta.
+- [unitPick.ts](../../src/engine/game/unitPick.ts): `shotTarget` da el blanco de un píxel, el de más delante de los que lo son; `shotOrders` lo usa para el tiro de cada uno. Vale para todas las armas. Con él, `World.weaponBlocked(id, target)` dice si se puede disparar ahí.
+- [scope.ts](../../src/engine/game/scope.ts), puro: la fórmula de la lente (`lensOffset`) y `Scope`, el objeto que está en la pantalla: dónde está, si está roja, qué toca el dedo, el arrastre y los toques (`moved`, `none`, `fire`, `refused`).
+- [cameraInput.ts](../../src/engine/map/cameraInput.ts), `grab`: un dedo que baja sobre la lente la coge y ya no mueve el mapa; el segundo dedo la suelta y es un pellizco. Los primeros 12 px (5 con ratón) no la mueven, para que el doble toque no la saque de su sitio; si el dedo se queda quieto lo que dura un toque largo, la mueve desde el primer píxel, para afinar. La pausa quita la entrada, y con ella el arrastre.
+- [gameSession.ts](../../src/engine/game/gameSession.ts): en cada fotograma, `updateScope` prueba el tiro al píxel de su centro y decide el color; `tapScope` reparte los toques.
+- [scopeLayer.ts](../../src/engine/game/scopeLayer.ts), en `hud` (coordenadas de pantalla). El cuadrado del mapa que cabe en la lente (59 × 59) se vuelve a pintar en cada fotograma, a 1:1, en una `RenderTexture`, y una malla de un cuadrado lo curva con su *shader*. Se descartó un filtro sobre lo ya pintado: obliga a Pixi a pintar todo en un búfer aparte, y con el zoom fraccionario no habría un texel por píxel del mapa. Así:
+  - enseña el mundo con todo lo que se mueve (personajes, agua, conos, marcas) y nada de la interfaz;
+  - cada píxel del mapa sale entero y nítido a cualquier zoom, sin copiar el suavizado del original;
+  - si se pierde el contexto WebGL no hay que hacer nada: el fotograma siguiente la pinta;
+  - guardada no cuesta nada; fuera, unos 0,5 ms más de CPU por fotograma sobre 1,5 (en un PC; **en un móvil físico está sin medir**).
+- El rojo se queda con los cuatro bits altos del rojo, como el original: sobre la nieve sale vivo, y sobre lo demás, oscuro.
+- [tapMarks.ts](../../src/engine/game/tapMarks.ts): la mirilla no está en `GUN_CURSORS`: no deja marca, porque la lente ya lo dice.
+
+**Nuestro**, para lo que §3.1 no dice:
+
+- **La voz de la lente roja.** El doble toque rechazado dice `IM` sin mandar nada a la simulación. No la dice enfriando, porque ahí el original pierde el clic en silencio (§1.4), ni a bordo (§1.7).
+- **Al matar a un blanco lejano la lente suele ponerse roja**: el muerto deja de ser blanco (§1.5) y lo que queda en su centro es el suelo de detrás.
+- **Con varios seleccionados**, la lente y sus tiros son solo del francotirador, y mientras está, los demás no reciben toques en el mapa.
+- **Al armar otro verbo** (la mano), la lente se quita y el toque es de ese verbo; al desarmarlo vuelve. Cada vez que aparece, sale en el centro de la pantalla.
+- Un toque largo fuera de la lente sigue añadiendo a la selección al comando que toque.
 
 **Tamaño de la lente.** 40 píxeles del mapa son unos 53 px CSS de radio en un móvil (4/3 por píxel): es algo más ancha que un dedo. Si el zoom la deja más pequeña, la zona que se coge no baja de ese tamaño.
 
 ### 3.3 Datos que faltan
 
 - **El sonido** (hecho): `MIRI` está en `EFFECTS` ([effects.ts](../../src/audio/effects.ts)), con `assets/audio/effects/FRANCO.wav`.
-- **La retícula:** `C_MIRILL.RLE`, de `MIRILLA.WAD`, en `tools/convert-ui.ts`. Es lo único por convertir. `C_MIRA2.RLE` no hace falta.
+- **La retícula** (hecho): `C_MIRILL.RLE`, de `MIRILLA.WAD`, en `assets/ui/cursors/` y en `reticle` de `ui.json` (`pnpm convert:ui`). `C_MIRA2.RLE` no hace falta.
 - Las animaciones, el icono, las voces y las balas ya están. La caja de balas es de MEC-01; `refill` ya existe.
 
 ### 3.4 Guardado
@@ -292,7 +307,7 @@ No hay ningún campo guardado nuevo: `VerbAction.weapon` guarda desenfundar, enf
 
 ### 3.5 Tests
 
-Con `MAPA0001`, `FRANCOT` (5 balas) o un mundo de prueba; T es el tick del tiro. La 1 a la 8 y la 12, en [worldScope.spec.ts](../../src/sim/__tests__/worldScope.spec.ts); la 10, en [missionWorld.spec.ts](../../src/engine/game/__tests__/missionWorld.spec.ts) y [unitPick.spec.ts](../../src/engine/game/__tests__/unitPick.spec.ts).
+Con `MAPA0001`, `FRANCOT` (5 balas) o un mundo de prueba; T es el tick del tiro. La 1 a la 8 y la 12, en [worldScope.spec.ts](../../src/sim/__tests__/worldScope.spec.ts); la 10, en [missionWorld.spec.ts](../../src/engine/game/__tests__/missionWorld.spec.ts) y [unitPick.spec.ts](../../src/engine/game/__tests__/unitPick.spec.ts); la 13, en [cameraInput.spec.ts](../../src/engine/map/__tests__/cameraInput.spec.ts) y [scope.spec.ts](../../src/engine/game/__tests__/scope.spec.ts), y la 14, en este último.
 
 1. **El de la tarea:** soldado a 450 con línea libre. Un tiro: muere, quedan 4 balas y ningún soldado que no lo vea reacciona. No hay ruido `MIRI` ni `PING`.
 2. **Alcance:** a 1000 dispara; a 1000,2, `IM`, sin gastar.
