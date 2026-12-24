@@ -27,6 +27,7 @@ describe('attached sounds', () => {
       METL: { file: 'METRLANC' },
       ALTO: { file: 'ALTO' },
       ATAK: { file: 'ALTO' },
+      DETE: { file: 'DETENIDO' },
       CAFU: { file: 'CARGAFUSI' },
       QIEN: { file: 'QUIENVA' },
       VMUE: { file: 'MUERTO' },
@@ -42,7 +43,6 @@ describe('attached sounds', () => {
     expect(files).toEqual({
       MUER: 'MUERTO',
       DIS1: 'DISPARO1',
-      DETE: 'DETENIDO',
       ESPI: 'ESPIA',
       LADR: 'LADRIDO',
       PASO: 'PASOS',

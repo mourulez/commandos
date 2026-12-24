@@ -66,6 +66,8 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   ALTO: { file: 'ALTO' },
   /** The same voice, of a patrol's corporal that sends his men to attack (FUN_0054c720). */
   ATAK: { file: 'ALTO' },
+  /** "¡queda detenido!": the corporal, once he has a prisoner (FUN_00550290). */
+  DETE: { file: 'DETENIDO' },
   /** Loading the rifle: a soldier that takes aim, calm (state 7 of its brain). */
   CAFU: { file: 'CARGAFUSI' },
   /** "¿quién va?": a soldier that lost its enemy, after firing at the ground (FUN_004d9e40). */
@@ -90,8 +92,6 @@ export const PENDING_EFFECTS: Readonly<Record<string, { file: string; volume?: n
   MUER: { file: 'MUERTO' },
   /** "DIS1 - DISPARO1.WAV": no code asks for it. */
   DIS1: { file: 'DISPARO1' },
-  /** "alemán: queda detenido!" (FUN_0054c720, FUN_00550290). */
-  DETE: { file: 'DETENIDO', volume: 0.75 },
   /** "alemán: un espía!" (FUN_0052b400). */
   ESPI: { file: 'ESPIA', volume: 0.75 },
   /** "alemán: ladrido perro" (FUN_00518b90, FUN_00519090, FUN_0051ba30). */
