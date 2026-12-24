@@ -45,6 +45,10 @@ export const SEQ = {
   drawSmg: 'DESENFUNDAMETRALLETA',
   aimSmg: 'APUNTAMETRALLETA',
   fireSmg: 'DISPARAMETRALLETA',
+  /** With the sniper's rifle (FRANCO.ANM, FRANDES.ANM): 6 ticks, 2 and 2. */
+  drawScope: 'DESENFUNDARIFLE',
+  aimScope: 'APUNTARIFLE',
+  fireScope: 'DISPARARIFLE',
   /**
    * AuEscalar's (COMANDO.ANM): taking hold of the wall (a chain, 4 ticks, on to the loop), climbing
    * (a loop of 14 ticks) and getting over the top (a chain of 16, on to ANDAR).
@@ -155,6 +159,26 @@ export function standUp(u: Unit): void {
   if (!u.crouched) return
   u.crouched = false
   setSequence(u, SEQ.walk)
+}
+
+/**
+ * FUN_0055fde0 with its last argument at 1, as an action that needs him standing asks for its
+ * animation: the posture's flags are cleared at once, with no transition (`playOnce` next).
+ */
+export function clearCrouch(u: Unit): void {
+  u.crouched = false
+  u.transition = null
+}
+
+/**
+ * `bicho+0x58`, deduced from what he does: with the rifle out (ClassAUDisparar, FUN_00426040 and
+ * FUN_004261e0) half his height (`0x6dcdb8`), and so where he shoots from and where the soldiers'
+ * eyes look for him; otherwise all of it. Called whenever the rifle comes out or goes, and after
+ * a restore.
+ */
+export function setHeight(u: Unit): void {
+  const rifle = u.verb?.verb === 'MIRILLA' && u.verb.phase !== 'end' && u.verb.weapon !== null
+  u.height = rifle ? u.fullHeight * 0.5 : u.fullHeight
 }
 
 /** Gets down or up, with the AGACHARSE transition when its ANM has one. */

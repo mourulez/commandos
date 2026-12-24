@@ -378,17 +378,20 @@ describe('level 2 (MAPA0001)', () => {
     ])
   })
 
-  it("runs the sniper's verb as a stub that ends with no effect", () => {
+  it("draws the sniper's rifle with its own sequences, fires it at the ground and spends a round", () => {
     const { sim, commandos } = mission('0001')
-    const orders: [string, VerbId][] = [['FRANCOT', 'MIRILLA']]
-    for (const [token, verb] of orders) {
-      const u = commandos.find((c) => c.id === token)!
-      const before = verbStack([u.kit!])
-      sim.command({ type: 'verb', unit: token, verb, target: { x: u.x, y: u.y, unit: null } })
-      for (let t = 0; t < 5; t++) sim.step()
-      expect(u.verb).toMatchObject({ verb, stub: true, phase: 'end' })
-      expect(verbStack([u.kit!])).toEqual(before)
-    }
+    const u = commandos.find((c) => c.id === 'FRANCOT')!
+    sim.command({ type: 'verb', unit: u.id, verb: 'MIRILLA' })
+    sim.step()
+    expect(u.pose?.name).toBe('DESENFUNDARIFLE')
+    expect(u.verb).toMatchObject({ verb: 'MIRILLA', phase: 'hold', weapon: { drawing: 5 } })
+    for (let t = 0; t < 6; t++) sim.step()
+    expect(u.pose?.name).toBe('APUNTARIFLE')
+    const target = { x: u.x + 20, y: u.y, unit: null }
+    sim.command({ type: 'verb', unit: u.id, verb: 'MIRILLA', target })
+    for (let t = 0; t < 5; t++) sim.step()
+    expect(sim.lastShot).toMatchObject({ shooter: 'FRANCOT', outcome: 'miss' })
+    expect(u.kit!.ammo.MIRILLA).toBe(4)
   })
 
   it("drops the sapper's time bomb, which explodes 200 ticks later with EXPLOS1", () => {

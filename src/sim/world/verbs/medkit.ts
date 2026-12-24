@@ -6,7 +6,7 @@ import { endVerbAction, type VerbAction, type VerbTarget } from '../../verbActio
 import { applyDose } from '../../verbs'
 import { say, verbClaim } from '../actions'
 import type { Sim } from '../internals'
-import { requestPose, sequenceTicks, setSequence } from '../poses'
+import { clearCrouch, requestPose, sequenceTicks, setSequence } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
 import { chase, walkOrder } from '../walking/route'
@@ -91,9 +91,7 @@ function step(w: Sim, u: Unit, action: VerbAction): boolean {
     if (s === u || inReach(u, s)) {
       endOrder(u)
       u.turnTo = null
-      // FUN_0055fde0's last argument: the crouch is cleared at once.
-      u.crouched = false
-      u.transition = null
+      clearCrouch(u)
       requestPose(u, SYRINGE, 1)
       if (u.pose) setSequence(u, SYRINGE)
       action.ticks = 0

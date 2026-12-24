@@ -11,7 +11,7 @@ import { SHALLOW_WATER } from '../ground'
 import { emitEvent } from '../events'
 import type { Sim } from '../internals'
 import { putAt } from '../placing'
-import { requestPose, SEQ } from '../poses'
+import { requestPose, SEQ, setHeight } from '../poses'
 import { memberDies } from '../soldiers/patrols'
 import type { Unit } from '../unit'
 import { leaveCraft } from '../vehicles/exits'
@@ -122,6 +122,7 @@ function die(w: Sim, u: Unit, d: DeathState): void {
   if (u.gunner) gunnerDies(u.gunner)
   const last = u.name.charCodeAt(u.name.length - 1) || 0
   const n = u.sequences[`${SEQ.death}2`] ? ((last + w.tick) & 1) + 1 : 1
+  setHeight(u)
   d.sequence = `${SEQ.death}${n}`
   u.pose = null
   requestPose(u, d.sequence, 1)

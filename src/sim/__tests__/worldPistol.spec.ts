@@ -313,21 +313,27 @@ describe('the pistol', () => {
     expect(lines(dies)).toEqual([])
   })
 
-  it('crouched, draws and shoots standing and is crouched again once it is put away', () => {
+  it('crouched, gets up at once to draw it, and stays standing once it is put away', () => {
     const w = world([gunner(150), soldier('S', 350)])
     const a = w.unit('A')!
     w.command({ type: 'verb', unit: 'A', verb: 'AGACHARSE' })
     run(w, 20)
-    drawn(w)
-    w.step()
     expect(a.crouched).toBe(true)
+    pistol(w)
+    w.step()
+    expect(a.crouched).toBe(false)
+    expect(a.transition).toBeNull()
+    expect(a.sequence).toBe('DESENFUNDAPISTOLA')
+    expect(a.kit!.verbs.find((v) => v.id === 'AGACHARSE')!.available).toBe(true)
+    run(w, 7)
     expect(a.sequence).toBe('APUNTAPISTOLA')
     tap(w, at(w, 'S'))
     w.step()
     expect(w.unit('S')!.energy?.current).toBe(60)
     pistol(w)
     run(w, 2)
-    expect(a.sequence).toBe('ARRASTRARSE')
+    expect(a.crouched).toBe(false)
+    expect(a.sequence).toBe('REPOSO')
   })
 
   it('is deterministic: the same orders give the same world', () => {

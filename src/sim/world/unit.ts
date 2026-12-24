@@ -214,7 +214,10 @@ export interface Unit {
   held: boolean
   readonly sequences: Readonly<Record<string, SequenceInfo>>
   readonly radius: number
-  readonly height: number
+  /** `bicho+0x320`: its `.VOLCOLISION .H`, standing. */
+  readonly fullHeight: number
+  /** `bicho+0x58`: its height now, half with the rifle out (`setHeight`, deduced). */
+  height: number
   readonly behaviour: Behaviour | null
   /** Simulator priority: 1 for a pedestrian (UnitInit.priority). */
   readonly priority: number

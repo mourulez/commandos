@@ -50,6 +50,14 @@ export const LANCHIST: Record<string, SequenceInfo> = {
   DISPARAPISTOLA: seq('DISPARAPISTOLA', 1, 0, 2, false),
 }
 
+/** FRANCO.ANM: the sniper with his rifle and his pistol. */
+export const FRANCO: Record<string, SequenceInfo> = {
+  ...LANCHIST,
+  DESENFUNDARIFLE: seq('DESENFUNDARIFLE', 3, 0, 6, false),
+  APUNTARIFLE: seq('APUNTARIFLE', 1, 0, 2, false),
+  DISPARARIFLE: seq('DISPARARIFLE', 1, 0, 2, false),
+}
+
 /** ALEMAN2.ANM: a soldier who dies, draws its rifle and fires. */
 export const ALEMAN2: Record<string, SequenceInfo> = {
   ...WALKING,
@@ -101,6 +109,35 @@ export const MARINE: KitInput = {
     { name: 'auCoger', charisma: 200 },
   ],
 }
+
+/** The sniper of MAPA0001: the rifle with 5 rounds (`.MUNMIRILLA`), the pistol and the hand. */
+export const SNIPER: KitInput = {
+  items: [
+    { token: 'IT_PISTOLA', available: true },
+    { token: 'IT_MIRILLA', available: true },
+    { token: 'IT_MANO', available: true },
+  ],
+  actions: [
+    { name: 'acMuerte', charisma: 999 },
+    { name: 'auGoto', charisma: 200 },
+    { name: 'auCoger', charisma: 200 },
+    { name: 'auDisparar', charisma: 200 },
+  ],
+  weapons: ['PISTOLA', 'MIRILLA'],
+  ammo: { MIRILLA: 5 },
+}
+
+export const sniper = (x: number, y = 150, id = 'A', kit = SNIPER): UnitInit => ({
+  id,
+  anim: 'FRANCO',
+  x,
+  y,
+  angle: 0,
+  sequences: FRANCO,
+  leavesFootprints: false,
+  kit,
+  death: DEATH,
+})
 
 export const beret = (x: number, y = 150, id = 'A', kit = BERET): UnitInit => ({
   id,

@@ -66,6 +66,12 @@ export const WOUND_SOUND: AttachedSound = { effect: 'HERI', volume: 0.75 }
 export const PISTOL_SOUND: AttachedSound = { effect: 'PIPA', volume: 0.75 }
 
 /**
+ * The sniper's rifle (FUN_005d3070, FUN_005d3280 → FUN_005d18b0): MIRI (FRANCO.WAV, "arma: disparo
+ * fusil silencioso") at his shot point, 0.75.
+ */
+export const SCOPE_SOUND: AttachedSound = { effect: 'MIRI', volume: 0.75 }
+
+/**
  * A soldier's rifle shot (FUN_005d24b0 → FUN_005d18b0): FUSL (FUSIL.WAV, "arma: disparo fusil")
  * at its shot point, 0.75.
  */

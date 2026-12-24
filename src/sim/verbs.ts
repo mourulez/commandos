@@ -155,7 +155,8 @@ export const VERBS: readonly VerbDef[] = [
   verb('MANO', 15, 3, 'target', 'auCoger'),
   verb('CUCHILLO', 7, 4, 'target', 'auAcuchillar'),
   verb('JERINGUILLALETAL', 35, 4, 'target', 'auJeringar'),
-  verb('MIRILLA', 12, 5, 'target', 'auDisparar', ammo('MIRILLA')),
+  // Held, as the pistol: the same ClassAUDisparar, with the rifle (`+0x30` = 2).
+  verb('MIRILLA', 12, 5, 'held', 'auDisparar', ammo('MIRILLA')),
   verb('ARPON', 72, 5, 'target', 'auDisparar', ammo('ARPON')),
   // Held, as the pistol: the same ClassAUDisparar, with the submachine gun (`+0x30` = 3).
   verb('METRALLETA', 32, 5, 'held', 'auDisparar', ammo('METRALLETA')),

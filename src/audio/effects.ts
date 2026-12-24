@@ -48,6 +48,8 @@ export const EFFECTS: Readonly<Record<string, { file: string }>> = {
   HERI: { file: 'HERIDO' },
   /** "arma: disparo pistola": once, where the pistol is fired (FUN_005d18b0 → FUN_005d8520). */
   PIPA: { file: 'PISTOLA' },
+  /** "arma: disparo fusil silencioso": the sniper's rifle's shot (FUN_005d3070, FUN_005d3280). */
+  MIRI: { file: 'FRANCO' },
   /** "arma: disparo fusil": once, where a soldier fires its rifle (FUN_005d24b0). */
   FUSL: { file: 'FUSIL' },
   /** "metralleta de mano": once a burst of a soldier's submachine gun (FUN_004fd270). */
@@ -138,8 +140,6 @@ export const PENDING_EFFECTS: Readonly<Record<string, { file: string; volume?: n
   CLBA: { file: 'BOCIBARC', volume: 0.75 },
   /** "vehicu: tutuuuu tren". */
   CLTR: { file: 'BOCITREN', volume: 0.75 },
-  /** "arma: disparo fusil silencioso", fired as the other guns are (FUN_005d18b0). */
-  MIRI: { file: 'FRANCO', volume: 0.75 },
   /** "arma: metralleta tanque", in a loop while a turret fires (FUN_005343b0). */
   METT: { file: 'TANQMETR', volume: 0.75 },
   /** "arma: explosión granada": no code asks for it (the grenade's is XPLO). */

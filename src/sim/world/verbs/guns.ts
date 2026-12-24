@@ -1,5 +1,5 @@
-// The commandos' pistol and submachine gun (ClassAUDisparar, docs/motor/disparo.md): drawing,
-// aiming, firing and putting them away.
+// The commandos' pistol, the sniper's rifle and the submachine gun (ClassAUDisparar,
+// docs/motor/disparo.md, docs/motor/mirilla.md): drawing, aiming, firing and putting them away.
 
 import { armBurst, burstBullet } from '../../burst'
 import { footprintSeed } from '../../footprints'
@@ -12,22 +12,24 @@ import {
   PISTOL_RANGE,
   PISTOL_SHOT,
   resolveShot,
+  SCOPE_SHOT,
   shotBlocked,
   type ShotEffect,
   shotPoint,
   SMG,
   SMG_FLASH,
   type Vec3,
+  type WeaponShot,
 } from '../../shot'
 import { SMG_SOUND } from '../../sound'
 import { type Burst, endVerbAction, type VerbAction, type VerbTarget } from '../../verbAction'
-import { spendRounds, type VerbId } from '../../verbs'
+import { spend, spendRounds, type VerbId } from '../../verbs'
 import { say } from '../actions'
 import { angleTo, wrap180 } from '../angles'
 import { groundPoint } from '../ground'
 import { shotSink } from '../impacts/shots'
 import type { Sim } from '../internals'
-import { playOnce, requestPose, SEQ, sequenceTicks } from '../poses'
+import { clearCrouch, playOnce, requestPose, SEQ, sequenceTicks, setHeight } from '../poses'
 import type { Unit } from '../unit'
 import { endOrder } from '../walking/motor'
 import type { VerbMechanic } from './mechanic'
@@ -53,15 +55,15 @@ export const PISTOL = {
 } as const
 
 /** The commandos' weapons the port fires: their verbs. */
-export type GunVerb = 'PISTOLA' | 'METRALLETA'
+export type GunVerb = 'PISTOLA' | 'MIRILLA' | 'METRALLETA'
 
-export const isGunVerb = (verb: VerbId): verb is GunVerb =>
-  verb === 'PISTOLA' || verb === 'METRALLETA'
+export const isGunVerb = (verb: VerbId): verb is GunVerb => verb in GUNS
 
 /**
  * What changes from one weapon to another in ClassAUDisparar (the table of weapons at
  * `0x7501e0`, `+0x30` its index): how far it reaches (the test of FUN_00426cf0), the ticks of
- * cooling down (`+0x2c`), its sequences to draw, aim and fire, and its muzzle flash.
+ * cooling down (`+0x2c`), its sequences to draw, aim and fire, its muzzle flash (null: none,
+ * FUN_00427bd0 only asks for the indices 1 and 3) and its shot (null: the submachine gun's burst).
  */
 export interface GunDef {
   range: number
@@ -69,7 +71,8 @@ export interface GunDef {
   draw: string
   aim: string
   fire: string
-  flash: ShotEffect
+  flash: ShotEffect | null
+  shot: WeaponShot | null
 }
 
 export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
@@ -80,6 +83,16 @@ export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
     aim: SEQ.aimPistol,
     fire: SEQ.firePistol,
     flash: PISTOL_FLASH,
+    shot: PISTOL_SHOT,
+  },
+  MIRILLA: {
+    range: 1000,
+    cooldown: 10,
+    draw: SEQ.drawScope,
+    aim: SEQ.aimScope,
+    fire: SEQ.fireScope,
+    flash: null,
+    shot: SCOPE_SHOT,
   },
   METRALLETA: {
     range: SMG.RANGE,
@@ -88,6 +101,7 @@ export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
     aim: SEQ.aimSmg,
     fire: SEQ.fireSmg,
     flash: SMG_FLASH,
+    shot: null,
   },
 }
 
@@ -97,6 +111,9 @@ export const GUNS: Readonly<Record<GunVerb, GunDef>> = {
  * DESENFUNDA… (speed 1, once) and counts as many ticks as it lasts (`+0x104`), says NM and has
  * the weapon out (state 1). The action lasts until something cancels it (`hold`). A target
  * given with it (OURS: the engine only sends one with the weapon out) is aimed at at once.
+ *
+ * Every DESENFUNDA… and DISPARA… is asked for standing (`clearCrouch`): drawing it gets a crouched
+ * one up for good. Then the rifle halves his height (`setHeight`).
  */
 function startGun(w: Sim, u: Unit, action: VerbAction): void {
   const gun = GUNS[action.verb as GunVerb]
@@ -111,7 +128,9 @@ function startGun(w: Sim, u: Unit, action: VerbAction): void {
     point: null,
     burst: null,
   }
+  clearCrouch(u)
   playOnce(u, gun.draw)
+  setHeight(u)
   say(w, u, 'NM')
   if (action.target) aimGun(w, u, action, action.target)
 }
@@ -119,8 +138,8 @@ function startGun(w: Sim, u: Unit, action: VerbAction): void {
 /**
  * A tap on the map with the weapon out (its method 4, FUN_00427800): on a character (alive or
  * not, a commando too: the game does not look) or an object, it aims at that element
- * (FUN_00427200: the pistol's type 1, the submachine gun's 9); anywhere else, at the point on
- * the ground (FUN_004272f0: 2, 10). OURS: its own body is a point. Aiming (FUN_004262f0): the
+ * (FUN_00427200: the pistol's type 1, the rifle's 3, the submachine gun's 9); anywhere else, at the point on
+ * the ground (FUN_004272f0: 2, 4, 10). OURS: its own body is a point. Aiming (FUN_004262f0): the
  * angle to it (`+0xe8`), the turn asked for (MSGO_MOTOR_SETANG, at most 45° a tick), 4 ticks of
  * waiting for it (`+0xec`) and, unless it is cooling down, the shot pending and state 2. Cooling
  * down, the tap only turns it: that shot is lost. During the burst (state 5) the method is not
@@ -160,7 +179,7 @@ function gunAim(
   return { object, unit, point }
 }
 
-/** The commando's weapon out, its verb: PISTOLA or METRALLETA; null without one. */
+/** The commando's weapon out, its verb (`GunVerb`); null without one. */
 function gunOut(u: Unit | undefined): { action: VerbAction; gun: GunDef } | null {
   const action = u?.verb
   if (!action || !action.weapon || action.phase === 'end' || !isGunVerb(action.verb)) return null
@@ -216,8 +235,8 @@ export function firing(w: Sim, id: string): boolean {
  * One tick of ClassAUDisparar (method 3, FUN_00427bd0):
  * - drawing (`+0x104` > 0): it only counts down; a tap meanwhile leaves the shot pending, which
  *   goes off once it is drawn.
- * - 1, the weapon out: without ammunition (the submachine gun's, spent), it stops (method 13,
- *   IM). The pistol never runs out, so it stays out.
+ * - 1, the weapon out: without ammunition (the submachine gun's or the rifle's, spent), it stops
+ *   (method 13, IM). The pistol never runs out, so it stays out.
  * - 2, aiming: facing its angle within 5°, or once its counter of 4 has run out, it shoots
  *   (`fireGun`).
  * - 3, cooling down: once its ticks (`+0xfc`) are counted, back to 1.
@@ -280,8 +299,9 @@ function holdAim(u: Unit, gun: GunDef): void {
  * out (state 1). Then the muzzle flash (DISPAROPISTOLA, DISPAROMETRALLETA) on the hot spot of
  * its DISPARA… (speed 1, once), and FUN_004273e0:
  * - the pistol's shot goes off in this same tick (FUN_005d2c70 at the element, FUN_005d2e80 at a
- *   point): its record, resolved (`resolveShot`). Then nothing aimed at and 1 tick of cooling
- *   down (state 3). The pistol spends nothing.
+ *   point), and the rifle's (FUN_005d3070, FUN_005d3280): its record, resolved (`resolveShot`).
+ *   Then nothing aimed at and its ticks of cooling down (state 3). The pistol spends nothing, the
+ *   rifle a round; with none left, its verb is no longer available.
  * - the submachine gun's burst is armed (types 9 and 10, `armBurst`): MET0 starts on the
  *   shooter (`holdBurstNoises`), state 5; nothing spent, no cooling down yet.
  * An element no longer there to shoot at (carried, picked up) is not shot at (OURS: IM).
@@ -302,22 +322,24 @@ function fireGun(w: Sim, u: Unit, action: VerbAction): void {
     say(w, u, 'IM')
     return
   }
-  w.flashes.push({
-    id: `${u.id}:${gun.flash.sequence}:${w.tick}`,
-    anim: gun.flash.anim,
-    sequence: gun.flash.sequence,
-    x: u.x,
-    y: u.y,
-    z: u.z,
-    angle: u.angle,
-    tick: w.tick,
-    ticks: gun.flash.ticks,
-    shooter: u.id,
-    muzzle: gun.fire,
-  })
+  if (gun.flash)
+    w.flashes.push({
+      id: `${u.id}:${gun.flash.sequence}:${w.tick}`,
+      anim: gun.flash.anim,
+      sequence: gun.flash.sequence,
+      x: u.x,
+      y: u.y,
+      z: u.z,
+      angle: u.angle,
+      tick: w.tick,
+      ticks: gun.flash.ticks,
+      shooter: u.id,
+      muzzle: gun.fire,
+    })
+  clearCrouch(u)
   playOnce(u, gun.fire)
   action.ticks = sequenceTicks(u, gun.fire)
-  if (verb === 'METRALLETA') {
+  if (!gun.shot) {
     // At an element, its feet (`+8..+0x10`) and how it moved; at a point, the point aimed at.
     const aim: Vec3 = element ? [element.x, element.y, element.z] : hold.point!
     const moved = (element && w.moves.get(element.id)) ?? ([0, 0] as const)
@@ -329,7 +351,7 @@ function fireGun(w: Sim, u: Unit, action: VerbAction): void {
     return
   }
   forgetAim(action)
-  const record = aimShot(w.mesh, w.obstacles, PISTOL_SHOT, u, from, to, target)
+  const record = aimShot(w.mesh, w.obstacles, gun.shot, u, from, to, target)
   resolveShot(shotSink(w), record)
   w.lastShot = {
     tick: w.tick,
@@ -337,6 +359,7 @@ function fireGun(w: Sim, u: Unit, action: VerbAction): void {
     target,
     outcome: record.hit === null ? 'miss' : 'hit',
   }
+  if (u.kit) spend(u.kit, verb)
   hold.cooldown = gun.cooldown
   action.state = GUN_STATE.cooling
 }
@@ -413,6 +436,7 @@ function putGunAway(w: Sim, u: Unit, action: VerbAction): void {
   if (action.weapon?.burst) u.sound = null
   action.state = GUN_STATE.none
   action.weapon = null
+  setHeight(u)
 }
 
 /** The weapon out: a tap on the map is its target (its method 4 takes MSGA_ACTUASOBRE*). */

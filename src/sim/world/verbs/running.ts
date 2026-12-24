@@ -58,6 +58,7 @@ const MECHANICS: Partial<Record<VerbId, VerbMechanic>> = {
   CUCHILLO: KNIFE_VERB,
   BOTIQUIN: MEDKIT_VERB,
   PISTOLA: GUN,
+  MIRILLA: GUN,
   METRALLETA: GUN,
   BARCA: EXIT,
   CAMION: EXIT,
@@ -70,6 +71,8 @@ function mechanicOf(u: Unit, action: VerbAction): VerbMechanic {
   // The verb of its ClassAUManejaItem is the MIS's to say (`.ITTOK`: the raft's).
   if (action.verb === u.items?.verb) return ITEM
   if (action.verb === 'TRAJEBUZO' && u.aboard) return EXIT
+  // The rifle aboard is ClassAUUsarVehiculo's shot, not ClassAUDisparar's: not modelled yet.
+  if (action.verb === 'MIRILLA' && u.aboard) return STUB
   // The hand does something on an object, or on a body.
   if (action.verb === 'MANO' && action.stub) return STUB
   return MECHANICS[action.verb] ?? STUB

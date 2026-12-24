@@ -75,6 +75,7 @@ export function createUnit(w: Sim, init: UnitInit): Unit {
     held: false,
     sequences: init.sequences,
     radius: init.radius ?? UNIT_RADIUS,
+    fullHeight: init.height ?? UNIT_HEIGHT,
     height: init.height ?? UNIT_HEIGHT,
     behaviour: init.behaviour ?? null,
     priority: init.priority ?? 1,

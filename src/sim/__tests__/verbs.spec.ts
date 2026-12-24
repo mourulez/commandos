@@ -48,13 +48,14 @@ describe('the catalog', () => {
 })
 
 describe('the uses', () => {
-  it('the pistol and the submachine gun are held: drawn when touched, the taps on the map their shots; the other weapons are armed', () => {
-    for (const id of ['PISTOLA', 'METRALLETA'])
+  it('the pistol, the rifle and the submachine gun are held: drawn when touched, the taps on the map their shots; the other weapons are armed', () => {
+    for (const id of ['PISTOLA', 'MIRILLA', 'METRALLETA'])
       expect(VERBS.find((v) => v.id === id)!.use).toBe('held')
-    for (const id of ['MIRILLA', 'ARPON', 'GRANADA'])
+    for (const id of ['ARPON', 'GRANADA'])
       expect(VERBS.find((v) => v.id === id)!.use).toBe('target')
     expect(VERBS.filter((v) => v.use === 'held').map((v) => v.id)).toEqual([
       'PISTOLA',
+      'MIRILLA',
       'METRALLETA',
     ])
   })

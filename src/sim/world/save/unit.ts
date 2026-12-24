@@ -30,6 +30,7 @@ import type { WalkerSim } from '../../walker'
 import type { Follow, WalkMemory } from '../../walkOrder'
 import type { LookoutState, PrintEntry, WatchState } from '../../watch'
 import type { DeathState } from '../impacts/death'
+import { setHeight } from '../poses'
 import type { Behaviour, BehaviourMemory, Energy, Unit } from '../unit'
 import type { Aboard } from '../vehicles/boarding'
 import type { BarrelCarry } from '../verbs/barrel'
@@ -55,6 +56,7 @@ import {
   otherMission,
   pair,
   part,
+  REBUILT,
   record,
   text,
   triple,
@@ -651,7 +653,9 @@ const fields = part<Unit>({
   held: flag,
   sequences: MISSION,
   radius: MISSION,
-  height: MISSION,
+  fullHeight: MISSION,
+  // From its verb (`setHeight`), once it is back.
+  height: REBUILT,
   behaviour,
   priority: MISSION,
   x: num,
@@ -743,6 +747,7 @@ export const unit: Codec<Unit> = {
   load: (json, at, fresh, later) => {
     const u = fields.load(json, at, fresh, later)
     later.push(() => {
+      setHeight(u)
       const a = u.arbiter
       if (!a) return
       const own = (c: MotorClaim) => u.claims.get(c.name) ?? c

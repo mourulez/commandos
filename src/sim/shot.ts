@@ -1,13 +1,13 @@
 // The shot, common to every weapon: the record a weapon fills (on the stack, in the game) and
 // resolves (FUN_005d18b0), the line it flies along (FUN_005d04d0) and its range (FUN_005cf680).
-// The commandos' pistol and submachine gun and the soldiers' weapons (ClassAcDisparar,
+// The commandos' pistol, rifle and submachine gun and the soldiers' weapons (ClassAcDisparar,
 // soldierGun.ts) fill it.
 // Pure. See docs/motor/disparo.md.
 
 import { containsPoint, exitEdge, locate, sectorZ, type NavMesh } from './nav/navMesh'
 import { NOISE, type Noise, type NoiseMade } from './noise'
 import type { ObstacleField } from './nav/obstacles'
-import { PISTOL_SOUND, RIFLE_SOUND, type AttachedSound, type PlayedSound } from './sound'
+import { PISTOL_SOUND, RIFLE_SOUND, SCOPE_SOUND, type AttachedSound, type PlayedSound } from './sound'
 import { sectorVisionFlags } from './visionCone'
 
 export type Vec3 = readonly [number, number, number]
@@ -116,6 +116,21 @@ export const PISTOL_SHOT: WeaponShot = {
   ping: true,
   noise: { kind: NOISE.danger, code: 'PIPA' },
   sound: PISTOL_SOUND,
+  missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
+}
+
+/**
+ * The sniper's rifle with its sight (FUN_005d3070 at an element, FUN_005d3280 at a point;
+ * docs/motor/mirilla.md §1.4): an impact of type 0 and power 100, reaching 1000 (`0x6de728`). Its
+ * noise, MIRI, is not in the table of radii, so FUN_005d8ff0 drops it: nobody hears the shot, only
+ * the PING where it misses.
+ */
+export const SCOPE_SHOT: WeaponShot = {
+  range: 1000,
+  impact: { type: 0, power: 100 },
+  ping: true,
+  noise: null,
+  sound: SCOPE_SOUND,
   missEffect: { anim: MISS_DUST.anim, sequence: MISS_DUST.sequence },
 }
 
