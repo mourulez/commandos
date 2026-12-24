@@ -84,6 +84,11 @@ function brainHost(w: Sim): BrainHost {
       const other = w.unit(id)
       return !!other && inPhysics(other) && touching(u, other)
     },
+    custody: (id) => {
+      const u = w.unit(id)
+      return u?.kit ? u.custody.mode : null
+    },
+    setCustody: (id, mode, owner) => w.setCustody(id, mode, owner),
     sound: (u, effect) => shout(w, u, effect),
   }
 }

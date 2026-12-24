@@ -5,6 +5,7 @@
 // arrest nobody react. See docs/motor/patrullas-reaccion.md.
 
 import type { EntityPatrolCombat } from '@/formats/entities'
+import { CUSTODY } from './custody'
 import { FL, type SightTarget } from './sight'
 import { aimAt, fireOff, fireOn } from './soldierGun'
 import {
@@ -14,6 +15,7 @@ import {
   leaveFormation,
   leaveMode,
   type PlaceMemory,
+  prisonerPlace,
   regroup,
   sendPlace,
   SOLDIER_MODE,
@@ -25,6 +27,7 @@ import {
   weaponAway,
 } from './squad'
 import {
+  type Place,
   takeNews,
   walkGo,
   type WalkHost,
@@ -47,6 +50,8 @@ const SPIN_TICKS = 40
 /** Unseen for more ticks than these, the target is given up: by the corporal and by a soldier. */
 const CORPORAL_GIVES_UP = 2
 const SOLDIER_GIVES_UP = 3
+/** A prisoner who gets free is forgotten if nobody has seen him for so many ticks (FUN_0054ffa0). */
+const ESCAPED = 5
 /** Looking about (state 7), the corporal turns this much a tick, once round (FUN_0054d1b0). */
 const LOOK_STEP = 4.5
 const LOOK_TICKS = 80
@@ -61,11 +66,17 @@ export interface SquadHost extends WalkHost {
   reaches(u: Unit, to: Point3): boolean
   /** FUN_00547670: it is off the map for good. */
   vanish(u: Unit): void
+  /** Whose hands the commando is in: one of CUSTODY, and who has set it. */
+  custody(id: string): { mode: number; owner: string | null }
+  /** MSGA_DETENIDO_SETMODE. It may call `custodyEnded` before it is back. */
+  setCustody(id: string, mode: number, owner: string | null): void
+  /** MSGA_ORDEN_MUEVETE to the prisoner. */
+  follow(id: string, place: Place): void
   /**
-   * The corporal's voices (ALTO and ATAK, both ALTO.WAV, and ALRM), and VMUE, of the one who sees
-   * the body.
+   * The corporal's voices (ALTO and ATAK, both ALTO.WAV, ALRM and DETE), and VMUE, of the one who
+   * sees the body.
    */
-  sound(u: Unit, effect: 'ALTO' | 'ATAK' | 'VMUE' | 'ALRM'): void
+  sound(u: Unit, effect: 'ALTO' | 'ATAK' | 'DETE' | 'VMUE' | 'ALRM'): void
 }
 
 /**
@@ -139,14 +150,15 @@ function tell(squad: Squad, corporal: Unit, by: Unit, seen: SightTarget, host: S
 
 /**
  * FUN_0054f140: a commando one of the patrol sees, the first to tell in the tick. A new one is
- * watched, and he shouts ALTO; alone, he attacks it at once, with ATAK too. Dead, it is no target.
+ * watched, and he shouts ALTO; alone, he attacks it at once, with ATAK too. Dead, it is no target;
+ * nor is a new one who is detained already (FUN_00546040).
  */
 function report(squad: Squad, corporal: Unit, by: Unit, seen: SightTarget, host: SquadHost): void {
   const m = squad.memory
   const at: Point3 = [seen.x, seen.y, seen.z]
   const known = m.targets.find((t) => t.id === seen.id)
   if (seen.flags & FL.DEAD) {
-    if (known) forget(squad, known)
+    if (known) forget(squad, known, host)
     return
   }
   if (known) {
@@ -154,6 +166,8 @@ function report(squad: Squad, corporal: Unit, by: Unit, seen: SightTarget, host:
     return
   }
   if (m.targets.length >= MAX_TARGETS) return
+  const { mode } = host.custody(seen.id)
+  if (mode === CUSTODY.detained || mode === CUSTODY.notHostile) return
   const target: SquadTarget = {
     id: seen.id,
     mode: TARGET_MODE.watched,
@@ -182,10 +196,14 @@ function seeBody(squad: Squad, corporal: Unit, by: Unit, seen: SightTarget, host
   host.sound(by, 'VMUE')
 }
 
-/** A target to mode 3: he shouts ATAK, once for each. */
+/**
+ * A target to mode 3: he shouts ATAK, once for each. A prisoner gets free first, which he hears of
+ * (`custodyEnded`): that is another ATAK.
+ */
 function attackTarget(corporal: Unit, target: SquadTarget, host: SquadHost): void {
   if (target.mode === TARGET_MODE.attack) return
   host.sound(corporal, 'ATAK')
+  if (target.mode === TARGET_MODE.arrested) host.setCustody(target.id, CUSTODY.normal, null)
   target.mode = TARGET_MODE.attack
   target.changed = true
 }
@@ -197,11 +215,62 @@ function release(s: PlaceMemory): void {
   s.flagged = true
 }
 
-/** FUN_005499d0: a target off the list, and the ones that went for it, free. */
-function forget(squad: Squad, target: SquadTarget): void {
-  const { targets } = squad.memory
+/**
+ * FUN_005499d0: a target off the list, and the ones that went for it, free. So is the commando, if
+ * it was this corporal who had detained him or made him hostile.
+ */
+function forget(squad: Squad, target: SquadTarget, host: SquadHost): void {
+  const { targets, corporal } = squad.memory
   targets.splice(targets.indexOf(target), 1)
   for (const s of squad.soldiers.values()) if (s.target === target.id) release(s)
+  const { mode, owner } = host.custody(target.id)
+  if (owner === corporal && (mode === CUSTODY.detained || mode === CUSTODY.hostile))
+    host.setCustody(target.id, CUSTODY.normal, null)
+}
+
+/**
+ * MSGA_REPORT_ENDDETENIDO (FUN_0054ffa0): a prisoner of his is free, by the player's order or by any
+ * other way out. Seen a moment ago, he attacks him; if not, he forgets him.
+ */
+export function custodyEnded(squad: Squad, id: string, host: SquadHost): void {
+  const corporal = host.unit(squad.corporal)
+  const target = squad.memory.targets.find((t) => t.id === id)
+  if (!corporal || !commands(corporal) || !target) return
+  if (target.unseen >= ESCAPED) forget(squad, target, host)
+  else if (target.mode !== TARGET_MODE.attack) {
+    host.sound(corporal, 'ATAK')
+    target.mode = TARGET_MODE.attack
+    target.changed = true
+  }
+}
+
+/**
+ * FUN_00550290, with a target seen in this tick: he and the commando agree on what they are. One
+ * detained by this corporal is his prisoner: he says DETE and gives him his place, once. One he
+ * attacks is hostile, and nobody else arrests him; and one who is hostile already is attacked. False:
+ * it is a target no more, being another's prisoner or out of the fight.
+ */
+function validate(squad: Squad, corporal: Unit, target: SquadTarget, host: SquadHost): boolean {
+  const { mode, owner } = host.custody(target.id)
+  if (mode === CUSTODY.notHostile) return false
+  if (mode === CUSTODY.detained) {
+    if (owner !== corporal.id) return false
+    if (target.mode === TARGET_MODE.arrested) return true
+    const { targets } = squad.memory
+    host.sound(corporal, 'DETE')
+    host.follow(
+      target.id,
+      prisonerPlace(corporal.id, targets.indexOf(target), targets.length, squad.formation),
+    )
+    target.mode = TARGET_MODE.arrested
+    target.changed = true
+    return true
+  }
+  const attacked = mode === CUSTODY.hostile || mode === CUSTODY.passive
+  if (target.mode !== TARGET_MODE.attack) {
+    if (attacked) attackTarget(corporal, target, host)
+  } else if (!attacked) host.setCustody(target.id, CUSTODY.hostile, corporal.id)
+  return true
 }
 
 /**
@@ -222,7 +291,8 @@ function enter(squad: Squad, state: number, corporal: Unit, host: SquadHost) {
 
 /**
  * "The next state in calm" (FUN_0054b6e0): alone, out of the map, if there is a way; otherwise to
- * gather. Which one it is. NOT DONE: before that, the prisoners to the jail (SOL-07.1), the reinforcements out of
+ * gather. Which one it is. NOT DONE: before that, the prisoners to the jail (state 0xa, SOL-07.2; till
+ * then they gather with him), the reinforcements out of
  * `EntityPatrolCombat.home` for its casualties (FUN_0054a650, SOL-08), the noises and the
  * footprints (SOL-04.5).
  */
@@ -268,16 +338,16 @@ export function wayOut(
 
 /**
  * MSGA_REPORT_PATROLHERIDO (FUN_005511a0), with each impact on a soldier, the one that kills it too:
- * with targets, all of them are attacked (MSGA_ORDEN_KILL_HOSTAGES, FUN_0054e4d0; the prisoners too,
- * SOL-07.1); without, the patrol stops and he looks about (`LOOKBACK`, always set). Nothing for the
+ * with targets, all of them are attacked, the prisoners too (MSGA_ORDEN_KILL_HOSTAGES, FUN_0054e4d0);
+ * without, the patrol stops and he looks about (`LOOKBACK`, always set). Nothing for the
  * corporal's own wounds, nor from a corporal who is dead.
  */
 export function soldierHurt(squad: Squad, id: string, host: SquadHost): void {
   const corporal = host.unit(squad.corporal)
   if (id === squad.corporal || passive(squad) || !corporal || !commands(corporal)) return
   const { targets } = squad.memory
-  for (const t of targets) attackTarget(corporal, t, host)
   if (targets.length === 0) enter(squad, SQUAD_STATE.looking, corporal, host)
+  for (const t of [...targets]) attackTarget(corporal, t, host)
 }
 
 /** MSGA_REPORT_PATROLMUERTO (FUN_005511a0): it leaves the formation, and then as if hurt. */
@@ -295,11 +365,11 @@ const commands = (corporal: Unit) => !corporal.death || corporal.death.phase ===
  * soldier with the most energy, the first of them in the formation. It takes his actions
  * (FUN_005eef40): the targets, the state and its counters, the route and AcVigilar, which `die`
  * leaves him for this; it keeps its body, its energy and its weapon, which goes away. The others
- * get a new order from it (MSGA_ORDEN_SETSARGENT), and go on with what they were doing. Without
- * anybody, the targets are forgotten and the patrol is over.
+ * get a new order from it (MSGA_ORDEN_SETSARGENT), and go on with what they were doing. The prisoners
+ * are its own now, but nobody tells them to follow it: they stay where they are. Without anybody, the
+ * targets are forgotten, with the prisoners free, and the patrol is over.
  *
- * NOT DONE: the ones at home (SOL-08), who are the last to be chosen; and the prisoners, who
- * change hands, or are freed if there is nobody (SOL-07.1).
+ * NOT DONE: the ones at home (SOL-08), who are the last to be chosen.
  */
 export function succeed(squad: Squad, host: SquadHost): void {
   const m = squad.memory
@@ -312,7 +382,7 @@ export function succeed(squad: Squad, host: SquadHost): void {
     if (u && (!heir || energy(u) > energy(heir))) heir = u
   }
   if (!heir) {
-    m.targets.length = 0
+    for (const t of [...m.targets]) forget(squad, t, host)
     dead.watch = null
     return
   }
@@ -322,6 +392,11 @@ export function succeed(squad: Squad, host: SquadHost): void {
   heir.watch = dead.watch
   dead.watch = null
   weaponAway(heir)
+  for (const { id } of m.targets) {
+    const { mode, owner } = host.custody(id)
+    if (owner === dead.id && (mode === CUSTODY.detained || mode === CUSTODY.hostile))
+      host.setCustody(id, mode, heir.id)
+  }
 }
 
 /** Whom he would attack: the nearest attacked, seen or not; or the nearest watched, seen now. */
@@ -330,8 +405,19 @@ interface Review {
   watched: SquadTarget | null
 }
 
-/** FUN_005506d0: the targets of the tick, and one more tick without seeing each. */
-function review(corporal: Unit, targets: readonly SquadTarget[]): Review {
+/**
+ * FUN_005506d0: the targets of the tick, the ones seen in it put right first (`validate`), and one
+ * more tick without seeing each. The prisoners are neither attacked nor watched.
+ */
+function review(squad: Squad, corporal: Unit, host: SquadHost): Review {
+  const { targets } = squad.memory
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i]!
+    if (t.unseen === 0 && !validate(squad, corporal, t, host)) {
+      forget(squad, t, host)
+      i--
+    }
+  }
   const nearest = (of: readonly SquadTarget[]) => {
     let best: SquadTarget | null = null
     for (const t of of)
@@ -355,8 +441,9 @@ function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
   const m = squad.memory
   const news = takeNews(m.walk)
   const before = m.state
-  const found = review(corporal, m.targets)
-  if (m.targets.length > 0)
+  const found = review(squad, corporal, host)
+  const free = m.targets.some((t) => t.mode !== TARGET_MODE.arrested)
+  if (m.targets.length > 0 && (free || m.order.length === 0))
     enter(squad, m.order.length > 0 ? SQUAD_STATE.conflict : SQUAD_STATE.killing, corporal, host)
   else if (m.state === SQUAD_STATE.conflict || m.state === SQUAD_STATE.killing) {
     // The tick of state 0 is this one's too, its counter at 0 (FUN_00550f60).
@@ -372,7 +459,7 @@ function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
     sendOrders(squad, host)
     // MSGA_ORDEN_KILL_HOSTAGES (FUN_0054e4d0): a patrol that arrests nobody attacks who it sees.
     // So does MSGA_ANDAR_CRISIS, with the one he was going for.
-    if (found.watched) for (const t of m.targets) attackTarget(corporal, t, host)
+    if (found.watched) for (const t of [...m.targets]) attackTarget(corporal, t, host)
   }
   attack(squad, corporal, found.attacked ?? found.watched, host)
   endTick(squad)
@@ -414,8 +501,9 @@ function lookAbout(squad: Squad, corporal: Unit, host: SquadHost): void {
 
 /**
  * FUN_005467c0: who goes for whom. As many soldiers for each target as there are, `.NSOLDIERSATTACK`
- * at most, target by target and then round again with the ones left; each place, for the nearest
- * of the ones that went for it already, or else of the free ones, or else of the rest. Whoever
+ * at most, target by target, the prisoners last, and then round again with the ones left; each
+ * place, for the nearest of the ones that went for it already, or else of the free ones, or else of
+ * the rest. Whoever
  * changes target gets its point round it, `.DISTANCIA` away: towards the corporal, or with several
  * soldiers a fan of 90° with him in the middle.
  */
@@ -429,8 +517,11 @@ function allot(squad: Squad, corporal: Unit, host: SquadHost): void {
     sent = targets.length * each
   }
   const left = new Set(order)
+  const arrested = (t: SquadTarget) => t.mode === TARGET_MODE.arrested
+  const turns = [...targets.filter((t) => !arrested(t)), ...targets.filter(arrested)]
   for (let n = 0; n < sent; n++) {
-    const target = targets[Math.floor(n / each) % targets.length]!
+    const turn = Math.floor(n / each)
+    const target = turns[turn] ?? targets[turn % targets.length]!
     const id = nearestFor(squad, target, [...left], host)
     if (id === null) break
     left.delete(id)
@@ -475,7 +566,7 @@ function nearestFor(
 /**
  * The orders of FUN_0054d900, to the soldiers flagged and to the ones whose target has changed its
  * mode: to go for it, with leave to aim from anywhere once it is attacked; to fire, for the one
- * that aims at it; or to its starting place, without a target.
+ * that aims at it; or to its starting place, without a target or with a prisoner.
  */
 function sendOrders(squad: Squad, host: SquadHost): void {
   const { targets, order } = squad.memory
@@ -483,9 +574,11 @@ function sendOrders(squad: Squad, host: SquadHost): void {
   for (const id of order) {
     const s = squad.soldiers.get(id)!
     const target = targets.find((t) => t.id === s.target)
-    const place = target ? 0 : spare++
+    const idle = !target || target.mode === TARGET_MODE.arrested
+    const place = idle ? spare++ : 0
     if (!s.flagged && !target?.changed) continue
-    if (!target) {
+    if (idle) {
+      s.aiming = false
       sendPlace(squad, id, place, true, host)
       continue
     }
@@ -529,7 +622,7 @@ function attack(squad: Squad, u: Unit, target: SquadTarget | null, host: SquadHo
   }
   weaponAway(u)
   if (distance(u, at[0], at[1]) < BACK_REACH) {
-    if (unseen > CORPORAL_GIVES_UP) forget(squad, target)
+    if (unseen > CORPORAL_GIVES_UP) forget(squad, target, host)
     else walkStop(m.walk, u, host)
     return
   }
@@ -656,7 +749,7 @@ function tryElsewhere(o: TargetOrder, s: PlaceMemory): boolean {
  */
 function lost(squad: Squad, u: Unit, s: PlaceMemory, id: string, host: SquadHost): void {
   const target = squad.memory.targets.find((t) => t.id === id)
-  if (target && target.unseen > SOLDIER_GIVES_UP) forget(squad, target)
+  if (target && target.unseen > SOLDIER_GIVES_UP) forget(squad, target, host)
   else release(s)
   setMode(u, s, SOLDIER_MODE.idle, host)
 }

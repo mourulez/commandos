@@ -2,6 +2,7 @@
 // going round what it bumps into (goRound.ts).
 
 import { ARRIVAL_TICKS, GOTO_REACH, WATER_SPEED_FACTOR } from '../../constants'
+import { custodyFailed } from '../../custody'
 import { driveRound, planCircle, planEdge } from '../../goRound'
 import { locate, walkerWall } from '../../nav/navMesh'
 import type { ShapeContact } from '../../nav/obstacles'
@@ -166,6 +167,7 @@ export function gotoContact(w: Sim, u: Unit, c: ShapeContact): void {
     if (planEdge(m, u, c.ax, c.ay, c.bx, c.by, c.nx, c.ny) !== 'stop') return
     endOrder(u)
     motorFailed(u, 'crisis')
+    custodyFailed(u.custody, 'crisis')
     return
   }
   const r = c.kind === 'circle' ? c.radius : 0

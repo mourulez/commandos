@@ -4,6 +4,7 @@ import type { MotorArbiter, MotorClaim } from '../../arbiter'
 import type { BrainState, Spot } from '../../brain'
 import type { Burst } from '../../burst'
 import type { ClimbEdge, ClimbMotor } from '../../climb'
+import type { Custody } from '../../custody'
 import type { FootprintWalker } from '../../footprints'
 import type { GotoMotor, GoRound } from '../../goRound'
 import type { GunnerState } from '../../gunner'
@@ -187,7 +188,7 @@ const walk = record<WalkMemory>({
   point: triple,
   follow: orNull(record<Follow>({ ref: text, across: num, along: num, angle: num, file: flag })),
   route: orNull(triple),
-  news: orNull(oneOf('arrived', 'crisis', 'far')),
+  news: orNull(oneOf('arrived', 'crisis', 'far', 'lost')),
 })
 const memory = variant<BehaviourMemory, 'kind'>('kind', {
   route: routeMemory,
@@ -367,6 +368,7 @@ const brain = part<BrainState>({
   noiseTarget: flag,
   pendingNoise: orNull(spot),
   footprintLook: flag,
+  marked: orNull(text),
   sides: num,
   attacking: flag,
   fast: flag,
@@ -727,6 +729,13 @@ const fields = part<Unit>({
   house: orNull(text),
   turret: orNull(turret),
   crew: orNull(crew),
+  custody: part<Custody>({
+    mode: num,
+    owner: orNull(text),
+    held: flag,
+    step: num,
+    walk: orNull(walk),
+  }),
 })
 
 export const unit: Codec<Unit> = {

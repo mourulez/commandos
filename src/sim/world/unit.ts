@@ -4,6 +4,7 @@
 import type { SequenceInfo } from '../animation'
 import { MotorArbiter, type MotorClaim } from '../arbiter'
 import type { BrainParams, BrainState } from '../brain'
+import type { Custody } from '../custody'
 import type { FootprintWalker } from '../footprints'
 import type { GotoMotor } from '../goRound'
 import type { GunnerState } from '../gunner'
@@ -408,4 +409,6 @@ export interface Unit {
    * One made once is here two ticks running, a lasting one as long as it lasts.
    */
   heard: Noise[] | null
+  /** Whether a patrol has it detained, or somebody has marked it hostile (world/custody.ts). */
+  readonly custody: Custody
 }

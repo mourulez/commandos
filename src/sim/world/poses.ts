@@ -150,6 +150,13 @@ export function updateTransition(u: Unit): void {
   u.frame = u.transition?.reverse ? seq.frames - 1 - frame : frame
 }
 
+/** On its feet at once, with no transition: the first frame of ANDAR (FUN_00560bf0). */
+export function standUp(u: Unit): void {
+  if (!u.crouched) return
+  u.crouched = false
+  setSequence(u, SEQ.walk)
+}
+
 /** Gets down or up, with the AGACHARSE transition when its ANM has one. */
 export function setCrouched(u: Unit, crouched: boolean): void {
   if (u.crouched === crouched) return

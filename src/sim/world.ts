@@ -26,10 +26,11 @@ import { SoldierBrains } from './soldiers'
 import type { PlayedSound } from './sound'
 import type { TrailPrint } from './trail'
 import type { VerbTarget } from './verbAction'
-import type { WalkHost } from './walkOrder'
+import type { Place, WalkHost } from './walkOrder'
 import { createWater, stepWater, type WaterParams, type WaterState } from './water'
 import type { Said } from './world/actions'
 import { bindActions, createUnit } from './world/createUnit'
+import { followIn, freeByOrder, setCustody, stepCustody } from './world/custody'
 import { WorldDoors } from './world/doors'
 import { emitEvent } from './world/events'
 import { meshOf } from './world/ground'
@@ -391,7 +392,10 @@ class WorldCore extends WorldDoors implements WorldState {
     expireFlashes(this)
     const queue = this.queue
     this.queue = []
-    for (const command of queue) apply(this, command)
+    for (const command of queue) {
+      freeByOrder(this, command)
+      apply(this, command)
+    }
     // ClassAcMuerte's tick: whoever was hit to death falls, the hurt get over it.
     for (const u of this.units) stepDeath(this, u)
     // The bicho's tick (FUN_0055c0a0) lowers its alert by 1.
@@ -402,6 +406,7 @@ class WorldCore extends WorldDoors implements WorldState {
     for (const u of this.units)
       if (!u.death && !u.gone && (!u.brain || isCalm(u.brain)) && !u.crew?.paused)
         u.behaviour?.tick(u, this)
+    for (const u of this.units) stepCustody(this, u)
     turnHeads(this)
     // The physics moves each character without looking at the others (FUN_00440430 with every
     // phase but 0x10), then checks the characters against each other where they ended up.
@@ -518,6 +523,20 @@ class WorldCore extends WorldDoors implements WorldState {
   /** Whether the house is standing: its acCasa is there. */
   houseStands(id: string): boolean {
     return houseStands(this, id)
+  }
+
+  /**
+   * MSGA_DETENIDO_SETMODE to a character: one of CUSTODY, and who it is of (`world/custody.ts`). A
+   * patrol's corporal detains with it.
+   */
+  setCustody(id: string, mode: number, owner: string | null): void {
+    const u = this.unit(id)
+    if (u) setCustody(this, u, mode, owner)
+  }
+
+  follow(id: string, place: Place): void {
+    const u = this.unit(id)
+    if (u) followIn(this, u, place)
   }
 
   /** MSGA_IMPACTO on a character: it is hurt or dies (`impacts/impact.ts`). */

@@ -1,5 +1,6 @@
 // What the characters leave behind: the marks in the snow, the logical footprints and the wakes.
 
+import { inCustody } from '../custody'
 import { leaveFootprint } from '../footprints'
 import { DEEP_WATER } from '../nav/navMesh'
 import type { WorldObject } from '../objects'
@@ -25,6 +26,8 @@ export function leaveFootprints(w: Sim): void {
 export function leaveTrails(w: Sim): void {
   ageTrail(w.trail)
   for (const u of w.units) {
+    // Nor a detained one (FUN_004fbc80, `*(bicho+0x180)`).
+    if (inCustody(u.custody)) continue
     if (!u.trail || u.death || u.holder !== null || u.aboard || u.house || u.climb?.motor) continue
     const print = leaveTrail(u.trail, u, w.mesh.sectors[u.sector]?.typeId)
     if (print) w.trail.push(print)

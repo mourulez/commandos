@@ -74,15 +74,15 @@ export function stepGrapple(w: Sim, u: Unit, carry: GrappleCarry): void {
 /**
  * AuGarfio's cancel (method 13, FUN_0042a950), when another action takes its place: carrying
  * the body, it puts it down (`placeBody`); if it does not fit, the game does nothing more and
- * keeps it (OURS, as the barrel: it says IM and returns false). Put down, or not taken yet, it
+ * keeps it (OURS, as the barrel: it says IM, or `kept`, and returns false). Put down, or not taken yet, it
  * stops, says NM, lets the animation go and is idle. Returns true when it carries nothing.
  */
-export function putDownBody(w: Sim, u: Unit): boolean {
+export function putDownBody(w: Sim, u: Unit, kept: 'IM' | 'NM' = 'IM'): boolean {
   const carry = u.grapple
   if (!carry || carry.state === GRAPPLE.idle) return true
   const body = carry.body ? w.unit(carry.body) : undefined
   if (carry.state === GRAPPLE.carrying && body && body.holder === u.id && !placeBody(w, u, body)) {
-    say(w, u, 'IM')
+    say(w, u, kept)
     return false
   }
   endOrder(u)

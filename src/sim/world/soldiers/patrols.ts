@@ -1,10 +1,18 @@
 // The patrols (docs/motor/patrullas-reaccion.md): what squadBrain.ts asks of the World, and what the
 // World tells a patrol of its members.
 
+import { CUSTODY } from '../../custody'
 import { findPath } from '../../nav/path'
 import { addVoice } from '../../noise'
 import type { SightTarget } from '../../sight'
-import { soldierDied, soldierHurt, type SquadHost, stepSquad, succeed } from '../../squadBrain'
+import {
+  custodyEnded as prisonerFree,
+  soldierDied,
+  soldierHurt,
+  type SquadHost,
+  stepSquad,
+  succeed,
+} from '../../squadBrain'
 import { meshOf } from '../ground'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
@@ -33,10 +41,19 @@ export function memberDies(w: Sim, u: Unit): void {
   if (squad) soldierDied(squad, u.id, squadHost(w))
 }
 
+/** MSGA_REPORT_ENDDETENIDO to the corporal who had the commando (`setCustody`). */
+export function custodyEnded(w: Sim, corporal: string, id: string): void {
+  const squad = w.unit(corporal)?.behaviour?.squad
+  if (squad?.corporal === corporal) prisonerFree(squad, id, squadHost(w))
+}
+
 /** The end of the tick (FUN_0059b110): the corporals who have died in it are replaced. */
 export function replaceCorporals(w: Sim): void {
   for (const squad of squadsOf(w)) succeed(squad, squadHost(w))
 }
+
+/** The custody of who is not on the map. */
+const NOBODYS = { mode: CUSTODY.normal, owner: null } as const
 
 /** What the patrols ask of the world. */
 function squadHost(w: Sim, byId: ReadonlyMap<string, SightTarget> = new Map()): SquadHost {
@@ -54,6 +71,9 @@ function squadHost(w: Sim, byId: ReadonlyMap<string, SightTarget> = new Map()): 
       u.watch = null
       u.sight = null
     },
+    custody: (id) => w.unit(id)?.custody ?? NOBODYS,
+    setCustody: (id, mode, owner) => w.setCustody(id, mode, owner),
+    follow: (id, place) => w.follow(id, place),
     sound: (u, effect) => shout(w, u, effect),
   }
 }

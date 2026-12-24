@@ -44,6 +44,8 @@ const REGROUP_TICKS = 10
 export const BACK_REACH = 10
 /** A turn of the corporal beyond this swaps the soldiers of each row (FUN_0054cd70). */
 const TURN_ROUND = 135
+/** With targets, the ones behind the corporal are so many times `formY` farther (FUN_0054c570). */
+const ROOM_FOR_PRISONERS = 1.5
 /**
  * OURS: two facings this close count as the same. The game compares the floats exactly; here the
  * heading is recomputed in doubles every tick and can wobble in the last digits on a straight leg.
@@ -85,8 +87,8 @@ export const SOLDIER_MODE = {
   firing: 8,
 } as const
 
-/** A target's mode (`+0xc`): watched, or attacked. */
-export const TARGET_MODE = { watched: 1, attack: 3 } as const
+/** A target's mode (`+0xc`): his prisoner, watched, or attacked. */
+export const TARGET_MODE = { arrested: 0, watched: 1, attack: 3 } as const
 
 /** One of the corporal's targets (a record of `0x34`, from `+0x380`). */
 export interface SquadTarget {
@@ -183,14 +185,18 @@ export interface PlaceMemory {
 /**
  * FUN_0054c570: soldier `i`'s place. At the start (`initial`) every place hangs from the corporal,
  * in rows of `columns`. Walking, the first row hangs from the corporal and every other soldier
- * from the one in front of it in its column, `formY` behind it: they walk in file.
+ * from the one in front of it in its column, `formY` behind it: they walk in file. While the patrol
+ * has `targets`, whoever they are, the places that hang from the corporal leave room behind him for
+ * the prisoners.
  */
 export function formationPlace(
   i: number,
   members: readonly string[],
   f: Formation,
   initial: boolean,
+  targets = false,
 ): Place {
+  const room = targets ? Math.trunc(ROOM_FOR_PRISONERS * f.formY) : 0
   const soldiers = members.length - 1
   const columns = Math.max(1, Math.min(f.columns, soldiers))
   const across = Math.trunc((1 - columns) * f.formX * 0.5 + (i % columns) * f.formX)
@@ -198,10 +204,19 @@ export function formationPlace(
     return {
       ref: members[0]!,
       across,
-      along: Math.trunc((Math.trunc(i / columns) + 1) * f.formY),
+      along: Math.trunc((Math.trunc(i / columns) + 1) * f.formY) + room,
     }
-  if (i < columns) return { ref: members[0]!, across, along: Math.trunc(f.formY) }
+  if (i < columns) return { ref: members[0]!, across, along: Math.trunc(f.formY) + room }
   return { ref: members[1 + i - columns]!, across: 0, along: Math.trunc(f.formY) }
+}
+
+/**
+ * FUN_00550290: the place of the prisoner who is target `i` of `n`, prisoners or not, behind the
+ * corporal: alone, in the middle; if not, spread over `formX`.
+ */
+export function prisonerPlace(corporal: string, i: number, n: number, f: Formation): Place {
+  const across = n > 1 ? Math.trunc((2 * f.formX * i) / (n - 1) - f.formX) >> 1 : 0
+  return { ref: corporal, across, along: Math.trunc(f.formY) }
 }
 
 /**
@@ -323,7 +338,13 @@ export function leaveMode(s: PlaceMemory): void {
 
 /** Soldier `i`'s place, with the soldiers in formation now. */
 const placeNow = (squad: Squad, i: number, initial: boolean) =>
-  formationPlace(i, [squad.corporal, ...squad.memory.order], squad.formation, initial)
+  formationPlace(
+    i,
+    [squad.corporal, ...squad.memory.order],
+    squad.formation,
+    initial,
+    squad.memory.targets.length > 0,
+  )
 
 /**
  * MSGA_ORDEN_MUEVETE to the soldier `id` (FUN_00543dc0): place `i`. Every order makes it enter mode 5

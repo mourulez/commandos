@@ -9,6 +9,7 @@ import {
   type CorporalMemory,
   formationPlace,
   type PlaceMemory,
+  prisonerPlace,
   SQUAD_STATE,
   squadBehaviours,
   swapRows,
@@ -104,6 +105,26 @@ describe('formationPlace', () => {
       across: 0,
       along: 30,
     })
+  })
+
+  it('with targets, whoever hangs from the corporal is one and a half FORMY farther', () => {
+    const at = (i: number, initial: boolean) => formationPlace(i, MEMBERS, FORMATION, initial, true)
+    expect(at(0, false)).toEqual({ ref: 'C', across: -20, along: 75 })
+    expect(at(2, false)).toEqual({ ref: 'S1', across: 0, along: 30 })
+    expect(at(2, true)).toEqual({ ref: 'C', across: -20, along: 105 })
+    // PATR_ESTE: three in one column.
+    const file = { ...FORMATION, columns: 1 }
+    expect([0, 1, 2].map((i) => formationPlace(i, MEMBERS, file, true, true).along)).toEqual([
+      75, 105, 135,
+    ])
+  })
+
+  it('has the prisoners right behind him, spread over FORMX (FUN_00550290)', () => {
+    const across = (n: number) =>
+      Array.from({ length: n }, (_, i) => prisonerPlace('C', i, n, FORMATION).across)
+    expect(prisonerPlace('C', 0, 1, FORMATION)).toEqual({ ref: 'C', across: 0, along: 30 })
+    expect(across(2)).toEqual([-20, 20])
+    expect(across(3)).toEqual([-20, 0, 20])
   })
 
   it('puts the place to the right of and behind its reference', () => {

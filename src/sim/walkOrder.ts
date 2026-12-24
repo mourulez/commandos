@@ -69,7 +69,7 @@ export interface Follow extends Place {
 }
 
 /** What AcpAndar tells whoever gives it its orders. */
-export type WalkNews = 'arrived' | 'crisis' | 'far'
+export type WalkNews = 'arrived' | 'crisis' | 'far' | 'lost'
 
 /** What AcpAndar keeps between ticks. */
 export interface WalkMemory {
@@ -101,8 +101,8 @@ export interface WalkMemory {
    */
   route: Point3 | null
   /**
-   * MSGA_ANDAR_IRA_ALCANZADO, MSGA_ANDAR_CRISIS or MSGA_ANDAR_FARGOTO, until who gives the orders
-   * takes it (`takeNews`). OURS: the messages, which the game hands over at once.
+   * MSGA_ANDAR_IRA_ALCANZADO, MSGA_ANDAR_CRISIS, MSGA_ANDAR_FARGOTO or MSGA_ANDAR_BADFOLLOW, until
+   * who gives the orders takes it (`takeNews`). OURS: the messages, which the game hands over at once.
    */
   news: WalkNews | null
 }
@@ -375,8 +375,8 @@ function findPlace(w: WalkMemory, host: WalkHost): Unit | null {
 
 /**
  * FUN_0053fa50: how to follow. Straight if the way to its place is free; otherwise along a route to
- * it, or to its reference, and with neither, a crisis (MSGA_ANDAR_BADFOLLOW, which the patrols do
- * not listen to).
+ * it, or to its reference, and with neither, a crisis (MSGA_ANDAR_BADFOLLOW: the patrols do not
+ * listen to it; a detained commando gets free, world/custody.ts).
  */
 function decideFollow(w: WalkMemory, u: Unit, host: WalkHost): void {
   const ref = findPlace(w, host)
@@ -390,6 +390,7 @@ function decideFollow(w: WalkMemory, u: Unit, host: WalkHost): void {
   }
   w.before = WALK_MODE.follow
   enter(w, WALK_MODE.crisis)
+  w.news = 'lost'
 }
 
 /** FUN_0053f960: every CHECK_TICKS, straight on if the way to its place is free now. */

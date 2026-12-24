@@ -6,6 +6,7 @@
 // walks to it), what it hears (AcBap turns to it, AcBap2 goes to it) and scanning round. Pure: the
 // world carries out its orders (`BrainHost`). See docs/motor/soldados.md.
 
+import { CUSTODY, isPrey } from './custody'
 import { NOISE, type Noise, type NoiseCode } from './noise'
 import type { SightKind, SightTarget } from './sight'
 import { aimAt, aimOff, fireAt, fireOff, fireOn } from './soldierGun'
@@ -252,6 +253,8 @@ export interface BrainState {
   pendingNoise: Spot | null
   /** `+0xe8`: AcBap's head still follows the footprint (state 0x11). */
   footprintLook: boolean
+  /** `+0x1dc`: the commando it has made hostile (`markHostile`). */
+  marked: string | null
   /** `+0x2c4`: the sides scanned (state 0xc). */
   sides: number
   /** FL_VIS_ALEMAN_ATACANDO (states 7 and 0xf): the other soldiers see it attacking. */
@@ -306,6 +309,7 @@ export function createBrain(params: BrainParams, smoke: SmokeClock | null): Brai
     noiseTarget: false,
     pendingNoise: null,
     footprintLook: false,
+    marked: null,
     sides: 0,
     attacking: false,
     fast: false,
@@ -350,6 +354,10 @@ export interface BrainHost {
   targetOf(id: string): Spot | null
   /** MSGA_COLISION_DINAMICA with it in this tick. */
   touches(u: Unit, id: string): boolean
+  /** Whose hands the commando is in (one of CUSTODY); null: it is no commando. */
+  custody(id: string): number | null
+  /** MSGA_DETENIDO_SETMODE. */
+  setCustody(id: string, mode: number, owner: string | null): void
   /** A voice or a sound at its place (FUN_005da680, 0.75). */
   sound(u: Unit, effect: string): void
 }
@@ -413,12 +421,13 @@ function seeBody(b: BrainState, u: Unit, t: SightTarget, host: BrainHost): void 
 
 /**
  * FUN_004dc370, an enemy seen: one more seen (`+0xcc`) and in the list (`+0x234`), and the last
- * one seen (`+0x1e4`). A dead one
- * (FUN_004dad00 gives 0) only marks `+0x154` and is no target. For a live one, its step in this
+ * one seen (`+0x1e4`). A dead one, or one who is watched, detained or out of the fight
+ * (FUN_004dad00 gives 0), only marks `+0x154` and is no target. One already hostile alerts it at
+ * once (NERVIOSISMO·20), standing still too. For a live one, its step in this
  * tick (`d`) raises the alert by `trunc(2·d²)` (it moves, `+0x150`), or straight to
  * NERVIOSISMO·20 for an enemy that is not a commando. The nearest is the target, and nearer than
  * 50 it alerts at once (NERVIOSISMO·20). Having seen a body, a little more:
- * `max(1, NERVIOSISMO / 25)`. The arrest (`bicho+0x180`, FUN_004dad00) is not modelled.
+ * `max(1, NERVIOSISMO / 25)`.
  */
 function seeEnemy(b: BrainState, u: Unit, s: Seen): void {
   const e = s.target
@@ -426,10 +435,11 @@ function seeEnemy(b: BrainState, u: Unit, s: Seen): void {
   if (!b.enemies.includes(e.id)) b.enemies.push(e.id)
   b.lastEnemy = e.id
   const enemy = s.unit
-  if (enemy?.death) {
+  if (enemy && (enemy.death || !isPrey(enemy.custody.mode))) {
     b.deadEnemy = true
     return
   }
+  if (enemy?.custody.mode === CUSTODY.hostile) u.alert = b.nerv * 20
   let alert = u.alert
   if (enemy) {
     const step = enemy.stepDistance
@@ -536,8 +546,28 @@ export function stepBrain(b: BrainState, u: Unit, host: BrainHost): void {
   if (b.seenCount > 2 && b.moving) u.alert = b.nerv * 20
   if (b.dangerWait > 0) b.dangerWait--
   if (b.attentionWait > 0) b.attentionWait--
+  markHostile(b, u, host)
   // Method 10 (FUN_004d9b90).
   b.blocked = false
+}
+
+/**
+ * FUN_004dc210: alerted, its target is hostile from now on, by it: no patrol arrests him, and the
+ * other soldiers go for him at once. It lets him go when it has another target or none.
+ */
+function markHostile(b: BrainState, u: Unit, host: BrainHost): void {
+  if (b.marked !== null && b.target?.id !== b.marked) letGo(b, host)
+  if (!b.target || u.alert < b.nerv || b.marked !== null) return
+  if (host.custody(b.target.id) !== CUSTODY.normal) return
+  host.setCustody(b.target.id, CUSTODY.hostile, u.id)
+  b.marked = b.target.id
+}
+
+/** FUN_004dac20: whoever it had made hostile is not any more, whatever he has become since. */
+export function letGo(b: BrainState, host: Pick<BrainHost, 'setCustody'>): void {
+  if (b.marked === null) return
+  host.setCustody(b.marked, CUSTODY.normal, null)
+  b.marked = null
 }
 
 /**
@@ -948,6 +978,7 @@ function enter(b: BrainState, u: Unit, state: number, host: BrainHost, entry: En
       break
     }
     case BRAIN_STATE.seekingFootprints:
+      letGo(b, host)
       if (b.footprint) host.face(u, angleTo(u, b.footprint.x, b.footprint.y))
       break
   }

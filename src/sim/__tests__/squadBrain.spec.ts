@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EntityPatrolCombat } from '@/formats/entities'
 
+import { CUSTODY } from '../custody'
 import { FL, type SightTarget } from '../sight'
 import { createGun, GUN_MODE } from '../soldierGun'
 import {
@@ -16,6 +17,7 @@ import {
 } from '../squad'
 import {
   arrests,
+  custodyEnded,
   memberAttacking,
   soldierDied,
   soldierHurt,
@@ -70,6 +72,7 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
   )
   const sights = new Map<string, SightTarget[]>()
   const log: string[] = []
+  const hands = new Map<string, { mode: number; owner: string | null }>()
   /** Nothing is clear, and the searcher finds nothing. */
   let closed = false
   let blocked: number[] = []
@@ -89,6 +92,15 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
     vanish: (u) => {
       u.gone = true
     },
+    custody: (id) => hands.get(id) ?? { mode: CUSTODY.normal, owner: null },
+    // As the world's: who had him detained hears that he is free.
+    setCustody: (id, mode, owner) => {
+      const before = hands.get(id)
+      hands.set(id, { mode, owner })
+      if (before?.mode === CUSTODY.detained && mode !== CUSTODY.detained && before.owner)
+        custodyEnded(squad, id, host)
+    },
+    follow: (id, { ref, across, along }) => log.push(`${id} behind ${ref} ${along}, ${across}`),
     sound: (u, effect) => log.push(`${u.id} ${effect}`),
   }
   const squad = behaviours[0]!.squad as Squad
@@ -107,6 +119,7 @@ function patrol(places: [number, number][], combat: Partial<EntityPatrolCombat> 
     units,
     squad,
     host,
+    hands,
     corporal: squad.memory as CorporalMemory,
     soldier: (id: string) => squad.soldiers.get(id) as PlaceMemory,
     sights,
@@ -217,9 +230,9 @@ describe('the sharing out of the targets (FUN_005467c0)', () => {
     expect(['S1', 'S2', 'S3'].map((id) => p.soldier(id).target)).toEqual([null, null, 'A'])
     expect(p.soldier('S1')).toMatchObject({
       mode: SOLDIER_MODE.follow,
-      walk: { speed: 2, follow: { ref: 'C', across: -20, along: 30 } },
+      walk: { speed: 2, follow: { ref: 'C', across: -20, along: 75 } },
     })
-    expect(p.soldier('S2').walk.follow).toMatchObject({ ref: 'C', across: 20, along: 30 })
+    expect(p.soldier('S2').walk.follow).toMatchObject({ ref: 'C', across: 20, along: 75 })
   })
 
   it('keeps each one on its target and its point while they last', () => {
@@ -434,6 +447,120 @@ describe('a patrol that arrests nobody', () => {
       targets: [{ id: 'A', mode: TARGET_MODE.attack }],
     })
     expect(p.soldier('S2').mode).toBe(SOLDIER_MODE.firing)
+  })
+})
+
+describe('its prisoners (FUN_00550290)', () => {
+  const two: [number, number][] = [
+    [0, 0],
+    [30, 20],
+    [30, -20],
+  ]
+  /** The patrol with A among its targets, detained by its corporal. */
+  const holding = (places = two) => {
+    const p = patrol(places)
+    p.corporal.targets.push({
+      id: 'A',
+      mode: TARGET_MODE.watched,
+      at: [-30, 0, 0],
+      by: [0, 0, 0],
+      unseen: 0,
+      changed: false,
+    })
+    p.hands.set('A', { mode: CUSTODY.detained, owner: 'C' })
+    return p
+  }
+
+  it('one it detained: DETE and his place once, and there is no fight', () => {
+    const p = holding()
+    p.see(['S1'], ['A', -30, 0])
+    expect(p.step().filter((l) => !l.endsWith('stops'))).toEqual(['C DETE', 'A behind C 30, 0'])
+    expect(p.corporal.targets).toMatchObject([{ id: 'A', mode: TARGET_MODE.arrested }])
+    expect(p.corporal.state).not.toBe(SQUAD_STATE.conflict)
+    expect(p.step(5).filter((l) => l.includes('DETE') || l.startsWith('A '))).toEqual([])
+  })
+
+  it('another’s prisoner, new, is no target, nor one who stops being its own', () => {
+    const p = patrol(two)
+    p.hands.set('A', { mode: CUSTODY.detained, owner: 'OTHER' })
+    p.see(['C'], ['A', 300, 0])
+    p.step()
+    expect(p.corporal.targets).toEqual([])
+    const q = holding()
+    q.hands.set('A', { mode: CUSTODY.detained, owner: 'OTHER' })
+    q.see(['C'], ['A', 300, 0])
+    expect(q.step()).not.toContain('C DETE')
+    expect(q.corporal.targets).toEqual([])
+    expect(q.hands.get('A')).toEqual({ mode: CUSTODY.detained, owner: 'OTHER' })
+  })
+
+  it('one it attacks is hostile, by it, until it forgets him', () => {
+    const p = patrol(two)
+    p.see(['C'], ['A', 300, 0])
+    p.step(2)
+    expect(p.hands.get('A')).toEqual({ mode: CUSTODY.hostile, owner: 'C' })
+    p.seeDead('C', 'A')
+    p.step()
+    expect(p.hands.get('A')).toEqual({ mode: CUSTODY.normal, owner: null })
+  })
+
+  it('one free again and seen less than 5 ticks ago is attacked; if not, forgotten', () => {
+    for (const [unseen, voice, left] of [
+      [4, ['C ATAK'], 1],
+      [5, [], 0],
+    ] as const) {
+      const p = holding()
+      p.see(['S1'], ['A', -30, 0])
+      p.step()
+      p.corporal.targets[0]!.unseen = unseen
+      p.log.length = 0
+      p.host.setCustody('A', CUSTODY.normal, null)
+      expect(p.log).toEqual(voice)
+      expect(p.corporal.targets).toHaveLength(left)
+      if (left) expect(p.corporal.targets[0]!.mode).toBe(TARGET_MODE.attack)
+    }
+  })
+
+  it('goes for another commando with the prisoner behind: he is the last to be given soldiers', () => {
+    const p = holding()
+    p.see(['S1'], ['A', -30, 0])
+    p.step()
+    p.corporal.targets.push({ ...p.corporal.targets[0]!, id: 'B', mode: TARGET_MODE.attack })
+    p.see(['S1'], ['A', -30, 0], ['B', 300, 0])
+    p.step()
+    expect(p.corporal.state).toBe(SQUAD_STATE.conflict)
+    const [first, second] = ['S1', 'S2'].map((id) => p.soldier(id))
+    expect([first!.target, second!.target].sort()).toEqual(['A', 'B'])
+    const guard = [first!, second!].find((s) => s.target === 'A')!
+    // Whoever is for the prisoner keeps his place of the start, 75 behind.
+    expect(guard).toMatchObject({ mode: SOLDIER_MODE.follow, aiming: false })
+    expect(guard.walk.follow).toMatchObject({ ref: 'C', along: 75 })
+  })
+
+  it('a soldier hurt: they attack the prisoner too, free by then (KILL_HOSTAGES)', () => {
+    const p = holding()
+    p.see(['S1'], ['A', -30, 0])
+    p.step()
+    p.log.length = 0
+    p.hurt('S1')
+    // One ATAK for the order and another because he is free (`custodyEnded`).
+    expect(p.log).toEqual(['C ATAK', 'C ATAK'])
+    expect(p.hands.get('A')).toEqual({ mode: CUSTODY.normal, owner: null })
+    expect(p.corporal.targets[0]!.mode).toBe(TARGET_MODE.attack)
+  })
+
+  it('the corporal dead, they are his heir’s; with none, free', () => {
+    const p = holding()
+    p.see(['S1'], ['A', -30, 0])
+    p.step()
+    p.kill('C')
+    p.step()
+    expect(p.hands.get('A')).toEqual({ mode: CUSTODY.detained, owner: p.corporal.corporal })
+    expect(p.corporal.corporal).not.toBe('C')
+    const alone = holding([[0, 0]])
+    alone.kill('C')
+    alone.step()
+    expect(alone.hands.get('A')).toEqual({ mode: CUSTODY.normal, owner: null })
   })
 })
 

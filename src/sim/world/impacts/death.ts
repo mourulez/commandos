@@ -1,7 +1,7 @@
 // Dying (ClassAcMuerte, docs/motor/muerte.md): falling, letting go of everything, and the body.
 
 import { CHARISMA, MotorArbiter } from '../../arbiter'
-import { brainDies } from '../../brain'
+import { brainDies, letGo } from '../../brain'
 import { gunnerDies } from '../../gunner'
 import { DEEP_WATER } from '../../nav/navMesh'
 import { USE_BODY } from '../../objects'
@@ -115,7 +115,10 @@ function die(w: Sim, u: Unit, d: DeathState): void {
   u.patrolSpeed = null
   // MSGA_ARGG to its patrol (its AcVigilar too), its brain and its weapon.
   memberDies(w, u)
-  if (u.brain) brainDies(u.brain, u)
+  if (u.brain) {
+    letGo(u.brain, w)
+    brainDies(u.brain, u)
+  }
   if (u.gunner) gunnerDies(u.gunner)
   const last = u.name.charCodeAt(u.name.length - 1) || 0
   const n = u.sequences[`${SEQ.death}2`] ? ((last + w.tick) & 1) + 1 : 1

@@ -21,7 +21,7 @@ import type { VerbMechanic } from './mechanic'
  * FUN_004226f0: every sector the body stands on (MSGO_MOTOR_GETSECTORESPISADOS) is shallow
  * water. It is the condition to dive and, while diving, to come out.
  */
-function canDive(w: Sim, u: Unit): boolean {
+export function canDive(w: Sim, u: Unit): boolean {
   const under = sectorsUnder(w.mesh, u.x, u.y, u.radius)
   return under.length > 0 && under.every((i) => w.mesh.sectors[i]!.typeId === SHALLOW_WATER)
 }

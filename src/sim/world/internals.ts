@@ -6,6 +6,7 @@ import type { EventConsumer } from '../missionEvents'
 import type { NavMesh } from '../nav/navMesh'
 import type { ObstacleField } from '../nav/obstacles'
 import type { PlayedSound } from '../sound'
+import type { Place } from '../walkOrder'
 import type { World, WorldOptions } from '../world'
 import type { Said } from './actions'
 import type { HouseInit } from './houses'
@@ -90,6 +91,11 @@ export interface WorldState {
    * Here, and not an import, because the actions that call it are among the ones it cancels.
    */
   giveWay(u: Unit): boolean
+  /**
+   * MSGA_ORDEN_MUEVETE to a detained commando: his place behind the corporal (`followIn`). Here for
+   * the same reason: world/custody.ts imports the patrols.
+   */
+  follow(id: string, place: Place): void
 }
 
 /** The World as the modules of src/sim/world/ take it, always their first parameter `w`. */

@@ -204,6 +204,19 @@ describe("AcpAndar's orders and its ways out of a jam", () => {
       expect(tick()).toEqual(['goTo 300,0 at 3.5'])
     })
 
+    it('hurries with how far its place is, up to twice its speed (detencion.md, example D)', () => {
+      const from = (d: number) => {
+        w = freshWalk()
+        Object.assign(u, { x: 300 - d, path: [] })
+        walkFollow(w, u, { ...BEHIND }, 2.5, host)
+        return [...tick()]
+      }
+      expect(from(20)).toEqual(['goTo 300,0 at 5'])
+      expect(from(8)).toEqual(['goTo 300,0 at 3.7'])
+      expect(from(3)).toEqual(['goTo 300,0 at 2.7'])
+      expect(from(2.6)).toEqual([])
+    })
+
     it('with a wall in the way, along a route; every 64 ticks it looks, and straight on if free', () => {
       free = false
       walkFollow(w, u, { ...BEHIND }, 1.75, host)

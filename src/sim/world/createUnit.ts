@@ -1,6 +1,7 @@
 // Making a character from what the mission gives of it.
 
 import { MotorArbiter } from '../arbiter'
+import { freshCustody } from '../custody'
 import { createBrain } from '../brain'
 import { COMMANDOS, DEFAULT_RUN_SPEED, UNIT_HEIGHT, UNIT_RADIUS } from '../constants'
 import { createFootprintWalker, footprintSeed } from '../footprints'
@@ -155,6 +156,7 @@ export function createUnit(w: Sim, init: UnitInit): Unit {
     turret: init.turret ? createTurret(init.turret, init.angle) : null,
     crew: init.crew ? createCrew(init.crew.charisma) : null,
     gunSound: null,
+    custody: freshCustody(),
   }
 }
 

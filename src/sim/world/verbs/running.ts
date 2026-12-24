@@ -7,7 +7,7 @@ import {
   type VerbAction,
   type VerbTarget,
 } from '../../verbAction'
-import { setPosture, verbDef, type VerbId, verbShown } from '../../verbs'
+import { setAllowed, setPosture, verbDef, type VerbId, verbShown } from '../../verbs'
 import { gotoClaim, verbClaim } from '../actions'
 import type { Sim } from '../internals'
 import { setCrouched } from '../poses'
@@ -19,7 +19,7 @@ import { askBombs, BOMB } from './bomb'
 import { CAMOUFLAGE } from './camouflage'
 import { endClimb, stepClimbing } from './climbing'
 import { DECOY } from './decoy'
-import { askDive, DIVE } from './dive'
+import { askDive, canDive, DIVE } from './dive'
 import { GRAPPLE, putDownBody, stepGrapple } from './grapple'
 import { GUN } from './guns'
 import { HAND } from './hand'
@@ -160,6 +160,14 @@ export function askActions(w: Sim, u: Unit): void {
   askDive(w, u, u.kit)
   askBombs(w, u, u.kit)
   askTrap(w, u, u.kit)
+  askPosture(u)
+}
+
+/** Held by a patrol, he has no posture to choose (FUN_005def30). */
+export function askPosture(u: Unit): void {
+  if (!u.kit) return
+  setAllowed(u.kit, 'AGACHARSE', !u.custody.held)
+  setAllowed(u.kit, 'LEVANTARSE', !u.custody.held)
 }
 
 /**
@@ -190,9 +198,9 @@ export function cancellable(u: Unit, action: VerbAction): boolean {
  * (`putDownBarrel`), AuGarfio the body (`putDownBody`). Returns false if what it carries could
  * not be put down: the commando says IM, keeps it, and the new action does not start (OURS,
  * decided: the game starts it anyway and leaves it in the container, with no action to carry
- * it; AuGarfio's method 13 does nothing more and keeps it).
+ * it; AuGarfio's method 13 does nothing more and keeps it). `kept`: what it says of the body.
  */
-export function takeOver(w: Sim, u: Unit): boolean {
+export function takeOver(w: Sim, u: Unit, kept: 'IM' | 'NM' = 'IM'): boolean {
   // AuEscalar's method 10 (FUN_00428210) refuses while it climbs (state 4); before, method 13
   // calls it off.
   if (u.climb && u.climb.state === 4) return false
@@ -202,5 +210,47 @@ export function takeOver(w: Sim, u: Unit): boolean {
     u.use = null
     u.arbiter?.release(useClaim(u))
   }
-  return putDownBarrel(w, u) && putDownBody(w, u)
+  return putDownBarrel(w, u) && putDownBody(w, u, kept)
+}
+
+/**
+ * A patrol detains the commando (FUN_00560bf0): the action under way, whatever it is, is asked
+ * whether it lets itself be cancelled (method 10) and is cancelled (method 13), and he stops. It
+ * does not while he climbs, gets down or up, dives where he cannot come out of the water
+ * (FUN_004221a0), or handles the raft or a bomb: then nothing changes and this returns false. What
+ * he carries and does not fit anywhere he keeps, the body too, saying NM of it.
+ */
+export function interrupt(w: Sim, u: Unit): boolean {
+  if (u.transition || u.climb?.state === 4) return false
+  if (u.verb && u.verb.phase !== 'end' && !cancellable(u, u.verb)) return false
+  if (u.diving && !canDive(w, u)) return false
+  cancelVerb(w, u)
+  takeOver(w, u, 'NM')
+  endOrder(u)
+  u.arbiter?.release(gotoClaim(u))
+  return true
+}
+
+/**
+ * The verbs that have nothing to do with a tap on the ground: while the interface runs one, it does
+ * not pass the tap on (`+0x4c` = 0 in its table of verbs, FUN_006d36f0, which FUN_005e0570 asks).
+ */
+const NO_POINT: ReadonlySet<VerbId> = new Set<VerbId>([
+  'BALSA',
+  'BOMBATIEMPO',
+  'CARTUCHO',
+  'ACTIVADOR',
+  'SEGNUELO',
+  'ACTSENUELOON',
+  'ACTSENUELOOFF',
+  'CAMUFLARSE',
+  'CEPO',
+  'AGACHARSE',
+  'LEVANTARSE',
+])
+
+/** Whether the interface gives the commando a tap on the ground now (`NO_POINT`). */
+export function takesPoint(u: Unit): boolean {
+  const running = u.kit?.running ?? null
+  return running === null || !NO_POINT.has(running)
 }
