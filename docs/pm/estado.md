@@ -10,7 +10,6 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VER-01.1 | revisor, Opus | `tarea/VER-01.1` | `5ad42a8` | 0 | Terminada en `04e5839` por `aed676ba412a24a04` (copia `agent-aed676ba412a24a04`); en revisión desde el 2026-12-24 |
 | VER-01.2 | implementador, Opus | `tarea/VER-01.2` | `5ad42a8` | 0 | La lente y el gesto (diseño del usuario, `mirilla.md` §3.1; roja no dispara). La hace `a551290cff4d811f2` (copia `agent-a551290cff4d811f2`); rebasa sobre VER-01.1 |
 
 «Desde» es el commit del que sale la rama.
@@ -25,6 +24,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| VER-01.1 | `1ed70ae` | El rifle, y a qué se puede apuntar con cualquier arma. Revisión: INTEGRAR a la primera; el camión reventado como blanco, corregido después |
 | VEH-01.2 | `2541401` | El atropello. Una revisión fallida: el camión parado contra un tronco mataba. Suite entera sobre SOL-07.1: 1507 pasan, 4 omitidos |
 | SOL-07.1 | `cc0a957` | El comando detenido y el hostil. Revisión: INTEGRAR a la primera, con la suite entera. `SAVE_VERSION` 10 |
 | UI-02 | `a9c4187` | «Mapa y objetivos», aprobada por el usuario sin caja ni barra. Una revisión fallida (tabletas, `vh`, «adelante»); la segunda, corta, la hizo el PM para cerrar la versión |
@@ -34,4 +34,3 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 | FLU-04 | `3b83574` | «Jugar misión», aprobada por el usuario. Una revisión fallida: Enter abría otra misión que la iluminada |
 | UI-04 | `4cc7299` | 33 sonidos convertidos, sin conectar. Revisión: INTEGRAR a la primera |
 | VEH-08.1 | `3da37e4` | Vehículos sólidos que empujan, con VEH-01.1. Una revisión fallida: no apartaba, y no se podía subir a la balsa desde algunos sitios. `SAVE_VERSION` 8 |
-| SOL-08 (documento) | `d67b2c3` | `guarnicion.md`, revisado por el PM. Partida en tres: en casa y salir, crear patrullas en marcha, refuerzos |

@@ -199,7 +199,7 @@ P1 · L · Depende de: BASE-01 · Misiones 0001 0002 0004 0005 0007 0008 0009 00
 
 **Investigado:** [mirilla.md](docs/motor/mirilla.md). Es la tercera arma de `ClassAUDisparar`; lo costoso es la lente.
 
-- [ ] **VER-01.1 · El rifle en la simulación** (M). §1.2, §1.4 a §1.6 y §3.2: alcance 1000, 100 de daño, 10 ticks, una bala por tiro, la media altura deducida (sin subir `SAVE_VERSION`), `MIRI` de `PENDING_EFFECTS` a `EFFECTS`. Con ella, para todas las armas: la máscara de blancos (ni muertos, ni balsa, ni señuelo, ni cepo, ni lancha), el enfriamiento, que hoy acaba un tick antes, y sacar un arma levanta al agachado. De paso, corregir `disparo.md` (§1.6 y §2), `navegacion.md` y `ejecutable.md` (`SELE` es `mundo+0x230`; `0x248` es `TIP`), `vehiculos.md` (la bandera `0x10` es `ARMA_ESTATICA`) y `ruidos-eventos.md` (el `PING`). *Hecho cuando:* pasan las pruebas 1 a 8, 10 y 12 de §3.5.
+- [x] **VER-01.1 · El rifle en la simulación.** Hecha en `1ed70ae`: [guns.ts](src/sim/world/verbs/guns.ts), `SCOPE_SHOT` en [shot.ts](src/sim/shot.ts) y, para todas las armas, a qué se puede apuntar en [aimable.ts](src/sim/world/verbs/aimable.ts).
 - [ ] **VER-01.2 · La lente y el gesto** (M). Depende de VER-01.1 para probarla entera. §1.3 y §3.1. Decidido por el usuario el 2026-12-24 (**nuestro**; sustituye a «soltar dispara»): al tocar el verbo aparece la lente; roja si no se puede disparar; se arrastra con el dedo cogiéndola; fuera de ella, mover el mapa y el zoom, como siempre; doble toque sobre la lente que no está roja, dispara; roja, no. Capturas para el usuario. *Hecho cuando:* pasan las pruebas 13 y 14, y en la 2 se mata a un soldado a más de 400 con el dedo.
 - [ ] **VER-01.3 · Desde la balsa** (S). Depende de VER-01.1. §1.7. *Hecho cuando:* pasa la prueba 11.
 
@@ -324,6 +324,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 P3 · S · Depende de: BASE-01 · Modelo: Sonnet, tras investigar
 
 **Falta:** el reloj sobre la bomba (`.RELOJ`, `FUN_00592930`). El tic-tac no es un ruido: los soldados no lo oyen.
+- Mientras dura su explosión, la bomba sigue parando los tiros (`0x4e55b0`); en el port deja de ser blanco al estallar.
 
 ### [ ] VER-14 · Detalles de la balsa
 
@@ -338,6 +339,7 @@ P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 P3 · M · Depende de: BASE-01 · Modelo: Opus, tras investigar
 
 **Falta:** medir la velocidad de arrastrarse (hoy, inferida), la parte del cuerpo bajo el agua a media transparencia (`sector+0x24 >> 1`), la colisión del buzo (`FUN_00461440`, bits `0x20000` y `0x800000`), el choque de cuerpos en muros y escaleras, y la escalada anulada a media pared. La postura con varios seleccionados está por comprobar.
+- **La altura del agachado:** en el original, 1/8 de la suya (de 40 a 5; `FUN_0055f980`, `0x6dc4b0`); en el port no cambia. Cuenta para la vista, los tiros y las explosiones ([mirilla.md](docs/motor/mirilla.md) §1.2).
 
 ---
 
