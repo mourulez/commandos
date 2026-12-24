@@ -280,7 +280,7 @@ En el original, un comando en un vehículo no tiene su pila de verbos: el vehíc
 
 ### Lo que se ve de una balsa (observado)
 
-`bicho+0x218` apunta al habitáculo en el que va el personaje, y su `+0x10` es la clase de vehículo (tierra 1, agua 2, aire 4, balsa 8, arma estática `0x10`, cabina `0x20`). Al subir (`FUN_00538530`), `FUN_005375c0` **lo saca de las listas 8 y `0x10`, las que mira la vista, salvo si la clase es `0x10`**: solo sigue a la vista quien se sienta en un nido de ametralladora. A los de la balsa no los ve nadie, ni los soldados ni la lancha.
+`bicho+0x138` es el vehículo en el que va el personaje; el `+0x218` de ese vehículo apunta a su habitáculo, cuyo `+0x10` es la clase (tierra 1, agua 2, aire 4, balsa 8, arma estática `0x10`, cabina `0x20`). Al subir (`FUN_00538530`), `FUN_005375c0` **lo saca de las listas 8 y `0x10`, las que mira la vista, salvo si la clase es `0x10`**: solo sigue a la vista quien se sienta en un nido de ametralladora. A los de la balsa no los ve nadie, ni los soldados ni la lancha.
 
 Lo que se ve es **la balsa**, un objeto que con un comando dentro es del bando 2: el soldado suelto recibe `MSGA_VEHICENEMIGO_VISTO`. **Inf.:** la lancha la toma también como blanco, porque la máscara de su `acLVigilar` es `0x18` (aliado u objeto).
 
