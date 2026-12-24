@@ -223,13 +223,19 @@ P1 · S · Depende de: SOL-07.1 · Modelo: Opus, tras investigar
 
 Hecha en `2a4cd8d`. La tierra es pared para el buceador y no cuenta entre los sectores que pisa (`steppedSectors`, [navMesh.ts](src/sim/nav/navMesh.ts); [verbos.md](docs/motor/verbos.md)).
 
-### [ ] VEH-09 · No se puede volver a subir a la balsa
+### [x] VEH-09 · No se puede volver a subir a la balsa
 
-P0 · S · Fallo que ha visto el usuario (2026-12-24) · Modelo: Opus
+Hecha en `addcc42`: `boardingPoint`, `walkToBoard` y `besideCraft` ([boarding.ts](src/sim/world/vehicles/boarding.ts); [vehiculos.md](docs/motor/vehiculos.md)). Con la balsa en agua profunda no se encontraba por dónde subir. Quedan 3 casos de la 2, con la balsa en (509, 1769), en los que el paseo se atasca, quizá con un tronco.
 
-**Falta:** en la 1, tras bajar de la balsa, a veces ningún comando puede volver a subir, tampoco el marine: dicen «imposible». Sale de `boardingPoint` ([boarding.ts](src/sim/world/vehicles/boarding.ts)), que no encuentra punto de orilla.
+### [ ] VEH-10 · Tocar la balsa con un comando delante, y bajar varios
 
-**Hecho cuando:** donde un comando ha podido bajar, puede volver a subir, y una balsa que se ve junto a la orilla se puede coger.
+P1 · S · Vistos al revisar VEH-09 · Modelo: Opus
+
+**Falta:**
+- el toque selecciona al comando que está de pie delante de la balsa (`unitAt` va antes que `elementAt` en [gameSession.ts](src/engine/game/gameSession.ts)): recién bajado hacia el sur tapa su centro y parece que no deja subir. Mirar qué hace el original con un comando seleccionado y otro elemento bajo el toque;
+- en la 1, bajando los tres a la vez, el boina verde se quedó en la balsa. Sin mirar por qué: quizá no había hueco en la orilla.
+
+**Hecho cuando:** con el comando delante se puede tocar la balsa para subir, y se sabe por qué no bajó el tercero, y baja si hay sitio.
 
 ### [ ] VER-02 · Arpón del marine
 
