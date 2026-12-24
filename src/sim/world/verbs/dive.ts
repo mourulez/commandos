@@ -1,14 +1,14 @@
 // The diving suit (ClassAuBucear): diving, going to the raft under water and coming out.
 
 import { DIVE_OUT_USE } from '../../craft'
-import { sectorsUnder } from '../../nav/navMesh'
+import { LAND, overlapsType, steppedSectors } from '../../nav/navMesh'
 import { lying, type WorldObject } from '../../objects'
 import { DIVE_SOUND } from '../../sound'
 import { endVerbAction, type VerbAction } from '../../verbAction'
 import { type Kit, setAllowed, slotOf } from '../../verbs'
 import { gotoClaim, say } from '../actions'
 import { touching } from '../bodies'
-import { SHALLOW_WATER } from '../ground'
+import { meshOf, SHALLOW_WATER } from '../ground'
 import type { Sim } from '../internals'
 import { SEQ } from '../poses'
 import type { Unit } from '../unit'
@@ -18,12 +18,25 @@ import { walkTo } from '../walking/route'
 import type { VerbMechanic } from './mechanic'
 
 /**
- * FUN_004226f0: every sector the body stands on (MSGO_MOTOR_GETSECTORESPISADOS) is shallow
- * water. It is the condition to dive and, while diving, to come out.
+ * The condition to dive and, while diving, to come out (FUN_004226f0): every sector the body
+ * stands on (`steppedSectors`) is shallow water. Diving, the land is a wall and not one of them, so
+ * he comes out right by the shore, his body over it. On foot, the shore he could step on is one of
+ * them: to dive, the whole body has to be in the water.
+ *
+ * Then the simulator has its say (FUN_00461440, on MSGO_MOTOR_SETBUCEAR). To dive, the body cannot
+ * overlap land, steppable or not; OURS: asked here, so that the suit does not show where it would
+ * do nothing (the game shows it and refuses). To come out, it cannot overlap deep water; OURS: not
+ * asked, because what the sectors stood on let through is only the deep water behind a strip of
+ * land or past a corner, and there the game shows the suit and refuses too.
  */
 export function canDive(w: Sim, u: Unit): boolean {
-  const under = sectorsUnder(w.mesh, u.x, u.y, u.radius)
-  return under.length > 0 && under.every((i) => w.mesh.sectors[i]!.typeId === SHALLOW_WATER)
+  const mesh = meshOf(w, u)
+  const under = steppedSectors(mesh, u.x, u.y, u.z, u.radius, u.sector)
+  return (
+    under.length > 0 &&
+    under.every((i) => mesh.sectors[i]!.typeId === SHALLOW_WATER) &&
+    (u.diving || !overlapsType(mesh, LAND, u.x, u.y, u.radius))
+  )
 }
 
 /** Whether the diving suit can take the passenger out (auUsarVehiculo method 17, FUN_00434c70). */
@@ -136,9 +149,8 @@ function diveContact(w: Sim, u: Unit, action: VerbAction, id: string): boolean {
 /**
  * Out of the water (ClassAuBucear method 10, MSGO_MOTOR_SETBUCEAR 0, and method 13,
  * FUN_00422d50, which puts it back in the world's list if it is not in it): the walk under way
- * stops, the animation and the sound go and it says NM. Only
- * reached where the suit shows, in shallow water (`canDive`). The game's simulator would refuse
- * while the body overlaps an obstacle (FUN_00461440): not modelled.
+ * stops, the animation and the sound go and it says NM. Only reached where the suit shows, in
+ * shallow water (`canDive`).
  */
 function surface(w: Sim, u: Unit): void {
   endOrder(u)

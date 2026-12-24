@@ -6,7 +6,8 @@ import { hullEdgeContact, type HullContact } from './hull'
 
 export type Point = [number, number]
 
-/** Sector types (SEC): 1 shallow water, 3 deep water. */
+/** Sector types (SEC): 0 land, 1 shallow water, 3 deep water. */
+export const LAND = 0
 const SHALLOW_WATER = 1
 export const DEEP_WATER = 3
 /** SEC flags: 1 ramp or stairs (`INCLINADO`), 4 not walkable (`NOTRANSITABLE`), 8 (unnamed). */
@@ -360,9 +361,8 @@ export function locate(mesh: NavMesh, x: number, y: number, zHint = 0): number {
 }
 
 /**
- * The sectors a body of radius `r` at (x, y) stands on: the motor's answer to
- * MSGO_MOTOR_GETSECTORESPISADOS (its list at `motor+0x6c` / `+0x70`). ASSUMED: the sectors the
- * body's circle overlaps; how the motor fills its list has not been read. In index order.
+ * The sectors the circle of radius `r` at (x, y) overlaps, in index order. Not the motor's answer
+ * to MSGO_MOTOR_GETSECTORESPISADOS, which leaves out the ones behind a wall (`steppedSectors`).
  */
 export function sectorsUnder(mesh: NavMesh, x: number, y: number, r: number): number[] {
   const { grid } = mesh
@@ -387,6 +387,41 @@ export function sectorsUnder(mesh: NavMesh, x: number, y: number, r: number): nu
     }
   }
   return [...found].sort((a, b) => a - b)
+}
+
+/**
+ * Whether a body of radius `r` at (x, y) overlaps a sector of type `typeId`, as FUN_00437f20 asks
+ * for the pedestrian's simulator: the centre is on the inner side of every edge's line, or less
+ * than `r` outside it (so, past a corner, a little more than the circle).
+ */
+export function overlapsType(
+  mesh: NavMesh,
+  typeId: number,
+  x: number,
+  y: number,
+  r: number,
+): boolean {
+  const { grid } = mesh
+  const c0 = Math.max(0, Math.floor((x - r - grid.x0) / grid.size))
+  const c1 = Math.min(grid.cols - 1, Math.floor((x + r - grid.x0) / grid.size))
+  const r0 = Math.max(0, Math.floor((y - r - grid.y0) / grid.size))
+  const r1 = Math.min(grid.rows - 1, Math.floor((y + r - grid.y0) / grid.size))
+  for (let row = r0; row <= r1; row++) {
+    for (let col = c0; col <= c1; col++) {
+      for (const index of grid.cells[row * grid.cols + col]!) {
+        const s = mesh.sectors[index]!
+        const b = s.bounds
+        if (s.typeId !== typeId) continue
+        if (x + r < b.x0 || x - r > b.x1 || y + r < b.y0 || y - r > b.y1) continue
+        const near = s.points.every(([px, py], e) => {
+          const [nx, ny] = inwardNormal(s, e)
+          return (x - px) * nx + (y - py) * ny >= -r
+        })
+        if (near) return true
+      }
+    }
+  }
+  return false
 }
 
 /** Where a straight segment leaves the walkable sectors: through a wall. */
@@ -662,6 +697,52 @@ export function wallContact(
 ): WallContact | null {
   const found = walkerWall(mesh, x, y, z, radius, start, current)
   return found ? (found.contact as WallContact) : null
+}
+
+/** Room for sectors in the motor's list (FUN_00440ff0). */
+const MAX_STEPPED = 8
+
+/**
+ * The sectors a body of `radius` at (x, y, z) stands on: the commando's motor's answer to
+ * MSGO_MOTOR_GETSECTORESPISADOS (FUN_00446650), its list at `motor+0x6c` (how many) and `+0x70`.
+ * MotorAliado empties it at the start of the simulator's tick (method 28, `0x441390`) and adds
+ *   - during phase 4 (method 32, FUN_00445f20, from the bumper, FUN_00460de0), the sector behind
+ *     every edge the body touches that is NOT a wall to it, answered or not: one it can step on,
+ *     within the step up or down. For a diver the land is a wall, and so is the deep water for a
+ *     walker: neither is ever in the list, however much the body overlaps it;
+ *   - at the end (method 29, FUN_00441b50), the one its centre is in (`bicho+0xe4`; `current`).
+ * Whether it walks or not: phase 4 goes on every tick.
+ */
+export function steppedSectors(
+  mesh: NavMesh,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  current: number,
+): number[] {
+  const found: number[] = []
+  const add = (index: number) => {
+    if (index >= 0 && found.length < MAX_STEPPED && !found.includes(index)) found.push(index)
+  }
+  bodyWallContact(mesh, x, y, 0, { kind: 'circle', radius }, current, (t) => {
+    const wall = stops(
+      mesh,
+      mesh.sectors[t.sector]!,
+      t.neighbour,
+      current,
+      x,
+      y,
+      z,
+      t.p,
+      t.nx,
+      t.ny,
+    )
+    if (!wall) add(t.neighbour)
+    return false
+  })
+  add(current)
+  return found
 }
 
 /** FUN_0043a460 for a circle against the edge p–q (tangent (ny, −nx), from p to q). */

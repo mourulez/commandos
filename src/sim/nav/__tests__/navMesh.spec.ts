@@ -10,8 +10,10 @@ import {
   locate,
   navMeshFor,
   nearestWalkablePoint,
+  overlapsType,
   sectorZ,
   sectorsUnder,
+  steppedSectors,
   traceCentre,
   wallContact,
   type WallTouch,
@@ -77,6 +79,51 @@ describe('sectorsUnder', () => {
     expect(sectorsUnder(mesh, 195, 50, 10)).toEqual([1, 2])
     expect(sectorsUnder(mesh, 105, 50, 10)).toEqual([0, 1])
     expect(sectorsUnder(mesh, 500, 50, 10)).toEqual([])
+  })
+})
+
+describe('steppedSectors', () => {
+  /** Land, shallow water, deep water, each 100 wide; the land may be up a wall. */
+  const strip = (up = 0) =>
+    buildNavMesh(
+      gridSec(
+        [0, 1, 3].map((typeId, c) => ({ c, r: 0, typeId, ...(c === 0 && up ? { bz: up } : {}) })),
+        3,
+        1,
+      ),
+    )
+
+  it("a diver's: not the land, however much his body is over it, but the deep water, yes", () => {
+    const mesh = navMeshFor(strip(), true)
+    expect(steppedSectors(mesh, 101, 50, 0, 10, 1)).toEqual([1])
+    expect(steppedSectors(mesh, 150, 50, 0, 10, 1)).toEqual([1])
+    expect(steppedSectors(mesh, 195, 50, 0, 10, 1)).toEqual([2, 1])
+  })
+
+  it("a walker's: the land he can step on, not what is a wall to him", () => {
+    expect(steppedSectors(strip(), 105, 50, 0, 10, 1)).toEqual([0, 1])
+    expect(steppedSectors(strip(16), 105, 50, 0, 10, 1)).toEqual([1])
+    expect(steppedSectors(strip(), 195, 50, 0, 10, 1)).toEqual([1])
+  })
+
+  it('nothing off the map', () => {
+    expect(steppedSectors(strip(), 500, 50, 0, 10, -1)).toEqual([])
+  })
+})
+
+describe('overlapsType', () => {
+  it('a body over a sector of that type, whoever could step on it', () => {
+    const mesh = buildNavMesh(
+      gridSec(
+        [0, 1, 3].map((typeId, c) => ({ c, r: 0, typeId })),
+        3,
+        1,
+      ),
+    )
+    expect(overlapsType(mesh, 0, 105, 50, 10)).toBe(true)
+    expect(overlapsType(mesh, 0, 111, 50, 10)).toBe(false)
+    expect(overlapsType(mesh, 3, 195, 50, 10)).toBe(true)
+    expect(overlapsType(mesh, 3, 105, 50, 10)).toBe(false)
   })
 })
 

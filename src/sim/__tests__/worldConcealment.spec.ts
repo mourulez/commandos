@@ -303,6 +303,40 @@ describe('the diving suit', () => {
     expect(stack(a)).toEqual(['AGACHARSE', 'PISTOLA', 'MANO', 'CAMUFLARSE', 'TRAJEBUZO'])
   })
 
+  it('comes out right by the shore, over the land, and not touching the deep water', () => {
+    const w = world(450)
+    const a = w.unit('A')!
+    w.command({ type: 'verb', unit: 'A', verb: 'TRAJEBUZO' })
+    w.step()
+    w.command({ type: 'moveTo', unit: 'A', x: 595, y: 50, run: false })
+    run(w, 200)
+    // In the shallow water still, but his body is over the deep one.
+    expect(a.sector).toBe(5)
+    expect(stack(a)).toEqual([])
+
+    w.command({ type: 'moveTo', unit: 'A', x: 250, y: 50, run: false })
+    run(w, 400)
+    expect(a.x - a.radius).toBeLessThan(300)
+    expect(stack(a)).toEqual(['TRAJEBUZO'])
+    w.command({ type: 'verb', unit: 'A', verb: 'TRAJEBUZO' })
+    w.step()
+    expect(a.diving).toBe(false)
+    w.command({ type: 'moveTo', unit: 'A', x: 250, y: 50, run: false })
+    run(w, 200)
+    expect(Math.abs(a.x - 250)).toBeLessThan(3)
+  })
+
+  it('on foot, dives by the deep water, a wall to him', () => {
+    const w = world(450)
+    const a = w.unit('A')!
+    w.command({ type: 'moveTo', unit: 'A', x: 650, y: 50, run: false })
+    run(w, 400)
+    expect(a.x + a.radius).toBeGreaterThan(600)
+    w.command({ type: 'verb', unit: 'A', verb: 'TRAJEBUZO' })
+    w.step()
+    expect(a.diving).toBe(true)
+  })
+
   it('the same orders give the same state', () => {
     const play = () => {
       const w = world(450)
