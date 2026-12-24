@@ -10,8 +10,8 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VER-01.1 | implementador, Opus | `tarea/VER-01.1` | `integracion/fase-b-3` | 0 | El rifle en la simulación. Lanzada el 2026-12-24 |
-| VER-01.2 | implementador, Opus | `tarea/VER-01.2` | `integracion/fase-b-3` | 0 | La lente y el gesto (diseño nuevo del usuario, `mirilla.md` §3.1). Lanzada el 2026-12-24 a la vez; se integra después, rebasada sobre VER-01.1 |
+| VER-01.1 | revisor, Opus | `tarea/VER-01.1` | `5ad42a8` | 0 | Terminada en `04e5839` por `aed676ba412a24a04` (copia `agent-aed676ba412a24a04`); en revisión desde el 2026-12-24 |
+| VER-01.2 | implementador, Opus | `tarea/VER-01.2` | `5ad42a8` | 0 | La lente y el gesto (diseño del usuario, `mirilla.md` §3.1; roja no dispara). La hace `a551290cff4d811f2` (copia `agent-a551290cff4d811f2`); rebasa sobre VER-01.1 |
 
 «Desde» es el commit del que sale la rama.
 
