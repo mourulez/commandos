@@ -26,8 +26,9 @@ import type { VerbMechanic } from './mechanic'
  * Then the simulator has its say (FUN_00461440, on MSGO_MOTOR_SETBUCEAR). To dive, the body cannot
  * overlap land, steppable or not; OURS: asked here, so that the suit does not show where it would
  * do nothing (the game shows it and refuses). To come out, it cannot overlap deep water; OURS: not
- * asked, because what the sectors stood on let through is only the deep water behind a strip of
- * land or past a corner, and there the game shows the suit and refuses too.
+ * asked, because what the sectors stood on let through is only the deep water that is a wall to him
+ * (not walkable, behind a strip of land or past a corner), and there the game shows the suit and
+ * refuses too.
  */
 export function canDive(w: Sim, u: Unit): boolean {
   const mesh = meshOf(w, u)
