@@ -2,16 +2,16 @@
 
 Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir después de un corte. Qué falta por hacer está en [to-do.md](../../to-do.md). Aquí solo va lo que está en marcha.
 
-- **Rama de integración:** ninguna abierta. El 2026-12-24 se consolidó en `main` una versión jugable de las misiones 1 y 2, a petición del usuario, que vuelve en unos días. **Al volver:** crear `integracion/fase-b-2` desde `main`, apuntarla aquí y usarla en los encargos en lugar de `docs/agents-a-claude`
+- **Rama de integración:** `integracion/fase-b-2`, desde `main` (`aa70712`, la versión jugable consolidada el 2026-12-24)
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** primero VEH-01.2, que está casi terminada (tests y revisión), y continuar SOL-07.1, que está a medias; después, en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.1 a 01.3, VER-16 y VEH-01.3. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** terminar VEH-01.2 y SOL-07.1 y, con las dos integradas, **consolidar** (pedido por el usuario el 2026-12-24); después, en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.1 a 01.3, VER-16 y VEH-01.3. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| SOL-07.1 | implementador, Opus | `tarea/SOL-07.1` | `dcf4301` | 0 | **Aparcada a medias** el 2026-12-24 por el límite de uso y para cerrar la versión: un solo commit `wip`, sin comprobar, copia `agent-ae0f8ff9897ea01c3`. Al volver: otro implementador que continúe la rama, con el encargo de `to-do.md`; confirmar la vista de la lancha sobre la balsa antes de tocar `aboard`. La siguiente `SAVE_VERSION` es la 10 |
-| VEH-01.2 | implementador, Opus | `tarea/VEH-01.2` | `5273e9c` | 0 | **Aparcada casi terminada** el 2026-12-24 (`7d7fd42`, 4 commits, copia `agent-ac580c1ef0aef0a55`): faltaban su pasada de tests y el informe. Al volver: rebasar, las cuatro comprobaciones y a revisar |
+| SOL-07.1 | implementador, Opus | `tarea/SOL-07.1` | `dcf4301` | 0 | Retomada el 2026-12-24 por `ae0f8ff9897ea01c3` desde el commit `wip` (copia `agent-ae0f8ff9897ea01c3`). La siguiente `SAVE_VERSION` es la 10 |
+| VEH-01.2 | implementador, Opus | `tarea/VEH-01.2` | `5273e9c` | 0 | Retomada el 2026-12-24 por `ac580c1ef0aef0a55` (copia `agent-ac580c1ef0aef0a55`): faltan sus comprobaciones y el informe |
 
 «Desde» es el commit del que sale la rama.
 
