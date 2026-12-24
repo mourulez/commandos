@@ -103,7 +103,8 @@ export function vehicleBodies(w: Sim): VehicleBody[] {
     const wreck = wrecked(o)
     if (drivable(o) || (wreck && o.shown)) add(`obj:${o.id}`, o, o, o.craft.vehicle, wreck)
   }
-  for (const u of w.units) if (u.vehicle && inPhysics(u)) add(`unit:${u.id}`, null, u, u.vehicle, false)
+  for (const u of w.units)
+    if (u.vehicle && inPhysics(u)) add(`unit:${u.id}`, null, u, u.vehicle, false)
   return out
 }
 

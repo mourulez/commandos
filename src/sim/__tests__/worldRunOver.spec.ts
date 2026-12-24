@@ -160,6 +160,36 @@ describe('a truck at a run', () => {
     expect(lines(w)).toEqual(['DI'])
   })
 
+  it('hits him on each tick while he falls, and he dies only once; the body, no more', () => {
+    // Before the truck in the list, he is taken along by it.
+    const he: UnitInit = { ...beret(X + 112), ...COMANDO, side: 2 }
+    const w = world([driver, he], [{ ...truck(), unitsBefore: 2 }])
+    const a = w.unit('A')!
+    w.command({ type: 'moveTo', unit: 'D', x: 900, y: 150, run: true })
+    lines(w)
+    const phases: string[] = []
+    const said: string[] = []
+    let blows = 0
+    let sounds = 0
+    for (let i = 0; i < 60; i++) {
+      w.step()
+      const lost = w.events.filter((e) => e.type === 'energy').length
+      if (a.death?.phase === 'body') expect(lost).toBe(0)
+      blows += lost
+      said.push(...lines(w))
+      sounds += w.takeSounds().length
+      const phase = a.death?.phase ?? 'alive'
+      if (phase !== phases[phases.length - 1]) phases.push(phase)
+    }
+    // The game counts them all as energy lost (FUN_005135c0, before it looks at how he is).
+    expect(blows).toBeGreaterThan(10)
+    expect(phases).toEqual(['alive', 'dying', 'falling', 'dead', 'body'])
+    expect(said).toEqual(['SD', 'DI'])
+    expect(sounds).toBe(0)
+    expect(a.energy!.current).toBe(0)
+    expect(w.bloodPools).toHaveLength(1)
+  })
+
   it('backwards too', () => {
     const w = world([driver, soldier('S', 700 - 101)], [{ ...truck(), x: 700 }])
     w.command({ type: 'moveTo', unit: 'D', x: 150, y: 150, run: true })

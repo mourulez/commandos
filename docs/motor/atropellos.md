@@ -238,6 +238,7 @@ El atropello (§1.1) es `runsOver` ([craft.ts](../../src/sim/craft.ts)), la regl
 Lo que sale de la regla, como en el original:
 
 - a quien va subido, dentro de una casa o camuflado no le llega nada: no está en la lista;
+- el que cae sigue en la lista y recibe un impacto en cada tick de contacto, que no hace nada (ni voz, ni sonido, ni otra muerte); si es un aliado, cada uno cuenta como energía perdida (`FUN_005135c0` manda el tipo 9 a la misión en `0x513781`, antes de mirar cómo está). Al cuerpo ya no le llega ninguno;
 - un camión que **empuja contra una pared** sin avanzar conserva su paso (el método 12 de `SimAutoOrg`, `0x4355e0`, solo marca que está bloqueado; **inf.** lo demás): mandado corriendo, hiere a quien toque su cara delantera aunque no se mueva;
 - cuando el centro del otro ya está dentro del casco, sin vértice cerca, `n` va del punto del vehículo a él (`FUN_0043db30`, tipo 1).
 
