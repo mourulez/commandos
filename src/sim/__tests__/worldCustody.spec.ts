@@ -180,7 +180,7 @@ describe('he gets free (example E)', () => {
     expect(squad.memory.state).toBe(SQUAD_STATE.conflict)
     run(w, 4)
     expect(a.y).toBeGreaterThan(from)
-    for (const id of ['C', 'S1', 'S2']) expect(w.unit(id)!.gun?.mode, id).not.toBe(GUN_MODE.none)
+    for (const id of ['C', 'S1', 'S2']) expect(w.unit(id)!.gun?.mode).not.toBe(GUN_MODE.none)
   })
 
   it('unseen for 5 ticks, he is forgotten, with no ATAK', () => {

@@ -208,6 +208,15 @@ function attackTarget(corporal: Unit, target: SquadTarget, host: SquadHost): voi
   target.changed = true
 }
 
+/**
+ * MSGA_ORDEN_KILL_HOSTAGES (FUN_0054e4d0): all of them, the prisoners too. The list is copied: a
+ * prisoner nobody has seen of late is forgotten as he gets free.
+ */
+function attackAll(corporal: Unit, targets: readonly SquadTarget[], host: SquadHost): void {
+  const all = [...targets]
+  for (const t of all) attackTarget(corporal, t, host)
+}
+
 /** The soldier goes for nobody, and waits for an order. */
 function release(s: PlaceMemory): void {
   s.target = null
@@ -347,7 +356,7 @@ export function soldierHurt(squad: Squad, id: string, host: SquadHost): void {
   if (id === squad.corporal || passive(squad) || !corporal || !commands(corporal)) return
   const { targets } = squad.memory
   if (targets.length === 0) enter(squad, SQUAD_STATE.looking, corporal, host)
-  for (const t of [...targets]) attackTarget(corporal, t, host)
+  attackAll(corporal, targets, host)
 }
 
 /** MSGA_REPORT_PATROLMUERTO (FUN_005511a0): it leaves the formation, and then as if hurt. */
@@ -382,7 +391,7 @@ export function succeed(squad: Squad, host: SquadHost): void {
     if (u && (!heir || energy(u) > energy(heir))) heir = u
   }
   if (!heir) {
-    for (const t of [...m.targets]) forget(squad, t, host)
+    while (m.targets[0]) forget(squad, m.targets[0], host)
     dead.watch = null
     return
   }
@@ -459,7 +468,7 @@ function stepCorporal(squad: Squad, corporal: Unit, host: SquadHost): void {
     sendOrders(squad, host)
     // MSGA_ORDEN_KILL_HOSTAGES (FUN_0054e4d0): a patrol that arrests nobody attacks who it sees.
     // So does MSGA_ANDAR_CRISIS, with the one he was going for.
-    if (found.watched) for (const t of [...m.targets]) attackTarget(corporal, t, host)
+    if (found.watched) attackAll(corporal, m.targets, host)
   }
   attack(squad, corporal, found.attacked ?? found.watched, host)
   endTick(squad)

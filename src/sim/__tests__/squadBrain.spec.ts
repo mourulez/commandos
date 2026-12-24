@@ -504,22 +504,22 @@ describe('its prisoners (FUN_00550290)', () => {
     expect(p.hands.get('A')).toEqual({ mode: CUSTODY.normal, owner: null })
   })
 
-  it('one free again and seen less than 5 ticks ago is attacked; if not, forgotten', () => {
-    for (const [unseen, voice, left] of [
-      [4, ['C ATAK'], 1],
-      [5, [], 0],
-    ] as const) {
+  it.each([
+    [4, ['C ATAK'], [{ mode: TARGET_MODE.attack }]],
+    [5, [], []],
+  ])(
+    'one free again, unseen for %i ticks: attacked under 5, or else forgotten',
+    (n, said, left) => {
       const p = holding()
       p.see(['S1'], ['A', -30, 0])
       p.step()
-      p.corporal.targets[0]!.unseen = unseen
+      p.corporal.targets[0]!.unseen = n
       p.log.length = 0
       p.host.setCustody('A', CUSTODY.normal, null)
-      expect(p.log).toEqual(voice)
-      expect(p.corporal.targets).toHaveLength(left)
-      if (left) expect(p.corporal.targets[0]!.mode).toBe(TARGET_MODE.attack)
-    }
-  })
+      expect(p.log).toEqual(said)
+      expect(p.corporal.targets).toMatchObject(left)
+    },
+  )
 
   it('goes for another commando with the prisoner behind: he is the last to be given soldiers', () => {
     const p = holding()
