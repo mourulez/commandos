@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { CRAFT_TYPE, type CraftParams, runsOver } from '../craft'
+import { CRAFT_TYPE, CRAFT_USE, type CraftParams, runsOver } from '../craft'
 import type { ObjectInit } from '../objects'
 import type { UnitInit, World } from '../world'
 import { beret, lines, marine, run, seq, soldier, world } from './fixtures'
@@ -240,6 +240,37 @@ describe('what does not hurt', () => {
     const w = drives([soldier('S', X + 105)], true, { runsOver: false })
     run(w, 100)
     expect(w.unit('S')!.energy!.current).toBe(100)
+  })
+
+  it.each([
+    ['walks into it', false],
+    ['gets into it', true],
+  ])('a truck that a trunk has stopped, its run still asked for, when he %s', (_how, boards) => {
+    const he = { ...beret(620, 170), rider: { skills: 0, use: CRAFT_USE.seat } }
+    const trunk = { id: 'TRONCO', x: 510, y: 130, z: 0, radius: 10, height: 40, polygon: null }
+    const w = world([driver, he], [truck()], undefined, { obstacles: [trunk] })
+    const a = w.unit('A')!
+    const t = w.object('CAMION')!
+    w.command({ type: 'moveTo', unit: 'D', x: 900, y: 150, run: true })
+    run(w, 60)
+    const at = t.x
+    // Its front, at the trunk's side.
+    expect(at + 70).toBeGreaterThan(485)
+    expect(at + 70).toBeLessThanOrEqual(500)
+    if (boards) w.command({ type: 'use', unit: 'A', object: 'CAMION' })
+    else w.command({ type: 'moveTo', unit: 'A', x: 400, y: 170, run: false })
+    let nearest = Infinity
+    for (let i = 0; i < 80 && !a.aboard; i++) {
+      w.step()
+      nearest = Math.min(nearest, a.x - (t.x + 70))
+    }
+    expect(nearest).toBeLessThan(11)
+    expect(t.craft!.order).toMatchObject({ x: 900, speed: 10 })
+    expect(t.x).toBeCloseTo(at, 0)
+    expect(a.energy!.current).toBe(100)
+    expect(a.aboard !== null).toBe(boards)
+    // Nothing is left of its step (the bumper's answer 2, FUN_004356b0).
+    expect(t.craft!.vehicle.lastStep).toEqual({ dx: 0, dy: 0 })
   })
 
   it('a truck that stands, or goes by without touching', () => {

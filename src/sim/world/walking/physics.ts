@@ -35,7 +35,8 @@ export interface BodyPhysics {
   obstacles: boolean
   /**
    * A hull's phase 8 (OURS, `ObstacleField.hullOverlaps`): whether the body at (x, y) turned by
-   * `angle` runs into a CHOQ volume. A step that does is not taken.
+   * `angle` runs into a CHOQ volume. The truck's bumper answers 2 to it (0x45bca0): nothing is left
+   * of the step nor of the turn (FUN_0043ec10 at 0x43f062, FUN_004356b0), and it is tried again.
    */
   hullBlocked?(x: number, y: number, angle: number): boolean
 }
@@ -63,11 +64,12 @@ export function reseedPhysics(w: Sim): void {
  * that ends with the body against a wall that stops it is bent (phase 4, FUN_0043d3d0): a round
  * body slides along it at the radius + 0.1 or goes round its corner at the radius + 0.01
  * (FUN_0043c720 / FUN_0043d110); a hull, as `hullWallStep` says. One that ends touching an
- * obstacle is bent round it (phase 8, FUN_0043ec10 → FUN_0043e9d0). The first valid attempt is
- * taken, its turn too; with none, the body stays where it is this tick (the simulator's method
- * 12). Only the obstacles are reported: the route follower never hears of walls
- * (MSGA_COLISION_MURO is dropped by the go-to order). Returns them, and the step the simulator
- * is left with: the corrected one that moved it, or the one asked if none did.
+ * obstacle is bent round it (phase 8, FUN_0043ec10 → FUN_0043e9d0); a hull is stopped by it, its
+ * step and its turn left at 0 (`hullBlocked`). The first valid attempt is taken, its turn too;
+ * with none, the body stays where it is this tick (the simulator's method 12). Only the obstacles
+ * are reported: the route follower never hears of walls (MSGA_COLISION_MURO is dropped by the
+ * go-to order). Returns them, and the step the simulator is left with: the one of the attempt
+ * taken, or the one asked if none was.
  */
 export function move(
   w: Sim,
@@ -115,7 +117,12 @@ export function move(
       }
       continue
     }
-    if (physics.hullBlocked?.(cx, cy, angle)) break
+    if (physics.hullBlocked?.(cx, cy, angle)) {
+      vx = 0
+      vy = 0
+      turn = 0
+      continue
+    }
     const contact = physics.obstacles ? w.obstacles?.contact(cx, cy, u.z, u) : null
     if (contact) {
       contacts.push(contact)
