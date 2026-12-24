@@ -203,8 +203,8 @@ export interface GameSession {
   tap(x: number, y: number): void
   /** A long press on the map: on a commando, adds it to the selection. */
   longPress(x: number, y: number): void
-  /** Whether the point (CSS px relative to the canvas) is on the sniper's lens, if it is out. */
-  scopeHits(x: number, y: number): boolean
+  /** A finger goes down there (CSS px relative to the canvas): whether it takes the sniper's lens. */
+  takeScope(x: number, y: number): boolean
   /** The finger that took the lens has moved (CSS px). */
   dragScope(dx: number, dy: number): void
   /** The baked map changed: the occluders must be cloned again. */
@@ -305,6 +305,8 @@ export function createGameSession(
    * or the multiple one's (MULTIPLE). Changing the selection disarms it.
    */
   const armed = new Map<string, VerbId>()
+  /** The simulation tick in which the last armed verb got its target: it runs in the next one. */
+  let orderedAt = -1
   /** The commandos a patrol held in the last tick. */
   let heldBefore: string[] = []
 
@@ -532,11 +534,14 @@ export function createGameSession(
     for (const notice of sim.takeNotices()) bus.emit('engine:mission', missionReport(notice))
   }
 
-  /** Those of the selected whose rifle is out: the lens is theirs. A verb armed hides it. */
-  function snipers(): Unit[] {
-    if (armed.has(interfaceKey())) return []
-    return selectedUnits().filter(scopeOut)
-  }
+  /** Those of the selected whose rifle is out: the lens is theirs. */
+  const snipers = (): Unit[] => selectedUnits().filter(scopeOut)
+
+  /**
+   * Whether a verb with a target hides the lens: while it is armed and, once its order is given,
+   * until the tick that runs it, which puts the rifle away.
+   */
+  const scopeHidden = () => armed.has(interfaceKey()) || (state?.loop.tick ?? 0) <= orderedAt
 
   /** A shot of `shooters`' weapons at map pixel (`mx`, `my`): at whoever or whatever is there. */
   function shotsAt(shooters: readonly Unit[], mx: number, my: number): Command[] {
@@ -561,7 +566,7 @@ export function createGameSession(
     if (!state) return
     const { sim, context } = state
     const { camera } = context
-    const shooters = snipers()
+    const shooters = scopeHidden() ? [] : snipers()
     scope.update(shooters.length > 0, {
       width: camera.viewWidth,
       height: camera.viewHeight,
@@ -1115,6 +1120,7 @@ export function createGameSession(
       if (verb) {
         lastTap = null
         armed.delete(interfaceKey())
+        orderedAt = state.loop.tick
         const [wx, wy] = groundPoint(mx, my)
         const hit = targetAt(
           state.sim.units,
@@ -1308,7 +1314,7 @@ export function createGameSession(
       select(commando.id, true)
     },
 
-    scopeHits: (x, y) => scope.hits(x, y),
+    takeScope: (x, y) => scope.take(x, y),
     dragScope: (dx, dy) => scope.dragBy(dx, dy),
 
     invalidateOccluders() {

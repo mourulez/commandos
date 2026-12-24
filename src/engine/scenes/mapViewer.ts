@@ -632,7 +632,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       onChange: applyCamera,
       onZoomEnd: applyResolution,
       onUserMove: () => glide.cancel(),
-      grab: { hits: game.scopeHits, onDrag: game.dragScope },
+      grab: { take: game.takeScope, onDrag: game.dragScope },
       onLongPress: (x, y) => {
         if (!layerVisible.entityMarkers && !layerVisible.tilePicker) game.longPress(x, y)
       },

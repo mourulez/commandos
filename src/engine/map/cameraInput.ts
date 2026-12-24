@@ -26,8 +26,8 @@ export interface CameraInputOptions {
    * one is nothing. A second pointer lets go of it: from then on it is a pinch.
    */
   grab?: {
-    /** Whether the point (CSS px relative to the canvas) is on it. */
-    hits: (x: number, y: number) => boolean
+    /** Whether the point (CSS px relative to the canvas) is on it: then that pointer has it. */
+    take: (x: number, y: number) => boolean
     onDrag: (dx: number, dy: number) => void
   }
 }
@@ -103,7 +103,7 @@ export function attachCameraInput(
     pointers.set(e.pointerId, p)
     const slop = e.pointerType === 'mouse' ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH
     tap = pointers.size === 1 ? { id: e.pointerId, ...p, time: performance.now(), slop } : null
-    grabbed = tap !== null && (grab?.hits(p.x, p.y) ?? false)
+    grabbed = tap !== null && (grab?.take(p.x, p.y) ?? false)
     stopLongPress()
     if (tap && (onLongPress || grabbed)) {
       const pressed = tap

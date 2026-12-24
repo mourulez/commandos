@@ -52,6 +52,7 @@ describe('the scope on the screen (OURS, §3.1 and §3.5 test 13)', () => {
     expect(scope.hits(400, 180)).toBe(false)
     scope.update(true, VIEW)
     expect([scope.x, scope.y, scope.shown]).toEqual([400, 180, true])
+    scope.take(400, 180)
     scope.dragBy(50, 20)
     scope.blocked = true
     scope.update(true, VIEW)
@@ -74,11 +75,37 @@ describe('the scope on the screen (OURS, §3.1 and §3.5 test 13)', () => {
 
   it('keeps its centre on the screen when dragged and when the screen shrinks', () => {
     const scope = shown()
+    scope.take(400, 180)
     scope.dragBy(-1000, 1000)
     expect([scope.x, scope.y]).toEqual([0, 360])
+    scope.take(0, 360)
     scope.dragBy(790, 0)
     scope.update(true, { ...VIEW, width: 640, height: 300 })
     expect([scope.x, scope.y]).toEqual([640, 300])
+  })
+
+  it('taken by its edge and pushed past the screen, it comes back at the same distance', () => {
+    const scope = shown()
+    expect(scope.take(430, 180)).toBe(true)
+    for (let i = 0; i < 38; i++) scope.dragBy(-11, 0)
+    // The finger is at x 12, 30 px to the right of a centre that would be at -18.
+    expect(scope.x).toBe(0)
+    scope.dragBy(10, 0)
+    expect(scope.x).toBe(0)
+    scope.dragBy(78, 0)
+    expect([scope.x, scope.y]).toEqual([70, 180])
+    // Taken again, it starts from where it is.
+    scope.dragBy(-500, 0)
+    expect(scope.take(20, 180)).toBe(true)
+    scope.dragBy(5, 0)
+    expect(scope.x).toBe(5)
+  })
+
+  it('a tap while it is not there does nothing', () => {
+    const scope = new Scope()
+    scope.update(false, VIEW)
+    expect(scope.tap(400, 180, 1000)).toBe('none')
+    expect(scope.tap(400, 180, 1100)).toBe('none')
   })
 
   it('a double tap on it is one shot; a lone tap or a slow second one, nothing', () => {
@@ -119,6 +146,7 @@ describe('the scope on the screen (OURS, §3.1 and §3.5 test 13)', () => {
   it('a drag between two taps breaks the pair', () => {
     const scope = shown()
     expect(scope.tap(400, 180, 1000)).toBe('none')
+    scope.take(400, 180)
     scope.dragBy(5, 0)
     expect(scope.tap(400, 180, 1200)).toBe('none')
   })

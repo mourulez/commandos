@@ -58,6 +58,8 @@ export class Scope {
   private width = 0
   private height = 0
   private zoom = 1
+  /** Where the finger that has it would have its centre, off the screen too. */
+  private held: readonly [number, number] = [0, 0]
   /** When the lens was last tapped: half a double tap. */
   private tapped = -Infinity
 
@@ -83,10 +85,22 @@ export class Scope {
     return this.shown && Math.hypot(x - this.x, y - this.y) <= radius
   }
 
-  /** The finger that took it moves by (dx, dy): so does it, without jumping under the finger. */
+  /** A finger goes down at the screen point: whether it is on the lens, and has it from now on. */
+  take(x: number, y: number): boolean {
+    this.held = [this.x, this.y]
+    return this.hits(x, y)
+  }
+
+  /**
+   * The finger that took it moves by (dx, dy): so does it, without jumping under the finger. Its
+   * centre stops at the edge of the screen and, when the finger comes back, waits for it: the
+   * lens keeps its distance to the finger.
+   */
   dragBy(dx: number, dy: number): void {
     this.tapped = -Infinity
-    this.moveTo(this.x + dx, this.y + dy)
+    const [x, y] = this.held
+    this.held = [x + dx, y + dy]
+    this.moveTo(...this.held)
   }
 
   /**
@@ -95,6 +109,7 @@ export class Scope {
    * first of another pair.
    */
   tap(x: number, y: number, now: number): ScopeTap {
+    if (!this.shown) return 'none'
     if (!this.hits(x, y)) {
       this.tapped = -Infinity
       this.moveTo(x, y)

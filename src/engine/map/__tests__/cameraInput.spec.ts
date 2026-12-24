@@ -135,7 +135,7 @@ describe('What a finger takes over the map (the scope lens)', () => {
     })
     const detach = attachCameraInput(base.canvas, base.camera, {
       ...base.events,
-      grab: { hits: (x, y) => Math.hypot(x - thing.x, y - thing.y) <= 50, onDrag },
+      grab: { take: (x, y) => Math.hypot(x - thing.x, y - thing.y) <= 50, onDrag },
     })
     const touch = (type: string, x: number, y: number, pointerId = 1) =>
       base.canvas.dispatchEvent(
@@ -213,7 +213,7 @@ describe('What a finger takes over the map (the scope lens)', () => {
     onDrag.mockClear()
     const finish = attachCameraInput(canvas, camera, {
       ...events,
-      grab: { hits: () => true, onDrag },
+      grab: { take: () => true, onDrag },
     })
     touch('pointermove', 300, 150)
     touch('pointerup', 300, 150)
