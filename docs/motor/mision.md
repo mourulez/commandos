@@ -83,7 +83,7 @@ La espera se arma con 100: si se arma en el tick E, el final sale en **E + 101**
 
 ### 3.2 `FUN_004656a0`, paso a paso
 
-`vivos` (`FUN_005f4f40`) = los de C que ni están muertos (la bandera `+0x228 & 0x1000`) ni son presos encerrados (dentro de algo, `+0x138`, y con el estado `+0x180` a 2). `total` = cuántos hay en C.
+`vivos` (`FUN_005f4f40`) = los de C que ni están muertos (la bandera `+0x228 & 0x1000`) ni son presos encerrados (dentro de algo, `+0x138`, y con el modo `+0x180` a 2, Detenido). El que va detrás del cabo que lo ha detenido cuenta como vivo ([detencion.md §6.3](detencion.md#63-qué-cuenta-como-capturado)). `total` = cuántos hay en C.
 
 Esa bandera no la pone el impacto (`FUN_00512790`, que solo deja a `ClassAcMuerte` en el estado 3), sino su tick siguiente, al empezar a caer (`0x512d66`, en `FUN_005129d0`).
 
@@ -122,7 +122,7 @@ evaluar():
 
 - `dentro` cuenta a los de C que están en el vehículo; tienen que ser tantos como `vivos`.
 - Sin vehículo de huida se salta la parte del vehículo: basta con los objetivos.
-- Que `+0x180 == 2` sea «preso» es **inf.**: es lo que busca la cárcel en sus ocupantes (`FUN_004ef470`) y lo que mira la 0013 en su `PRES`.
+- `+0x180 == 2` es «detenido» (`FUN_004fc1a0`): también lo busca la cárcel en sus ocupantes (`FUN_004ef470`) y lo mira la 0013 en su `PRES`.
 
 ## 4. Los finales y los avisos (obs.)
 
@@ -355,7 +355,7 @@ El sector 83 es `(1769, 1674) (1833, 1730) (1835, 1868) (1733, 1776)`. Cuenta el
 - **`who`:** el objetivo se busca por el nombre del personaje (`PATR_0001`) o del elemento, y se guarda su id. Las casas y los árboles del VOL llevan el de su polígono, que es también el de sus eventos.
 - **Se guarda** todo menos lo que viene de la misión ([guardado.md](guardado.md)).
 
-**Falta:** los presos encerrados, que no son `vivos`: aún no existen.
+**Falta:** los presos encerrados, que no son `vivos`: no los hay hasta la cárcel (SOL-07.2). El que solo está detenido no cambia nada aquí.
 
 **Nuestro:**
 

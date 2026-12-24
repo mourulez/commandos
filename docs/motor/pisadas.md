@@ -210,7 +210,7 @@ La paleta del pool B (`FUN_00578ac0`) tiene 64 niveles × 3 colores RGB565 y dep
    - `d² > 6400` (más de 80 u), o
    - `|atan2°(Δy, Δx) − ángulo_última| > 10` **y** `d² > 1600` (más de 40 u). Aquí `atan2°` es `FUN_0041efc0`, en grados dentro de `[0, 360)`. La resta no se envuelve: 359° frente a 1° cuenta como 358°.
 5. `bicho+0x138 == 0` (fuera de un habitáculo).
-6. `*(bicho+0x180)` no vale ni 1 ni 2. Es una estructura `{estado, quién}` que tocan `AcDetenido`, `AcUsaHabitaculo` (que pone 2) e `Intendencia04`. El significado de 1 y 2 queda abierto.
+6. `*(bicho+0x180)` no vale ni 1 ni 2. Es el modo de detenido, `{modo, dueño}`: 1 es Vigilado y 2, Detenido ([detencion.md §2](detencion.md)).
 
 **Crear la pisada** (`FUN_004fb8a0`):
 
@@ -264,11 +264,11 @@ Supuestos del port:
 - Siempre se usa el patrón normal: la cámara solo escala la imagen ya compuesta y no hay zoom de juego.
 - No se dibuja la dirección 4.
 - Oscurecer multiplicando en 8 bits es lo mismo que las máscaras RGB565 salvo el redondeo de los bits bajos.
-- **Rastro, nuestro:** la primera pisada se mide desde donde empieza el comando; el rastro siempre está activo (no hay `AcSerEspia` ni detenidos), y la vuelta 500 + 1 se hace quitándola de la lista.
+- **Rastro, nuestro:** la primera pisada se mide desde donde empieza el comando; el rastro siempre está activo (no hay `AcSerEspia`), menos en un comando detenido, y la vuelta 500 + 1 se hace quitándola de la lista.
 
 ## 8. Abierto
 
-- Qué miden `*(bicho+0x180)` (1 y 2), `FUN_00559320` (el espía) y `[0x76aae0] & 2`.
+- Qué miden `FUN_00559320` (el espía) y `[0x76aae0] & 2`.
 - De dónde sale `AcDejarRastro+0x20` (el parámetro de `ctorAccionT`).
 - `AcPisar+0x2c` no se inicializa en el constructor, así que el pie del primer paso depende de la memoria.
 - **Orden de los coeficientes del plano.** `AcPisar` (`0x520458`) y el cargador del SEC (`0x6148cd`) calculan `x·[+0x20] + y·[+0x24] + [+0x28]`, mientras que la depuración `SECTOR: Z=` (`0x55d037`) calcula `x·[+0x24] + y·[+0x20] + [+0x28]`. [sec.md](../formatos/sec.md) fija el orden con estadística sobre los datos; habría que comprobar qué campo del fichero acaba en `+0x20`.

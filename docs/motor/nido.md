@@ -33,7 +33,7 @@ Método y herramientas en [docs/formatos/ejecutable.md](../formatos/ejecutable.m
 
 - **Constructor** (`FUN_005102a0`): a menos de 100 (`+0x2c`, al cuadrado) se baja; dispara 10 ticks (`+0x30`); la alarma, 20 ticks después del cuerpo (`+0xa4`).
 - **Estado** (`FUN_0050f2f0`, 20 ticks cada uno, `+0xe8`): 1 fuera del nido (`DISPARAR`, y `DISPARAR_OFF` si tiene blanco), 2 fuera disparando (`MSGA_DISPARAR_SIN_OBJETIVO` al punto), 3 en calma (`CANONERO`), 4 apuntando (`CANONERO`), 5 disparando (`CANONERODISPARAR`, `MSGA_DISPARAR` al nido).
-- **Ve un comando** (`FUN_005109f0`, `FUN_005101e0`): uno detenido o muriéndose no es blanco; uno que se mueve lo **alerta** (`+0xd0`). Si está a menos de `RANGOVISION` grados de donde empezó el nido (`FUN_0050fdd0`), lo hace su blanco, le presta atención 10 ticks y lo mira 5.
+- **Ve un comando** (`FUN_005109f0`, `FUN_005101e0`): uno detenido o muriéndose no es blanco; uno que se mueve, o que ya es hostil ([detencion.md](detencion.md)) aunque esté quieto, lo **alerta** (`+0xd0`). Si está a menos de `RANGOVISION` grados de donde empezó el nido (`FUN_0050fdd0`), lo hace su blanco, le presta atención 10 ticks y lo mira 5.
 - **Atención** (`FUN_00510dd0`): mientras lo mira, `MSGA_FIJAR_VISTA` a su vista, la primera vez con «¡alto!» (`ALTO`); si deja de verlo, la cabeza mira donde apuntó; acabada (`FUN_00510100`), solo queda alertado si le han dado (`MSGA_IMPACTO`, `+0xcc`).
 - **Tick** (`FUN_00511170`): en calma (3), el nido vuelve a 100 por delante de donde empezó (`FUN_0050f820`); apuntando (4, `FUN_005107f0`), a menos de 100 del blanco se baja (1), sin atención vuelve a la calma, y si no manda `MSGA_APUNTAR` al nido y, a menos de 10° y alertado, dispara (5) 10 ticks; fuera (1, `FUN_005106b0`), con el blanco cerca se gira y le dispara con su fusil (2), lejos vuelve a subir y apunta, y sin blanco en 20 ticks sube y se calma.
 - **Un cuerpo**: «¡un muerto!» (`VMUE`) una vez y «¡alarma!» (`ALRM`) 20 ticks después.
@@ -50,7 +50,7 @@ Método y herramientas en [docs/formatos/ejecutable.md](../formatos/ejecutable.m
 - **Tomar el arma.** Con la plaza libre, el conductor la toca (la misma orden `use` que con un vehículo, y la misma marca), va, sube y queda sentado en `CANONERO`; disparando, `CANONERODISPARA`. Su pila es solo el verbo **nuestro** `NIDO` (id −4, rango 0, inmediato, de `auUsarVehiculo`; icono **nuestro**: `METR0000` de `METRBASE` con el conductor y el arma, `MTRS0003` y `METR0004`): bajar a su lado. Mientras está sentado, cada toque en el mapa es `MSGA_TORRETA_APUNTA`: al personaje o al objeto tocado (a sus pies) o al suelo; el nido gira y suelta una ráfaga. Con un comando, el nido no tiene `GIRO`. Los demás comandos seleccionados van al punto.
 - **Al artillero se le puede tocar** aunque vaya en un vehículo (el nido lo mete en la lista de selección): se le dispara, y el boina verde o el marine lo acuchillan por la espalda.
 
-**No está**: el `BUNKER` (ninguna de las dos misiones lo usa: el nido se pinta siempre), `AUTOMATICO` (ninguno lo es), `ARCO_RAFAGA`, reaccionar a lo que oye (lo oye, [ruidos-eventos.md](ruidos-eventos.md)), el arresto, la alarma general (el «¡alarma!» es solo la voz) y otro alemán que vuelva a sentarse en el nido.
+**No está**: el `BUNKER` (ninguna de las dos misiones lo usa: el nido se pinta siempre), `AUTOMATICO` (ninguno lo es), `ARCO_RAFAGA`, reaccionar a lo que oye (lo oye, [ruidos-eventos.md](ruidos-eventos.md)), la alarma general (el «¡alarma!» es solo la voz) y otro alemán que vuelva a sentarse en el nido.
 
 ### En el código
 

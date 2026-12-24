@@ -100,6 +100,8 @@ Así que **el cabo recorre la ruta con el mismo `acPatrulla`** de los soldados s
 | Andando, primera fila (`i < columnas`) | el cabo | igual | `FORMY` |
 | Andando, el resto | el soldado `i − columnas` | 0 | `FORMY` |
 
+**Mientras la patrulla tiene blancos**, los sitios que cuelgan del cabo van `trunc(1,5·FORMY)` más atrás (`0x54c66b`): la primera fila, a **75** en vez de a 30, con sitio para los presos.
+
 Andando van **en fila**: cada soldado sigue al de delante de su columna. El punto es `ref + derecha·(cos, sin)(a + 90°) − detrás·(cos, sin)(a)`. Para el cabo (`FUN_00550140`, al reunirse y para ver si alguno se queda atrás), `a` es el rumbo de la referencia. Para el soldado, `a` es su copia de ese rumbo (abajo).
 
 **La orden** (`MSGA_ORDEN_MUEVETE`, observado). El cabo no manda el sitio cada tick: lo manda solo a los soldados que tienen la marca (bit 0 de `+0x13c`, uno por soldado, registros de `0x18` desde `+0x128`):

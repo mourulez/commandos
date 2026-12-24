@@ -246,6 +246,8 @@ Por cada blanco, y sumando después 1 a sus ticks sin ver:
 - **Visto en este tick** (los ticks sin ver valen 0): si no está en modo 3 ni 4 y ya es hostil para otra patrulla (modo de detenido 3 o 4), `ATAK` y modo 3. El vigilado (1 o 2) más cercano al cabo queda en `+0xb0`; el hostil (3 o 4), en `+0xb4`.
 - **No visto:** en modo 3 sigue contando para `+0xb4`; en 1 y 2, **tolerancia + 5**; en 4 y 5, nada más que contarlo.
 
+Antes de contarlo, al visto lo pone de acuerdo con el modo de detenido del comando (`FUN_00550290`): en modo 5, o preso de otro cabo, **se borra**; preso de este y aún no en modo 0, `DETE` y la orden de seguirlo ([detencion.md §4.1](detencion.md#41-la-orden)); en modo 3 el blanco y el comando sin ser hostil, lo hace hostil.
+
 ### 2.3 Cuándo ataca
 
 El blanco pasa a modo 3 y el cabo dice `ATAK` (una vez) cuando:
@@ -401,7 +403,7 @@ El `ALRM` es un ruido de tipo 3 (pánico): qué despierta es de la alarma (SOL-0
 
 `REPORT_PATROLHERIDO` (cada impacto, también el que mata) y `REPORT_PATROLMUERTO` (`FUN_005511a0`) hacen lo mismo:
 
-- **con blancos: todos a modo 3** (`ATAK`);
+- **con blancos: todos a modo 3** (`ATAK`), **los presos también**, que quedan libres antes (`FUN_0054e4d0`);
 - **sin blancos: estado 7**, sea cual sea el que tenía. La patrulla se para donde está y el cabo da una vuelta mirando. Es `LOOKBACK`, que vale siempre 1. Si ya estaba en 7, el contador no vuelve a empezar.
 
 El muerto (`FUN_0054aa40` → `FUN_005497b0`): sale de la lista, **los de detrás avanzan un puesto**, todos reciben sitio nuevo y las bajas (`+0x98`) suben 1. La formación se rehace con la regla de siempre: columnas = mín(`NCOLUMNS`, los que quedan).
@@ -418,7 +420,7 @@ El muerto (`FUN_0054aa40` → `FUN_005497b0`): sale de la lista, **los de detrá
 | --- | --- |
 | `AcpSargento`, con sus blancos, estado y contadores; `acPatrulla`, con su ruta y su punto; `AcVigilar`, `AcUsaHabitaculo`, `AcBuscador`, `AcpAndar` | `AcDisparar`, `AcPisar`, `AcMuerte` |
 
-El nuevo cabo **conserva su cuerpo, su arma y su energía**, y deja de ser soldado. Los demás cambian de cabo (`ORDEN_SETSARGENT`, `FUN_005472f0`) y reciben sitio nuevo; los detenidos cambian de dueño.
+El nuevo cabo **conserva su cuerpo, su arma y su energía**, y deja de ser soldado. Los demás cambian de cabo (`ORDEN_SETSARGENT`, `FUN_005472f0`) y reciben sitio nuevo; los detenidos cambian de dueño, pero nadie les repite la orden de seguir: **el preso se queda parado** donde esté ([detencion.md §6.2](detencion.md#62-le-pasa-algo-a-la-patrulla)).
 
 4. Baja el arma, y **el estado no cambia**: si patrullaba, sigue la ruta hacia el mismo punto desde donde esté el nuevo cabo; si estaba en conflicto, sigue con los mismos blancos y modos. **La muerte del cabo, por sí sola, no la hace mirar alrededor**: es su cuerpo, si alguien lo ve (§3.1), lo que la lleva a 6 y 7.
 
@@ -481,9 +483,9 @@ La marcha en calma sale de esas mismas reglas (squad.ts). Al empezar, los soldad
 ### 4.3 Lo nuestro y lo que no está
 
 - La **máscara** del que ataca (sin `0x400`, §1.4) y el elemento que se la salta (`vista+0x54`) no están: nada distingue aún el resultado, porque ver a un alemán atacando no hace nada en las patrullas (SOL-04.5), salvo la referencia, que se ve igual.
-- **El siguiente estado en calma** (`calmDown`) es `0xf` si el cabo está solo y hay salida, y si no, 0. Antes van los refuerzos (SOL-08; los datos, `combat.home`, ya están) y los presos (SOL-07.1). Mientras no haya refuerzos, un cabo solo con casa se iría del mapa en vez de ir a por ellos: en la 0000 no pasa, y las de la 0001 están cortadas.
+- **El siguiente estado en calma** (`calmDown`) es `0xf` si el cabo está solo y hay salida, y si no, 0. Antes van los refuerzos (SOL-08; los datos, `combat.home`, ya están) y los presos, a la cárcel (SOL-07.2). Mientras no haya refuerzos, un cabo solo con casa se iría del mapa en vez de ir a por ellos: en la 0000 no pasa, y las de la 0001 están cortadas.
 - **Las que detienen** cierran filas y relevan al cabo, porque es la marcha, pero ni un cuerpo ni una baja las para (`arrests`).
-- **Los presos y las bajas** ([detencion.md §6.2](detencion.md#62-le-pasa-algo-a-la-patrulla)): su sitio está en `soldierHurt` (atacarlos a todos), `succeed` (cambian de dueño, o quedan libres si no hay sucesor) y `calmDown` (a la cárcel).
+- **Los presos** se atienden ya ([detencion.md §9](detencion.md#9-en-el-port)), aunque nadie detiene todavía. Falta llevarlos a la cárcel (`calmDown`, SOL-07.2).
 - **El sucesor si todos están en casa** y la invencibilidad del cabo entonces son de SOL-08: hasta entonces, un soldado nunca está en casa.
 - Los **blancos en vehículos** (modo 4) **y en casas** (modo 5), el aviso al chocar con un comando y `PASO` son de SOL-04.7: hoy, un comando que se mete en una casa o en el camión es uno que se pierde de vista.
 - La **tolerancia** está en los datos, pero no se usa: en una patrulla que no detiene, un blanco no pasa ni un tick vigilado.
@@ -496,18 +498,17 @@ La marcha en calma sale de esas mismas reglas (squad.ts). Al empezar, los soldad
 | --- | --- |
 | `+0xc8` en la memoria (el destino ya está: `CorporalMemory.destination`) | los ruidos y «alemán atacando» |
 | `NUMREGENSOLDIERS` de la casa y el estado `0x10`, en `calmDown` | los refuerzos (SOL-08) |
-| `DETENIDO.WAV`, con la detención; `PASOS.WAV` (`PASO`), que no se convierte aún. Por la [guía de audio](../../tools/README.md#pnpm-convertaudio) | los sonidos |
+| `PASOS.WAV` (`PASO`), ya convertido, en `PENDING_EFFECTS` | los sonidos |
 
 ### 4.5 Las que detienen (las cuatro de la 0001)
 
-**Decidido por el usuario:** harán lo mismo que en el original, sin ninguna regla provisional. Su conflicto da por hecho que el cabo va a por el comando y lo detiene, así que **hasta SOL-07.1 (la detención) y SOL-04.2 siguen como están: no reaccionan a nada** (`arrests`). Su marcha sí es la de todas. En la 0000 ninguna detiene.
+**Decidido por el usuario:** harán lo mismo que en el original, sin ninguna regla provisional. Su conflicto da por hecho que el cabo va a por el comando y lo detiene, así que **hasta que el cabo detenga (SOL-04.2) y haya cárcel (SOL-07.2) siguen como están: no reaccionan a nada** (`arrests`). Su marcha sí es la de todas. En la 0000 ninguna detiene.
 
 ## 5. Abierto
 
 - **Pisadas (entrega 3).** `FUN_0054a7c0`, con `SIGUEHUELLAS`: desde los estados 0 a 2 pasa a 3; en 3, solo sigue pisadas del mismo dueño y de número igual o mayor; en los demás queda pendiente (`+0xd4`). Falta contrastarlo con la tabla de pisadas del vigía.
 - **Sonidos y señuelo (entrega 4).** `FUN_0054eb00`: con blancos y sin apuntar, se gira hacia el ruido; sin ellos va (estado 6) si el ruido cae en su `.ZONE` o no tiene, y si no, explora donde está (7). Al tercer `DCOY` va a destruir el señuelo (4). Compara con `QUIE` y el código de «¿quién va?» es `QIEN`: ese grito no lo reconoce (errata del original). Sin leer con detalle qué hace con cada código.
 - **Casa, refuerzos y alarma (entrega 5).** `FUN_0054e3d0`, `FUN_0054a610`, `FUN_0054a3f0`, `FUN_0054e0b0` y `FUN_00547230`; qué hace `REGENERATEPATROL` y los eventos.
-- **La detención** (`ClassAcDetenido`, vtable `0x6ecd74`): el comando detenido sigue al cabo, y una orden del jugador lo suelta y provoca `ATAK`. Solo leída por encima.
 - Qué es `bicho+0x224` (110 en el cabo y 80 en los soldados; el sucesor copia el del cabo).
 - El orden exacto entre el cabo y sus soldados dentro de un tick depende de la lista de ejecución; en los ejemplos, el tick de la orden puede ir uno antes o después.
 

@@ -95,13 +95,13 @@ En 0x13 y 0x14 no atiende nada.
 
 **Al ver a un enemigo** (`FUN_004dc370`): `+0xcc`++, a la lista de enemigos (`+0x234`) y es el último visto (`+0x1e4`, que nadie borra). **Un enemigo muerto** (un comando muerto: el vigía manda cualquier elemento del bando 2, vivo o muerto, como `ENEMIGO_VISTO`) no pasa de ahí: no es objetivo ni sube la alerta; `FUN_004dad00` devuelve 0 (también con el detenido en modo 1 o 2; en modo 3, alerta = NERV·20 y 1) y queda `+0x154` = 1. Si está vivo, **alerta += trunc(2·d²)**, con d lo que se ha movido en este tick (`FUN_0055afd0`), y si sube, «se mueve» (`+0x150`); **si no es un comando**, alerta = NERV·20. Si es el más cercano (o el primero), es el objetivo (`+0x8c`; su punto y su nombre, `+0x94..+0xac`, se quedan después del tick: son los que usa `FIJAR_VISTA`); **a menos de 50**, alerta = NERV·20. Si ya ha visto un muerto, alerta += `max(1, NERV/25)`.
 
-**El tick** (`FUN_004dc990`), fuera de 0x13 y 0x14: primero la máquina (método 11); luego, con alerta > NERV, `MSGA_PATRULLA_SETVEL(2,5)` (`FUN_004da970`), y al bajar, `VELNORMAL`; con `+0xcc` > 2 y el enemigo moviéndose, alerta = NERV·20; luego los temporizadores, `FUN_004dc210` (el detenido) y el método 10.
+**El tick** (`FUN_004dc990`), fuera de 0x13 y 0x14: primero la máquina (método 11); luego, con alerta > NERV, `MSGA_PATRULLA_SETVEL(2,5)` (`FUN_004da970`), y al bajar, `VELNORMAL`; con `+0xcc` > 2 y el enemigo moviéndose, alerta = NERV·20; luego los temporizadores, `FUN_004dc210` (alertado, hace hostil a su objetivo, y lo suelta al perderlo o cambiarlo: [detencion.md §1.2](detencion.md#12-los-soldados-sueltos-y-los-demás-nunca-detienen-pero-lo-hacen-hostil); `markHostile`) y el método 10.
 
 Inf.: con NERV = 1, cualquier paso en el cono basta para disparar; un comando quieto a más de 50 no sube la alerta.
 
 ### Girarse, `ALTO` y disparar
 
-- **m17**, con objetivo: **`ALTO`** (`FUN_004d9ca0`: `FUN_005da680(2, 'ALTO', bicho, 0,75)`, y `MSGA_HAS_SIDO_DESCUBIERTO` / `MSGA_ALTO` a los enemigos), evento 7, **estado 6**.
+- **m17**, con objetivo: **`ALTO`** (`FUN_004d9ca0`: `FUN_005da680(2, 'ALTO', bicho, 0,75)`, y `MSGA_HAS_SIDO_DESCUBIERTO` / `MSGA_ALTO` a los enemigos: el segundo solo avisa en el retrato, **no para al comando**, [detencion.md §3.3](detencion.md#33-msga_alto-no-para-a-nadie-salvo-con-una-opción)), evento 7, **estado 6**.
 - **6**: se gira hacia el objetivo (inf., `FUN_004dc800`), 5 ticks; luego 7.
 - **Entrar en 7**: deja de ver alemanes atacando y perros (`CLEARVIS(0x480)`), **`FL_VIS_ALEMAN_ATACANDO`**, apunta (`FUN_004dc870`), **`CAFU`** (carga el fusil) si la alerta < NERV, `+0x1d8` = 40.
 - **En 7**: sin objetivo, lo pierde (`FUN_004dc030`). Con objetivo y **alerta ≥ NERV, pasa a 0xf** y, sin volver, sigue con lo de 7: el contador baja si es mayor que 0 y, con el enemigo moviéndose y el contador por debajo de 1, **`ALTO`** y 40 otra vez. En 7 no se apunta cada cierto tiempo. Salir: `MSGA_DISPARAR_OFF`.
@@ -249,7 +249,7 @@ Supuestos:
 - `FUN_004dad90`, `FUN_004dc800` y `FUN_004db360`.
 - `.SIGUEHUELLAS` y `FUN_004db4c0`.
 - Los compañeros (`FUN_004dc140`: cada 250 ticks, 62 con alerta, se gira hacia un `COMPANERO` y escanea 50).
-- El detenido (`bicho+0x180`, `FUN_004dc210`, `MSGA_DETENIDO_SETMODE`) y la alarma general (`ClassIntendencia`, `MSG_ALARMA`).
+- La alarma general (`ClassIntendencia`, `MSG_ALARMA`).
 
 ## Direcciones
 

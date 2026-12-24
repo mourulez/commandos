@@ -139,7 +139,7 @@ En MAPA0001 la lancha no suelta nada mientras espera. Se mueve en el tick 1203; 
 
 - **`MSGA_ENEMIGO_VISTO(elemento, posición)`** guarda el elemento (`+0x50`) y la posición (`+0x28`) y llama a `FUN_004f7f80`:
   - si está muriéndose o muerto (`+0x228 & 0x1000`, `FL_MUERTO`) y es su blanco, lo da por perdido (estado 3); muerto, nunca lo toma;
-  - si va en un habitáculo (`*(bicho+0x180) == 2`, los de la balsa), no lo toma;
+  - si está detenido (`*(bicho+0x180) == 2`, [detencion.md](detencion.md)), no lo toma. No tiene que ver con ir en la balsa: de esos ni se entera (abajo, [lo que ve de una balsa](#lo-que-se-ve-de-una-balsa-observado));
   - si no tiene blanco, lo toma; si es otro, solo si está más cerca, en el plano, que su blanco cuando lo tomó (`+0x40`); si es el suyo, lo vuelve a tomar si la posición no es la de la mira (`+0x28` ≠ `+0x34`), y como la mira lleva el alto sumado, **cada vez que lo ve**.
 - **Tomarlo** (`FUN_004f7d30`): lo guarda como blanco (`+0x54`), **suma a la z el alto de su volumen** (`+0x58` del bicho: apunta a lo alto de él), copia el punto a la mira (`+0x34..+0x3c`), guarda la distancia al cuadrado en el plano (`+0x40`), manda **`MSGA_FIJAR_VISTA(nombre, mira)`** a su `acLVigilar` y pasa al estado 2.
 - **`MSGA_ENEMIGO_PERDIDODEVISTA`**: ya no le interesa, sin blanco, estado 3.
@@ -278,6 +278,14 @@ En el original, un comando en un vehículo no tiene su pila de verbos: el vehíc
 
 **¿Es equivalente el verbo BARCA?** Sí. La foto en la mochila es solo la forma de elegir **a quién** bajar; lo que la foto pone en marcha es el cambio de acción del comando (pasos 1 a 4). El port pone ese mismo arranque en un verbo propio, `BARCA` (icono: el sprite `BARC0009` de `BARCA.WAD`), que la pila de cada comando subido enseña abajo del todo, con el traje de buzo (y la mira, si el vehículo la deja) encima: elegir a quién es elegirlo por su retrato, como para cualquier otro verbo. Con varios seleccionados, `BARCA` sale solo si todos van en la misma balsa, y tocarlo baja a cada uno con su propia búsqueda de sitio. Las diferencias son de interfaz: en el original se baja a uno sin seleccionarlo (tocando su foto en la mochila del vehículo seleccionado), y el port no enseña la mochila del vehículo. Para otro vehículo, otro verbo con su sprite: el camión tiene `CAMION` ([abajo](#el-camión)).
 
+### Lo que se ve de una balsa (observado)
+
+`bicho+0x218` apunta al habitáculo en el que va el personaje, y su `+0x10` es la clase de vehículo (tierra 1, agua 2, aire 4, balsa 8, arma estática `0x10`, cabina `0x20`). Al subir (`FUN_00538530`), `FUN_005375c0` **lo saca de las listas 8 y `0x10`, las que mira la vista, salvo si la clase es `0x10`**: solo sigue a la vista quien se sienta en un nido de ametralladora. A los de la balsa no los ve nadie, ni los soldados ni la lancha.
+
+Lo que se ve es **la balsa**, un objeto que con un comando dentro es del bando 2: el soldado suelto recibe `MSGA_VEHICENEMIGO_VISTO`. **Inf.:** la lancha la toma también como blanco, porque la máscara de su `acLVigilar` es `0x18` (aliado u objeto).
+
+En el port aún no es así: ver una balsa ocupada como vehículo enemigo está sin hacer. Los soldados de tierra ven a los pasajeros y la lancha no los toma (`aboard` en [patrolBoat.ts](../../src/sim/patrolBoat.ts), **nuestro**).
+
 ### La balsa pinchada (obs.)
 
 Un `MSGA_IMPACTO` a la balsa llega a sus acciones `acZodiac` y `acPilotaje`.
@@ -356,7 +364,7 @@ Con el polvo, la bala de un soldado (bando 2) hiere a la balsa o al camión de l
 Supuestos y diferencias:
 
 - La balsa se mueve después de los personajes, en el mismo tick.
-- Los pasajeros de un vehículo abierto (`acvehdescubierto`) siguen a la vista de los soldados: no se ha leído qué acción pone la bandera 0x10 que los deja en las listas de la vista.
+- Los pasajeros de la balsa siguen a la vista de los soldados de tierra. **Es una diferencia por corregir:** en el original se ve la balsa, no a ellos ([lo que se ve de una balsa](#lo-que-se-ve-de-una-balsa-observado)).
 - **La marca de la mano.** Con el ratón, el original enseña sobre el vehículo el cursor de usar (`CUR_USAR`, id `0x15`, `FUN_005e0f10`): una mano que tira de una palanca, animada. Con el dedo no hay cursor, así que el toque que sube a un vehículo (como el que coge un barril: la orden `use`) deja ese cursor donde ha caído, con sus dos fotogramas (`C_USAR1.RLE` y `C_USAR2.RLE`, cada uno con su punto caliente, 150 ms cada uno, como el juego), hasta que todos los comandos a los que iba han subido (su `auUsar` ha acabado), se cancela (otra orden) o mueren: la misma marca que el piolet ([escalar.md §7](escalar.md#7-lo-que-el-port-hace-distinto-nuestro)). Así se sabe que el toque no es un punto al que ir; mientras está, esos comandos no enseñan la marca de destino. La pila de verbos no cambia. En el original, mientras `auUsar` va de camino, su método 15 (`0x432100`) solo vuelve a poner la mano si el ratón pasa sobre algo que se usa: no hay marca que se quede.
 - **Varios a la vez.** Con varios seleccionados, el toque en el vehículo sube a todos los que pueden (cada uno con su `use`); los demás van al punto. El original solo lo hace con uno: con varios manda a cada uno el mismo punto (`MSGA_MULTIPLEACTUASOBREPUNTO`, que `FUN_005e0570` no mira si cae en un elemento), así que no suben (**nuestro**, decidido). Lo mismo con el barril: lo coge quien puede y los demás van a su pie.
 - `auUsar` va directo al punto de subida, en vez de ir primero al vehículo y tocarlo (desde tierra no siempre se llega a tocar una balsa en el agua), pero si la toca por el camino sube ahí mismo, como en el original. Si el camino acaba lejos del punto, dice NM.

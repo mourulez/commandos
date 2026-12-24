@@ -33,6 +33,7 @@ El inicializador estático `FUN_006d36f0` llena en `0x7b1808` una tabla de regis
 | `+0x2c` | disponible | obs. (`FUN_005e0270` lo pone a 0; `FUN_005dccd0` lo exige) |
 | `+0x30` | activo en su hueco | obs. (`FUN_005dcd20`) |
 | `+0x48` | acción que lo ejecuta | inf.: 40 = disparar (pistola, mirilla, arpón, granada, metralleta), 37 = cuchillo, 59 = agacharse, 57 = botiquín, 49 = bombas, 51 = señuelo, 52 = cepo… |
+| `+0x4c` | 1 = en marcha, un toque en el suelo se le pasa (y suelta a un detenido, `FUN_005e0570`) | obs.: 0 en `BALSA`, `BOMBATIEMPO`, `CARTUCHO`, `ACTIVADOR`, `SEGNUELO`, `ACTSENUELOON`, `ACTSENUELOOFF`, `CAMUFLARSE`, `CEPO`, `AGACHARSE` y `LEVANTARSE`; 1 en los demás ([detencion.md §5](detencion.md#5-lo-que-puede-hacer-el-jugador)) |
 | `+0x50` | subcomando (`PISTOLA`, `SUELTA`, `ACTIVA`, `DESACTIVA`, `LETAL`, `AGAC`, `LEVA`) | obs. |
 | `+0x70` | grupo de hueco | obs. (`FUN_005dccd0`, `FUN_005dcd20`) |
 | `+0x74` | 1 = inmediato, sin objetivo | inf. (1 en postura, traje, camuflarse, señuelo, bombas, cepo, uniforme, piolet; 0 en armas, mano, botiquín…) |

@@ -108,7 +108,7 @@ si no:
 | --- | --- |
 | `MSGA_DETENIDO_SETMODE` | §2.1 |
 | `MSGA_DETENIDO_GETINFO` / `MSGA_PREGUNTA_DETENIDO` | copia `{modo, dueño}` / contesta el dueño, o 0 si no está detenido |
-| `MSGA_ORDEN_MUEVETE` (detenido) | `FUN_004fcb40`: guarda referencia, derecha y detrás, copia el rumbo de la referencia y pasa a submodo 1; si ya seguía, solo cambia el registro. **No usa la velocidad de la orden** |
+| `MSGA_ORDEN_MUEVETE` (detenido) | `FUN_004fcb40`: guarda referencia, derecha y detrás, copia el rumbo de la referencia y pasa a submodo 1; si ya seguía, solo cambia el registro, y nada se nota: `AcpAndar` anda con su propia copia (`FUN_0053fa50`). **No usa la velocidad de la orden** |
 | `MSGA_ANDAR_BADFOLLOW` | no hay camino ni al sitio ni al cabo: se suelta él mismo, `SETMODE {0, 0}` (`FUN_004fc090`) |
 | `MSGA_ORDEN_ENTRA_EN_CARCEL`, `MSGA_ENTRADA_HABITACULO` | §7 |
 | `MSGA_ARGG` | muerto: `+0x24` = 0. El modo se queda como estaba |
@@ -208,7 +208,7 @@ Un preso sin ver no gasta tolerancia.
 
 ## 5. Lo que puede hacer el jugador
 
-**Suelta al detenido cualquier orden sobre el mapa**: un toque en el suelo, en un personaje o en un objeto, con un arma fuera o con un verbo ya armado. Hay dos caminos:
+**Suelta al detenido casi cualquier orden sobre el mapa**: un toque en el suelo, en un personaje o en un objeto, con un arma fuera o con un verbo ya armado. `FUN_005e0570` lo decide así: un toque sobre un elemento lo suelta siempre; uno en el suelo, si el verbo en marcha acepta puntos (`+0x4c` de su registro, [verbos.md §1.2](verbos.md#12-la-tabla-de-verbos-del-ejecutable-obs)). Hay dos caminos:
 
 - la interfaz, antes de pasar el toque al verbo en marcha (`FUN_005dcdc0`, llamada por `FUN_005e0570`): con la bandera 2, la quita y manda `SETMODE {0, 0}`;
 - `MSGA_ACTUASOBREELEMENTO` / `PUNTO` (y sus `DBLCLK`) en `FUN_00560bf0`: lo mismo.
@@ -218,6 +218,7 @@ Después **la orden sigue su curso** en ese mismo tick: si era andar, sale andan
 **No lo suelta:**
 
 - seleccionarlo, ni armar un verbo que pide objetivo (lo suelta el toque que viene después);
+- un toque en el suelo con un verbo en marcha que no acepta puntos (plegar la balsa, poner una bomba o el cepo, el señuelo, camuflarse, la postura), ni el toque en un muro con el que empieza a escalar (`FUN_005dffe0`);
 - **un verbo inmediato** (los de `+0x74` ≠ 0: señuelo, bomba, cepo…): su botón lo lanza con `FUN_005de2b0`, que no pasa por ahí. **Inf.:** un detenido puede dejar la bomba en medio de la patrulla y seguir preso;
 - **una orden con varios seleccionados**: `ClassSubInterfaceMultiple` saca de la selección a los detenidos (`FUN_005e19e0`, bit 8), así que la orden no les llega.
 
@@ -313,36 +314,36 @@ La tolerancia gastada es 0 en T+40 y 95 en T+41. El arranque y el giro pueden re
 
 ## 9. En el port
 
-**Hoy:** las que detienen no reaccionan a nada: `arrests` en [squadBrain.ts](../../src/sim/squadBrain.ts) corta `stepSquad`. Ningún soldado mira el modo del comando.
-
-**Datos:** no falta ninguno en `entities.json`. `formation.combat` ya trae `nonstop`, `jail`, `tolerance` y `distance`; `formX`, `formY` y `columns` están en `formation`; `XYZENTRADA`, en `acCasa`; `AcDetenido` con su `CARISMA`, en `actions`. Falta convertir **`DETENIDO.WAV`** (`pnpm convert:audio`), con los códigos `DETE` en `effects.ts` y `noise.ts`.
-
-**Propuesta de reparto:**
+**Hecho (SOL-07.1): el comando detenido, de §2 a §5, pero nadie detiene todavía.** Las patrullas que detienen siguen sin reaccionar a nada (`arrests` en [squadBrain.ts](../../src/sim/squadBrain.ts)): que el cabo detenga es de SOL-04.2, y la cárcel y quitar el corte, de SOL-07.2. En los tests detiene el propio test, con `World.setCustody`.
 
 | Pieza | Dónde |
 | --- | --- |
-| El modo, el submodo y la bandera; `setCustody(w, u, modo, dueño)` = `FUN_004fc850` + lo de `FUN_00560bf0`; el tick de seguir | módulo nuevo `src/sim/world/custody.ts` |
-| Cancelar el verbo en marcha | `takeOver` y `cancellable` de [running.ts](../../src/sim/world/verbs/running.ts) (métodos 10 y 13), comprobando cada fila de §3.1 |
-| Soltarlo con una orden | [orders.ts](../../src/sim/world/orders.ts): antes de aplicar un toque en el mapa, no al armar un verbo; y dejar fuera a los detenidos si la orden es de varios |
-| Vigilar, detener, `DETE`, modo 0, `0xa`, `KILL_HOSTAGES`, fin de la detención | `squadBrain.ts`: quitar el corte de `arrests`, y `TARGET_MODE` y `SQUAD_STATE` con los números que faltan. `SquadHost` necesita `custody(u)`, `setCustody` y el sonido `DETE` |
-| El sitio del preso y la primera fila a 75 | `formationPlace` y `sendPlace` de [squad.ts](../../src/sim/squad.ts) |
-| Hostil y no hacer caso al detenido | [brain.ts](../../src/sim/brain.ts), con el marcado (`+0x1dc`); [gunner.ts](../../src/sim/gunner.ts) y [patrolBoat.ts](../../src/sim/patrolBoat.ts) |
+| Los modos y lo que recuerda el comando | [custody.ts](../../src/sim/custody.ts) |
+| Detenerlo, seguir al cabo y soltarlo con una orden: `setCustody`, `followIn`, `stepCustody`, `freeByOrder` | [world/custody.ts](../../src/sim/world/custody.ts) |
+| Cancelar lo que hacía (§3.1) y qué verbos aceptan un toque en el suelo (§5) | `interrupt` y `takesPoint` de [running.ts](../../src/sim/world/verbs/running.ts) |
+| El repaso de los blancos, `DETE`, `KILL_HOSTAGES`, el fin de la detención y el sucesor | `validate`, `attackAll`, `custodyEnded` y `succeed` de [squadBrain.ts](../../src/sim/squadBrain.ts) |
+| El sitio del preso y la primera fila a 75 | `prisonerPlace` y `formationPlace` de [squad.ts](../../src/sim/squad.ts) |
+| Hostil, y no hacer caso al detenido | `markHostile` y `seeEnemy` de [brain.ts](../../src/sim/brain.ts); [gunner.ts](../../src/sim/gunner.ts) y [patrolBoat.ts](../../src/sim/patrolBoat.ts) |
 | Sin rastro lógico | `leaveTrails` de [marks.ts](../../src/sim/world/marks.ts) |
-| Pila sin postura, fuera de los grupos | el motor, al informar de `engine:verbs` y `engine:squad` |
+| Pila sin postura | `askPosture` de running.ts |
+| Fuera de los grupos, y soltar el verbo que se estuviera pidiendo | `withoutHeld` de [selection.ts](../../src/engine/game/selection.ts) y `noticeTheHeld` de `gameSession.ts` |
 
-**Campos que guardar** (y subir `SAVE_VERSION`):
+**Lo que ya cambia en las partidas:** un soldado suelto alertado hace hostil a su objetivo, y otro que lo vea se alerta en el acto aunque esté quieto (§1.2). Lo mismo el artillero del nido. En las patrullas, la primera fila de la formación va a 75 mientras hay blancos.
 
-- en `Unit`, `custody`: `mode`, `owner` (id o nulo), `held` (la bandera 2) y `fresh` (la `0x100`), `sub`, el sitio que sigue (`ref`, `right`, `behind`, rumbo copiado), los ticks parado y lo que guarde su buscador. Es casi `PlaceMemory`;
-- en el cerebro del soldado suelto, a quién marcó Hostil;
-- en `CorporalMemory`, lo que falte de cada blanco (la tolerancia gastada) y el contador de crisis (`+0x74`).
+**Se guarda** (`SAVE_VERSION` 10): en `Unit.custody`, `mode`, `owner`, `held` (la bandera 2), `step` (el submodo) y `walk` (su `AcpAndar`); en el cerebro del soldado suelto, `marked` (`+0x1dc`). La bandera `0x100` no: el motor compara quién estaba detenido en el tick anterior.
 
-**Dependencias.** Para §6.2 hacen falta las bajas y el sucesor (SOL-04.3). Sin la cárcel (SOL-07.2), la patrulla llegaría al estado `0xa` y a los 50 de la entrada sin poder seguir: no hay un final del original que no pase por ella, así que **SOL-07.1 sola deja a la patrulla parada en la puerta con el preso**. Conviene integrarlas juntas.
+**Nuestro:**
+
+- `AcpAndar` del detenido no manda nada al motor mientras lo tiene una acción de más prioridad (la que no se dejó interrumpir);
+- si todos los seleccionados están detenidos, se queda seleccionado el último;
+- con todos los blancos presos, el cabo pasa de 9 a formar en vez de a `0xa`, que es de SOL-07.2.
+
+**Falta para detener** (SOL-04.2): la tolerancia gastada de cada blanco (el 95 de §4.1), el paso del cabo a menos de 30 y el `SETMODE` cada 10 ticks. Para la cárcel (SOL-07.2): `0xa`, `0xb`, los submodos 2 y 3 y el contador de crisis (`+0x74`). Sin ella la patrulla se quedaría parada en la puerta con el preso, así que el corte se quita al final.
 
 ## 10. Abierto
 
 - En qué se nota `MotorPablo` frente a `MotorAliado` (choques, desniveles): sin comparar.
 - Qué pinta el aviso del retrato (efectos 1 y 2, `FUN_00563310`).
-- Si `+0xa0` del soldado suelto (§1.2) puede no ser 0 con un comando delante.
 - El orden exacto entre la interfaz, los cerebros y el cabo dentro de un tick: en los ejemplos, un tick arriba o abajo.
 - Qué hace el detenido que cancela la escalada a media altura (`FUN_004285a0` solo pone los estados a 0).
 - Quién pone los modos 1, 4 y 5: puede ser otro camino que no pase por `MSGA_DETENIDO_SETMODE`.
