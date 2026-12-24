@@ -10,7 +10,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| SOL-07.1 | implementador, Opus | `tarea/SOL-07.1` | `dcf4301` | 0 | Retomada el 2026-12-24 por `ae0f8ff9897ea01c3` desde el commit `wip` (copia `agent-ae0f8ff9897ea01c3`). La siguiente `SAVE_VERSION` es la 10 |
+| SOL-07.1 | revisor, Opus | `tarea/SOL-07.1` | `475df82` | 0 | Terminada en `1e65c93` por `ae0f8ff9897ea01c3` (copia `agent-ae0f8ff9897ea01c3`); en revisión desde el 2026-12-24. No repitió la suite entera tras cambiar tres tests |
 | VEH-01.2 | implementador, Opus | `tarea/VEH-01.2` | `254a983` | 1 | Devuelta por el revisor (`ae0b7f2bf92225698`) en `20e88f4`: un camión parado contra un elemento del CHOQ conserva el paso y mata a quien lo toca (`walking/physics.ts:118`); en el original, no. La corrige `ac580c1ef0aef0a55` (copia `agent-ac580c1ef0aef0a55`) |
 
 «Desde» es el commit del que sale la rama.
