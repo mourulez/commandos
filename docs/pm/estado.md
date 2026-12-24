@@ -10,7 +10,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VER-01.2 | revisor, Opus | `tarea/VER-01.2` | `7746ced` | 0 | Terminada en `12a4507` por `a551290cff4d811f2` (copia `agent-a551290cff4d811f2`); en revisión desde el 2026-12-24, y las capturas, enseñadas al usuario. Con su visto bueno y la revisión: integrar y consolidar |
+| VER-01.2 | implementador, Opus | `tarea/VER-01.2` | `7746ced` | 0 | Revisión de `12a4507`: INTEGRAR. `a551290cff4d811f2` (copia `agent-a551290cff4d811f2`) hace tres retoques menores (parpadeo, límite de pantalla, coste). Después: integrar, y consolidar cuando el usuario dé el visto bueno a las capturas |
 
 «Desde» es el commit del que sale la rama.
 
