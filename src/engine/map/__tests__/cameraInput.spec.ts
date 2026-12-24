@@ -122,3 +122,103 @@ describe('Desktop camera wheel', () => {
     expect(events.onZoomEnd).toHaveBeenCalledOnce()
   })
 })
+
+describe('What a finger takes over the map (the scope lens)', () => {
+  /** A thing of 50 px around (200, 150) of the canvas, which follows the drag. */
+  function withThing() {
+    const base = setup(false)
+    base.detach()
+    const thing = { x: 200, y: 150 }
+    const onDrag = vi.fn<(dx: number, dy: number) => void>((dx, dy) => {
+      thing.x += dx
+      thing.y += dy
+    })
+    const detach = attachCameraInput(base.canvas, base.camera, {
+      ...base.events,
+      grab: { hits: (x, y) => Math.hypot(x - thing.x, y - thing.y) <= 50, onDrag },
+    })
+    const touch = (type: string, x: number, y: number, pointerId = 1) =>
+      base.canvas.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId,
+          pointerType: 'touch',
+          clientX: 30 + x,
+          clientY: 40 + y,
+        }),
+      )
+    return { ...base, thing, onDrag, detach, touch, at: () => [base.camera.x, base.camera.y] }
+  }
+
+  it('dragging it from inside, by its edge too, moves it without a jump and not the map', () => {
+    const { thing, touch, at, events } = withThing()
+    const before = at()
+    touch('pointerdown', 240, 150)
+    touch('pointermove', 245, 150)
+    expect(thing).toEqual({ x: 200, y: 150 })
+    touch('pointermove', 260, 150)
+    touch('pointermove', 300, 170)
+    touch('pointerup', 300, 170)
+    expect(thing).toEqual({ x: 255, y: 170 })
+    expect(at()).toEqual(before)
+    for (const event of [events.onChange, events.onUserMove, events.onTap, events.onLongPress])
+      expect(event).not.toHaveBeenCalled()
+  })
+
+  it('dragging from outside moves the map and not it, though the finger goes over it', () => {
+    const { thing, touch, at, camera } = withThing()
+    const [x, y] = at()
+    touch('pointerdown', 400, 150)
+    touch('pointermove', 300, 150)
+    touch('pointermove', 200, 150)
+    touch('pointerup', 200, 150)
+    expect(thing).toEqual({ x: 200, y: 150 })
+    expect(at()).toEqual([x! + 200 / camera.zoom, y])
+  })
+
+  it('a second finger lets go of it: a pinch, wherever the fingers are', () => {
+    const { onDrag, touch, camera, events } = withThing()
+    touch('pointerdown', 200, 150)
+    touch('pointermove', 220, 150)
+    expect(onDrag).toHaveBeenCalledOnce()
+    touch('pointerdown', 420, 150, 2)
+    touch('pointermove', 440, 150, 2)
+    expect(camera.zoom).toBeCloseTo(camera.baseZoom * 1.1)
+    // The finger that is left moves the map, as after any pinch.
+    touch('pointerup', 440, 150, 2)
+    events.onChange.mockClear()
+    touch('pointermove', 230, 150)
+    expect(onDrag).toHaveBeenCalledOnce()
+    expect(events.onChange).toHaveBeenCalledOnce()
+  })
+
+  it('a press on it is a tap; held, it is no long press but moves it at once', () => {
+    const { thing, touch, events } = withThing()
+    touch('pointerdown', 200, 150)
+    touch('pointerup', 200, 150)
+    expect(events.onTap).toHaveBeenCalledExactlyOnceWith(200, 150)
+    touch('pointerdown', 200, 150)
+    vi.advanceTimersByTime(1000)
+    touch('pointermove', 203, 150)
+    touch('pointerup', 203, 150)
+    expect(thing).toEqual({ x: 203, y: 150 })
+    expect(events.onLongPress).not.toHaveBeenCalled()
+    expect(events.onTap).toHaveBeenCalledOnce()
+  })
+
+  it('the pause lets go of it', () => {
+    const { onDrag, touch, detach, canvas, camera, events } = withThing()
+    touch('pointerdown', 200, 150)
+    touch('pointermove', 230, 150)
+    detach()
+    onDrag.mockClear()
+    const finish = attachCameraInput(canvas, camera, {
+      ...events,
+      grab: { hits: () => true, onDrag },
+    })
+    touch('pointermove', 300, 150)
+    touch('pointerup', 300, 150)
+    expect(onDrag).not.toHaveBeenCalled()
+    expect(events.onTap).not.toHaveBeenCalled()
+    finish()
+  })
+})

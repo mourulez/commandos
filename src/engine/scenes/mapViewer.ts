@@ -632,6 +632,7 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
       onChange: applyCamera,
       onZoomEnd: applyResolution,
       onUserMove: () => glide.cancel(),
+      grab: { hits: game.scopeHits, onDrag: game.dragScope },
       onLongPress: (x, y) => {
         if (!layerVisible.entityMarkers && !layerVisible.tilePicker) game.longPress(x, y)
       },
@@ -732,6 +733,9 @@ export function createMapViewer(app: Application, bus: Bus, urls: MissionAssetUr
         // Just above the baked map, under the debug overlays.
         addToMap: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view) + 1),
         addToGround: (layer) => world.addChildAt(layer, world.getChildIndex(bakedObjects.view)),
+        map: world,
+        // Under the tile picker's box.
+        addToScreen: (layer) => hud.addChildAt(layer, 0),
         focus: (x, y) => glide.start(camera, x, y),
         shake: (dx, dy) => {
           shake = [dx, dy]

@@ -38,7 +38,16 @@ import type { VerbAction } from '@/sim/verbAction'
 import { isVerbId, verbStack, type KitInput, type VerbId } from '@/sim/verbs'
 import type { WakeState } from '@/sim/wake'
 import { waterDrift, type WaterParams } from '@/sim/water'
-import { BLOOD, GRAPPLE, GUN_STATE, isGunVerb, World, type HouseInit, type Unit } from '@/sim/world'
+import {
+  BLOOD,
+  GRAPPLE,
+  GUN_STATE,
+  isGunVerb,
+  World,
+  type Command,
+  type HouseInit,
+  type Unit,
+} from '@/sim/world'
 import type { Camera } from '../map/camera'
 import { entitySortable } from '../map/entityPose'
 import { liveOrder } from '../map/liveOrder'
@@ -57,6 +66,8 @@ import { NoiseOverlay } from './noiseOverlay'
 import { RouteOverlay } from './routeOverlay'
 import { nextSelection, withoutHeld } from './selection'
 import { TapMarkLayer } from './tapMarkLayer'
+import { Scope, scopeOut } from './scope'
+import { ScopeLayer } from './scopeLayer'
 import { gunMarkHolds, shotMarks, type TapCursor } from './tapMarks'
 import {
   elementAt,
@@ -167,6 +178,10 @@ export interface GameSessionContext {
   addToMap(layer: Container): void
   /** Where the snow marks go: over the ground, under the objects. */
   addToGround(layer: Container): void
+  /** Everything drawn in map pixels, the live layers too: what the sniper's lens shows. */
+  map: Container
+  /** Where what is drawn in screen pixels, over the map, goes (the sniper's lens). */
+  addToScreen(layer: Container): void
   /** Takes the camera to centre this map pixel, keeping the zoom. */
   focus(x: number, y: number): void
   /** Moves the whole map by these map pixels (the shake; 0, 0 puts it back). */
@@ -183,11 +198,15 @@ export interface GameSession {
    * wherever it lands. With the pistol out (any selected commando), it is a shot from each of them
    * at whoever or whatever is under it, or at the ground. Otherwise: on a commando, selects only that one; on a soldier that sees,
    * shows or hides its vision cone (the game's eye); anywhere else, a walking order for the
-   * selected commandos.
+   * selected commandos. With the sniper's rifle out, the taps are all its lens' (scope.ts).
    */
   tap(x: number, y: number): void
   /** A long press on the map: on a commando, adds it to the selection. */
   longPress(x: number, y: number): void
+  /** Whether the point (CSS px relative to the canvas) is on the sniper's lens, if it is out. */
+  scopeHits(x: number, y: number): boolean
+  /** The finger that took the lens has moved (CSS px). */
+  dragScope(dx: number, dy: number): void
   /** The baked map changed: the occluders must be cloned again. */
   invalidateOccluders(): void
   setRouteVisible(visible: boolean): void
@@ -260,12 +279,15 @@ export function createGameSession(
     /** The houses a tap finds (`housePicks`). */
     houses: readonly HousePick[]
     vision: VisionLayer
+    /** The sniper's lens, on the screen while the rifle is out. */
+    scope: ScopeLayer
     /**
      * Whose cone is shown: one soldier at most, as the game's ClassVisionVista keeps a single
      * bicho (`+0x20`). Null: none.
      */
     watched: Unit | null
   } | null = null
+  const scope = new Scope()
   let lastTap: { time: number; x: number; y: number } | null = null
   let lastStatus = 0
   let lastStatusKey = ''
@@ -498,6 +520,7 @@ export function createGameSession(
         return seen?.side === 2 && !seen.death
       }) ?? false
     state.vision.update(watched, alert)
+    updateScope()
     sendSim(false)
     sendStatus(false)
     sendWatched(false)
@@ -507,6 +530,67 @@ export function createGameSession(
     sendAlarm(false)
     // The last thing: whoever hears it may stop the game.
     for (const notice of sim.takeNotices()) bus.emit('engine:mission', missionReport(notice))
+  }
+
+  /** Those of the selected whose rifle is out: the lens is theirs. A verb armed hides it. */
+  function snipers(): Unit[] {
+    if (armed.has(interfaceKey())) return []
+    return selectedUnits().filter(scopeOut)
+  }
+
+  /** A shot of `shooters`' weapons at map pixel (`mx`, `my`): at whoever or whatever is there. */
+  function shotsAt(shooters: readonly Unit[], mx: number, my: number): Command[] {
+    if (!state || shooters.length === 0) return []
+    return shotOrders(
+      shooters,
+      state.sim.units,
+      state.sim.objects,
+      mx,
+      my,
+      groundPoint(mx, my),
+      state.boxes,
+      (u) => state!.commandos.includes(u) || settings.othersVisible,
+    )
+  }
+
+  /**
+   * The lens on this frame: whether it is there, and red if what is under its centre cannot be
+   * shot from where the sniper is. It orders nothing. The last thing: it draws the map again.
+   */
+  function updateScope() {
+    if (!state) return
+    const { sim, context } = state
+    const { camera } = context
+    const shooters = snipers()
+    scope.update(shooters.length > 0, {
+      width: camera.viewWidth,
+      height: camera.viewHeight,
+      zoom: camera.zoom,
+    })
+    if (scope.shown)
+      scope.blocked = shotsAt(shooters, ...camera.screenToWorld(scope.x, scope.y)).every(
+        (o) => o.type === 'verb' && o.target && sim.weaponBlocked(o.unit, o.target) !== null,
+      )
+    state.scope.update(scope, camera, state.shaken)
+  }
+
+  /**
+   * A tap with the lens out (OURS, scope.ts): off it, the lens goes there; twice on it, a shot at
+   * what its centre shows, chosen now. A red one does not shoot (decided by the user), even if
+   * the target would come into line while he turns: he says his IM, as in the game on a click
+   * where he cannot. Cooling down, the click is lost there without a word; in a vehicle, always.
+   */
+  function tapScope(shooters: readonly Unit[], x: number, y: number) {
+    if (!state) return
+    const { sim, context } = state
+    const did = scope.tap(x, y, performance.now())
+    if (did === 'refused') {
+      const unit = shooters.find((u) => sim.weaponReady(u.id) && !u.aboard)
+      if (unit) speech?.say(unit.id, unit.name, 'IM')
+    }
+    if (did !== 'fire') return
+    const [mx, my] = context.camera.screenToWorld(scope.x, scope.y)
+    for (const order of shotsAt(shooters, mx, my)) sim.command(order)
   }
 
   /**
@@ -962,6 +1046,8 @@ export function createGameSession(
       const effects = new LiveEffects(anims, context.elemSheet, context.occluders, live)
       // Each layer goes right over the baked map, under the ones added before.
       context.addToMap(vision.view)
+      const scopeLayer = new ScopeLayer(app.renderer, context.map)
+      context.addToScreen(scopeLayer.view)
       state = {
         context,
         mesh,
@@ -991,6 +1077,7 @@ export function createGameSession(
         },
         houses: housePicks(context.houses, context.entities),
         vision,
+        scope: scopeLayer,
         watched: null,
       }
       updateUnits(sim, views, 1)
@@ -1004,7 +1091,11 @@ export function createGameSession(
       sendSim(true)
       sendStatus(true)
       sendWatched(true)
-      await Promise.all([tapMark.ready, speech?.prepare(commandos.map((u) => u.name))])
+      await Promise.all([
+        tapMark.ready,
+        scopeLayer.ready,
+        speech?.prepare(commandos.map((u) => u.name)),
+      ])
     },
 
     start() {
@@ -1040,19 +1131,18 @@ export function createGameSession(
         return
       }
 
+      // The sniper's rifle out: the tap is its lens'.
+      const shooters = snipers()
+      if (shooters.length > 0) {
+        lastTap = null
+        tapScope(shooters, x, y)
+        return
+      }
+
       // A weapon out: the tap is a shot from every selected commando that has one out, before
       // anything else (the original has no "ir a" with the weapon out), at the character or
       // object there or at the ground. Not half a double tap.
-      const shots = shotOrders(
-        selectedUnits(),
-        state.sim.units,
-        state.sim.objects,
-        mx,
-        my,
-        groundPoint(mx, my),
-        state.boxes,
-        (u) => commandos.includes(u) || settings.othersVisible,
-      )
+      const shots = shotsAt(selectedUnits(), mx, my)
       if (shots.length > 0) {
         lastTap = null
         // Each one's weapon's cursor stays where the tap landed (tapMarks.ts): its "no"
@@ -1218,6 +1308,9 @@ export function createGameSession(
       select(commando.id, true)
     },
 
+    scopeHits: (x, y) => scope.hits(x, y),
+    dragScope: (dx, dy) => scope.dragBy(dx, dy),
+
     invalidateOccluders() {
       const views = [
         ...(state?.views ?? []),
@@ -1288,6 +1381,7 @@ export function createGameSession(
       state.wakes.layer.destroy()
       state.tapMark.destroy()
       state.vision.destroy()
+      state.scope.destroy()
       state = null
     },
   }

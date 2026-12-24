@@ -21,9 +21,9 @@ export type TapCursor = keyof typeof ui.cursors
 
 /**
  * Each weapon's cursors (its verb's `+0x78` and `+0x7c`, FUN_006d36f0): where it can shoot, and
- * where it cannot.
+ * where it cannot. The sniper's rifle has none: its lens says it (scope.ts).
  */
-export const GUN_CURSORS: Readonly<Record<GunVerb, { yes: TapCursor; no: TapCursor }>> = {
+export const GUN_CURSORS: Readonly<Partial<Record<GunVerb, { yes: TapCursor; no: TapCursor }>>> = {
   PISTOLA: { yes: 'PISTOLA', no: 'NPISTOLA' },
   METRALLETA: { yes: 'PTOMIRA', no: 'NPTOMIRA' },
   MIRILLA: { yes: 'PTOMIRA', no: 'NPTOMIRA' },
@@ -43,6 +43,7 @@ export function shotMarks(
   const out = new Map<TapCursor, string[]>()
   for (const { unit, verb } of shooters) {
     const cursors = GUN_CURSORS[verb]
+    if (!cursors) continue
     const cursor = blocked(unit) ? cursors.no : ready(unit) ? cursors.yes : null
     if (cursor) out.set(cursor, [...(out.get(cursor) ?? []), unit])
   }
@@ -61,11 +62,11 @@ export function gunMarkHolds(
   firing: boolean,
 ): boolean | null {
   const gun = (Object.keys(GUN_CURSORS) as GunVerb[]).find(
-    (g) => GUN_CURSORS[g].yes === cursor || GUN_CURSORS[g].no === cursor,
+    (g) => GUN_CURSORS[g]?.yes === cursor || GUN_CURSORS[g]?.no === cursor,
   )
   if (!gun) return null
   if (verb !== gun || !selected) return false
-  return cursor === GUN_CURSORS[gun].no || firing
+  return cursor === GUN_CURSORS[gun]?.no || firing
 }
 
 export interface TapMark {

@@ -20,6 +20,16 @@ export interface CameraInputOptions {
   onLongPress?: (x: number, y: number) => void
   /** The player moved or zoomed the camera. */
   onUserMove?: () => void
+  /**
+   * What lies over the map and is dragged by taking it (the scope's lens). A lone pointer that
+   * goes down on it moves it and not the map; its short press is a tap, as anywhere, and its long
+   * one is nothing. A second pointer lets go of it: from then on it is a pinch.
+   */
+  grab?: {
+    /** Whether the point (CSS px relative to the canvas) is on it. */
+    hits: (x: number, y: number) => boolean
+    onDrag: (dx: number, dy: number) => void
+  }
 }
 
 /**
@@ -47,7 +57,7 @@ function wheelSteps(event: WheelEvent): number {
 export function attachCameraInput(
   element: HTMLElement,
   camera: Camera,
-  { onChange, onZoomEnd, onTap, onLongPress, onUserMove }: CameraInputOptions,
+  { onChange, onZoomEnd, onTap, onLongPress, onUserMove, grab }: CameraInputOptions,
 ): () => void {
   const pointers = new Map<number, { x: number; y: number }>()
   let zooming = false
@@ -55,6 +65,8 @@ export function attachCameraInput(
   // Tap tracking: only a gesture that never had a second pointer and never moved is a tap.
   let tap: { id: number; x: number; y: number; time: number; slop: number } | null = null
   let longPress: ReturnType<typeof setTimeout> | null = null
+  /** Whether the lone pointer down has taken what `grab` is. */
+  let grabbed = false
 
   const stopLongPress = () => {
     if (longPress !== null) clearTimeout(longPress)
@@ -91,14 +103,16 @@ export function attachCameraInput(
     pointers.set(e.pointerId, p)
     const slop = e.pointerType === 'mouse' ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH
     tap = pointers.size === 1 ? { id: e.pointerId, ...p, time: performance.now(), slop } : null
+    grabbed = tap !== null && (grab?.hits(p.x, p.y) ?? false)
     stopLongPress()
-    if (tap && onLongPress) {
+    if (tap && (onLongPress || grabbed)) {
       const pressed = tap
       longPress = setTimeout(() => {
         longPress = null
         if (tap !== pressed) return
+        // On what it has taken, only the slop is over: a finger held on it moves it finely.
         tap = null
-        onLongPress(pressed.x, pressed.y)
+        if (!grabbed) onLongPress?.(pressed.x, pressed.y)
       }, LONG_PRESS_MS)
     }
   }
@@ -116,6 +130,11 @@ export function attachCameraInput(
     }
     if (tap) return // still within the tap slop: do not nudge the map
 
+    if (grabbed) {
+      grab?.onDrag(after.x - before.x, after.y - before.y)
+      return
+    }
+
     // Zoom around the fingers, then follow them: the map point under them stays under them.
     if (before.spread > 0 && after.spread > 0) {
       camera.zoomAt(before.x, before.y, after.spread / before.spread)
@@ -129,6 +148,7 @@ export function attachCameraInput(
   const onPointerUp = (e: PointerEvent) => {
     if (!pointers.delete(e.pointerId)) return
     stopLongPress()
+    grabbed = false
     if (zooming && pointers.size < 2) {
       zooming = false
       onZoomEnd?.()
@@ -179,6 +199,7 @@ export function attachCameraInput(
     }
     pointers.clear()
     tap = null
+    grabbed = false
     element.removeEventListener('pointerdown', onPointerDown)
     element.removeEventListener('pointermove', onPointerMove)
     element.removeEventListener('pointerup', onPointerUp)
