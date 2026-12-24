@@ -251,40 +251,40 @@ Decidido por el PM, para lo que el gesto no dice:
 
 ### 3.2 Ficheros
 
-**Simulación**
+**Simulación** (hecho, VER-01.1, salvo lo de a bordo y el camión)
 
-- [verbs.ts](../../src/sim/verbs.ts): `MIRILLA` pasa de `target` a `held`. [verbAction.ts](../../src/sim/verbAction.ts): a `MODELLED_VERBS`.
-- [shot.ts](../../src/sim/shot.ts): `SCOPE_SHOT` = `{ range: 1000, impact: { type: 0, power: 100 }, ping: true, noise: null, sound: MIRI a 0,75, missEffect: DISPFALL }`. Con `noise: null` basta para que nadie lo oiga.
-- [guns.ts](../../src/sim/world/verbs/guns.ts): `GunVerb` y `GUNS` con `{ range: 1000, cooldown: 10, … }` y `flash` opcional; en `fireGun`, `aimShot` con `SCOPE_SHOT` y `spend(kit, 'MIRILLA')`. Guardarse solo ya lo hace `stepGun`. Las secuencias, en `SEQ` ([poses.ts](../../src/sim/world/poses.ts)).
-- **El enfriamiento:** `stepGun` hace `--cooldown <= 0`, que vuelve al estado 1 en T+10, un tick antes que el original. Con la pistola y la metralleta pasa lo mismo. Conviene corregirlo para las tres.
-- **La altura:** `Unit.height` es de solo lectura y la usan la vista, las explosiones, el polvo y los choques. Lo más simple es una función que la deduzca (la mitad con `MIRILLA` fuera) en lugar de un campo que haya que restaurar.
-- **Levantarse al sacar un arma:** `startGun` no lo hace hoy.
-- **A bordo:** en [running.ts](../../src/sim/world/verbs/running.ts), `mechanicOf` ya distingue el traje de buzo a bordo; hace falta otra mecánica para `MIRILLA` con `u.aboard`: `NM`, fase `hold`, sin `weapon`, y `aim` que dispara en el acto. [boarding.ts](../../src/sim/world/vehicles/boarding.ts) ya da el verbo si `canShoot`. `weaponBlocked` y `weaponReady` exigen hoy `action.weapon`: han de valer también aquí.
-
-- **El camión en la línea:** `shotLine` no mira elementos. Hay que añadirle los que tienen `.OCLU 1` (§1.4), con su planta girada y su altura. Sirve para todas las armas y también para la vista ([sight.ts](../../src/sim/sight.ts)), que hoy lo da por innecesario. Puede ir en una tarea aparte.
+- [verbs.ts](../../src/sim/verbs.ts): `MIRILLA` es `held`; [verbAction.ts](../../src/sim/verbAction.ts): está en `MODELLED_VERBS`.
+- [shot.ts](../../src/sim/shot.ts): `SCOPE_SHOT` (alcance 1000, tipo 0, potencia 100, `ping`, sin ruido, `SCOPE_SOUND` y `DISPFALL`).
+- [guns.ts](../../src/sim/world/verbs/guns.ts): su fila de `GUNS`, con 10 de enfriamiento, sin fogonazo y con las secuencias de `SEQ` ([poses.ts](../../src/sim/world/poses.ts)). El tiro gasta con `spend`, y sin balas se guarda solo (`stepGun`).
+- **El enfriamiento** se compara antes de restar, como en `0x427dc3`: las tres armas vuelven al estado 1 un tick después que antes.
+- **La altura:** `Unit.fullHeight` es la suya (`bicho+0x320`) y `Unit.height`, la de ahora (`bicho+0x58`), que `setHeight` deduce del verbo: la mitad con el rifle fuera. Se llama al sacarlo, al guardarlo, al morir y al restaurar. Con ella salen el punto de tiro, lo que ven los soldados, los choques, el polvo y las explosiones.
+- **Levantarse al sacar un arma:** `clearCrouch`, en `startGun`, para las tres.
+- **Los blancos** de §1.5: [aimable.ts](../../src/sim/world/verbs/aimable.ts), `aimableUnit` y `aimableObject`, con las acciones que dan el bit (`AIMABLE_ACTIONS`, [objects.ts](../../src/sim/objects.ts)). Un tiro a la bomba la hace estallar.
+- **A bordo** (VER-01.3), el verbo se enseña y termina en el acto (`mechanicOf`, [running.ts](../../src/sim/world/verbs/running.ts)). Falta la mecánica de §1.7: `NM`, fase `hold`, sin `weapon`, y `aim` que dispara en el acto. [boarding.ts](../../src/sim/world/vehicles/boarding.ts) ya da el verbo si `canShoot`. `weaponBlocked` y `weaponReady` exigen hoy `action.weapon`: han de valer también ahí.
+- **El camión en la línea** (VER-16): `shotLine` no mira elementos. Hay que añadirle los que tienen `.OCLU 1` (§1.4), con su planta girada y su altura. Sirve para todas las armas y también para la vista ([sight.ts](../../src/sim/sight.ts)), que hoy lo da por innecesario.
 
 **Motor**
 
-- [unitPick.ts](../../src/engine/game/unitPick.ts): `shotOrders` acepta hoy cuerpos y cualquier objeto. Le falta la máscara de §1.5: comandos y soldados vivos (sin `death`), barriles, bombas, el camión y el nido; lo demás, un punto. Vale para todas las armas.
+- [unitPick.ts](../../src/engine/game/unitPick.ts) (hecho): `shotTarget` da el blanco de un píxel, el de más delante de los que lo son; `shotOrders` lo usa para el tiro de cada uno. Vale para todas las armas. Con él, `World.weaponBlocked(id, target)` dice si se puede disparar ahí. Mientras no esté la lente, cada toque dispara, como con la pistola.
 - [cameraInput.ts](../../src/engine/map/cameraInput.ts): un arrastre que empieza dentro de la lente la mueve a ella y no al mapa, y el doble toque sobre ella. Fuera, la cámara sigue igual.
 - Una capa nueva para la lente, en `hud` ([mapViewer.ts](../../src/engine/scenes/mapViewer.ts), coordenadas de pantalla): el mapa ampliado con la fórmula de §1.3, el rojo y la retícula. El modo de hacerlo en Pixi v8 (filtro propio o malla sobre una textura) está por elegir: consultar Context7. Si usa una `RenderTexture`, cuenta la regla 10 de `CLAUDE.md`.
-- [tapMarks.ts](../../src/engine/game/tapMarks.ts): `GUN_CURSORS` es un registro de todos los `GunVerb`; la mirilla no deja marca, porque la lente ya lo dice.
+- [tapMarks.ts](../../src/engine/game/tapMarks.ts): `GUN_CURSORS` es un registro de todos los `GunVerb`; la mirilla no deja marca, porque la lente ya lo dice. Hasta entonces tiene los de la metralleta.
 
 **Tamaño de la lente.** 40 píxeles del mapa son unos 53 px CSS de radio en un móvil (4/3 por píxel): es algo más ancha que un dedo. Si el zoom la deja más pequeña, la zona que se coge no baja de ese tamaño.
 
 ### 3.3 Datos que faltan
 
-- **El sonido:** `assets/audio/effects/FRANCO.wav` **ya está generado**. Solo hay que pasar `MIRI` de `PENDING_EFFECTS` a `EFFECTS` ([effects.ts](../../src/audio/effects.ts)) y ajustar su test. No hace falta `pnpm convert:audio`.
+- **El sonido** (hecho): `MIRI` está en `EFFECTS` ([effects.ts](../../src/audio/effects.ts)), con `assets/audio/effects/FRANCO.wav`.
 - **La retícula:** `C_MIRILL.RLE`, de `MIRILLA.WAD`, en `tools/convert-ui.ts`. Es lo único por convertir. `C_MIRA2.RLE` no hace falta.
 - Las animaciones, el icono, las voces y las balas ya están. La caja de balas es de MEC-01; `refill` ya existe.
 
 ### 3.4 Guardado
 
-No hace falta un campo nuevo: `VerbAction.weapon` guarda desenfundar, enfriar y el tiro pendiente, y las balas están en `Kit.ammo`. A bordo bastan el verbo y la fase `hold`. **Sin subir `SAVE_VERSION`**, siempre que la altura se deduzca; si se guarda como campo que cambia, sí, porque hoy `height` es dato de la misión. La lente y el dedo son del motor y no se guardan.
+No hay ningún campo guardado nuevo: `VerbAction.weapon` guarda desenfundar, enfriar y el tiro pendiente, y las balas están en `Kit.ammo`. A bordo bastan el verbo y la fase `hold`. `Unit.height` es `REBUILT` ([guardado.md](guardado.md)): se deduce al restaurar, así que `SAVE_VERSION` no sube. La lente y el dedo son del motor y no se guardan.
 
 ### 3.5 Tests
 
-Con `MAPA0001`, `FRANCOT` (5 balas) o un mundo de prueba; T es el tick del tiro.
+Con `MAPA0001`, `FRANCOT` (5 balas) o un mundo de prueba; T es el tick del tiro. La 1 a la 8 y la 12, en [worldScope.spec.ts](../../src/sim/__tests__/worldScope.spec.ts); la 10, en [missionWorld.spec.ts](../../src/engine/game/__tests__/missionWorld.spec.ts) y [unitPick.spec.ts](../../src/engine/game/__tests__/unitPick.spec.ts).
 
 1. **El de la tarea:** soldado a 450 con línea libre. Un tiro: muere, quedan 4 balas y ningún soldado que no lo vea reacciona. No hay ruido `MIRI` ni `PING`.
 2. **Alcance:** a 1000 dispara; a 1000,2, `IM`, sin gastar.

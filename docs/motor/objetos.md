@@ -94,6 +94,8 @@ El registro de acciones (`0x7af978`) tiene 134 entradas de `0x24` bytes, que rel
 | `AuUsarVehiculo` | — | `8` |
 | `AuCoger` (la mano) | — | — |
 
+La primera, `+0x14` (`bicho+0x234`), dice qué encuentran los cursores: con el bit `1`, los de las armas ([mirilla.md §1.5](mirilla.md#15-a-quién-se-le-puede-dar)). Lo traen `AcMuerte` (`0x81`), `AcExplotaVeh` (`0x81`), `AcBarrilExpl` (`0xa5`), `AcBomba` (`0xa1`), `AcNidoMetralleta`, `AcCanon` y `AcTanque` (`0x85`), `AcMetrallero`, `AcAleman` y `AcPerro` (`0x83`), los cerebros de los soldados y de las patrullas (`0x183`: `AcBap1`, `AcBap2`, `AcBanpe1`, `AcBanpe2`, `AcBuscaAyuda`, `AcIngeniero10`, `AcMicciona`, `AcpSargento`, `AcpPatrullero`), `AcGasolina12` y `AcCableGrua12` (`0x81`). Sin él: `AcZodiac`, `AcSegnuelo` y `AcCepo` (`0x20`), `AcCanonero` (`0x80`) y las que se usan o se cogen (`4`: `AcCasa`, `AcEscala`, `AcPilotaje`, `AcRecarga`, los interruptores…).
+
 Así, qué hace la mano (§1.1) sale de `objeto+0x238 & comando+0x308`, y qué hace un toque sin verbo, de `objeto+0x23c & comando+0x304` (`FUN_005de3f0`): si da algo, y no hay verbo pedido ni en marcha, el toque no es un punto sino `auUsar` sobre el objeto ([verbos.md §1.12](verbos.md#112-el-barril-obs)). **Un mismo objeto es un destino para un comando y una acción para otro:** el barril, para el boina verde, se coge; para el marine, es el suelo de al lado.
 
 ## 2. Catálogo

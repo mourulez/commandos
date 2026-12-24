@@ -414,7 +414,7 @@ Fijo, en `VERBS` ([src/sim/verbs.ts](../../src/sim/verbs.ts)), con un rango que 
 | 2 | `PISTOLA` (mantenido, infinita) |
 | 3 | `MANO` |
 | 4 | `CUCHILLO`, `JERINGUILLALETAL` |
-| 5 | `MIRILLA`, `ARPON` (infinito), `METRALLETA` (mantenido, munición / 5), `GRANADA` |
+| 5 | `MIRILLA` (mantenido, munición), `ARPON` (infinito), `METRALLETA` (mantenido, munición / 5), `GRANADA` |
 | 6 | `SEGNUELO` (inmediato, como en el original), `BALSA` (inmediato), `BOMBATIEMPO` (inmediato, como en el original), `CARTUCHO` (suelta), `BOTIQUIN` (dosis), `UNIFORME` (inmediato) |
 | 7 | `ACTSENUELOOFF` / `ON` (inmediatos, grupo señuelo), `ACTIVADOR`, `CEPO` (inmediato, como en el original), `CAMUFLARSE`, `TRAJEBUZO`, `PIOLET` (inmediatos), `INSIGNIA` (usos), `ALICATE` |
 
@@ -540,11 +540,11 @@ Como la postura, la pistola y la mano las tienen todos, las tres de abajo no se 
 - **En el motor:** mientras lo lleva, `LiveUnitView` pinta encima del comando `MUERTO-C.ANM` (`ANDAR`, la dirección de su ángulo, desplazamiento 0; `BODY_ON_BACK` es la tabla de `0x750898`) y el cuerpo llevado no se pinta por su cuenta. `tools/elements.ts` convierte el ANM del cuerpo a cuestas de cada comando con `AuGarfio`, según su gráfico. El panel de depuración enseña el cuerpo que lleva.
 - **El charco no se mueve** con el cuerpo: es otro elemento.
 
-### 2.9 La pistola y la metralleta
+### 2.9 La pistola, el rifle y la metralleta
 
 Todo en [disparo.md §2](disparo.md#2-lo-que-hace-el-port). Lo que toca a los verbos:
 
-- `PISTOLA` y `METRALLETA` son los verbos `held`; `MIRILLA`, `ARPON` y `GRANADA` siguen siendo *stubs* con objetivo.
+- `PISTOLA`, `MIRILLA` y `METRALLETA` son los verbos `held`; `ARPON` y `GRANADA` siguen siendo *stubs* con objetivo. Lo de la mirilla, en [mirilla.md](mirilla.md); en la balsa se enseña, pero aún no hace nada (VER-01.3).
 - La metralleta gasta con `spendRounds` (1 por bala, salvo la quinta) y su verbo se ve con el contador a 0 mientras esté disponible (`verbVisible`: los de munición solo miran la disponibilidad).
 - Al tocarlo, una orden `verb` sin objetivo: la `VerbAction` empieza en la fase `hold` (`state` = el `+0x28` de `ClassAUDisparar`) y suelta antes el barril o el cuerpo que lleve. Mientras corre, la pila no cambia (no es `exclusive`) y el verbo se ve marcado, como uno armado.
 - Con un arma fuera, el motor convierte cada toque en el mapa en la orden `{ type: 'verb', verb, target }` de cada seleccionado que tenga una fuera, con la suya; la misma orden sin objetivo la guarda. Otro verbo, la mano, o morir también la guardan.

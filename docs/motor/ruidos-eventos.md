@@ -77,7 +77,7 @@ El **tic-tac no es un ruido**. La bomba tiene en `+0x12c` un objeto con `#TKTK` 
 
 `MSGA_DONDE_ESTA_TU_OBJETIVO` es la otra mitad: quien oye un arma o un grito le pregunta a quien lo ha hecho dónde está su objetivo ([soldados.md](soldados.md#los-ruidos)).
 
-El `PING` lo hacen la pistola de los comandos y la bala del nido con un comando en él (`FUN_005d3c70`); el fusil, la pistola de los soldados y las dos metralletas, no. Las casas (`FUN_00500df0`) y los vehículos (`FUN_00500ca0`) que revientan suenan pero **no hacen ruido**.
+El `PING` lo hacen la pistola de los comandos, el rifle con mirilla (`FUN_005d3070`, `FUN_005d3280`), cuyo disparo, `MIRI`, no oye nadie porque no está en la tabla de radios, y la bala del nido con un comando en él (`FUN_005d3c70`); el fusil y la pistola de los soldados y las dos metralletas, no. Las casas (`FUN_00500df0`) y los vehículos (`FUN_00500ca0`) que revientan suenan pero **no hacen ruido**.
 
 ### 1.2 Los eventos (obs.)
 
@@ -121,7 +121,7 @@ Un código son exactamente cuatro letras (`FUN_00577520`): cualquier otra cosa, 
 
 | Ruido | Quién lo pone |
 | --- | --- |
-| el del arma y el `PING` | `resolveShot` |
+| el del arma y el `PING` | `resolveShot` (del rifle con mirilla, solo el `PING`) |
 | `XPLO` | el barril y la bomba (`blowUp`) |
 | `ALTO`, `ATAK`, `QIEN`, `VMUE`, `ALRM` | los gritos de los soldados, de las patrullas (`ALTO`, `ATAK` y `ALRM`, del cabo; `VMUE`, de quien ve el cuerpo) y del artillero (`addVoice`, en `world/soldiers/patrols.ts` y `nests.ts`) |
 | `MET0` de una vez | la ráfaga de un soldado (`soldiers.ts`) |
