@@ -232,7 +232,8 @@ El gesto es **nuestro**, decidido por el usuario el 2026-12-24. La lente es un o
 | la lente, quieta o arrastrada | normal si se puede disparar a su centro, roja si no | mover el ratón. **No manda nada a la simulación**: ni se gira ni gasta |
 | arrastrar **desde dentro** de la lente | la mueve; el mapa no se mueve | mover el ratón |
 | arrastrar o pellizcar **desde fuera** | mueve el mapa o hace zoom, como siempre | — |
-| **doble toque sobre la lente** | dispara a lo que hay en su centro | el clic: entonces se elige el blanco y se manda la orden |
+| **doble toque sobre la lente, si no está roja** | dispara a lo que hay en su centro | el clic: entonces se elige el blanco y se manda la orden |
+| doble toque sobre la lente roja | no dispara ni gasta; dice `IM` | el clic donde no se puede. **Nuestro**: no se manda el tiro, así que tampoco sale si el blanco entra en línea mientras se gira |
 | un toque suelto sobre la lente | nada | — |
 | tocar otra vez el verbo | guarda el rifle y quita la lente | guardar |
 
