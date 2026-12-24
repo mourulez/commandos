@@ -10,7 +10,6 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VER-18 | revisor, Opus | `tarea/VER-18` | `80754ff` | 0 | Terminada en `2ce4c46` por `a1ea3db4d743a2714` (copia `agent-a1ea3db4d743a2714`): la tierra no cuenta como sector pisado para el buceador. En revisión |
 | VEH-09 | implementador, Opus | `tarea/VEH-09` | `integracion/fase-b-4` | 0 | Volver a subir a la balsa. Lanzada el 2026-12-24 |
 
 «Desde» es el commit del que sale la rama.
@@ -25,6 +24,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| VER-18 | `2a4cd8d` | Dejar de bucear pegado a la orilla (fallo visto por el usuario). Revisión: INTEGRAR a la primera |
 | VER-01.2 | `017831c` | La lente, con el gesto del usuario. Revisión: INTEGRAR a la primera, y tres retoques. Suite: 1539 pasan, 4 omitidos |
 | VER-01.1 | `1ed70ae` | El rifle, y a qué se puede apuntar con cualquier arma. Revisión: INTEGRAR a la primera; el camión reventado como blanco, corregido después |
 | VEH-01.2 | `2541401` | El atropello. Una revisión fallida: el camión parado contra un tronco mataba. Suite entera sobre SOL-07.1: 1507 pasan, 4 omitidos |
@@ -34,4 +34,3 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 | VEH-08.2 | `7538658` | Las patrullas salen de los atascos. Revisión: solo documentos por corregir (del PM). `SAVE_VERSION` 9 |
 | VER-03 | `035a45c` | Botiquín. Una revisión fallida: curaba a los alemanes. Con los muertos, como el original |
 | FLU-04 | `3b83574` | «Jugar misión», aprobada por el usuario. Una revisión fallida: Enter abría otra misión que la iluminada |
-| UI-04 | `4cc7299` | 33 sonidos convertidos, sin conectar. Revisión: INTEGRAR a la primera |

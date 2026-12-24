@@ -219,13 +219,9 @@ P1 · S · Depende de: SOL-07.1 · Modelo: Opus, tras investigar
 
 **Hecho cuando:** un soldado de la 1 reacciona a la balsa ocupada como en el original, y no a cada uno de los que van en ella.
 
-### [ ] VER-18 · Dejar de bucear junto a la orilla
+### [x] VER-18 · Dejar de bucear junto a la orilla
 
-P0 · S · Fallo que ha visto el usuario (2026-12-24) · Modelo: Opus
-
-**Falta:** en algunos sitios de la costa el botón de dejar de bucear no sale, y un poco más adentro sí. `canDive` ([dive.ts](src/sim/world/verbs/dive.ts)) exige que todos los sectores que toca el cuerpo sean de agua poco profunda, y nadie ha leído cómo llena el motor esa lista ([verbos.md](docs/motor/verbos.md)).
-
-**Hecho cuando:** buceando pegado a la orilla, en toda la costa de la 1 y la 2 donde el original deja salir, sale el botón y funciona.
+Hecha en `2a4cd8d`. La tierra es pared para el buceador y no cuenta entre los sectores que pisa (`steppedSectors`, [navMesh.ts](src/sim/nav/navMesh.ts); [verbos.md](docs/motor/verbos.md)).
 
 ### [ ] VEH-09 · No se puede volver a subir a la balsa
 
