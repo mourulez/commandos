@@ -2,15 +2,15 @@
 
 Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir después de un corte. Qué falta por hacer está en [to-do.md](../../to-do.md). Aquí solo va lo que está en marcha.
 
-- **Rama de integración:** `integracion/fase-b-2`, desde `main` (`aa70712`, la versión jugable consolidada el 2026-12-24)
+- **Rama de integración:** ninguna. Lo hecho se consolidó en `main` el 2026-12-24 (segunda versión, con el atropello y el comando detenido). **Al volver, crear `integracion/fase-b-3` desde `main`** y apuntarla aquí
 - **Fase:** B, en marcha (la A terminó el 2026-12-23)
-- **Siguiente paso:** integrar VEH-01.2 y **consolidar** (pedido por el usuario el 2026-12-24); después, en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.1 a 01.3, VER-16 y VEH-01.3. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
+- **Siguiente paso:** en serie, SOL-04.2, SOL-08.1, 08.2, 08.3 y SOL-07.2 (todas tocan las patrullas), y en paralelo VER-01.1 a 01.3, VER-16, VER-17, VEH-01.3 y VEH-01.4. En los huecos que no choquen, UI-01. Orden previsto de la B: 1) SOL-01, FLU-01, FLU-03; 2) SOL-02, SOL-03, SOL-04, SOL-07 (la investigación, en cuanto haya hueco) y SOL-08, en serie las del cerebro; 3) VER-03, VER-01, VER-02, VER-10, VEH-01, NIV-01; 4) FLU-02, UI-02, FLU-04, UI-07, FLU-08, FLU-06; en los huecos, UI-04 y lo P2 y P3. El usuario aprobó la fase B el 2026-12-22: no hace falta más permiso, salvo para lo que es decisión suya. **Al terminar la B, parar.**
 
 ## Encargos abiertos
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VEH-01.2 | revisor, Opus | `tarea/VEH-01.2` | `254a983` | 1 | Corregida en `d91ebf5` (copia `agent-ac580c1ef0aef0a55`); segunda revisión en marcha (`ae0b7f2bf92225698`). Al integrar: rebase sobre SOL-07.1, repetir las cuatro comprobaciones y quitar «el atropello aún no mata» de `CLAUDE.md` |
+| — | | | | | Ninguno |
 
 «Desde» es el commit del que sale la rama.
 
@@ -24,6 +24,7 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 
 | Tarea | Commit | Nota |
 | --- | --- | --- |
+| VEH-01.2 | `2541401` | El atropello. Una revisión fallida: el camión parado contra un tronco mataba. Suite entera sobre SOL-07.1: 1507 pasan, 4 omitidos |
 | SOL-07.1 | `cc0a957` | El comando detenido y el hostil. Revisión: INTEGRAR a la primera, con la suite entera. `SAVE_VERSION` 10 |
 | UI-02 | `a9c4187` | «Mapa y objetivos», aprobada por el usuario sin caja ni barra. Una revisión fallida (tabletas, `vh`, «adelante»); la segunda, corta, la hizo el PM para cerrar la versión |
 | VER-01 (documento) | `ab14600` | `mirilla.md`, revisado por el PM. Partida en tres; sale una tarea nueva, VER-16 (el camión tapa) |
@@ -33,4 +34,3 @@ Lo último, arriba. Se guardan las diez últimas; el resto está en git y en las
 | UI-04 | `4cc7299` | 33 sonidos convertidos, sin conectar. Revisión: INTEGRAR a la primera |
 | VEH-08.1 | `3da37e4` | Vehículos sólidos que empujan, con VEH-01.1. Una revisión fallida: no apartaba, y no se podía subir a la balsa desde algunos sitios. `SAVE_VERSION` 8 |
 | SOL-08 (documento) | `d67b2c3` | `guarnicion.md`, revisado por el PM. Partida en tres: en casa y salir, crear patrullas en marcha, refuerzos |
-| SOL-03 | `ca87518` | Alarma general. Revisión: INTEGRAR a la primera; confirmó que la 1 no la tiene. `SAVE_VERSION` 7 |

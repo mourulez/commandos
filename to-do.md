@@ -544,8 +544,9 @@ P1 · L · Modelo: Opus
 **Investigado:** [atropellos.md](docs/motor/atropellos.md). El camión solo mata corriendo (doble toque); a 5 empuja. En la 1, a 5 y recto, el original también se lleva por delante a un comando: se deja así (deducido del código y del orden de carga; sin ver en el juego).
 
 - [x] **VEH-01.1 · Que dejen de arrastrar.** Hecha en `3da37e4`, dentro de VEH-08.1.
-- [ ] **VEH-01.2 · El atropello** (S). Depende de VEH-08.1. *Hecho cuando:* el camión corriendo mata a un soldado en la carretera, a 5 no, el boina verde y el marine aguantan el primer golpe, y a quien va dentro no le pasa nada.
+- [x] **VEH-01.2 · El atropello.** Hecha en `2541401`: `runsOver` en [craft.ts](src/sim/craft.ts) y `runOver` en [contacts.ts](src/sim/world/walking/contacts.ts). Contra un tronco, el camión pierde el paso y no hiere; atascado contra una pared, a veces sí, como en el original.
 - [ ] **VEH-01.3 · Los objetos y el vehículo** (M). Depende de VEH-01.2. Barriles, bombas, nidos y balsa atropellados, la inercia que pierde, el cepo que salta con un camión, y los restos del camión, que dejan de ser sólidos al apagarse el fuego (`hulls.ts` los deja para siempre; corregir también `explosiones.md`, línea 210).
+- [ ] **VEH-01.4 · La voz del piloto** (S). El piloto dice `MV` al mandar el vehículo a un punto, también corriendo (`0x4342ef`); en el port no dice nada. *Hecho cuando:* suena con el camión y con la balsa como en el original.
 - [ ] **VEH-01.4 · Lo que se mueve al tocarlo** (M, P2). Los barriles empujados (`SimObjeto`), el empujón entre vehículos y el de los comandos a la balsa.
 
 ### [ ] VEH-02 · Casco poligonal contra los obstáculos
