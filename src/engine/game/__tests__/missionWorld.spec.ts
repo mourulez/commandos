@@ -14,7 +14,7 @@ import type { VolFile } from '@/formats/vol'
 import { COMMANDOS } from '@/sim/constants'
 import { RUIN } from '@/sim/destructible'
 import { IMPACT } from '@/sim/explosion'
-import { locate } from '@/sim/nav/navMesh'
+import { locate, sectorZ } from '@/sim/nav/navMesh'
 import { findPath } from '@/sim/nav/path'
 import { impactBarrel } from '@/sim/objects'
 import { distance3, PISTOL_RANGE, shotLine, shotPoint } from '@/sim/shot'
@@ -392,6 +392,68 @@ describe('level 2 (MAPA0001)', () => {
     for (let t = 0; t < 5; t++) sim.step()
     expect(sim.lastShot).toMatchObject({ shooter: 'FRANCOT', outcome: 'miss' })
     expect(u.kit!.ammo.MIRILLA).toBe(4)
+  })
+
+  it("the sniper's rifle finds what its actions make a target, and the rest is ground", () => {
+    /** Shoots at `id` in a new MAPA0001 from the first place near it with a free line. */
+    const shootAt = (id: string, prepare: (w: ReturnType<typeof mission>) => void = () => {}) => {
+      const m = mission('0001')
+      const { sim } = m
+      const u = sim.unit('FRANCOT')!
+      sim.command({ type: 'verb', unit: u.id, verb: 'MIRILLA' })
+      for (let t = 0; t < 7; t++) sim.step()
+      prepare(m)
+      const thing = (sim.unit(id) ?? sim.object(id))!
+      const target = {
+        x: thing.x,
+        y: thing.y,
+        unit: sim.unit(id) ? id : null,
+        object: sim.unit(id) ? null : id,
+      }
+      const placed = [60, 100, 150, 200, 300, 400].some((d) =>
+        Array.from({ length: 24 }, (_, i) => i * 15).some((angle) => {
+          u.x = thing.x - d * Math.cos((angle * Math.PI) / 180)
+          u.y = thing.y - d * Math.sin((angle * Math.PI) / 180)
+          u.sector = locate(sim.mesh, u.x, u.y, thing.z)
+          if (u.sector < 0) return false
+          u.z = sectorZ(sim.mesh.sectors[u.sector]!, u.x, u.y)
+          u.angle = angle
+          return sim.weaponBlocked(u.id, target) === null
+        }),
+      )
+      expect(placed, id).toBe(true)
+      sim.command({ type: 'verb', unit: u.id, verb: 'MIRILLA', target })
+      for (let t = 0; t < 6 && u.kit!.ammo.MIRILLA === 5; t++) sim.step()
+      expect(u.kit!.ammo.MIRILLA, id).toBe(4)
+      sim.step()
+      return m
+    }
+    /** An object somebody carries, put down by the sniper's feet. */
+    const putDown =
+      (id: string) =>
+      ({ sim }: ReturnType<typeof mission>) => {
+        const { x, y, z, sector } = sim.unit('FRANCOT')!
+        Object.assign(sim.object(id)!, { holder: null, shown: true, x, y, z, sector })
+      }
+
+    const barrel = shootAt('BARRIL1').sim
+    expect(barrel.lastShot).toMatchObject({ target: 'BARRIL1', outcome: 'hit' })
+    expect(barrel.object('BARRIL1')!.exploded).toBe(true)
+    expect(shootAt('BOMBA1', putDown('BOMBA1')).sim.object('BOMBA1')!.exploded).toBe(true)
+    const truck = shootAt('CAMION').sim
+    expect(truck.object('CAMION')!.wreck!.left[IMPACT.shot]).toBe(29)
+    const gunner = mission('0001').sim.units.find((u) => u.aboard?.craft === 'METR_NORTE')!.id
+    expect(shootAt(gunner).sim.unit(gunner)!.death).not.toBeNull()
+
+    const ground = { target: null, outcome: 'miss' }
+    for (const id of ['SEGNUELOUNO', 'BALSA', 'CEPO1'])
+      expect(shootAt(id, putDown(id)).sim.lastShot, id).toMatchObject(ground)
+    expect(shootAt('LANCHA').sim.lastShot).toMatchObject(ground)
+    const body = shootAt('BAP2_INICIO_ESTE', ({ sim }) => {
+      sim.impact(sim.unit('BAP2_INICIO_ESTE')!, { type: 1, power: 0, from: null })
+      for (let t = 0; t < 40; t++) sim.step()
+    })
+    expect(body.sim.lastShot).toMatchObject(ground)
   })
 
   it("drops the sapper's time bomb, which explodes 200 ticks later with EXPLOS1", () => {
