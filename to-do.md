@@ -546,7 +546,7 @@ P1 · L · Modelo: Opus
 - [x] **VEH-01.1 · Que dejen de arrastrar.** Hecha en `3da37e4`, dentro de VEH-08.1.
 - [x] **VEH-01.2 · El atropello.** Hecha en `2541401`: `runsOver` en [craft.ts](src/sim/craft.ts) y `runOver` en [contacts.ts](src/sim/world/walking/contacts.ts). Contra un tronco, el camión pierde el paso y no hiere; atascado contra una pared, a veces sí, como en el original.
 - [ ] **VEH-01.3 · Los objetos y el vehículo** (M). Depende de VEH-01.2. Barriles, bombas, nidos y balsa atropellados, la inercia que pierde, el cepo que salta con un camión, y los restos del camión, que dejan de ser sólidos al apagarse el fuego (`hulls.ts` los deja para siempre; corregir también `explosiones.md`, línea 210).
-- [ ] **VEH-01.4 · La voz del piloto** (S). El piloto dice `MV` al mandar el vehículo a un punto, también corriendo (`0x4342ef`); en el port no dice nada. *Hecho cuando:* suena con el camión y con la balsa como en el original.
+- [ ] **VEH-01.5 · La voz del piloto** (S). El piloto dice `MV` al mandar el vehículo a un punto, también corriendo (`0x4342ef`); en el port no dice nada. *Hecho cuando:* suena con el camión y con la balsa como en el original.
 - [ ] **VEH-01.4 · Lo que se mueve al tocarlo** (M, P2). Los barriles empujados (`SimObjeto`), el empujón entre vehículos y el de los comandos a la balsa.
 
 ### [ ] VEH-02 · Casco poligonal contra los obstáculos
