@@ -281,7 +281,8 @@ Decidido por el PM, para lo que el gesto no dice:
   - enseña el mundo con todo lo que se mueve (personajes, agua, conos, marcas) y nada de la interfaz;
   - cada píxel del mapa sale entero y nítido a cualquier zoom, sin copiar el suavizado del original;
   - si se pierde el contexto WebGL no hay que hacer nada: el fotograma siguiente la pinta;
-  - guardada no cuesta nada; fuera, unos 0,5 ms más de CPU por fotograma sobre 1,5 (en un PC; **en un móvil físico está sin medir**).
+  - guardada no cuesta nada; fuera, de 2 a 3 ms más por fotograma: vuelve a pintar el mapa entero, así que dobla las llamadas de dibujo (de unas 100 a unas 200, casi todas de los personajes, cada uno con su máscara). Medido en la misión 2 con el build de producción (`vite preview`), en Chrome sin interfaz, con la simulación en pausa y sin límite de fotogramas, en un PC con Intel UHD (mediana de 5 tandas de 2 s): a 800 × 360 (dpr 3), de 9,1 a 11,1 ms; a 1280 × 800 (dpr 1), de 5,0 a 7,9. Con el límite puesto, los dos tamaños siguen a 60 fps. Con la CPU frenada ×4 la diferencia se pierde en el ruido (de 21,6 a 21,3 ms y de 12,4 a 13,0): ese freno no toca la GPU, así que no vale por un móvil. **En un móvil físico está sin medir**;
+  - no se saltan los personajes que quedan fuera del cuadrado: cambiar su visibilidad hace que Pixi rehaga la lista de dibujo dos veces por fotograma.
 - El rojo se queda con los cuatro bits altos del rojo, como el original: sobre la nieve sale vivo, y sobre lo demás, oscuro.
 - [tapMarks.ts](../../src/engine/game/tapMarks.ts): la mirilla no está en `GUN_CURSORS`: no deja marca, porque la lente ya lo dice.
 
