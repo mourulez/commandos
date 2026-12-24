@@ -135,7 +135,8 @@ Lo elige `ClassEngineJuego` (método 9, `FUN_00598430`): recorre la lista `SELE`
 | Otro comando vivo | (tipo 2) | sí | 100 de daño y `SD`; con la energía entera sobrevive (130 a 200, [comandos.md](comandos.md#energía-observado)) y con 100 o menos, muere |
 | Barril | `0xa5` | sí | estalla |
 | Bomba | `0xa1` | sí | estalla en el tick siguiente |
-| Camión | `acExplotaVeh` `0x81` | sí | uno de sus 30 tiros |
+| Camión | `acExplotaVeh` `0x81` | sí, hasta que revienta | uno de sus 30 tiros |
+| Camión que arde o en sus restos | — | **no**: es suelo, o quien esté detrás | — |
 | Nido con artillero | el artillero, `0x83` | sí, él | muere |
 | Nido vacío o con un comando | `0x85` | sí, el nido | se lo pasa a quien va en él; vacío, nada |
 | Balsa | `0x24` | **no**: es suelo | — |
@@ -144,6 +145,13 @@ Lo elige `ClassEngineJuego` (método 9, `FUN_00598430`): recorre la lista `SELE`
 | Casa | 4 | **no** | — |
 
 **Los muertos.** `acMuerte` los saca de `SELE` nada más empezar a morir (`0x512d5e`) y no los devuelve. El cuerpo pasa a otra lista (`motor+0x14c8`, `FUN_0059b210`), que solo miran las acciones de coger.
+
+**Lo que revienta (obs.).**
+
+- **El camión** sale de `SELE` en el primer tick de su destrucción (el paso 1 de `FUN_004ff6b0`, el siguiente al impacto con que cede): el método 2 de su receptor, `FUN_00506800` (`ReceptorImpactosVeh`), llama al de la base, `FUN_00501680`, que llama a `FUN_006197f0`. No espera a los restos, que salen 4 ticks después, y no vuelve.
+- **El barril**, en el tick en que estalla (`FUN_004e42f0`).
+- **La bomba**, al acabar su `EXPLOSION1` (`FUN_004e55b0`), no al estallar (`FUN_004e5480` no toca las listas). El port la quita al estallar: un tiro a la explosión va a lo que hay detrás.
+- **El nido** no revienta: `NIDOMET` no lleva `acExplotaVeh`.
 
 **Los que van dentro de algo.** Al subir a un vehículo o entrar en una casa, el bicho sale de `SELE` (`FUN_005375c0`), y sin estar en ella no hay forma de apuntarle. La excepción es `vehículo+0x10 & 0x10`, que es **el tipo `ARMA_ESTATICA`**: el nido. Al sentarse un alemán, `FUN_00514190` lo mete en `SELE` y saca al nido. Así:
 

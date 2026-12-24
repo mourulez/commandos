@@ -207,6 +207,7 @@ Se monta al cargar la misión, después de los elementos del MIS. Un polígono n
 - **El receptor, `ReceptorImpactosVeh`** (vtable `0x6ed680`).
   - Trae `DISPARO` 30, `BOMBA` 1 y `EXPLOSIONMENOR` 1; el resto, −1. `.IMPACTOS` los cambia.
   - Su impacto (`FUN_00506230`) es el de §1.6 (`FUN_005001f0`), salvo un `ATROPELLO` (3) de alguien con `+0x224` menor que el suyo, que no cuenta.
+  - En el paso 1 del tick (su método 2, `FUN_00506800` → `FUN_00501680`) sale de `SELE` (`FUN_006197f0`): ya no es blanco de las armas ([mirilla.md §1.5](mirilla.md#15-a-quién-se-le-puede-dar)).
   - Al ceder (`FUN_00506290`), antes de lo de la base (`FUN_005018f0`), sale de la lista de `FUN_006199d0` y pierde el bit `0x800` de `bicho+0x228`.
   - Lo de la base: el método `+0x44` del bicho con 0, sale de las listas de `FUN_006197b0` y `FUN_00619940`, se oculta (`FUN_00559340(0)`) si su `.QUITAPINTABLE` es 1, y se manda `MSG_DESACTUAR` a sí mismo.
 - **Su explosión, `ProductorDanoDef`**, con `EXPLOTAVEH` (`0x10`) si no se da `.TIPOIMPACTO`.

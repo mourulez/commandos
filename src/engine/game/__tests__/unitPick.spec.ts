@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import type { EntitiesFile } from '@/formats/entities'
+import { RUIN } from '@/sim/destructible'
 import type { WorldObject } from '@/sim/objects'
 import type { Unit } from '@/sim/world'
+import type { Wreck } from '@/sim/wreck'
 import entities0000 from '@assets/missions/0000/entities.json'
 import entities0001 from '@assets/missions/0001/entities.json'
 import { worldToScreen } from '../../map/projection'
@@ -185,6 +187,15 @@ describe('a tap with the pistol out', () => {
     const gunner = { aboard: { craft: 'NEST' }, gunner: {} }
     expect(under([], [nest])).toBe('NEST')
     expect(under([front(soldier('GUNNER', 400), gunner)], [nest])).toBe('GUNNER')
+    // The truck, until the first tick of its destruction: then what is behind it, or the ground.
+    const truck = (state: number, step: number) =>
+      object('TRUCK', 'vehicle', 130, { aimable: true, wreck: { state, step } as Wreck })
+    const behind = [soldier('S', 400)]
+    expect(under(behind, [truck(RUIN.standing, 0)])).toBe('TRUCK')
+    expect(under(behind, [truck(RUIN.burning, 1)])).toBe('TRUCK')
+    expect(under(behind, [truck(RUIN.burning, 2)])).toBe('S')
+    expect(under(behind, [truck(RUIN.ruined, 0)])).toBe('S')
+    expect(under([], [truck(RUIN.ruined, 0)])).toBe('ground')
   })
 
   it('at a fellow commando too, never at itself; and is no shot when none has it out', () => {

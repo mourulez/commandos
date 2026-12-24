@@ -7,7 +7,7 @@ import { impactBarrel, type ObjectInit } from '../objects'
 import type { VerbTarget } from '../verbAction'
 import type { KitInput } from '../verbs'
 import { GUN_STATE, type World } from '../world'
-import { VEHICLE_BLAST_TYPE, VEHICLE_IMPACTS, WRECK_DEFAULTS } from '../wreck'
+import { hitWreck, VEHICLE_BLAST_TYPE, VEHICLE_IMPACTS, WRECK_DEFAULTS } from '../wreck'
 import { armed, barrel, BERET, beret, run, seq, soldier, until, world } from './fixtures'
 
 /** The truck's hull (`.VOLCOLISION POLY`, CAMION_V.MAC): 160 × 60 round its point. */
@@ -118,6 +118,21 @@ describe('the truck blows up (acExplotaVeh)', () => {
     w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA', target })
     until(w, () => state(w) !== RUIN.standing, 60)
     expect(state(w)).toBe(RUIN.burning)
+  })
+
+  it('and from its first tick the weapons do not find it: a shot at it is one at the ground', () => {
+    // Out of reach of its explosion.
+    const w = world([beret(310, 150, 'A', armed(BERET))], [truck()])
+    w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA' })
+    run(w, 7)
+    const wreck = w.object('CAMION')!.wreck!
+    hitWreck(wreck, IMPACT.bomb, null)
+    run(w, 1)
+    expect(wreck).toMatchObject({ state: RUIN.burning, step: 2, wrecked: false })
+    const target: VerbTarget = { x: 600, y: 150, unit: null, object: 'CAMION' }
+    w.command({ type: 'verb', unit: 'A', verb: 'PISTOLA', target })
+    until(w, () => w.lastShot !== null, 60)
+    expect(w.lastShot).toMatchObject({ shooter: 'A', target: null, outcome: 'miss' })
   })
 
   it("with a barrel's explosion next to it: XPLO, its own explosion, its wreck and its flames", () => {
