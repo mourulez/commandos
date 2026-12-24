@@ -528,5 +528,14 @@
         }
       ]
     }
+  },
+  "reticle": {
+    "file": "cursors/C_MIRILL.png",
+    "width": 95,
+    "height": 95,
+    "hotspot": [
+      47,
+      47
+    ]
   }
 }

@@ -26,7 +26,8 @@
 //   verbs/<IT>-<w>.png      each verb's icon, w × w on black, one per density
 //   score.json              the score screen's images and the campaign's missions
 //   score/*.png             its icons, stars and uniforms
-//   cursors/<C_…>.png       the cursors the map marks a tap with (CURSORS)
+//   cursors/<C_…>.png       the cursors the map marks a tap with (CURSORS) and the sniper scope's
+//                           reticle (RETICLE)
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -116,6 +117,13 @@ const CURSORS = [
   { name: 'NPTOMIRA', frames: [{ image: 'C_NMIRA1.RLE', hotspot: [16, 16], n: 1 }] },
 ] as const
 
+/**
+ * The reticle over the sniper's lens (FUN_0059f2d0 → FUN_005978a0): a thick black ring with a thin
+ * cross, open in the middle, with its hot spot in its centre. It is not in CURSORES.WAD but in the
+ * verb's.
+ */
+const RETICLE = { wad: 'MIRILLA.WAD', image: 'C_MIRILL.RLE', hotspot: [47, 47] } as const
+
 /** A frame of a cursor: its image, its hot spot in it and how many game frames (50 ms) it stays. */
 export interface CursorFrame {
   file: string
@@ -147,6 +155,8 @@ export interface UiManifest {
   }
   /** Each cursor of CURSORS, by its name (`CUR_` off): its frames, which it goes round in order. */
   cursors: Record<string, { frames: CursorFrame[] }>
+  /** The reticle of the sniper's scope, and the point of it that goes on the lens' centre. */
+  reticle: { file: string; width: number; height: number; hotspot: [number, number] }
 }
 
 function findFile(dir: string, name: string): string {
@@ -473,6 +483,13 @@ function main() {
     })
     cursors[cursor.name] = { frames }
   }
+  const reticleWad = parseWad(readFileSync(findFile(join(SYSTEM, 'OPCIONES'), RETICLE.wad)))
+  const reticle = image(reticleWad, RETICLE.image, RETICLE.wad)
+  const reticleFile = `cursors/${RETICLE.image.replace(/\.[^.]+$/, '')}.png`
+  writeFileSync(
+    join(OUT, reticleFile),
+    encodePng(reticle.rgba, reticle.image.width, reticle.image.height),
+  )
 
   const manifest: UiManifest = {
     frame,
@@ -494,6 +511,12 @@ function main() {
       icons,
     },
     cursors,
+    reticle: {
+      file: reticleFile,
+      width: reticle.image.width,
+      height: reticle.image.height,
+      hotspot: [RETICLE.hotspot[0], RETICLE.hotspot[1]],
+    },
   }
   const scoreBytes = scoreScreen(global)
 
