@@ -421,10 +421,10 @@ describe('level 2 (MAPA0001)', () => {
           return sim.weaponBlocked(u.id, target) === null
         }),
       )
-      expect(placed, id).toBe(true)
+      expect({ id, placed }).toEqual({ id, placed: true })
       sim.command({ type: 'verb', unit: u.id, verb: 'MIRILLA', target })
       for (let t = 0; t < 6 && u.kit!.ammo.MIRILLA === 5; t++) sim.step()
-      expect(u.kit!.ammo.MIRILLA, id).toBe(4)
+      expect({ id, rounds: u.kit!.ammo.MIRILLA }).toEqual({ id, rounds: 4 })
       sim.step()
       return m
     }
@@ -447,7 +447,7 @@ describe('level 2 (MAPA0001)', () => {
 
     const ground = { target: null, outcome: 'miss' }
     for (const id of ['SEGNUELOUNO', 'BALSA', 'CEPO1'])
-      expect(shootAt(id, putDown(id)).sim.lastShot, id).toMatchObject(ground)
+      expect({ id, ...shootAt(id, putDown(id)).sim.lastShot }).toMatchObject({ id, ...ground })
     expect(shootAt('LANCHA').sim.lastShot).toMatchObject(ground)
     const body = shootAt('BAP2_INICIO_ESTE', ({ sim }) => {
       sim.impact(sim.unit('BAP2_INICIO_ESTE')!, { type: 1, power: 0, from: null })
