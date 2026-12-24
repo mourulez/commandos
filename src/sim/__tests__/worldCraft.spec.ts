@@ -53,12 +53,15 @@ const MARINE = kit(
 /** The green beret: acUsaHab and auUsarVehiculo with no skill. */
 const BERET = kit(['IT_PISTOLA', 'IT_MANO', 'IT_CUCHILLO'], ['auGoto', 'auUsar', 'auUsarVehiculo'])
 
+/** The driver and the others: like the green beret, by the seats behind. */
+const DRIVER = kit(['IT_PISTOLA', 'IT_MANO'], ['auGoto', 'auUsar', 'auUsarVehiculo'])
+
 /**
  * Twelve cells of 100 × 100 by three rows: ground up to x = 500, shallow water (500–600), then
- * deep water. The raft afloat in the shallow water by the shore, at (540, 150); the marine and the
- * green beret on the ground.
+ * deep water. The raft afloat in the shallow water by the shore, at (540, 150) (or at `raftX`); the
+ * marine, the green beret and the driver on the ground.
  */
-function world() {
+function world(raftX = 540, toLand = false) {
   const typeOf = (c: number) => (c < 5 ? 0 : c === 5 ? 1 : 3)
   const cells = Array.from({ length: 36 }, (_, i) => ({
     c: i % 12,
@@ -80,7 +83,11 @@ function world() {
   })
   return new World(
     mesh,
-    [unit('LANCHERO', 300, MARINE, CRAFT_TYPE.raft), unit('COMANDO', 250, BERET, 0)],
+    [
+      unit('LANCHERO', 300, MARINE, CRAFT_TYPE.raft),
+      unit('COMANDO', 250, BERET, 0),
+      unit('CONDUC', 200, DRIVER, 0),
+    ],
     {
       objects: [
         {
@@ -92,10 +99,10 @@ function world() {
           radius: 30,
           height: 40,
           holder: null,
-          x: 540,
+          x: raftX,
           y: 150,
           angle: 0,
-          craft: ZODIAC,
+          craft: { ...ZODIAC, toLand },
         },
       ],
     },
@@ -234,5 +241,103 @@ describe('getting into the raft, driving it and getting out', () => {
     expect(askToPickUp(raft)).toBe(false)
     w.step()
     expect(raft.state).toBe(RAFT.afloat)
+  })
+})
+
+describe('back into the raft', () => {
+  const ALL = ['LANCHERO', 'COMANDO', 'CONDUC']
+  /** They get in, the marine rows to `x` and they get out with BARCA. */
+  function landedAt(x: number) {
+    const w = world()
+    const raft = w.object('BALSA')!
+    const units = ALL.map((id) => w.unit(id)!)
+    for (const u of units) w.command({ type: 'use', unit: u.id, object: 'BALSA' })
+    until(w, () => units.every((u) => u.aboard !== null))
+    w.command({ type: 'moveTo', unit: 'LANCHERO', x, y: 150, run: false })
+    until(w, () => raft.craft!.order === null && raft.x > x - 20)
+    for (const u of units) w.command({ type: 'verb', unit: u.id, verb: 'BARCA' })
+    until(w, () => units.every((u) => u.aboard === null))
+    expect(units.map((u) => u.aboard)).toEqual([null, null, null])
+    w.takeSaid()
+    return { w, raft, units }
+  }
+
+  it.each([
+    ['shallow water', 575, 1],
+    ['deep water, by the shallow', 625, 3],
+  ])('whoever has got out of it can get back in, one by one: in %s', (_, x, typeId) => {
+    const { w, raft, units } = landedAt(x)
+    expect(w.mesh.sectors[raft.sector]!.typeId).toBe(typeId)
+    for (const u of units) {
+      expect(w.canUse(u.id, 'BALSA')).toBe(true)
+      w.command({ type: 'use', unit: u.id, object: 'BALSA' })
+      w.step()
+      until(w, () => u.use === null)
+      expect(u.aboard, u.id).not.toBeNull()
+    }
+    expect(w.takeSaid().map((s) => s.line)).not.toContain('IM')
+    expect(raft.craft!.pilot).toBe('LANCHERO')
+  })
+
+  it.each([575, 625])('all of them sent at once get back in, from afar too (raft at %i)', (x) => {
+    const { w, units } = landedAt(x)
+    units.forEach((u, k) =>
+      w.command({ type: 'moveTo', unit: u.id, x: 200, y: 60 + 80 * k, run: true }),
+    )
+    until(w, () => units.every((u) => u.path.length === 0))
+    for (const u of units) w.command({ type: 'use', unit: u.id, object: 'BALSA' })
+    w.step()
+    until(w, () => units.every((u) => u.use === null))
+    expect(units.map((u) => u.aboard !== null)).toEqual([true, true, true])
+  })
+
+  it('the marine gets back in diving, away from the shore, where the others cannot', () => {
+    const w = world(900)
+    const [marine, beret] = [w.unit('LANCHERO')!, w.unit('COMANDO')!]
+    for (const u of [marine, beret]) {
+      w.command({ type: 'use', unit: u.id, object: 'BALSA' })
+      w.step()
+      until(w, () => u.use === null)
+      expect(u.aboard).toBeNull()
+      expect(w.takeSaid().map((s) => s.line)).toEqual(['MV', 'NM'])
+    }
+    w.command({ type: 'moveTo', unit: 'LANCHERO', x: 550, y: 150, run: false })
+    w.step()
+    until(w, () => marine.path.length === 0)
+    w.command({ type: 'verb', unit: 'LANCHERO', verb: 'TRAJEBUZO' })
+    w.step()
+    expect(marine.diving).toBe(true)
+    w.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+    until(w, () => marine.aboard !== null)
+    expect(marine.aboard).toEqual({ craft: 'BALSA', seat: 0, pilot: true })
+  })
+
+  it('follows a raft that moves while it walks to it', () => {
+    const w = world()
+    const raft = w.object('BALSA')!
+    const u = w.unit('COMANDO')!
+    w.command({ type: 'use', unit: 'COMANDO', object: 'BALSA' })
+    for (let i = 0; i < 20; i++) w.step()
+    raft.y = 250
+    raft.sector = w.mesh.sectors.findIndex((s) => s.typeId === 1 && s.centroid[1] === 250)
+    until(w, () => u.use === null)
+    expect(u.aboard).not.toBeNull()
+    expect(raft.y).toBeGreaterThan(200)
+  })
+
+  it('`.SALIDAATIERRA`: if its seat’s angle is taken, out to the shore before the rest', () => {
+    const exit = (toLand: boolean) => {
+      const w = world(520, toLand)
+      const u = w.unit('LANCHERO')!
+      w.command({ type: 'use', unit: 'LANCHERO', object: 'BALSA' })
+      until(w, () => u.aboard !== null)
+      // Another one where the marine would get out, 30° from the raft's facing.
+      Object.assign(w.unit('CONDUC')!, { x: 563, y: 175 })
+      w.command({ type: 'verb', unit: 'LANCHERO', verb: 'BARCA' })
+      until(w, () => u.aboard === null)
+      return u.x
+    }
+    expect(exit(false)).toBeGreaterThan(560)
+    expect(exit(true)).toBeLessThan(500)
   })
 })

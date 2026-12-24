@@ -325,25 +325,29 @@ export function pastHull(
 }
 
 /**
- * The points FUN_00538de0 tries round a vehicle in sector `edges`, `d` from its centre: for each
- * edge of its sector into a sector of land (types 0 and 2), from the angle of one end to the
- * other's (the smaller first), every 3°. Its angles are measured from +y towards +x (the point is
- * (sin a, cos a)·d, OBSERVED: FUN_00651d90 is the sine and goes to x); FUN_0041efc0, which gives the
- * ends' angles, is DEDUCED to be the matching atan2(x, y). The sweep does not go round: an edge
- * across −y (north) is swept the long way.
+ * The points FUN_00538de0 tries round a vehicle, `d` from its centre, for the edge p–q of its
+ * sector: from the angle of one end to the other's (the smaller first), every 3°. The ends' angles
+ * are atan2(y, x) in [0°, 360°) (FUN_0041efc0), and the point is (sin a, cos a)·d (FUN_00651d90,
+ * the sine, goes to x; FUN_00651ec0, the cosine, to y). OBSERVED, and kept as it is: the points are
+ * the mirror image of the arc towards the edge, so few edges have one on their other side. The
+ * sweep does not go round: an edge across +x is swept the long way.
  */
 export function shoreCandidates(
   centre: { x: number; y: number },
-  edges: readonly { p: readonly [number, number]; q: readonly [number, number] }[],
+  p: readonly [number, number],
+  q: readonly [number, number],
   d: number,
 ): [number, number][] {
+  const angleOf = ([x, y]: readonly [number, number]) => {
+    const a = (Math.atan2(y - centre.y, x - centre.x) * 180) / Math.PI
+    return a < 0 ? a + 360 : a
+  }
+  const ends = [angleOf(p), angleOf(q)]
+  const last = Math.max(...ends)
   const out: [number, number][] = []
-  for (const { p, q } of edges) {
-    let a0 = Math.atan2(p[0] - centre.x, p[1] - centre.y)
-    let a1 = Math.atan2(q[0] - centre.x, q[1] - centre.y)
-    if (a1 < a0) [a0, a1] = [a1, a0]
-    for (let a = a0; a < a1; a += (3 * Math.PI) / 180)
-      out.push([centre.x + Math.sin(a) * d, centre.y + Math.cos(a) * d])
+  for (let a = Math.min(...ends); a < last; a += 3) {
+    const r = (a * Math.PI) / 180
+    out.push([centre.x + Math.sin(r) * d, centre.y + Math.cos(r) * d])
   }
   return out
 }

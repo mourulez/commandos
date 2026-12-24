@@ -55,8 +55,7 @@ export function linkEntry(
   if (!at || (u.x - at.x) ** 2 + (u.y - at.y) ** 2 >= LINK_REACH * LINK_REACH) return null
   if (o?.craft) {
     if (!u.rider || !drivable(o) || !chooseSeat(o.craft, u.rider.skills)) return null
-    const point = boardingPoint(w, u, o)
-    return point && { point, house: false }
+    return { point: boardingPoint(w, u, o), house: false }
   }
   return h ? { point: [h.entry[0], h.entry[1]], house: true } : null
 }

@@ -93,11 +93,17 @@ describe('the raft as a vehicle', () => {
     expect(out.length).toBe(1 + 15 * 8)
   })
 
-  it('looks for the shore along the arc of the edge into land', () => {
-    // An edge to the west, from (−40, −50) to (−40, 50): the arc goes round the west side.
-    const out = shoreCandidates({ x: 0, y: 0 }, [{ p: [-40, -50], q: [-40, 50] }], 30)
-    expect(out.length).toBeGreaterThan(30)
-    for (const [x] of out) expect(x).toBeLessThan(0)
+  it('sweeps an edge from one end’s angle to the other’s, mirrored: (sin a, cos a)', () => {
+    // An edge to the east, from (40, 0) to (40, 40): 0° to 45°. The points go from +y towards +x.
+    const out = shoreCandidates({ x: 100, y: 100 }, [140, 140], [140, 100], 30)
+    expect(out).toHaveLength(15)
+    expect(out[0]![0]).toBeCloseTo(100)
+    expect(out[0]![1]).toBeCloseTo(130)
+    const last = (42 * Math.PI) / 180
+    expect(out[14]![0]).toBeCloseTo(100 + 30 * Math.sin(last))
+    expect(out[14]![1]).toBeCloseTo(100 + 30 * Math.cos(last))
+    // The angles go from 0° to 360°: an edge across +x is swept the long way (315° − 45°).
+    expect(shoreCandidates({ x: 0, y: 0 }, [40, -40], [40, 40], 30)).toHaveLength(90)
   })
 
   it('rows with two paddles: VELMAX ahead, turning with the difference', () => {

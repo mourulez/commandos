@@ -13,8 +13,9 @@ import {
   sideOnEntry,
 } from '../../craft'
 import { gunnerFiring } from '../../gunner'
-import { closestOnSegment, locate, type Point, sectorZ } from '../../nav/navMesh'
+import { closestOnSegment, containsPoint, locate, type Point, sectorZ } from '../../nav/navMesh'
 import { nestFire, nestFiring } from '../../nest'
+import { findPath } from '../../nav/path'
 import { lying, type WorldObject } from '../../objects'
 import { vehicleGoTo, vehicleSetSpeed, vehicleStop } from '../../vehicle'
 import { setPosture } from '../../verbs'
@@ -26,6 +27,7 @@ import { playPose } from '../poses'
 import type { Unit } from '../unit'
 import type { UseAction } from '../verbs/use'
 import { endOrder } from '../walking/motor'
+import { walkTo } from '../walking/route'
 import { drivable, touchesCraft } from './hulls'
 
 /**
@@ -44,8 +46,13 @@ export interface Aboard {
  */
 export const BOARD_REACH = 2 * GOTO_REACH
 
+/** `UseAction.state` on the second walk to the raft (`walkToExit`; the first is the game's 2). */
+const SECOND_WALK = 3
+
 /** The sector types of land, the ones FUN_00538de0 looks for round a vehicle (0 and 2). */
-const LAND_TYPES: ReadonlySet<number> = new Set([0, 2])
+export const LAND_TYPES: ReadonlySet<number> = new Set([0, 2])
+/** The same with shallow water (1), which it looks for the second time. */
+const SHORE_TYPES: ReadonlySet<number> = new Set([0, 1, 2])
 
 /**
  * A commando can get into the vehicle (MSG_SOY_UN_VEHICULO → MSGA_PUEDO_SUBIR): it has
@@ -58,27 +65,88 @@ export function canBoard(u: Unit, o: WorldObject, c: CraftState): boolean {
 }
 
 /**
- * MSGA_POS_SUBIDA (FUN_00538de0 with the vehicle as it is): where a commando on foot gets into
- * the raft from, the vehicle's radius from its centre, at the first of `shoreCandidates` (round
- * the edges of its sector into land) that lies in a sector the commando can stand on, within
- * 35 in height of it (FUN_00537d70). It does not ask whether the commando fits there. Null:
- * there is none (the raft is not by the shore).
+ * FUN_00538de0: a point by the shore round a vehicle, `d` from its centre. For each edge of its
+ * sector into one of `types`, in edge order, the first of `shoreCandidates` that lies in that
+ * sector, within 35 in height of the vehicle (FUN_00537d70), and `fits`. The edges are the
+ * sector's own, whatever a walker can cross: the raft floats in deep water too, a sector without
+ * portals. Null: there is none.
  */
-export function boardingPoint(w: Sim, u: Unit, o: WorldObject): [number, number] | null {
-  const c = o.craft
-  if (c && (c.type & CRAFT_TYPE.raft) === 0) return besideHull(u, o, c)
+export function shorePoint(
+  w: Sim,
+  o: WorldObject,
+  d: number,
+  types: ReadonlySet<number>,
+  fits: (x: number, y: number, z: number) => boolean = () => true,
+): [number, number] | null {
   const sector = w.mesh.sectors[o.sector]
   if (!sector) return null
-  const edges = sector.points.flatMap((p, e) => {
-    const portal = sector.portals.find((x) => x.edge === e)
-    const behind = portal ? w.mesh.sectors[portal.to] : undefined
-    if (!behind || !LAND_TYPES.has(behind.typeId)) return []
-    return [{ p, q: sector.points[(e + 1) % sector.points.length]! }]
-  })
-  for (const [x, y] of shoreCandidates(o, edges, o.craft?.vehicle.radius ?? o.radius)) {
-    if (standsAt(w, x, y, o.z)) return [x, y]
+  for (const [e, to] of sector.neighbours.entries()) {
+    const behind = w.mesh.sectors[to]
+    if (!behind || !types.has(behind.typeId)) continue
+    const p = sector.points[e]!
+    const q = sector.points[(e + 1) % sector.points.length]!
+    for (const [x, y] of shoreCandidates(o, p, q, d)) {
+      if (!containsPoint(behind.points, x, y)) continue
+      const z = sectorZ(behind, x, y)
+      if (Math.abs(z - o.z) <= 35 && fits(x, y, z)) return [x, y]
+    }
   }
   return null
+}
+
+/**
+ * MSGA_POS_SUBIDA (FUN_005392e0): where a commando on foot goes to get into the vehicle. The
+ * raft's, the vehicle's radius from its centre: by the shore (`shorePoint`); if there is no such
+ * point, by the shallow water too; and if there is none either, its very centre. There always is
+ * one, so the game never refuses: a centre where nobody can stand is moved to the nearest shore
+ * (`correctDestination`), and it gets in as soon as it touches the raft (`stepBoard`).
+ */
+export function boardingPoint(w: Sim, u: Unit, o: WorldObject): [number, number] {
+  const c = o.craft
+  if (c && !isRaft(c)) return besideHull(u, o, c)
+  const d = c?.vehicle.radius ?? o.radius
+  return shorePoint(w, o, d, LAND_TYPES) ?? shorePoint(w, o, d, SHORE_TYPES) ?? [o.x, o.y]
+}
+
+/**
+ * The commando walks to the boarding point, in the sector it has at the vehicle's height. OURS, for
+ * the raft: if that walk is not possible, or ends too far from the raft to get in, it walks to a
+ * point it could get out at (`walkToExit`). The game leaves it on the shore, whose nearest point
+ * to the raft may even be across the water.
+ */
+export function walkToBoard(w: Sim, u: Unit, o: WorldObject, [x, y]: [number, number]): void {
+  const sector = locate(w.mesh, x, y, o.z)
+  const found = walkTo(w, u, x, y, false, undefined, sector >= 0 ? sector : undefined)
+  const c = o.craft
+  if (!c || !isRaft(c) || (!found && besideCraft(u, o, c))) return
+  const [ex, ey] = u.destination ?? [u.x, u.y]
+  if (!found || Math.hypot(ex - o.x, ey - o.y) > exitDistance(u, c)) walkToExit(w, u, o, c)
+}
+
+/**
+ * The commando walks to the nearest point it could get out of the raft at (`exitDistance` from its
+ * centre, every 3°) that it can walk to. Returns whether there is one; if not, the walk under way
+ * goes on.
+ */
+function walkToExit(w: Sim, u: Unit, o: WorldObject, c: CraftState): boolean {
+  const d = exitDistance(u, c)
+  const points = Array.from({ length: 120 }, (_, k): Point => {
+    const a = (k * 3 * Math.PI) / 180
+    return [o.x + Math.cos(a) * d, o.y + Math.sin(a) * d]
+  })
+  const far = ([x, y]: Point) => Math.hypot(x - u.x, y - u.y)
+  // One search a sector: if there is no way to it, there is none to its other points either.
+  const cut = new Set<number>()
+  for (const [x, y] of points.sort((a, b) => far(a) - far(b))) {
+    const sector = locate(w.mesh, x, y, o.z)
+    if (cut.has(sector) || !standsAt(w, x, y, o.z)) continue
+    if (findPath(w.mesh, [u.x, u.y], u.sector, [x, y], sector)) {
+      walkTo(w, u, x, y, false, undefined, sector)
+      return true
+    }
+    cut.add(sector)
+  }
+  return false
 }
 
 /**
@@ -123,13 +191,18 @@ function besideHull(u: Unit, o: WorldObject, c: CraftState): [number, number] {
 }
 
 /**
- * auUsar on its way to a vehicle: as soon as it touches it, wherever it was walking to, it gets in
- * (`board`; ClassAcUsaHabitaculo takes MSGA_COLISION_DINAMICA with its vehicle, `0x53adb0` →
- * FUN_005393c0, FUN_00538530). It is asked right after the character's own step, before the
- * contacts' pass turns it away. OURS: also once the walk is over near the boarding point (a
- * hull's is just out of it); if the walk ended elsewhere it gives up saying NM (it could not get
- * there, as the game's walks say when they fail); if the vehicle can no longer be got into,
- * silently. Returns whether it is over.
+ * auUsar on its way to a vehicle (FUN_00432c60, state 2): as soon as it touches it, wherever it was
+ * walking to, it gets in (`board`; ClassAcUsaHabitaculo takes MSGA_COLISION_DINAMICA with its
+ * vehicle, `0x53adb0` → FUN_005393c0, FUN_00538530). It is asked right after the character's own
+ * step, before the contacts' pass turns it away. Until then it asks MSGA_POS_SUBIDA every tick and,
+ * if the raft has moved, walks to the new point (OURS: not a hull's, whose point is ours,
+ * `besideHull`). If the vehicle can no longer be got into, it gives up silently. The walk over
+ * without touching it, it gives up saying NM (it could not get there, as the game's walks say when
+ * they fail). OURS, before that:
+ * - near the boarding point it gets in (a hull's is just out of it);
+ * - into the raft, decided by the user: `besideCraft`, it gets in once the walk is over or stops
+ *   bringing it nearer; and out of reach, it makes a second walk (`walkToExit`).
+ * Returns whether it is over.
  */
 export function stepBoard(w: Sim, u: Unit, use: UseAction, point: [number, number]): boolean {
   const o = w.object(use.object)
@@ -142,11 +215,48 @@ export function stepBoard(w: Sim, u: Unit, use: UseAction, point: [number, numbe
     board(w, u, o, o.craft)
     return true
   }
-  if (u.path.length > 0) return false
+  const raft = isRaft(o.craft)
+  if (raft) {
+    const now = boardingPoint(w, u, o)
+    if (now[0] !== point[0] || now[1] !== point[1]) {
+      point = now
+      use.board = now
+      use.state = 2
+      walkToBoard(w, u, o, now)
+    }
+  }
+  const walking = u.path.length > 0
+  if (raft && besideCraft(u, o, o.craft)) {
+    const before = Math.hypot(u.prevX - o.x, u.prevY - o.y)
+    if (walking && Math.hypot(u.x - o.x, u.y - o.y) <= before) return false
+    endOrder(u)
+    board(w, u, o, o.craft)
+    return true
+  }
+  if (walking) return false
   if (Math.hypot(point[0] - u.x, point[1] - u.y) <= BOARD_REACH + u.radius) board(w, u, o, o.craft)
-  else say(w, u, 'NM')
+  else if (raft && use.state === 2 && walkToExit(w, u, o, o.craft)) {
+    use.state = SECOND_WALK
+    return false
+  } else say(w, u, 'NM')
   return true
 }
+
+/**
+ * The commando is close enough to the raft to get in without touching it: as far as it gets out of
+ * it (`exitDistance`), a radius more or less, within 35 in height. OURS, decided by the user: the
+ * game asks for a gap of 2 once the walk is over (FUN_0055aca0, `inReach`), so a commando it has
+ * put on the shore from a raft in deep water could not always get back in.
+ */
+function besideCraft(u: Unit, o: WorldObject, c: CraftState): boolean {
+  const d = exitDistance(u, c) + u.radius
+  return Math.hypot(o.x - u.x, o.y - u.y) <= d && Math.abs(o.z - u.z) <= 35
+}
+
+const isRaft = (c: CraftState) => (c.type & CRAFT_TYPE.raft) !== 0
+
+/** FUN_00539400: how far from the vehicle's centre a passenger gets out. */
+export const exitDistance = (u: Unit, c: CraftState) => 2 * u.radius + c.vehicle.radius
 
 /**
  * The commando gets in (FUN_00537670 picks its seat, `chooseSeat`; FUN_00538530 puts it in): it

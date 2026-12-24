@@ -15,7 +15,7 @@ import type { Sim } from '../internals'
 import { SEQ } from '../poses'
 import type { Unit } from '../unit'
 import type { VerbMechanic } from '../verbs/mechanic'
-import { type Aboard, boardingPoint, craftOf } from './boarding'
+import { type Aboard, craftOf, exitDistance, LAND_TYPES, shorePoint } from './boarding'
 
 /**
  * MSGO_MOTOR_GETVEL: the vehicle counts as stopped, and a commando gets out of it (auUsarVehiculo
@@ -82,7 +82,7 @@ function stepExit(w: Sim, u: Unit, action: VerbAction): boolean {
  * polygonal hull, `pastHull`, two of its radii beyond it): the
  * first of `exitCandidates` (its seat's `.ANGULOSALIDA` first) that lies in a sector within 35
  * in height (FUN_00537d70) where the commando fits among the others (the physics' phase 0x10,
- * FUN_00440d90); with `.SALIDAATIERRA`, the shore first (FUN_00538de0). OURS: the sector has to
+ * FUN_00440d90); with `.SALIDAATIERRA`, after its angle, the shore (FUN_00538de0, `shorePoint`). OURS: the sector has to
  * be one the commando can stand on (deep water is not), or, diving out, one of water.
  */
 export function exitPoint(
@@ -93,7 +93,7 @@ export function exitPoint(
   dive: boolean,
 ): { point: [number, number, number]; sector: number } | null {
   const mesh = dive ? waterMesh(w) : w.mesh
-  const d = 2 * u.radius + c.vehicle.radius
+  const d = exitDistance(u, c)
   const seat = c.seats[aboard.seat]
   const hull = c.vehicle.hull
   const candidates = exitCandidates(o, o.angle, seat?.exitAngle ?? null, d).map(
@@ -104,8 +104,8 @@ export function exitPoint(
     },
   )
   if (c.toLand && !dive) {
-    const shore = boardingPoint(w, u, o)
-    if (shore) candidates.unshift(shore)
+    const shore = shorePoint(w, o, d, LAND_TYPES, (x, y, z) => !unitAt(w, x, y, z, u))
+    if (shore) candidates.splice(seat?.exitAngle == null ? 0 : 1, 0, shore)
   }
   for (const [x, y] of candidates) {
     if (!standsAt(w, x, y, o.z, mesh)) continue

@@ -10,7 +10,7 @@ import { angleTo } from '../angles'
 import { canEnter, standingHouse, stepHouse } from '../houses'
 import type { Sim } from '../internals'
 import type { Unit } from '../unit'
-import { boardingPoint, canBoard, stepBoard } from '../vehicles/boarding'
+import { boardingPoint, canBoard, stepBoard, walkToBoard } from '../vehicles/boarding'
 import { endOrder } from '../walking/motor'
 import { walkTo } from '../walking/route'
 import { canDiveTo, startDiveTo } from './dive'
@@ -30,7 +30,7 @@ export interface UseAction extends Reach {
   /** The object, or the house (`house`). */
   object: string
   /**
-   * A vehicle's or a house's: the point it gets in from (MSGA_POS_SUBIDA: FUN_00538de0, a house's
+   * A vehicle's or a house's: the point it gets in from (MSGA_POS_SUBIDA: FUN_005392e0, a house's
    * `.XYZENTRADA`), which it walks to instead of the element. Null for the others.
    */
   board: [number, number] | null
@@ -127,14 +127,9 @@ export function startUse(w: Sim, u: Unit, objectId: string): void {
   }
   if (o.craft) {
     const board = boardingPoint(w, u, o)
-    if (!board) {
-      u.arbiter.release(claim)
-      say(w, u, 'IM')
-      return
-    }
     u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board }
     say(w, u, 'MV')
-    walkTo(w, u, board[0], board[1], false)
+    walkToBoard(w, u, o, board)
     return
   }
   u.use = { state: 2, object: o.id, unit: null, ticks: 0, angle: 0, board: null }
