@@ -111,7 +111,7 @@ Un cuerpo poligonal (la lancha) pasa por la misma fase: la búsqueda es la misma
 **Avisos.** En la primera pasada de cada tick (la que lleva paso), el parachoques avisa además:
 
 - al simulador (`SimPeaton` método 19, `FUN_00461790` → `FUN_00435180`): si la arista da a una cinta y el sector desde el que se toca no lo es, empuja 8 unidades en la dirección de la cinta;
-- al motor (`MotorAliado` método 32, `FUN_00445f20`): si la arista no frena, apunta el sector vecino en una lista de hasta 8 sin repetidos (`FUN_00440ff0`; no se ha visto quién la lee); si frena y el motor no sigue una ruta (`+0xa4 = 0`), empieza a bordearla (`FUN_00444200`, el mismo bordeo que con un CHOQ);
+- al motor (`MotorAliado` método 32, `FUN_00445f20`): si la arista no frena, apunta el sector vecino en una lista de hasta 8 sin repetidos (`FUN_00440ff0`; la lee `MSGO_MOTOR_GETSECTORESPISADOS`, para bucear: [verbos.md §1.8](verbos.md#18-camuflarse-y-bucear-obs)); si frena y el motor no sigue una ruta (`+0xa4 = 0`), empieza a bordearla (`FUN_00444200`, el mismo bordeo que con un CHOQ);
 - si frena, al bicho (`ClassBicho` método 9, `FUN_00558a40`), que manda `MSGA_COLISION_MURO`. La orden "ir a" pone el bit `0x10` (`FUN_0041dd30`) y su tick lo borra sin más (`FUN_0041e4e0`); también lo atienden el lanzallamas y el misil. **El seguidor de ruta no se entera.**
 
 Una arista con el bit `0x100` que se toca sin frenar llama a `FUN_005f0d80` (sin leer).
