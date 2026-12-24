@@ -10,7 +10,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VEH-09 | implementador, Opus | `tarea/VEH-09` | `integracion/fase-b-4` | 0 | Volver a subir a la balsa. Lanzada el 2026-12-24 |
+| VEH-09 | revisor, Opus | `tarea/VEH-09` | `80754ff` | 0 | Terminada en `4cc4370` por `ac4a8696ed8cfb1af` (copia `agent-ac4a8696ed8cfb1af`); en revisión. Al integrarla: consolidar con VER-18 |
 
 «Desde» es el commit del que sale la rama.
 
