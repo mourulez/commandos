@@ -219,6 +219,22 @@ P1 · S · Depende de: SOL-07.1 · Modelo: Opus, tras investigar
 
 **Hecho cuando:** un soldado de la 1 reacciona a la balsa ocupada como en el original, y no a cada uno de los que van en ella.
 
+### [ ] VER-18 · Dejar de bucear junto a la orilla
+
+P0 · S · Fallo que ha visto el usuario (2026-12-24) · Modelo: Opus
+
+**Falta:** en algunos sitios de la costa el botón de dejar de bucear no sale, y un poco más adentro sí. `canDive` ([dive.ts](src/sim/world/verbs/dive.ts)) exige que todos los sectores que toca el cuerpo sean de agua poco profunda, y nadie ha leído cómo llena el motor esa lista ([verbos.md](docs/motor/verbos.md)).
+
+**Hecho cuando:** buceando pegado a la orilla, en toda la costa de la 1 y la 2 donde el original deja salir, sale el botón y funciona.
+
+### [ ] VEH-09 · No se puede volver a subir a la balsa
+
+P0 · S · Fallo que ha visto el usuario (2026-12-24) · Modelo: Opus
+
+**Falta:** en la 1, tras bajar de la balsa, a veces ningún comando puede volver a subir, tampoco el marine: dicen «imposible». Sale de `boardingPoint` ([boarding.ts](src/sim/world/vehicles/boarding.ts)), que no encuentra punto de orilla.
+
+**Hecho cuando:** donde un comando ha podido bajar, puede volver a subir, y una balsa que se ve junto a la orilla se puede coger.
+
 ### [ ] VER-02 · Arpón del marine
 
 P1 · M · Depende de: BASE-01 · Misiones 0000 0001 0002 0003 0005 0010 0011 0012 0016 0017 0018 0019 0020 · Modelo: Sonnet, tras investigar
