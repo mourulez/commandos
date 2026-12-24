@@ -120,30 +120,39 @@ describe.each([
     const u = sim.unit(DIVER)!
     const all = shores(sim, id)
     expect(all).toHaveLength(count)
-    for (const { sea, land } of all) {
+    const told = all.map(({ sea, land }) => {
       const at = land.map(Math.round).join()
       put(sim, u, sea)
       suit(sim)
-      expect(u.diving, at).toBe(true)
-      // As near the land as his route takes him: his body is over it, his centre in the water.
+      const dives = u.diving
       go(sim, u, land)
-      expect(typeUnder(sim, u), at).toBe(SHALLOW)
-      expect(
-        under(sim, u).some((t) => !isWaterType(t)),
-        at,
-      ).toBe(true)
-      expect(stack(u), at).toEqual(['TRAJEBUZO'])
+      const shore = {
+        water: typeUnder(sim, u),
+        overLand: under(sim, u).some((t) => !isWaterType(t)),
+        stack: stack(u),
+      }
       suit(sim)
-      expect(u.diving, at).toBe(false)
-      // With the land underfoot he cannot dive: first he has to go in.
-      expect(stack(u), at).not.toContain('TRAJEBUZO')
-      expect(go(sim, u, land), at).toBeLessThan(3)
-      expect(isWaterType(typeUnder(sim, u)!), at).toBe(false)
+      const out = { diving: u.diving, suit: stack(u).includes('TRAJEBUZO') }
+      const ashore = go(sim, u, land) < 3 && !isWaterType(typeUnder(sim, u)!)
       go(sim, u, sea)
-      expect(stack(u), at).toContain('TRAJEBUZO')
+      const back = stack(u).includes('TRAJEBUZO')
       suit(sim)
-      expect(u.diving, at).toBe(true)
+      const again = u.diving
       suit(sim)
-    }
+      return { at, dives, shore, out, ashore, back, again }
+    })
+    expect(told).toEqual(
+      told.map(({ at }) => ({
+        at,
+        dives: true,
+        // As near the land as his route takes him: his body over it, his centre in the water.
+        shore: { water: SHALLOW, overLand: true, stack: ['TRAJEBUZO'] },
+        // With the land underfoot he cannot dive: first he has to go in.
+        out: { diving: false, suit: false },
+        ashore: true,
+        back: true,
+        again: true,
+      })),
+    )
   })
 })
