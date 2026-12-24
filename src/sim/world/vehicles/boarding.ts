@@ -154,9 +154,9 @@ export function stepBoard(w: Sim, u: Unit, use: UseAction, point: [number, numbe
  * seat; its stack shows the verb to get out. A newcomer that drives takes the driver's seat from
  * a passenger without the skill (MSGA_INTERCAMBIA_POS). The raft's MSGO_ENTRAOSALE_DE_HABITACULO
  * tells its motor whether somebody drives (`VehicleState.pilot`). With acVehDescubierto, an open
- * vehicle, its passengers are left in the soldiers' sight (ASSUMPTION: the game keeps them in
- * its lists 8 and 0x10 when the vehicle's flags have 0x10; which action sets it has not been
- * read). With CHIVABANDO the vehicle takes the passenger's side (MSGA_ENTRA_EN_HABITACULO,
+ * vehicle, its passengers are left in the soldiers' sight. OURS for the raft: the game takes out
+ * of its lists 8 and 0x10 everybody who gets in, but at a machine-gun nest (CRAFT_TYPE.staticGun,
+ * FUN_005375c0), and the soldiers see the raft instead, as an enemy's vehicle. With CHIVABANDO the vehicle takes the passenger's side (MSGA_ENTRA_EN_HABITACULO,
  * `sideOnEntry`).
  */
 export function board(w: Sim, u: Unit, o: WorldObject, c: CraftState): void {

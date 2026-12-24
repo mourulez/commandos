@@ -34,6 +34,7 @@ const commando = (id: string, x: number, y: number, more: Partial<CrewSeen> = {}
   z: 0,
   height: 40,
   dead: false,
+  detained: false,
   aboard: false,
   ...more,
 })
@@ -71,7 +72,17 @@ describe('crewSees (MSGA_ENEMIGO_VISTO, FUN_004f7f80)', () => {
     expect(c.dist2).toBe(310 ** 2)
   })
 
-  it('does not take one in a habitáculo nor a dead one; its target dead, it is lost', () => {
+  it('does not take one detained, nor aim at its target once he is', () => {
+    const c = createCrew(400)
+    const h = host()
+    crewSees(c, commando('MARINE', 100, 0, { detained: true }), h)
+    expect(c.target).toBeNull()
+    crewSees(c, commando('COMANDO', 300, 0), h)
+    crewSees(c, commando('COMANDO', 310, 0, { detained: true }), h)
+    expect(c.aim).toEqual([300, 0, 40])
+  })
+
+  it('does not take one in the raft nor a dead one; its target dead, it is lost', () => {
     const c = createCrew(400)
     const h = host()
     crewSees(c, commando('MARINE', 100, 0, { aboard: true }), h)

@@ -2,6 +2,7 @@
 // (turret.ts) ask of the World.
 
 import { armBurst, burstBullet } from '../../burst'
+import { CUSTODY } from '../../custody'
 import { footprintSeed } from '../../footprints'
 import { NOISE_RADIUS } from '../../hearing'
 import { holdNoise, NOISE, type NoiseCode, noiseOf } from '../../noise'
@@ -73,6 +74,7 @@ export function stepCrewOf(w: Sim, u: Unit, byId: ReadonlyMap<string, SightTarge
         z: t.z,
         height: t.height,
         dead: (t.flags & FL.DEAD) !== 0,
+        detained: seen?.custody.mode === CUSTODY.detained,
         aboard: seen?.aboard != null,
       },
       host,

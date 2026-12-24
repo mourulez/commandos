@@ -107,6 +107,10 @@ export interface GunnerSeen {
   kind: 'enemy' | 'body'
   /** It is dying (`bicho+0x228 & 0x1000`). */
   dying: boolean
+  /** He is detained or watched (`inCustody`): no target. */
+  detained: boolean
+  /** He is hostile (CUSTODY): it fires at him, standing still too. */
+  hostile: boolean
   /** What it moved in its last tick (FUN_0055afd0, its motor). */
   step: Vec3
 }
@@ -119,10 +123,10 @@ export interface GunnerHost {
   readonly z: number
   readonly angle: number
   /**
-   * FUN_005101e0 on its target: whether it is no target any more (dying, or gone; the arrest is
-   * not modelled), and whether it moved in its last tick.
+   * FUN_005101e0 on its target: whether it is no target any more (dying, detained, or gone),
+   * whether it is hostile, and whether it moved in its last tick.
    */
-  targetState(id: string): { gone: boolean; moved: boolean }
+  targetState(id: string): { gone: boolean; hostile: boolean; moved: boolean }
   /** It sits in its nest. */
   readonly inNest: boolean
   /** The nest's place. */
@@ -202,7 +206,7 @@ function aimAt(g: GunnerState, s: GunnerSeen, host: GunnerHost): boolean {
  * MSGA_VISTA_ELEMENTOVISIBLE (FUN_00511550), for what it sees in this tick: a body (`& 0x60`),
  * marked for ¡un muerto! and the alarm, and where it is (`+0xd4`, the target's too); a commando, if
  * it ever got into its nest (FUN_005109f0): one being arrested or dying is no target
- * (FUN_005101e0, the arrest is not modelled); one that moves alerts it; it aims at it (`aimAt`),
+ * (FUN_005101e0); one that moves, or is hostile, alerts it; it aims at it (`aimAt`),
  * makes it its target and looks at it for 5 ticks.
  */
 export function gunnerSees(g: GunnerState, seen: readonly GunnerSeen[], host: GunnerHost): void {
@@ -213,7 +217,9 @@ export function gunnerSees(g: GunnerState, seen: readonly GunnerSeen[], host: Gu
       g.seen = [s.x, s.y, s.z]
       continue
     }
-    if (g.rest === null || s.dying) continue
+    if (g.rest === null) continue
+    if (s.hostile) g.alerted = true
+    if (s.dying || s.detained) continue
     if (!g.alerted && s.step.some((v) => v !== 0)) g.alerted = true
     if (!aimAt(g, s, host)) continue
     g.target = s.id
@@ -332,7 +338,7 @@ function stepCalm(g: GunnerState, host: GunnerHost): void {
 /** FUN_005107f0. */
 function stepAiming(g: GunnerState, host: GunnerHost): void {
   const t = g.target === null ? null : host.targetState(g.target)
-  if (t && !t.gone && !g.alerted && t.moved) g.alerted = true
+  if (t && (t.hostile || (!t.gone && t.moved))) g.alerted = true
   if (!t || t.gone) {
     setState(g, GUNNER_STATE.calm, host)
     return

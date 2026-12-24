@@ -1,6 +1,7 @@
 // The machine-gun nests (docs/motor/nido.md): what the gunner's brain (gunner.ts) and the nest
 // (nest.ts) ask of the World.
 
+import { CUSTODY, inCustody } from '../../custody'
 import {
   type GunnerHost,
   type GunnerSeen,
@@ -60,6 +61,7 @@ function gunnerSeen(w: Sim, u: Unit, byId: ReadonlyMap<string, SightTarget>): Gu
     const body = (t.flags & (FL.DEAD_GERMAN | FL.DEAD_ALLY)) !== 0
     if (!body && (t.flags & FL.ALLY) === 0) return []
     const [dx, dy] = w.moves.get(id) ?? [0, 0]
+    const custody = w.unit(id)?.custody
     return [
       {
         id,
@@ -68,6 +70,8 @@ function gunnerSeen(w: Sim, u: Unit, byId: ReadonlyMap<string, SightTarget>): Gu
         z: t.z,
         kind: body ? 'body' : 'enemy',
         dying: false,
+        detained: !!custody && inCustody(custody),
+        hostile: custody?.mode === CUSTODY.hostile,
         step: [dx, dy, 0],
       },
     ]
@@ -92,7 +96,8 @@ function gunnerHost(
     targetState: (id) => {
       const t = w.unit(id)
       return {
-        gone: !t || t.death !== null || t.holder !== null,
+        gone: !t || t.death !== null || t.holder !== null || inCustody(t.custody),
+        hostile: t?.custody.mode === CUSTODY.hostile,
         moved: w.moves.has(id),
       }
     },

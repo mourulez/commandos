@@ -134,7 +134,7 @@ function gunnerHost(over: Partial<GunnerHost> = {}) {
     angle: 0,
     inNest: true,
     nest: [0, 0, 0],
-    targetState: () => ({ gone: false, moved: false }),
+    targetState: () => ({ gone: false, hostile: false, moved: false }),
     aim: () => log.aims++,
     fire: () => log.fires++,
     turnNest: () => {},
@@ -158,6 +158,8 @@ const enemy = (x: number, y: number, step: Vec3 = [0, 0, 0]): GunnerSeen => ({
   z: 0,
   kind: 'enemy',
   dying: false,
+  detained: false,
+  hostile: false,
   step,
 })
 
@@ -181,6 +183,19 @@ describe('the gunner (ClassAcMetrallero)', () => {
     // It keeps aiming for its 10 ticks, then calms down.
     for (let t = 0; t <= GUNNER.fireTicks; t++) stepGunner(g, host)
     expect(g.state).toBe(GUNNER_STATE.calm)
+  })
+
+  it('takes no notice of one detained, and fires at a hostile one standing still', () => {
+    const g = createGunner('N', 180, 300)
+    const { host, log } = gunnerHost()
+    stepGunner(g, host)
+    gunnerSees(g, [{ ...enemy(300, 0, [1, 0, 0]), detained: true }], host)
+    expect(g).toMatchObject({ target: null, alerted: false })
+    gunnerSees(g, [enemy(300, 0)], host)
+    stepGunner(g, host)
+    expect(g).toMatchObject({ state: GUNNER_STATE.aiming, alerted: false })
+    stepGunner(g, { ...host, targetState: () => ({ gone: false, hostile: true, moved: false }) })
+    expect(log.fires).toBe(1)
   })
 
   it('gets out to fire its rifle at a commando closer than 100, and back in once it is gone', () => {

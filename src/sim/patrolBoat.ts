@@ -37,7 +37,12 @@ export interface CrewSeen {
   readonly height: number
   /** FL_MUERTO (`+0x228 & 0x1000`): dying or dead. */
   readonly dead: boolean
-  /** In a habitáculo (`*(bicho+0x180)` = 2, AcUsaHabitaculo): the raft's passengers. */
+  /** `*(bicho+0x180)` = 2: detained by a patrol. */
+  readonly detained: boolean
+  /**
+   * In the raft. In the game it is never told of them: whoever gets into a vehicle leaves the lists
+   * the vision looks in (FUN_005375c0), but at a machine-gun nest. OURS: here they are still seen.
+   */
   readonly aboard: boolean
 }
 
@@ -72,7 +77,7 @@ function take(c: CrewState, e: CrewSeen, host: CrewHost): void {
 
 /**
  * MSGA_ENEMIGO_VISTO(element, place) (FUN_004f81c0 → FUN_004f7f80): a dying or dead one that is
- * its target is lost (state 3); one in a habitáculo is not taken. Another one is taken only if it
+ * its target is lost (state 3); one detained is not taken. Another one is taken only if it
  * has none, or if it is nearer than the target was when taken; its own target, again wherever it
  * is now (its place is never the aim, which is at its top).
  */
@@ -81,7 +86,7 @@ export function crewSees(c: CrewState, e: CrewSeen, host: CrewHost): void {
     if (e.id === c.target) c.state = CREW_STATE.lost
     return
   }
-  if (e.aboard) return
+  if (e.detained || e.aboard) return
   if (e.id !== c.target) {
     if (c.target !== null && c.dist2 <= (e.x - host.x) ** 2 + (e.y - host.y) ** 2) return
     take(c, e, host)

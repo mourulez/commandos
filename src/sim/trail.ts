@@ -48,7 +48,7 @@ export function createTrailWalker(u: { x: number; y: number; z: number; angle: n
  * AcDejarRastro's tick (FUN_004fbc80): on snow, moved since the last one, and either farther
  * than 80 or farther than 40 having turned more than 10° (the direction of the move against the
  * facing it left the last one with, unwrapped as the game does), a new footprint (FUN_004fb8a0).
- * Returns it, or null. Not in a vehicle, nor detained (not modelled).
+ * Returns it, or null. Not in a vehicle, nor detained (`leaveTrails`).
  */
 export function leaveTrail(
   walker: TrailWalker,

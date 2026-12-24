@@ -66,7 +66,7 @@ export interface CraftParams {
   seats: readonly SeatParams[]
   /**
    * It has acVehDescubierto (the raft): its passengers are drawn on their seats and the soldiers
-   * see them. A closed one (the truck) hides them.
+   * see them (OURS: see `board`). A closed one (the truck) hides them.
    */
   open: boolean
   /** Its `.MOTOR`. */
