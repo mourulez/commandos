@@ -82,8 +82,9 @@ function stepExit(w: Sim, u: Unit, action: VerbAction): boolean {
  * polygonal hull, `pastHull`, two of its radii beyond it): the
  * first of `exitCandidates` (its seat's `.ANGULOSALIDA` first) that lies in a sector within 35
  * in height (FUN_00537d70) where the commando fits among the others (the physics' phase 0x10,
- * FUN_00440d90); with `.SALIDAATIERRA`, after its angle, the shore (FUN_00538de0, `shorePoint`). OURS: the sector has to
- * be one the commando can stand on (deep water is not), or, diving out, one of water.
+ * FUN_00440d90); with `.SALIDAATIERRA`, after its angle, the shore (FUN_00538de0, `shorePoint`).
+ * OURS: the sector has to be one the commando can stand on (deep water is not), or, diving out,
+ * one of water.
  */
 export function exitPoint(
   w: Sim,
