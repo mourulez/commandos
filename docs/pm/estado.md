@@ -11,7 +11,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
 | SOL-07.1 | implementador, Opus | `tarea/SOL-07.1` | `dcf4301` | 0 | Retomada el 2026-12-24 por `ae0f8ff9897ea01c3` desde el commit `wip` (copia `agent-ae0f8ff9897ea01c3`). La siguiente `SAVE_VERSION` es la 10 |
-| VEH-01.2 | implementador, Opus | `tarea/VEH-01.2` | `5273e9c` | 0 | Retomada el 2026-12-24 por `ac580c1ef0aef0a55` (copia `agent-ac580c1ef0aef0a55`): faltan sus comprobaciones y el informe |
+| VEH-01.2 | revisor, Opus | `tarea/VEH-01.2` | `254a983` | 0 | Terminada en `20e88f4` por `ac580c1ef0aef0a55` (copia `agent-ac580c1ef0aef0a55`); en revisión desde el 2026-12-24 |
 
 «Desde» es el commit del que sale la rama.
 
