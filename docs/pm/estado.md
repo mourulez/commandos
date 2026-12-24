@@ -10,7 +10,7 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| VER-18 | implementador, Opus | `tarea/VER-18` | `integracion/fase-b-4` | 0 | Dejar de bucear junto a la orilla. Lanzada el 2026-12-24 |
+| VER-18 | revisor, Opus | `tarea/VER-18` | `80754ff` | 0 | Terminada en `2ce4c46` por `a1ea3db4d743a2714` (copia `agent-a1ea3db4d743a2714`): la tierra no cuenta como sector pisado para el buceador. En revisión |
 | VEH-09 | implementador, Opus | `tarea/VEH-09` | `integracion/fase-b-4` | 0 | Volver a subir a la balsa. Lanzada el 2026-12-24 |
 
 «Desde» es el commit del que sale la rama.
