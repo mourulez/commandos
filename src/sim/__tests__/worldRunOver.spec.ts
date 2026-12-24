@@ -170,11 +170,12 @@ describe('a truck at a run', () => {
     const phases: string[] = []
     const said: string[] = []
     let blows = 0
+    let late = 0
     let sounds = 0
     for (let i = 0; i < 60; i++) {
       w.step()
       const lost = w.events.filter((e) => e.type === 'energy').length
-      if (a.death?.phase === 'body') expect(lost).toBe(0)
+      if (a.death?.phase === 'body') late += lost
       blows += lost
       said.push(...lines(w))
       sounds += w.takeSounds().length
@@ -183,6 +184,7 @@ describe('a truck at a run', () => {
     }
     // The game counts them all as energy lost (FUN_005135c0, before it looks at how he is).
     expect(blows).toBeGreaterThan(10)
+    expect(late).toBe(0)
     expect(phases).toEqual(['alive', 'dying', 'falling', 'dead', 'body'])
     expect(said).toEqual(['SD', 'DI'])
     expect(sounds).toBe(0)
