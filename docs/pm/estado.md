@@ -10,9 +10,9 @@ Lo lleva el PM (`/pm`). Es lo primero que lee al empezar y lo que permite seguir
 
 | Tarea | Agente y modelo | Rama | Desde | Revisiones fallidas | Situación y siguiente paso |
 | --- | --- | --- | --- | --- | --- |
-| SOL-07.1 | implementador, Opus | `tarea/SOL-07.1` | `dcf4301` | 0 | Encargada el 2026-12-24 (`ae0f8ff9897ea01c3`): el comando detenido, y la lancha contra la balsa. La siguiente `SAVE_VERSION` es la 10 |
-| UI-02 | implementador, Sonnet | `tarea/UI-02` | el de este apunte | 0 | Terminada (`7e87adc`, copia `agent-a415cb302e7b23c08`), con los retoques del PM (`minimap.webp`; `convert:mission` pide ahora FFmpeg). En revisión. Capturas enviadas al usuario el 2026-12-23: **falta su visto bueno**, no integrar sin él. Al integrar: `CLAUDE.md` («Menús», opciones de la pausa y sus dos columnas en pantallas bajas; regla 8, `ui:map-positions` y `engine:map-positions`; «Estructura», `MapScreen.vue`) |
-| VEH-01.2 | implementador, Opus | `tarea/VEH-01.2` | el de este apunte | 0 | Encargada el 2026-12-24: el atropello |
+| SOL-07.1 | implementador, Opus | `tarea/SOL-07.1` | `dcf4301` | 0 | **Aparcada a medias** el 2026-12-24 por el límite de uso y para cerrar la versión: un solo commit `wip`, sin comprobar, copia `agent-ae0f8ff9897ea01c3`. Al volver: otro implementador que continúe la rama, con el encargo de `to-do.md`; confirmar la vista de la lancha sobre la balsa antes de tocar `aboard`. La siguiente `SAVE_VERSION` es la 10 |
+| UI-02 | implementador, Sonnet | `tarea/UI-02` | el de este apunte | 1 | Terminada (`7e87adc`, copia `agent-a415cb302e7b23c08`), con los retoques del PM (`minimap.webp`; `convert:mission` pide ahora FFmpeg). Aprobada por el usuario el 2026-12-24, sin caja negra ni barra de desplazamiento. Revisión 1: CORREGIR (el título se sale en tabletas, `100vh`, «adelante» del navegador). En manos de `a415cb302e7b23c08`; después, segunda revisión, y entra en la versión que se consolida. Al integrar: `CLAUDE.md` («Menús», opciones de la pausa y sus dos columnas en pantallas bajas; regla 8, `ui:map-positions` y `engine:map-positions`; «Estructura», `MapScreen.vue`) |
+| VEH-01.2 | implementador, Opus | `tarea/VEH-01.2` | `5273e9c` | 0 | **Aparcada casi terminada** el 2026-12-24 (`7d7fd42`, 4 commits, copia `agent-ac580c1ef0aef0a55`): faltaban su pasada de tests y el informe. Al volver: rebasar, las cuatro comprobaciones y a revisar |
 
 «Desde» es el commit del que sale la rama.
 
